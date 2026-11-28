@@ -76,6 +76,10 @@ Installing an extension on the iPhone also installs it on the server while sync 
 
 While sync is on, **Sync → Suwayomi server → Advanced → Server** opens the server's own settings (sign-in, network, WebUI, OPDS, images, logs), its download settings, tracker logins and its backups. A series' **Tracking** sheet goes through the server too; **Manage trackers** there signs in. Uninstalling or updating extensions on the server is done in its WebUI.
 
+## Turn sync off
+
+Pick **Off** under Method on the Sync page. Kuchie stops talking to the server; your library, progress and downloads stay on the iPhone, and the server stays remembered. Tap **Turn sync on** (or Suwayomi server) to sync again: changes made on either side meanwhile are combined. Series read through the server wait until then.
+
 ## Disconnect
 
 **Sync → Suwayomi server → Disconnect**. Your library, progress and extensions stay on the iPhone; chapters on the server stay there. Kuchie offers to save them to the iPhone first.

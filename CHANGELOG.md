@@ -17,6 +17,12 @@ Connecting to a server now brings in its whole library. See [Sync with Suwayomi]
 - Extensions the server lost (uninstalled while its library still has their series) are found in the stores on the iPhone and installed on both with one tap. Sources no store lists are reported on the Sync page.
 - Covers from the server appear in the Library as they arrive.
 
+### Turn sync off, and lighter
+- **Off** on the Sync page turns sync off with the server kept; **Turn sync on** combines what changed on both sides meanwhile. Nothing reaches the server while it's off.
+- A full sync asks the server for six chapter lists at once: about 10 seconds for 900 series instead of half a minute.
+- **Updates** with a large library shows how many titles it has checked and the new chapters as they are found, and reuses its last check for three hours instead of asking every source again on each visit or after each sync. Refresh still checks at once.
+- The Sync page's extension comparison is kept for five minutes, and the stores here are read again for source ids at most once a day.
+
 ### Server tools on iPhone
 - While sync is on, **Sync → Suwayomi server → Advanced → Server** opens the server's settings, download settings, tracker logins and backups. **Manage trackers** in a series' Tracking sheet signs in.
 - Extension rows in Browse show where an extension is installed: iPhone, Server, or iPhone + Server.

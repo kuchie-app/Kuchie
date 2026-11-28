@@ -9,6 +9,7 @@ import '../data/suwayomi/suwayomi_backend.dart';
 import '../data/suwayomi/suwayomi_identity.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/suwayomi/suwayomi_sync_client.dart';
+import '../data/sync_state_store.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
 
@@ -182,9 +183,13 @@ class ExtensionSync {
     required this.probe,
     required this.backendAt,
     required this.localSources,
+    this.store,
   });
 
   final SyncEngine engine;
+
+  /// Remembers when the stores here were last read again for source ids.
+  final SyncStateStore? store;
   final Future<SuwayomiReachability> Function() probe;
   final SuwayomiBackend Function(String baseUrl) backendAt;
   final Future<LocalSources> Function() localSources;
@@ -234,12 +239,18 @@ class ExtensionSync {
       }
     }
     var repositories = await sources.repositories();
-    // Stores saved before Kuchie kept source ids lack them: read them once.
+    // Stores saved before Kuchie kept source ids lack them: read them again,
+    // at most once a day (a large store is several megabytes).
+    final refreshedAt = store?.storesRefreshedAt;
     if (!_storesRefreshed &&
+        (refreshedAt == null ||
+            DateTime.now().toUtc().difference(refreshedAt) >
+                const Duration(days: 1)) &&
         orphanSeries.keys.any(
           (id) => !storePackagesBySource(repositories).containsKey(id),
         )) {
       _storesRefreshed = true;
+      await store?.setStoresRefreshedAt(DateTime.now().toUtc());
       for (final repository in repositories) {
         try {
           await sources.refreshRepository(repository.url);
@@ -413,15 +424,26 @@ final extensionSyncProvider = Provider<ExtensionSync>((ref) {
     backendAt: (baseUrl) => SuwayomiBackend(client.at(baseUrl)),
     localSources: () async =>
         (await ref.read(localCollectionServicesProvider.future)).sources,
+    store: ref.watch(syncStateStoreProvider),
   );
 });
 
+/// Keeps a server answer for a few minutes, so screens opened one after
+/// another don't ask again; installs invalidate it at once.
+void _keepForAWhile(Ref ref) {
+  final link = ref.keepAlive();
+  final timer = Timer(const Duration(minutes: 5), link.close);
+  ref.onDispose(timer.cancel);
+}
+
 final extensionSuggestionsProvider =
-    FutureProvider.autoDispose<ExtensionSuggestions?>(
-      (ref) => ref.watch(extensionSyncProvider).suggestions(),
-    );
+    FutureProvider.autoDispose<ExtensionSuggestions?>((ref) {
+      _keepForAWhile(ref);
+      return ref.watch(extensionSyncProvider).suggestions();
+    });
 
 final serverExtensionPackagesProvider =
-    FutureProvider.autoDispose<Set<String>?>(
-      (ref) => ref.watch(extensionSyncProvider).serverInstalled(),
-    );
+    FutureProvider.autoDispose<Set<String>?>((ref) {
+      _keepForAWhile(ref);
+      return ref.watch(extensionSyncProvider).serverInstalled();
+    });

@@ -117,11 +117,18 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                 ? DateTime.now().subtract(const Duration(days: 9))
                 : scene.figures.lastSuccessAt,
             celebrate: _celebrate,
+            cta: !previewing && overview.paused ? SyncCta.resume : null,
             // The preview plays what the action would do.
             onPrimary: previewing
                 ? () => controller.playPreviewRun(
                     onFirstSync: _celebrateFirstSync,
                   )
+                : overview.paused
+                ? () async {
+                    if (await _confirmResume(context, overview)) {
+                      unawaited(controller.setPaused(false));
+                    }
+                  }
                 : switch (scene.cta) {
                     SyncCta.connect ||
                     SyncCta.signIn => () => openSuwayomiConnect(context),
@@ -137,16 +144,33 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
         SyncMethodList(
           selected: (overview.preview?.method ?? overview.methodSpec.kind),
           serverAddress: overview.serverAddress,
+          paused: overview.paused,
           onSelect: previewing
               ? (kind) => controller.setPreview(
                   SyncPreview(kind, syncMethods[kind]!.defaultStatus),
                 )
-              : (kind) {
-                  if (kind != SyncMethodKind.suwayomi) return;
-                  if (overview.methodSpec.kind == SyncMethodKind.local) {
-                    openSuwayomiConnect(context);
+              : (kind) async {
+                  if (kind == SyncMethodKind.local) {
+                    if (overview.methodSpec.kind != SyncMethodKind.local &&
+                        await _confirmPause(context)) {
+                      await controller.setPaused(true);
+                    }
                     return;
                   }
+                  if (kind != SyncMethodKind.suwayomi) return;
+                  if (overview.paused) {
+                    if (await _confirmResume(context, overview)) {
+                      unawaited(controller.setPaused(false));
+                    }
+                    return;
+                  }
+                  if (overview.methodSpec.kind == SyncMethodKind.local) {
+                    if (context.mounted) {
+                      unawaited(openSuwayomiConnect(context));
+                    }
+                    return;
+                  }
+                  if (!context.mounted) return;
                   unawaited(
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -247,3 +271,32 @@ class _DebugPreview extends StatelessWidget {
     );
   }
 }
+
+Future<bool> _confirmPause(BuildContext context) => localConfirm(
+  context,
+  localText(context, 'Turn sync off?', 'Matikan sinkronisasi?'),
+  localText(
+    context,
+    'Your library, progress and downloads stay on this iPhone, and Kuchie '
+        "stops talking to the server. The server is kept: tap Suwayomi server "
+        'to turn sync on again. Series read through the server wait until '
+        'then.',
+    'Library, progres, dan unduhan tetap di iPhone, dan Kuchie berhenti '
+        'menghubungi server. Server tetap diingat: ketuk Server Suwayomi '
+        'untuk menyalakan lagi. Series yang dibaca lewat server menunggu '
+        'sampai saat itu.',
+  ),
+);
+
+Future<bool> _confirmResume(BuildContext context, SyncOverview overview) =>
+    localConfirm(
+      context,
+      localText(context, 'Turn sync on?', 'Nyalakan sinkronisasi?'),
+      localText(
+        context,
+        'Syncs with ${overview.serverAddress ?? 'the server'} again. What '
+            'changed meanwhile on either side is combined.',
+        'Sinkron lagi dengan ${overview.serverAddress ?? 'server'}. '
+            'Perubahan di kedua sisi selama dijeda digabungkan.',
+      ),
+    );

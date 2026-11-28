@@ -149,6 +149,9 @@ class SyncEngine {
     Duration(minutes: 60),
   ];
 
+  /// Chapter lists asked for at once on a full pass.
+  static const parallelRequests = 6;
+
   /// How often an automatic cycle compares every chapter, not just recent
   /// reads.
   static const fullSyncEvery = Duration(hours: 24);
@@ -162,10 +165,14 @@ class SyncEngine {
 
   bool get isRunning => _running != null;
 
-  /// Whether a sync method is on, or a server was just connected and waits
-  /// for its first sync.
-  bool get enabled =>
+  /// Whether a server is connected: a sync method is on, or a server was
+  /// just connected and waits for its first sync. Paused or not.
+  bool get connected =>
       _store.method == SyncMethod.suwayomi || _store.connectChoice != null;
+
+  /// Whether sync runs: connected and not paused by the reader. Everything
+  /// that talks to the server checks this.
+  bool get enabled => connected && !_store.paused;
 
   /// Runs a cycle, or marks one more after the running one. [manual] skips
   /// the backoff and compares every chapter.
@@ -184,7 +191,8 @@ class SyncEngine {
   /// Turns the outbox on while sync is on, so changes made before the next
   /// cycle are not missed.
   Future<void> prepare() async {
-    if (enabled) (await _catalog()).journalEnabled = true;
+    // Paused too: changes made meanwhile go out when sync is back on.
+    if (connected) (await _catalog()).journalEnabled = true;
   }
 
   /// Stops the running cycle at the next batch.
@@ -651,30 +659,37 @@ class _Cycle {
         byRemote[key]?.chapters = value;
       }
     }
-    for (final pair in active) {
-      if (!full &&
-          !fresh.contains(pair.localId) &&
-          !changedChapters.contains(pair.localId)) {
-        continue;
-      }
-      engine._checkCancelled();
-      List<RemoteChapter> chapters;
-      try {
-        chapters = await backend.chaptersOf(pair.remoteId);
-        // A manga the server never opened has no chapters yet (spike S3).
-        if (chapters.isEmpty && fresh.contains(pair.localId)) {
-          chapters = await backend.refreshChapters(pair.remoteId);
+    // A few at a time: a full pass of a large library is one request per
+    // series, and the server answers several at once.
+    await _forEachLimited(
+      [
+        for (final pair in active)
+          if (full ||
+              fresh.contains(pair.localId) ||
+              changedChapters.contains(pair.localId))
+            pair,
+      ],
+      SyncEngine.parallelRequests,
+      (pair) async {
+        engine._checkCancelled();
+        List<RemoteChapter> chapters;
+        try {
+          chapters = await backend.chaptersOf(pair.remoteId);
+          // A manga the server never opened has no chapters yet (spike S3).
+          if (chapters.isEmpty && fresh.contains(pair.localId)) {
+            chapters = await backend.refreshChapters(pair.remoteId);
+          }
+        } catch (error) {
+          if (isSyncAuthFailure(error)) rethrow;
+          // Its source is down on the server; the library still syncs.
+          _errors[pair.localId] = SyncSeriesError.requestFailed;
+          return;
         }
-      } catch (error) {
-        if (isSyncAuthFailure(error)) rethrow;
-        // Its source is down on the server; the library still syncs.
-        _errors[pair.localId] = SyncSeriesError.requestFailed;
-        continue;
-      }
-      pair
-        ..chapters = chapters
-        ..allChapters = true;
-    }
+        pair
+          ..chapters = chapters
+          ..allChapters = true;
+      },
+    );
 
     // 4. Merge.
     final categoryKeyById = {
@@ -1219,6 +1234,34 @@ class _Cycle {
 
 bool _sameSet(Set<String> a, Set<String> b) =>
     a.length == b.length && a.containsAll(b);
+
+/// Runs [action] for every item, at most [limit] at a time. The first error
+/// is thrown once the running ones settle.
+Future<void> _forEachLimited<T>(
+  List<T> items,
+  int limit,
+  Future<void> Function(T item) action,
+) async {
+  var next = 0;
+  Object? failure;
+  StackTrace? stack;
+  Future<void> worker() async {
+    while (failure == null && next < items.length) {
+      final item = items[next++];
+      try {
+        await action(item);
+      } catch (error, trace) {
+        failure ??= error;
+        stack ??= trace;
+      }
+    }
+  }
+
+  await Future.wait([
+    for (var i = 0; i < math.min(limit, items.length); i++) worker(),
+  ]);
+  if (failure case final error?) Error.throwWithStackTrace(error, stack!);
+}
 
 Iterable<List<T>> _batches<T>(List<T> items, int size) sync* {
   for (var start = 0; start < items.length; start += size) {

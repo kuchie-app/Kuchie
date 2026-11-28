@@ -693,6 +693,44 @@ void main() {
     expect(await journal.pending(), isNotEmpty);
   });
 
+  test('paused sync asks the server nothing; turned on, it sends what '
+      'changed meanwhile', () async {
+    server.addManga('/a');
+    await addLocal('/a');
+    final sync = engine();
+    await sync.sync();
+    await store.setPaused(true);
+    expect(sync.enabled, isFalse);
+    expect(sync.connected, isTrue);
+    server.writes.clear();
+    clock = clock.add(const Duration(minutes: 1));
+    await readHere('/a', '/a/1', 4);
+    var probed = false;
+    reachability = const SuwayomiReachable('http://server', 'server-a');
+    final paused = SyncEngine(
+      catalog: () async => catalog,
+      store: store,
+      probe: () async {
+        probed = true;
+        return reachability;
+      },
+      backendAt: (_) => server,
+      localSources: () async => sources,
+      ensureServerIdentity: (_) async => 'server-a',
+      clock: () => clock,
+      onStatus: statuses.add,
+    );
+    expect((await paused.sync(manual: true)).outcome, SyncOutcome.skipped);
+    expect(probed, isFalse);
+    expect(statuses.last, isA<SyncOff>());
+    expect(server.writes, isEmpty);
+
+    await store.setPaused(false);
+    server.addChapter(server.mangas.values.single, '/a/1');
+    expect((await paused.sync(manual: true)).outcome, SyncOutcome.synced);
+    expect(server.chapter('/a/1').state.page, 4);
+  });
+
   test('a page the server holds without a read time is left alone', () async {
     final manga = server.addManga('/a');
     server.addChapter(manga, '/a/1').state = const ChapterState(page: 12);

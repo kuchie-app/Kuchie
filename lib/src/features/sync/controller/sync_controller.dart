@@ -10,6 +10,7 @@ import '../domain/sync_method.dart';
 import '../domain/sync_status.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
+import 'sync_scheduler.dart';
 
 /// What the Sync page, the More row and the Library icon show.
 class SyncOverview {
@@ -18,10 +19,14 @@ class SyncOverview {
     required this.status,
     this.serverAddress,
     this.preview,
+    this.paused = false,
   });
 
   final SyncMethod method;
   final SyncStatus status;
+
+  /// Sync is off, with the server kept to turn it on again.
+  final bool paused;
 
   /// The Suwayomi address, for the method list.
   final String? serverAddress;
@@ -124,10 +129,13 @@ class SyncController extends Notifier<SyncOverview> {
 
   SyncOverview _compose() {
     final store = ref.read(syncStateStoreProvider);
+    final engine = ref.read(syncEngineProvider);
+    final paused = engine.connected && store.paused;
     // A server just connected counts as Suwayomi until its first sync
-    // switches the method on.
-    final method =
-        store.method == SyncMethod.none && ref.read(syncEngineProvider).enabled
+    // switches the method on. A paused one counts as off.
+    final method = paused
+        ? SyncMethod.none
+        : store.method == SyncMethod.none && engine.enabled
         ? SyncMethod.suwayomi
         : store.method;
     return SyncOverview(
@@ -137,6 +145,7 @@ class SyncController extends Notifier<SyncOverview> {
           : _status ?? SyncIdle(lastSuccessAt: store.lastSuccessAt),
       serverAddress: ref.read(serverUrlProvider),
       preview: _preview,
+      paused: paused,
     );
   }
 
@@ -148,6 +157,19 @@ class SyncController extends Notifier<SyncOverview> {
   /// Runs a full cycle now: Sync now, the Library icon, pull-to-refresh.
   Future<SyncReport> syncNow() =>
       ref.read(syncEngineProvider).sync(manual: true);
+
+  /// Turns sync off with the server kept, or back on: a full cycle then
+  /// sends what changed meanwhile.
+  Future<void> setPaused(bool paused) async {
+    final engine = ref.read(syncEngineProvider);
+    if (paused) engine.cancel();
+    await ref.read(syncStateStoreProvider).setPaused(paused);
+    _status = null;
+    state = _compose();
+    // Background refresh follows it.
+    unawaited(ref.read(syncSchedulerProvider).syncSettingsChanged());
+    if (!paused) await syncNow();
+  }
 
   void _cancelTimers() {
     for (final timer in _timers) {

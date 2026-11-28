@@ -162,7 +162,13 @@ class _ServerOnlySeriesScreenState
                 child: Column(
                   children: [
                     Text(
-                      snapshot.error is ChapterNeedsServer
+                      snapshot.error is SyncPausedException
+                          ? localText(
+                              context,
+                              'Sync is off. Turn it on in More → Sync to read this series through your server.',
+                              'Sinkronisasi dimatikan. Nyalakan di Lainnya → Sinkronisasi untuk membaca series ini lewat server.',
+                            )
+                          : snapshot.error is ChapterNeedsServer
                           ? localText(
                               context,
                               "Your server can't be reached. This series is read through it; it opens again once the server answers.",

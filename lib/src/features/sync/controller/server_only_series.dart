@@ -6,6 +6,13 @@ import '../data/suwayomi/suwayomi_identity.dart';
 import '../data/suwayomi/suwayomi_sync_client.dart';
 import '../data/sync_backend.dart';
 import 'server_chapter_pages.dart';
+import 'sync_engine.dart';
+import 'sync_engine_provider.dart';
+
+/// Sync is turned off; the server isn't asked for anything.
+class SyncPausedException implements Exception {
+  const SyncPausedException();
+}
 
 /// A chapter of a "Needs server" series, as its page lists it.
 class ServerOnlySeriesChapter {
@@ -21,8 +28,13 @@ class ServerOnlySeriesChapter {
 /// Reads series only the sync server can read (design 3.5): no extension
 /// on this iPhone has their source.
 class ServerOnlySeries {
-  ServerOnlySeries({required this.pages, required this.client});
+  ServerOnlySeries({
+    required this.engine,
+    required this.pages,
+    required this.client,
+  });
 
+  final SyncEngine engine;
   final SuwayomiChapterPages pages;
   final SuwayomiSyncClient client;
 
@@ -31,6 +43,7 @@ class ServerOnlySeries {
   Future<List<ServerOnlySeriesChapter>> chapters(String seriesId) async {
     final remoteId = serverOnlyRemoteId(seriesId);
     if (remoteId == null) throw ArgumentError.value(seriesId, 'seriesId');
+    if (!engine.enabled) throw const SyncPausedException();
     final baseUrl = await pages.baseUrl();
     if (baseUrl == null) throw const ChapterNeedsServer();
     final backend = SuwayomiBackend(client.at(baseUrl));
@@ -49,6 +62,7 @@ class ServerOnlySeries {
 
   /// Asks the server's source for new chapters.
   Future<void> refresh(String seriesId) async {
+    if (!engine.enabled) throw const SyncPausedException();
     final remoteId = serverOnlyRemoteId(seriesId);
     final baseUrl = await pages.baseUrl();
     if (remoteId == null || baseUrl == null) throw const ChapterNeedsServer();
@@ -58,6 +72,7 @@ class ServerOnlySeries {
 
 final serverOnlySeriesProvider = Provider<ServerOnlySeries>(
   (ref) => ServerOnlySeries(
+    engine: ref.watch(syncEngineProvider),
     pages: ref.watch(serverChapterPagesProvider),
     client: ref.watch(suwayomiSyncClientProvider),
   ),

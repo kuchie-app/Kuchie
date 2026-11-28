@@ -199,6 +199,9 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
   StreamSubscription<void>? _coverAdded;
   Timer? _coverRepaint;
 
+  /// Bumped by Refresh on Updates, so it checks the sources again.
+  int _updatesRefresh = 0;
+
   void _bind(LocalCollectionServices services) {
     if (identical(_bound, services)) return;
     _bound?.downloads.completed.removeListener(_refresh);
@@ -514,7 +517,10 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
                     symbol: 'arrow.clockwise',
                     label: l10n.refresh,
                     fallbackIcon: Icons.refresh,
-                    onPressed: _refresh,
+                    onPressed: () {
+                      _updatesRefresh++;
+                      _refresh();
+                    },
                   ),
               ],
             ),
@@ -570,7 +576,11 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
               final books = snapshot.requireData;
               return switch (_tab) {
                 0 => _libraryPage(services, books),
-                1 => _LocalUpdates(services: services, library: books),
+                1 => _LocalUpdates(
+                  services: services,
+                  library: books,
+                  refreshRequest: _updatesRefresh,
+                ),
                 _ => _history(services, books),
               };
             },
@@ -2194,37 +2204,119 @@ class _QueueRow extends StatelessWidget {
   }
 }
 
+typedef _UpdatesResult = ({List<LocalMangaUpdate> items, int failed});
+
+/// The last Updates check, kept while Kuchie runs. A check asks the source
+/// of every library title (hundreds with a synced library), so opening the
+/// tab again, or the Library refreshing after a sync, reuses it.
+({DateTime at, Set<String> ids, Future<_UpdatesResult> result})? _lastUpdates;
+
+/// The running check's progress and what it found so far, shared by every
+/// Updates page that opens while it runs.
+final _updatesProgress = ValueNotifier<(int, int)?>(null);
+final _updatesPartial = ValueNotifier<List<LocalMangaUpdate>>(const []);
+
+/// How long a check is reused before opening Updates checks again.
+const _updatesFresh = Duration(hours: 3);
+
+Set<String> _libraryIds(List<LocalSeries> library) => {
+  for (final book in library)
+    if (book.inLibrary) book.id,
+};
+
 class _LocalUpdates extends StatefulWidget {
-  const _LocalUpdates({required this.services, required this.library});
+  const _LocalUpdates({
+    required this.services,
+    required this.library,
+    this.refreshRequest = 0,
+  });
 
   final LocalCollectionServices services;
   final List<LocalSeries> library;
+
+  /// Bumped by the toolbar's Refresh: checks again even when fresh.
+  final int refreshRequest;
 
   @override
   State<_LocalUpdates> createState() => _LocalUpdatesState();
 }
 
 class _LocalUpdatesState extends State<_LocalUpdates> {
-  late var _updates = _load();
+  late var _updates = _cachedOrLoad();
 
   static const _baseline = PreferencesUpdateBaseline();
 
-  Future<({List<LocalMangaUpdate> items, int failed})> _load() =>
-      loadLocalUpdates(
-        widget.services.sources,
-        widget.library,
-        baseline: _baseline,
-        readChapters: (seriesId) async => {
-          for (final MapEntry(:key, :value)
-              in (await widget.services.catalog.chapterMarks(seriesId)).entries)
-            if (value.read) key,
-        },
-      );
+  Future<_UpdatesResult> _cachedOrLoad() {
+    final last = _lastUpdates;
+    if (last != null &&
+        DateTime.now().difference(last.at) < _updatesFresh &&
+        _sameIds(last.ids, _libraryIds(widget.library))) {
+      return last.result;
+    }
+    return _load();
+  }
+
+  static bool _sameIds(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
+
+  ValueNotifier<(int, int)?> get _progress => _updatesProgress;
+  List<LocalMangaUpdate> get _partial => _updatesPartial.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _updatesPartial.addListener(_onPartial);
+  }
+
+  void _onPartial() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _updatesPartial.removeListener(_onPartial);
+    super.dispose();
+  }
+
+  Future<_UpdatesResult> _load() {
+    _updatesProgress.value = null;
+    _updatesPartial.value = const [];
+    final result = loadLocalUpdates(
+      widget.services.sources,
+      widget.library,
+      baseline: _baseline,
+      onProgress: (checked, total) => _updatesProgress.value = (checked, total),
+      onUpdate: (update) =>
+          _updatesPartial.value = [..._updatesPartial.value, update],
+      readChapters: (seriesId) async => {
+        for (final MapEntry(:key, :value)
+            in (await widget.services.catalog.chapterMarks(seriesId)).entries)
+          if (value.read) key,
+      },
+    );
+    _lastUpdates = (
+      at: DateTime.now(),
+      ids: _libraryIds(widget.library),
+      result: result,
+    );
+    // A failed check isn't reused.
+    result.catchError((Object _) {
+      _lastUpdates = null;
+      return (items: <LocalMangaUpdate>[], failed: 0);
+    });
+    return result;
+  }
 
   @override
   void didUpdateWidget(_LocalUpdates oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.library != oldWidget.library) _updates = _load();
+    // Only a series added or removed, or Refresh, checks again: a sync that
+    // changed progress doesn't need every source asked.
+    if (widget.refreshRequest != oldWidget.refreshRequest) {
+      _updates = _load();
+    } else if (widget.library != oldWidget.library) {
+      _updates = _cachedOrLoad();
+    }
   }
 
   @override
@@ -2241,11 +2333,43 @@ class _LocalUpdatesState extends State<_LocalUpdates> {
           ),
         );
       }
-      if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      final (items: updates, :failed) = snapshot.requireData;
-      if (updates.isEmpty) {
+      // A large library takes a while: say how far the check is.
+      Widget checking() => ValueListenableBuilder<(int, int)?>(
+        valueListenable: _progress,
+        builder: (context, progress, _) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  progress == null
+                      ? localText(context, 'Checking…', 'Memeriksa…')
+                      : localText(
+                          context,
+                          'Checking ${progress.$1} of ${progress.$2} titles',
+                          'Memeriksa ${progress.$1} dari ${progress.$2} judul',
+                        ),
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: context.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      final done = snapshot.hasData;
+      if (!done && _partial.isEmpty) return Center(child: checking());
+      final (items: updates, :failed) = done
+          ? snapshot.requireData
+          : (items: List.of(_partial), failed: 0);
+      if (done && updates.isEmpty) {
         return _LocalEmpty(
           icon: Icons.bolt_outlined,
           title: failed == 0
@@ -2293,6 +2417,7 @@ class _LocalUpdatesState extends State<_LocalUpdates> {
           itemCount: rows.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
+              if (!done) return checking();
               return _UpdateSummaryBanner(
                 updates: updates,
                 failed: failed,
@@ -2326,7 +2451,27 @@ class _LocalUpdatesState extends State<_LocalUpdates> {
                   update.source,
                   update.manga,
                 );
-                if (mounted) setState(() => _updates = _load());
+                // Seen now: drop it without asking every source again.
+                if (mounted) {
+                  setState(() {
+                    _updates = _updates.then(
+                      (result) => (
+                        items: [
+                          for (final item in result.items)
+                            if (item.seriesId != update.seriesId) item,
+                        ],
+                        failed: result.failed,
+                      ),
+                    );
+                    if (_lastUpdates case final last?) {
+                      _lastUpdates = (
+                        at: last.at,
+                        ids: last.ids,
+                        result: _updates,
+                      );
+                    }
+                  });
+                }
               },
             );
           },

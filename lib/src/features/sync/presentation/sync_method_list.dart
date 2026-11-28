@@ -15,11 +15,15 @@ class SyncMethodList extends StatelessWidget {
     super.key,
     required this.selected,
     this.serverAddress,
+    this.paused = false,
     this.onSelect,
   });
 
   final SyncMethodKind selected;
   final String? serverAddress;
+
+  /// The Suwayomi server is kept while sync is off.
+  final bool paused;
 
   /// Called for methods this version supports; null makes them read-only.
   final ValueChanged<SyncMethodKind>? onSelect;
@@ -33,7 +37,13 @@ class SyncMethodList extends StatelessWidget {
           selected: method.kind == selected,
           subtitle:
               method.kind == SyncMethodKind.suwayomi && serverAddress != null
-              ? serverAddress!
+              ? paused
+                    ? localText(
+                        context,
+                        'Paused · $serverAddress',
+                        'Dijeda · $serverAddress',
+                      )
+                    : serverAddress!
               : syncCopy(context, method.description),
           onTap: method.available
               ? onSelect == null
