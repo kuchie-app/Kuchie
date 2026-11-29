@@ -274,7 +274,6 @@ GoRouter routerConfig(Ref ref) {
       final atOnboarding =
           state.matchedLocation == const OnboardingRoute().location;
       if (supportsLocalCollection) {
-        // One collection (Kuchie 2.0): onboarding, then Local.
         final atLocal = const {
           Routes.local,
           localAppearanceLocation,
@@ -282,6 +281,14 @@ GoRouter routerConfig(Ref ref) {
         }.contains(state.matchedLocation);
         if (!complete) {
           return atOnboarding ? null : const OnboardingRoute().location;
+        }
+        // A connected server that answers shows its own screens, as Kuchie
+        // 1.2.1's Server collection did (Kuchie 2.1); otherwise Local.
+        if (ref.read(serverCollectionRuntimeEnabledProvider)) {
+          if (atLocal || atOnboarding) {
+            return const LibraryRoute(categoryId: 0).location;
+          }
+          return null;
         }
         if (atLocal) return null;
         // The sync server's own tools and tracker logins (Kuchie 1.2.1's

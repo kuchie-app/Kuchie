@@ -8,6 +8,7 @@ import '../domain/diagram/sync_methods.dart';
 import '../domain/diagram/sync_scene.dart';
 import '../domain/sync_method.dart';
 import '../domain/sync_status.dart';
+import 'server_mode.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
 import 'sync_scheduler.dart';
@@ -166,8 +167,11 @@ class SyncController extends Notifier<SyncOverview> {
     await ref.read(syncStateStoreProvider).setPaused(paused);
     _status = null;
     state = _compose();
-    // Background refresh follows it.
+    // Background refresh follows it, and the screens: the server's while
+    // on, the Local library while off.
     unawaited(ref.read(syncSchedulerProvider).syncSettingsChanged());
+    ref.read(serverModeProvider.notifier).refresh();
+    if (!paused) unawaited(ref.read(serverAwayWatcherProvider).check());
     if (!paused) await syncNow();
   }
 

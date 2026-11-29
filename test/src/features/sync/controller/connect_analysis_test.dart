@@ -2,9 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/sync/controller/connect_analysis.dart';
 import 'package:kuchie/src/features/sync/controller/extension_sync.dart';
+import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine_provider.dart';
-import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_backend.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_identity.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_library_reader.dart';
 import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
@@ -38,31 +38,15 @@ class _RecordingEngine extends SyncEngine {
   }
 }
 
-/// Records installs from the server, and what the engine had run by then.
-class _FakeExtensionSync extends Fake implements ExtensionSync {
-  _FakeExtensionSync(this.recording);
-
-  final _RecordingEngine recording;
-  final syncsBeforeInstall = <int>[];
-  bool? syncAfter;
+/// Records that copying to this iPhone started, instead of copying.
+class _FakeMirror extends Fake implements ServerMirror {
+  var started = 0;
 
   @override
-  Future<ServerExtensionsReport> installFromServer(
-    ExtensionSuggestions suggestions, {
-    void Function(String step)? onStep,
-    bool syncAfter = true,
-  }) async {
-    syncsBeforeInstall.add(recording.runs.length);
-    this.syncAfter = syncAfter;
-    for (final extension in suggestions.toInstall) {
-      onStep?.call(extension.name);
-    }
-    return ServerExtensionsReport(
-      installed: [
-        for (final extension in suggestions.toInstall) extension.name,
-      ],
-    );
-  }
+  final progress = ValueNotifier(const MirrorProgress());
+
+  @override
+  Future<void> start() async => started++;
 }
 
 LocalSeriesRef _local(String id, {String? source = 'p:1'}) => LocalSeriesRef(
@@ -200,46 +184,22 @@ void main() {
     });
   });
 
-  testWidgets('starting installs the server extensions before the first '
-      'sync', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
+  testWidgets('starting saves the choice and what stays here, copies in the '
+      'background and opens the server library on request', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final engine = _RecordingEngine(SyncStateStore(prefs));
-    final extensions = _FakeExtensionSync(engine);
-    final empty = _analyze([], [_remote(1, 'a')]);
-    final analysis = ConnectAnalysis(
-      serverAddress: empty.serverAddress,
-      localCount: empty.localCount,
-      remoteCount: empty.remoteCount,
-      match: empty.match,
-      extensions: compareExtensions(
-        server: const [
-          ServerExtension(
-            package: 'a.one',
-            name: 'One',
-            language: 'id',
-            installed: true,
-          ),
-          ServerExtension(
-            package: 'a.two',
-            name: 'Two',
-            language: 'id',
-            installed: true,
-          ),
-        ],
-        here: const {},
-        seriesByPackage: const {'a.one': 3},
-      ),
-    );
+    final mirror = _FakeMirror();
+    final analysis = _analyze([], [_remote(1, 'a')]);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
           connectAnalysisProvider.overrideWith((ref) async => analysis),
           syncEngineProvider.overrideWithValue(engine),
-          extensionSyncProvider.overrideWithValue(extensions),
+          serverMirrorProvider.overrideWithValue(mirror),
           extensionSuggestionsProvider.overrideWith((ref) async => null),
         ],
         child: MaterialApp(
@@ -250,56 +210,30 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(
-      find.text('Also installs 2 extensions from the server'),
-      findsOneWidget,
-    );
-    await tester.ensureVisible(find.text('Start sync'));
-    await tester.tap(find.text('Start sync'));
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(extensions.syncsBeforeInstall, [0]);
-    expect(extensions.syncAfter, isFalse);
-    expect(engine.runs, [true]);
-    expect(
-      find.text('2 extensions installed from the server.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('the flow saves the choice and starts the first sync', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final engine = _RecordingEngine(SyncStateStore(prefs));
-    final analysis = _analyze([], [_remote(1, 'a')]);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          connectAnalysisProvider.overrideWith((ref) async => analysis),
-          syncEngineProvider.overrideWithValue(engine),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const SuwayomiConnectFlow(skipServerStep: true),
-        ),
-      ),
-    );
-    await tester.pump();
     expect(find.text('Copy the server library'), findsOneWidget);
+    expect(find.text('Keep on this iPhone'), findsOneWidget);
+    // Downloads start unticked; the reader unticks extensions.
+    await tester.tap(find.text('Extensions'));
+    await tester.pump();
     await tester.ensureVisible(find.text('Start sync'));
     await tester.tap(find.text('Start sync'));
     await tester.pump();
-    expect(find.text('Sync started'), findsOneWidget);
-    // The cycle itself writes the rest; the recording engine runs none.
-    expect(prefs.getKeys().where((key) => key.startsWith('sync.')), [
-      SyncStateStore.connectChoiceKey,
-    ]);
-    expect(SyncStateStore(prefs).connectChoice, ConnectChoice.useServer);
-    expect(engine.runs, [true]);
+    await tester.pump();
+
+    final store = SyncStateStore(prefs);
+    expect(store.connectChoice, ConnectChoice.useServer);
+    expect(store.keeps(KeepOnIphone.library), isTrue);
+    expect(store.keeps(KeepOnIphone.stores), isTrue);
+    expect(store.keeps(KeepOnIphone.extensions), isFalse);
+    expect(store.keeps(KeepOnIphone.downloads), isFalse);
+    // The server's screens wait until the reader leaves the flow.
+    expect(store.serverUi, isFalse);
+    expect(mirror.started, 1);
+    expect(find.text('Server library ready'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Open the server library'));
+    await tester.tap(find.text('Open the server library'));
+    await tester.pump();
+    expect(store.serverUi, isTrue);
   });
 }

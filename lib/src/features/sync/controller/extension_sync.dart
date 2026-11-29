@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -311,7 +312,9 @@ class ExtensionSync {
   Future<ServerExtensionsReport> installFromServer(
     ExtensionSuggestions suggestions, {
     void Function(String step)? onStep,
+    void Function(int done, int total)? onProgress,
     bool syncAfter = true,
+    bool extensions = true,
   }) async {
     final sources = await localSources();
     final added = <String>[];
@@ -348,25 +351,42 @@ class ExtensionSync {
     };
     final installed = <String>[];
     final here = await _packagesHere(sources);
-    for (final extension in [...suggestions.onlyOnServer, ...lost.values]) {
-      if (here.contains(extension.package)) continue;
-      final package = byPackage[extension.package];
-      if (package == null) {
-        failed[extension.name] = 'Not in the stores on this iPhone.';
-        continue;
-      }
-      onStep?.call(extension.name);
-      try {
-        await sources.install(package);
-        installed.add(extension.name);
-      } on LocalSourceUntrustedException {
-        failed[extension.name] = "Its store didn't sign it.";
-      } catch (error) {
-        failed[extension.name] = '$error';
+    final toInstall = [
+      if (extensions)
+        for (final extension in [...suggestions.onlyOnServer, ...lost.values])
+          if (!here.contains(extension.package)) extension,
+    ];
+    var done = 0;
+    onProgress?.call(done, toInstall.length);
+    // A few at a time: each APK downloads, is checked and is translated by
+    // the runtime, and one at a time took minutes for a dozen.
+    var next = 0;
+    Future<void> worker() async {
+      while (next < toInstall.length) {
+        final extension = toInstall[next++];
+        final package = byPackage[extension.package];
+        if (package == null) {
+          failed[extension.name] = 'Not in the stores on this iPhone.';
+        } else {
+          onStep?.call(extension.name);
+          try {
+            await sources.install(package);
+            installed.add(extension.name);
+          } on LocalSourceUntrustedException {
+            failed[extension.name] = "Its store didn't sign it.";
+          } catch (error) {
+            failed[extension.name] = '$error';
+          }
+        }
+        onProgress?.call(++done, toInstall.length);
       }
     }
+
+    await Future.wait([
+      for (var i = 0; i < math.min(3, toInstall.length); i++) worker(),
+    ]);
     // The server lost these; it reads their series again once it has them.
-    if (lost.isNotEmpty) {
+    if (extensions && lost.isNotEmpty) {
       try {
         final backend = await _backend();
         for (final package in lost.keys) {

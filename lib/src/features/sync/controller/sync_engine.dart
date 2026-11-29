@@ -216,6 +216,11 @@ class SyncEngine {
       onStatus?.call(const SyncOff());
       return const SyncReport(SyncOutcome.skipped);
     }
+    // The reader chose not to keep the library on this iPhone: the server's
+    // screens show it, and nothing is copied here.
+    if (!_store.keeps(KeepOnIphone.library)) {
+      return const SyncReport(SyncOutcome.skipped);
+    }
     final now = _clock();
     if (!manual && _retryAt != null && now.isBefore(_retryAt!)) {
       return const SyncReport(SyncOutcome.skipped);

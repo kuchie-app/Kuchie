@@ -12,6 +12,7 @@ import '../data/sync_journal.dart';
 import '../data/sync_state_store.dart';
 import '../domain/sync_change.dart';
 import 'server_chapter_pages.dart';
+import 'server_mode.dart';
 import 'sync_background.dart';
 import 'sync_engine_provider.dart';
 
@@ -89,6 +90,8 @@ class SyncDisconnect {
       // Nothing was scheduled.
     }
     _ref.invalidate(syncEngineProvider);
+    // Back to the Local library, with what was kept on this iPhone.
+    _ref.read(serverModeProvider.notifier).refresh();
   }
 
   /// Queues [chapters] for saving here from the server, then disconnects

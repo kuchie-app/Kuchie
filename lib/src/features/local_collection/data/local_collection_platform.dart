@@ -1,16 +1,17 @@
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// Where the Local library is the app's one collection (Kuchie 2.0): the
-/// iOS app, which embeds the Mihon runtime. A Suwayomi server is only ever
-/// a sync target there. Other platforms keep the Server collection until
-/// they get a Local runtime.
+import '../../sync/controller/server_mode.dart';
+
+/// Where the Local library exists: the iOS app, which embeds the Mihon
+/// runtime. A connected Suwayomi server shows its own screens there too
+/// (Kuchie 2.1). Other platforms have only the Server collection.
 bool get supportsLocalCollection =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 /// Whether the Server collection's runtime (session startup, endpoint
-/// resolver, offline storage) runs: never on iOS, where Sync has its own
-/// light client (design 4.5).
+/// resolver, offline storage) and screens run: always where Local isn't
+/// supported; on iOS while a connected server answers ([serverModeProvider]).
 final serverCollectionRuntimeEnabledProvider = Provider<bool>(
-  (ref) => !supportsLocalCollection,
+  (ref) => !supportsLocalCollection || ref.watch(serverModeProvider),
 );

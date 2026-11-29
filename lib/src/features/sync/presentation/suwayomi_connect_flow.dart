@@ -12,12 +12,11 @@ import '../../security/security_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../controller/connect_analysis.dart';
 import '../controller/extension_sync.dart';
-import '../controller/sync_controller.dart';
+import '../controller/server_mirror.dart';
+import '../controller/server_mode.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
-import '../domain/diagram/sync_methods.dart';
-import '../domain/diagram/sync_scene.dart';
-import 'diagram/sync_diagram.dart';
+import 'sync_step_list.dart';
 
 /// Opens the Suwayomi connect flow; it returns the saved choice.
 Future<ConnectChoice?> openSuwayomiConnect(BuildContext context) =>
@@ -54,7 +53,7 @@ const syncServerStepHost = ServerStepHost(
   signedIn: _syncSignedIn,
 );
 
-enum _Step { server, analysis, installing, saved }
+enum _Step { server, analysis, progress }
 
 /// Connecting Suwayomi (design 3.3): address, sign-in, then an analysis that
 /// writes nothing and ends in a report. The final button saves what the
@@ -76,8 +75,13 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   String? _activity;
   ConnectChoice _choice = ConnectChoice.merge;
   ConnectChoice? _saved;
-  String? _installingName;
-  ServerExtensionsReport? _installed;
+  ConnectAnalysis? _analysis;
+
+  /// What stays on this iPhone for when the server can't be reached.
+  final _keep = {
+    for (final kind in KeepOnIphone.values)
+      if (kind.byDefault) kind,
+  };
 
   @override
   void initState() {
@@ -86,34 +90,34 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   }
 
   Future<void> _save(ConnectChoice choice, ConnectAnalysis analysis) async {
-    await ref.read(syncStateStoreProvider).setConnectChoice(choice);
-    // The server's extensions first, so the first sync brings in every
-    // series it can read (design 3.5: both sides read the same series).
-    if (analysis.extensions case final extensions?
-        when analysis.toInstall.isNotEmpty) {
-      if (mounted) setState(() => _step = _Step.installing);
-      try {
-        _installed = await ref
-            .read(extensionSyncProvider)
-            .installFromServer(
-              extensions,
-              syncAfter: false,
-              onStep: (name) {
-                if (mounted) setState(() => _installingName = name);
-              },
-            );
-      } catch (error) {
-        _installed = ServerExtensionsReport(failed: {'': '$error'});
-      }
-      ref.invalidate(extensionSuggestionsProvider);
+    final store = ref.read(syncStateStoreProvider);
+    // The server's screens open when the reader leaves this flow.
+    await store.setServerUi(false);
+    for (final kind in KeepOnIphone.values) {
+      await store.setKeeps(kind, _keep.contains(kind));
     }
-    // The first sync runs in the background; the Sync page shows it.
-    unawaited(ref.read(syncControllerProvider.notifier).syncNow());
-    if (mounted) {
-      setState(() {
-        _saved = choice;
-        _step = _Step.saved;
-      });
+    await store.setConnectChoice(choice);
+    if (!mounted) return;
+    setState(() {
+      _saved = choice;
+      _analysis = analysis;
+      _step = _Step.progress;
+    });
+    // Copies what was chosen in the background; the server library opens
+    // at once.
+    unawaited(ref.read(serverMirrorProvider).start());
+  }
+
+  Future<void> _openServer() async {
+    ref.invalidate(extensionSuggestionsProvider);
+    await ref.read(syncStateStoreProvider).setServerUi(true);
+    if (!mounted) return;
+    final navigator = Navigator.of(context);
+    // The app moves to the server's screens; this page goes with the old
+    // stack.
+    ref.read(serverModeProvider.notifier).refresh();
+    if (!ref.read(serverModeProvider) && navigator.canPop()) {
+      navigator.pop(_saved);
     }
   }
 
@@ -127,15 +131,16 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
           _Step.server => _serverStep(context),
           _Step.analysis => _AnalysisStep(
             choice: _choice,
+            keep: _keep,
+            onKeep: (kind, keep) =>
+                setState(() => keep ? _keep.add(kind) : _keep.remove(kind)),
             onChoice: (choice) => setState(() => _choice = choice),
             onSave: _save,
             onSignInAgain: () => setState(() => _step = _Step.server),
           ),
-          _Step.installing => _InstallingStep(name: _installingName),
-          _Step.saved => _SavedStep(
-            choice: _saved!,
-            installed: _installed,
-            onDone: () => Navigator.of(context).pop(_saved),
+          _Step.progress => ConnectProgress(
+            analysis: _analysis!,
+            onOpen: () => unawaited(_openServer()),
           ),
         },
       ),
@@ -175,12 +180,16 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
 class _AnalysisStep extends ConsumerWidget {
   const _AnalysisStep({
     required this.choice,
+    required this.keep,
+    required this.onKeep,
     required this.onChoice,
     required this.onSave,
     required this.onSignInAgain,
   });
 
   final ConnectChoice choice;
+  final Set<KeepOnIphone> keep;
+  final void Function(KeepOnIphone kind, bool keep) onKeep;
   final ValueChanged<ConnectChoice> onChoice;
   final void Function(ConnectChoice choice, ConnectAnalysis analysis) onSave;
   final VoidCallback onSignInAgain;
@@ -193,25 +202,27 @@ class _AnalysisStep extends ConsumerWidget {
       loading: () => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SyncDiagram(
-            scene: sceneFor(suwayomiMethod, SyncStatusKind.analyzing),
-          ),
-          Text(
-            localText(context, 'Checking the server…', 'Memeriksa server…'),
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            localText(
-              context,
-              'Comparing the library on this iPhone with the one on the '
-                  'server. Nothing changes yet.',
-              'Membandingkan library di iPhone dan di server. Belum ada yang '
-                  'diubah.',
-            ),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+          const SizedBox(height: 16),
+          SyncStepList(
+            steps: [
+              SyncStepView(
+                state: SyncStepState.done,
+                title: localText(context, 'Server answered', 'Server menjawab'),
+              ),
+              SyncStepView(
+                state: SyncStepState.running,
+                title: localText(
+                  context,
+                  'Comparing libraries',
+                  'Membandingkan library',
+                ),
+                detail: localText(
+                  context,
+                  'This iPhone and the server. Nothing changes yet.',
+                  'iPhone dan server. Belum ada yang diubah.',
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -259,6 +270,8 @@ class _AnalysisStep extends ConsumerWidget {
       data: (analysis) => ConnectReport(
         analysis: analysis,
         choice: choice,
+        keep: keep,
+        onKeep: onKeep,
         onChoice: onChoice,
         onSave: (choice) => onSave(choice, analysis),
       ),
@@ -274,10 +287,16 @@ class ConnectReport extends StatelessWidget {
     required this.choice,
     required this.onChoice,
     required this.onSave,
+    this.keep = const {},
+    this.onKeep,
   });
 
   final ConnectAnalysis analysis;
   final ConnectChoice choice;
+
+  /// What stays on this iPhone; null [onKeep] hides the choice.
+  final Set<KeepOnIphone> keep;
+  final void Function(KeepOnIphone kind, bool keep)? onKeep;
   final ValueChanged<ConnectChoice> onChoice;
   final ValueChanged<ConnectChoice> onSave;
 
@@ -339,9 +358,9 @@ class ConnectReport extends StatelessWidget {
         Text(body, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
         _Numbers(analysis: a),
-        if (a.toInstall.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _ExtensionsToInstall(analysis: a),
+        if (onKeep case final onKeep?) ...[
+          const SizedBox(height: 16),
+          _KeepOnIphone(analysis: a, keep: keep, onKeep: onKeep),
         ],
         if (implied == null) ...[
           const SizedBox(height: 16),
@@ -466,135 +485,257 @@ class _Numbers extends StatelessWidget {
   }
 }
 
-/// The server's extensions the first sync installs here, and why.
-class _ExtensionsToInstall extends StatelessWidget {
-  const _ExtensionsToInstall({required this.analysis});
+/// What stays on this iPhone while connected, for when the server can't
+/// be reached or is disconnected.
+class _KeepOnIphone extends StatelessWidget {
+  const _KeepOnIphone({
+    required this.analysis,
+    required this.keep,
+    required this.onKeep,
+  });
 
   final ConnectAnalysis analysis;
+  final Set<KeepOnIphone> keep;
+  final void Function(KeepOnIphone kind, bool keep) onKeep;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final extensions = analysis.toInstall;
-    final waiting = analysis.extensions?.seriesWaiting ?? 0;
-    return SettingsGroupCard(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.extension_outlined),
-          title: Text(
-            localText(
-              context,
-              'Also installs ${extensions.length} extensions from the server',
-              'Juga memasang ${extensions.length} extension dari server',
-            ),
-          ),
-          subtitle: Text(
-            '${localText(context, 'So this iPhone reads the same $waiting series as the server: ', 'Supaya iPhone ini bisa membaca $waiting series yang sama dengan server: ')}'
-            '${extensions.map((extension) => extension.name).join(', ')}.',
-            style: theme.textTheme.bodySmall,
-          ),
+    final extensions = analysis.toInstall.length;
+    (String, String) copy(KeepOnIphone kind) => switch (kind) {
+      KeepOnIphone.stores => (
+        localText(context, 'Extension stores', 'Store extension'),
+        localText(
+          context,
+          "The server's stores, to install extensions here.",
+          'Store milik server, untuk memasang extension di iPhone.',
         ),
-      ],
-    );
-  }
-}
-
-class _InstallingStep extends StatelessWidget {
-  const _InstallingStep({this.name});
-
-  final String? name;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+      ),
+      KeepOnIphone.extensions => (
+        localText(context, 'Extensions', 'Extension'),
+        extensions == 0
+            ? localText(
+                context,
+                'Read from the source without the server.',
+                'Membaca langsung dari source tanpa server.',
+              )
+            : localText(
+                context,
+                '$extensions to install, in the background. Read from the source without the server.',
+                '$extensions akan dipasang di latar belakang. Membaca langsung dari source tanpa server.',
+              ),
+      ),
+      KeepOnIphone.library => (
+        localText(context, 'Library & history', 'Library & riwayat'),
+        localText(
+          context,
+          'Library, categories, progress, history and bookmarks.',
+          'Library, kategori, progres, riwayat, dan bookmark.',
+        ),
+      ),
+      KeepOnIphone.downloads => (
+        localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
+        localText(
+          context,
+          "A copy of the server's downloads here. Uses storage.",
+          'Salinan unduhan server di iPhone. Memakai ruang penyimpanan.',
+        ),
+      ),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SyncDiagram(scene: sceneFor(suwayomiMethod, SyncStatusKind.analyzing)),
         Text(
-          localText(
-            context,
-            "Installing the server's extensions…",
-            'Memasang extension dari server…',
-          ),
+          localText(context, 'Keep on this iPhone', 'Simpan di iPhone'),
           style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: 4),
         Text(
-          name ?? '',
-          style: theme.textTheme.bodyMedium?.copyWith(
+          localText(
+            context,
+            "While connected you use the server's library. What you keep here stays usable when the server can't be reached or you disconnect.",
+            'Selama terhubung, Anda memakai library server. Yang disimpan di sini tetap bisa dipakai saat server tidak terjangkau atau koneksi diputus.',
+          ),
+          style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
+        ),
+        const SizedBox(height: 8),
+        SettingsGroupCard(
+          children: [
+            for (final kind in KeepOnIphone.values)
+              CheckboxListTile(
+                value: keep.contains(kind),
+                onChanged: (value) => onKeep(kind, value ?? false),
+                title: Text(copy(kind).$1),
+                subtitle: Text(copy(kind).$2),
+              ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _SavedStep extends StatelessWidget {
-  const _SavedStep({
-    required this.choice,
-    required this.onDone,
-    this.installed,
+/// Connected: what is ready and what is still being copied here, one row
+/// per step. The server library opens at once; copying goes on behind it.
+class ConnectProgress extends ConsumerWidget {
+  const ConnectProgress({
+    super.key,
+    required this.analysis,
+    required this.onOpen,
   });
 
-  final ConnectChoice choice;
-  final VoidCallback onDone;
-
-  /// What installing the server's extensions did, if it ran.
-  final ServerExtensionsReport? installed;
+  final ConnectAnalysis analysis;
+  final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 24),
-        Text(
-          localText(context, 'Sync started', 'Sinkronisasi dimulai'),
-          style: theme.textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          localText(
+    final mirror = ref.watch(serverMirrorProvider);
+    return ValueListenableBuilder<MirrorProgress>(
+      valueListenable: mirror.progress,
+      builder: (context, progress, _) {
+        SyncStepState state(MirrorStep step) => switch (step) {
+          MirrorStep.waiting => SyncStepState.waiting,
+          MirrorStep.running => SyncStepState.running,
+          MirrorStep.done => SyncStepState.done,
+          MirrorStep.failed => SyncStepState.failed,
+          MirrorStep.off => SyncStepState.skipped,
+        };
+        final extensionsDetail = switch (progress.extensions) {
+          MirrorStep.off => localText(
             context,
-            'First sync: ${_choiceTitle(context, choice).toLowerCase()}. '
-                'It runs in the background; the Sync page shows how it goes.',
-            'Sync pertama: ${_choiceTitle(context, choice).toLowerCase()}. '
-                'Berjalan di latar belakang; halaman Sinkronisasi '
-                'menampilkan prosesnya.',
+            'Not kept on this iPhone',
+            'Tidak disimpan di iPhone',
           ),
-          style: theme.textTheme.bodyMedium,
-        ),
-        if (installed case final report?) ...[
-          const SizedBox(height: 12),
-          Text(
-            report.failed.isEmpty
-                ? localText(
+          MirrorStep.done when progress.extensionsTotal == 0 => localText(
+            context,
+            'Already the same as the server',
+            'Sudah sama dengan server',
+          ),
+          MirrorStep.done => [
+            localText(
+              context,
+              '${progress.extensionsDone - progress.extensionsFailed.length} installed',
+              '${progress.extensionsDone - progress.extensionsFailed.length} terpasang',
+            ),
+            if (progress.extensionsFailed.isNotEmpty)
+              localText(
+                context,
+                'not installed: ${progress.extensionsFailed.join(', ')}',
+                'tidak terpasang: ${progress.extensionsFailed.join(', ')}',
+              ),
+          ].join(' · '),
+          MirrorStep.failed => localText(
+            context,
+            'Will try again on the next sync',
+            'Dicoba lagi pada sync berikutnya',
+          ),
+          _ when progress.extensionsTotal > 0 => [
+            localText(
+              context,
+              '${progress.extensionsDone} of ${progress.extensionsTotal}',
+              '${progress.extensionsDone} dari ${progress.extensionsTotal}',
+            ),
+            ?progress.extensionName,
+          ].join(' · '),
+          _ => localText(context, 'Checking stores…', 'Memeriksa store…'),
+        };
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 16),
+            SyncStepList(
+              steps: [
+                SyncStepView(
+                  state: SyncStepState.done,
+                  title: localText(context, 'Connected', 'Terhubung'),
+                  detail: analysis.serverAddress,
+                ),
+                SyncStepView(
+                  state: SyncStepState.done,
+                  title: localText(
                     context,
-                    '${report.installed.length} extensions installed from the server.',
-                    '${report.installed.length} extension dari server terpasang.',
-                  )
-                : localText(
-                    context,
-                    '${report.installed.length} extensions installed. Not installed: '
-                        '${report.failed.keys.where((name) => name.isNotEmpty).join(', ')}. '
-                        'Their series are read through the server until they are.',
-                    '${report.installed.length} extension terpasang. Tidak terpasang: '
-                        '${report.failed.keys.where((name) => name.isNotEmpty).join(', ')}. '
-                        'Series-nya dibaca lewat server sampai extension-nya terpasang.',
+                    'Server library ready',
+                    'Library server siap',
                   ),
-            style: theme.textTheme.bodyMedium,
-          ),
-        ],
-        const SizedBox(height: 24),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: onDone,
-          child: Text(localText(context, 'Done', 'Selesai')),
-        ),
-      ],
+                  detail: localText(
+                    context,
+                    '${analysis.remoteCount} series',
+                    '${analysis.remoteCount} series',
+                  ),
+                ),
+                SyncStepView(
+                  state: state(progress.library),
+                  title: localText(
+                    context,
+                    'Library & history on this iPhone',
+                    'Library & riwayat di iPhone',
+                  ),
+                  detail: switch (progress.library) {
+                    MirrorStep.off => localText(
+                      context,
+                      'Not kept on this iPhone',
+                      'Tidak disimpan di iPhone',
+                    ),
+                    MirrorStep.done => localText(
+                      context,
+                      '${progress.librarySeries} series copied',
+                      '${progress.librarySeries} series tersalin',
+                    ),
+                    MirrorStep.failed => localText(
+                      context,
+                      'Will try again on the next sync',
+                      'Dicoba lagi pada sync berikutnya',
+                    ),
+                    _ => localText(context, 'Copying…', 'Menyalin…'),
+                  },
+                ),
+                SyncStepView(
+                  state: state(progress.extensions),
+                  title: localText(
+                    context,
+                    'Extensions on this iPhone',
+                    'Extension di iPhone',
+                  ),
+                  detail: extensionsDetail,
+                  progress:
+                      progress.extensions == MirrorStep.running &&
+                          progress.extensionsTotal > 0
+                      ? progress.extensionsDone / progress.extensionsTotal
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              localText(
+                context,
+                'Copying goes on in the background; the server library is ready now.',
+                'Penyalinan berjalan di latar belakang; library server sudah bisa dibuka sekarang.',
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 20),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: onOpen,
+              child: Text(
+                localText(
+                  context,
+                  'Open the server library',
+                  'Buka library server',
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
