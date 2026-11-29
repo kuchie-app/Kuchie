@@ -5,6 +5,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_platform.dart';
 import 'package:kuchie/src/features/onboarding/data/onboarding_complete.dart';
 import 'package:kuchie/src/features/onboarding/presentation/onboarding_screen.dart';
+import 'package:kuchie/src/features/sync/controller/server_mode.dart';
+import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,24 +16,50 @@ import 'package:shared_preferences/shared_preferences.dart';
 // iPhone, and a Suwayomi server can join through Sync.
 
 void main() {
-  test('the Server runtime runs only where Local is not supported', () {
-    final container = ProviderContainer();
-    addTearDown(container.dispose);
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    try {
-      expect(container.read(serverCollectionRuntimeEnabledProvider), isFalse);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-    final android = ProviderContainer();
-    addTearDown(android.dispose);
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    try {
-      expect(android.read(serverCollectionRuntimeEnabledProvider), isTrue);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+  test(
+    'on iOS the Server screens run while a connected server answers',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'onboardingComplete': true,
+        SyncStateStore.connectChoiceKey: 'useServer',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        expect(container.read(serverCollectionRuntimeEnabledProvider), isTrue);
+        final mode = container.read(serverModeProvider.notifier);
+        // Away from home: the Local library.
+        mode.setAway(true);
+        expect(container.read(serverCollectionRuntimeEnabledProvider), isFalse);
+        mode.setAway(false);
+        expect(container.read(serverCollectionRuntimeEnabledProvider), isTrue);
+        // Sync turned off: the Local library too.
+        await SyncStateStore(prefs).setPaused(true);
+        mode.refresh();
+        expect(container.read(serverCollectionRuntimeEnabledProvider), isFalse);
+        // No server at all.
+        await SyncStateStore(prefs).forgetServer();
+        mode.refresh();
+        expect(container.read(serverCollectionRuntimeEnabledProvider), isFalse);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+      final android = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(android.dispose);
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      try {
+        expect(android.read(serverCollectionRuntimeEnabledProvider), isTrue);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    },
+  );
 
   Future<SharedPreferences> pumpWelcome(WidgetTester tester) async {
     tester.view.devicePixelRatio = 1;

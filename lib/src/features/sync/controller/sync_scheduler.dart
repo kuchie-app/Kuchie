@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import 'server_mirror.dart';
 import 'server_transfers.dart';
 import 'sync_background.dart';
 import 'sync_engine.dart';
@@ -22,6 +23,7 @@ class SyncScheduler {
     this.readDelay = const Duration(seconds: 10),
     Future<void> Function(bool enabled)? background,
     this.transfers,
+    this.afterSync,
   }) : _connectivity = connectivity,
        _clock = clock ?? DateTime.now,
        _background = background;
@@ -35,6 +37,9 @@ class SyncScheduler {
 
   /// Server downloads and moves, checked with every cycle.
   final ServerTransfers? transfers;
+
+  /// Runs after each cycle: keeps the copy on this iPhone current.
+  final Future<void> Function()? afterSync;
 
   StreamSubscription<List<ConnectivityResult>>? _network;
   bool? _online;
@@ -104,6 +109,7 @@ class SyncScheduler {
       engine.sync().then((_) async {
         await syncSettingsChanged();
         await transfers?.run().catchError((Object _) {});
+        await afterSync?.call().catchError((Object _) {});
       }),
     );
   }
@@ -120,6 +126,7 @@ final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
     connectivity: Connectivity().onConnectivityChanged,
     background: scheduleBackgroundSync,
     transfers: ref.watch(serverTransfersProvider),
+    afterSync: () => ref.read(serverMirrorProvider).maintain(),
   );
   final lifecycle = AppLifecycleListener(
     onShow: scheduler.appShown,

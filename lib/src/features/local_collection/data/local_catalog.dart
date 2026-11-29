@@ -387,6 +387,9 @@ class LocalCatalog {
     final database = _CatalogDatabase(
       NativeDatabase.createInBackground(
         File(p.join(_root.path, 'catalog.sqlite')),
+        // Background sync runs in its own isolate: wait for its lock instead
+        // of failing a commit.
+        setup: (database) => database.execute('PRAGMA busy_timeout = 10000'),
       ),
     );
     try {

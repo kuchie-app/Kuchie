@@ -2,6 +2,22 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.1.0] - 2026-11-29
+
+Connected to a Suwayomi server, Kuchie works as Kuchie 1.2.1's Server collection did again; without one, as its Local collection.
+
+### Server mode
+- While a Suwayomi server is connected and answers, the app shows the server's own screens, as in 1.2.1: its library with every filter, sort, display and group option, Updates read from the server at once, Browse with global search, the server's downloads, history, trackers and settings.
+- Away from home, with sync turned off, or after disconnecting, the app switches to the Local library on this iPhone, and back when the server answers again.
+- **Keep on this iPhone**: when connecting, choose what stays usable without the server: extension stores, extensions, library & history (on by default), and downloaded chapters (off). Kept on this iPhone continuously while connected.
+
+### Faster
+- Connecting shows each step as it goes (server, library, extensions with a count) and opens the server library at once; copying goes on in the background. On a library of 909 series: library and history in about 30 seconds, 17 extensions in about 35 seconds (three at a time), covers eight at a time.
+- The Local library waits for a busy database instead of failing a sync.
+
+### Still untested
+- Background sync on a device, servers that require a login, tracker sign-in (OAuth) and the server's Live Activity.
+
 ## [2.0.1] - 2026-11-28
 
 Connecting to a server now brings in its whole library. See [Sync with Suwayomi](docs/sync.md).

@@ -73,20 +73,30 @@ Future<void> fetchServerCovers({
   try {
     final sent = await headers();
     final base = Uri.parse(baseUrl);
-    for (final entry in series) {
-      if (local.keptCover(entry.seriesId) != null) continue;
-      try {
-        final response = await client
-            .get(base.resolve(entry.thumbnailUrl), headers: sent)
-            .timeout(const Duration(seconds: 20));
-        final type = response.headers['content-type'] ?? '';
-        if (response.statusCode == 200 && type.startsWith('image/')) {
-          await local.saveSourceCover(entry.seriesId, response.bodyBytes);
+    final missing = [
+      for (final entry in series)
+        if (local.keptCover(entry.seriesId) == null) entry,
+    ];
+    // Eight at a time: one by one, a library of a thousand took minutes.
+    var next = 0;
+    Future<void> worker() async {
+      while (next < missing.length) {
+        final entry = missing[next++];
+        try {
+          final response = await client
+              .get(base.resolve(entry.thumbnailUrl), headers: sent)
+              .timeout(const Duration(seconds: 20));
+          final type = response.headers['content-type'] ?? '';
+          if (response.statusCode == 200 && type.startsWith('image/')) {
+            await local.saveSourceCover(entry.seriesId, response.bodyBytes);
+          }
+        } catch (_) {
+          // The library shows the placeholder; opening the series fetches it.
         }
-      } catch (_) {
-        // The library shows the placeholder; opening the series fetches it.
       }
     }
+
+    await Future.wait([for (var i = 0; i < 8; i++) worker()]);
   } finally {
     client.close();
   }

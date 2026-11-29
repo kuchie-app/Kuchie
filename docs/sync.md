@@ -1,5 +1,7 @@
 # Sync with Suwayomi
 
+> From Kuchie 2.1, a connected server that answers shows its own screens, as Kuchie 1.2.1's Server collection did. What you chose to keep on this iPhone (extension stores, extensions, library & history, downloaded chapters) stays in the Local library, which opens away from home, with sync off, or after disconnecting.
+
 Kuchie keeps your library on your iPhone. If you run a [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) server, Sync keeps it and the iPhone alike: what you read on one shows up on the other, and on anything else that uses the server, such as its WebUI.
 
 Your iPhone stays the source of truth. Kuchie works fully without the server; while it can't be reached, your changes wait and go out when it's back.

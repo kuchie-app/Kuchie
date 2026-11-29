@@ -30,6 +30,8 @@ import 'features/settings/presentation/appearance/widgets/liquid_glass/liquid_gl
 import 'features/settings/presentation/general/widgets/force_portrait_tile.dart';
 import 'features/settings/presentation/incognito/incognito_mode.dart';
 import 'features/settings/widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
+import 'features/sync/controller/server_mode.dart';
+import 'features/sync/controller/sync_scheduler.dart';
 import 'global_providers/global_providers.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'routes/router_config.dart';
@@ -63,6 +65,24 @@ class KuchieApp extends HookConsumerWidget {
     );
     final routes = ref.watch(routerConfigProvider);
     final serverEnabled = ref.watch(serverCollectionRuntimeEnabledProvider);
+
+    // iOS (Kuchie 2.1): a connected server that answers shows its own
+    // screens; away from home, or with sync off, the Local library.
+    useEffect(() {
+      if (!supportsLocalCollection) return null;
+      ref.read(serverAwayWatcherProvider).start();
+      // Sync runs whichever screens show: the server's or the Local ones.
+      ref.read(syncSchedulerProvider).start();
+      return null;
+    }, const []);
+    ref.listen<bool>(serverCollectionRuntimeEnabledProvider, (previous, next) {
+      if (!supportsLocalCollection || previous == next) return;
+      routes.go(
+        next
+            ? const LibraryRoute(categoryId: 0).location
+            : localCollectionLocation(),
+      );
+    });
 
     // Initialization also drains a cold-start notification tap; Android settings are required.
     useEffect(() {

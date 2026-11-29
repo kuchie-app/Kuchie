@@ -25,11 +25,13 @@ import '../../../account/data/account_providers.dart';
 import '../../../account/presentation/sign_out_action.dart';
 import '../../../auth/data/auth_session_status.dart';
 import '../../../auth/data/auth_state.dart';
+import '../../../local_collection/data/local_collection_platform.dart';
 import '../../../local_collection/presentation/local_settings.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
 import '../../../security/security_settings_screen.dart';
+import '../../../sync/presentation/sync_settings_screen.dart';
 import '../../data/server_connection/server_port.dart';
 import '../../data/server_connection/server_url.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
@@ -217,10 +219,14 @@ class MoreScreen extends ConsumerWidget {
                       context.l10n.reader,
                       () => const ReaderSettingsRoute().push(context),
                     ),
+                    // iOS: Kuchie's own Sync page (pause, disconnect, what
+                    // stays on this iPhone); elsewhere the server's sync.
                     routeRow(
                       FluentIcons.cloud_sync_24_regular,
                       context.l10n.sync,
-                      () => const SyncRoute().push(context),
+                      supportsLocalCollection
+                          ? () => openSyncSettings(context)
+                          : () => const SyncRoute().push(context),
                     ),
                     routeRow(
                       FluentIcons.arrow_sync_24_regular,

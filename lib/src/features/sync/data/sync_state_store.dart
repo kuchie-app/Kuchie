@@ -17,6 +17,22 @@ enum SyncDataKind {
   String get preferenceKey => 'sync.prefs.$name';
 }
 
+/// What a server connection keeps on this iPhone, for when the server
+/// can't be reached or is disconnected (Kuchie 2.1).
+enum KeepOnIphone {
+  stores(true),
+  extensions(true),
+  library(true),
+  downloads(false);
+
+  const KeepOnIphone(this.byDefault);
+
+  /// Ticked when connecting.
+  final bool byDefault;
+
+  String get preferenceKey => 'sync.keep.$name';
+}
+
 /// What the first sync does with two different libraries (design 3.3).
 enum ConnectChoice {
   /// Keep everything from both.
@@ -58,6 +74,7 @@ class SyncStateStore {
   static const disconnectAfterSavingKey = 'sync.disconnectAfterSaving';
   static const pausedKey = 'sync.paused';
   static const storesRefreshedAtKey = 'sync.storesRefreshedAt';
+  static const serverUiKey = 'sync.serverUi';
 
   /// Cycles the sync log keeps (design 3.2, Advanced → Sync log).
   static const logLength = 200;
@@ -76,6 +93,11 @@ class SyncStateStore {
     moveSuggestedKey,
     disconnectAfterSavingKey,
     pausedKey,
+    serverUiKey,
+    'sync.keep.stores',
+    'sync.keep.extensions',
+    'sync.keep.library',
+    'sync.keep.downloads',
   ];
 
   SyncMethod get method => SyncMethod.fromName(_prefs.getString(methodKey));
@@ -86,6 +108,20 @@ class SyncStateStore {
 
   Future<void> setPaused(bool paused) =>
       paused ? _prefs.setBool(pausedKey, true) : _prefs.remove(pausedKey);
+
+  /// Whether the app shows the server's own screens (Kuchie 1.2.1's Server
+  /// collection) while connected. Off while connecting, until the flow
+  /// opens the server library; on for servers connected before 2.1.
+  bool get serverUi => _prefs.getBool(serverUiKey) ?? true;
+
+  Future<void> setServerUi(bool on) => _prefs.setBool(serverUiKey, on);
+
+  /// Whether [kind] is kept on this iPhone while connected.
+  bool keeps(KeepOnIphone kind) =>
+      _prefs.getBool(kind.preferenceKey) ?? kind.byDefault;
+
+  Future<void> setKeeps(KeepOnIphone kind, bool keep) =>
+      _prefs.setBool(kind.preferenceKey, keep);
 
   /// When the extension stores here were last read again for source ids.
   DateTime? get storesRefreshedAt =>
