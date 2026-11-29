@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_catalog.dart';
@@ -53,6 +55,8 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   List<LocalSeries> library, {
   LocalUpdateBaseline? baseline,
   Future<Set<String>> Function(String seriesId)? readChapters,
+  void Function(int checked, int total)? onProgress,
+  void Function(LocalMangaUpdate update)? onUpdate,
 }) async {
   final books = library.where((book) => book.inLibrary).toList();
   if (books.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
@@ -136,7 +140,14 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
           return null;
         }),
     ]);
-    updates.addAll(batch.nonNulls);
+    for (final update in batch.nonNulls) {
+      updates.add(update);
+      onUpdate?.call(update);
+    }
+    onProgress?.call(
+      math.min(offset + concurrency, books.length),
+      books.length,
+    );
   }
   return (items: updates, failed: failed);
 }

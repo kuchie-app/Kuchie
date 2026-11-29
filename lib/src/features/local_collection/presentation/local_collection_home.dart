@@ -46,8 +46,11 @@ import '../../sync/controller/server_chapter_pages.dart';
 import '../../sync/controller/sync_controller.dart';
 import '../../sync/controller/sync_disconnect.dart';
 import '../../sync/controller/sync_scheduler.dart';
+import '../../sync/data/suwayomi/suwayomi_identity.dart';
 import '../../sync/domain/sync_status.dart';
+import '../../sync/presentation/extension_suggestions.dart';
 import '../../sync/presentation/server_downloads_section.dart';
+import '../../sync/presentation/server_only_series_screen.dart';
 import '../../sync/presentation/suwayomi_connect_flow.dart';
 import '../../sync/presentation/sync_settings_screen.dart';
 import '../../sync/presentation/sync_status_icon.dart';
@@ -184,6 +187,8 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
 
   @override
   void dispose() {
+    unawaited(_coverAdded?.cancel());
+    _coverRepaint?.cancel();
     _bound?.downloads.completed.removeListener(_refresh);
     _bound?.downloads.removeListener(_onQueue);
     _query.dispose();
@@ -191,11 +196,25 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
     super.dispose();
   }
 
+  StreamSubscription<void>? _coverAdded;
+  Timer? _coverRepaint;
+
+  /// Bumped by Refresh on Updates, so it checks the sources again.
+  int _updatesRefresh = 0;
+
   void _bind(LocalCollectionServices services) {
     if (identical(_bound, services)) return;
     _bound?.downloads.completed.removeListener(_refresh);
     _bound?.downloads.removeListener(_onQueue);
     _bound = services;
+    // Covers sync keeps arrive one by one; repaint at most once a second.
+    unawaited(_coverAdded?.cancel());
+    _coverAdded = services.catalog.keptCoverAdded.listen((_) {
+      _coverRepaint ??= Timer(const Duration(seconds: 1), () {
+        _coverRepaint = null;
+        if (mounted) setState(() {});
+      });
+    });
     // Save for offline takes a chapter the sync server has from there.
     services.downloads.serverPages = ref.read(serverChapterPagesProvider);
     services.downloads.addListener(_onQueue);
@@ -498,7 +517,10 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
                     symbol: 'arrow.clockwise',
                     label: l10n.refresh,
                     fallbackIcon: Icons.refresh,
-                    onPressed: _refresh,
+                    onPressed: () {
+                      _updatesRefresh++;
+                      _refresh();
+                    },
                   ),
               ],
             ),
@@ -554,7 +576,11 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
               final books = snapshot.requireData;
               return switch (_tab) {
                 0 => _libraryPage(services, books),
-                1 => _LocalUpdates(services: services, library: books),
+                1 => _LocalUpdates(
+                  services: services,
+                  library: books,
+                  refreshRequest: _updatesRefresh,
+                ),
                 _ => _history(services, books),
               };
             },
@@ -639,47 +665,58 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
               icon: Icons.search_off,
               title: context.l10n.noResultFound,
             )
-          : _LocalEmpty(
-              icon: Icons.auto_stories_outlined,
-              illustration: const KuchieMotionReveal(
-                child: KuchieCharacterMotion(
-                  phase: KuchieCharacterPhase.empty,
-                  width: 124,
-                  play: false,
-                ),
-              ),
-              title: localText(
-                context,
-                'Your local library is empty',
-                'Perpustakaan lokal masih kosong',
-              ),
-              message: localText(
-                context,
-                'Import manga from Files or add a source to save chapters to this iPhone.',
-                'Impor manga dari File atau tambah sumber untuk menyimpan chapter ke iPhone ini.',
-              ),
-              actions: [
-                FilledButton.icon(
-                  onPressed: _importing
-                      ? null
-                      : () => _import(services.catalog),
-                  icon: _importing
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.folder_open_outlined),
-                  label: Text(
-                    localText(context, 'Import manga', 'Impor manga'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() {
-                    _tab = 2;
-                    _showExtensions = true;
-                  }),
-                  child: Text(
-                    localText(context, 'Add a source', 'Tambah sumber'),
+          : Column(
+              children: [
+                // Connected but nothing readable here yet: the server's
+                // series wait for their extensions.
+                const ServerLibraryWaitingCard(),
+                Expanded(
+                  child: _LocalEmpty(
+                    icon: Icons.auto_stories_outlined,
+                    illustration: const KuchieMotionReveal(
+                      child: KuchieCharacterMotion(
+                        phase: KuchieCharacterPhase.empty,
+                        width: 124,
+                        play: false,
+                      ),
+                    ),
+                    title: localText(
+                      context,
+                      'Your local library is empty',
+                      'Perpustakaan lokal masih kosong',
+                    ),
+                    message: localText(
+                      context,
+                      'Import manga from Files or add a source to save chapters to this iPhone.',
+                      'Impor manga dari File atau tambah sumber untuk menyimpan chapter ke iPhone ini.',
+                    ),
+                    actions: [
+                      FilledButton.icon(
+                        onPressed: _importing
+                            ? null
+                            : () => _import(services.catalog),
+                        icon: _importing
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.folder_open_outlined),
+                        label: Text(
+                          localText(context, 'Import manga', 'Impor manga'),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _tab = 2;
+                          _showExtensions = true;
+                        }),
+                        child: Text(
+                          localText(context, 'Add a source', 'Tambah sumber'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -748,6 +785,10 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
     LocalCollectionServices services,
     LocalSeries book,
   ) async {
+    // No extension here reads it: its page comes from the sync server.
+    if (isServerOnlySeriesId(book.id)) {
+      return (closed: openServerOnlySeries(context, services, book));
+    }
     final sources = services.sources;
     final reference = localSeriesReference(sources, book);
     ({LocalExtension extension, LocalSourceManga manga})? selection;
@@ -813,6 +854,16 @@ class _LocalCollectionHomeState extends ConsumerState<LocalCollectionHome> {
         // take a while when the runtime is still starting.
         final opening = _showOpening(context);
         try {
+          if (isServerOnlySeriesId(entry.book.id)) {
+            opening.remove();
+            await openServerOnlyHistoryChapter(
+              context,
+              services,
+              series: entry.book,
+              chapterId: entry.chapter.id,
+            );
+            return;
+          }
           await openRemoteLocalChapter(
             context,
             services,
@@ -1538,7 +1589,10 @@ class _LocalBooksState extends State<_LocalBooks> {
                       ),
                       subtitle: Text(
                         [
-                          ?book.source?.sourceName,
+                          if (isServerOnlySeriesId(book.id))
+                            localText(context, 'Needs server', 'Butuh server')
+                          else
+                            ?book.source?.sourceName,
                           if (book.chapters.isNotEmpty)
                             localText(
                               context,
@@ -1586,20 +1640,33 @@ class _LocalBooksState extends State<_LocalBooks> {
                       key: ValueKey(book.id),
                       fit: StackFit.expand,
                       children: [
-                        MangaCoverGridTile(
-                          titleOverride: book.title,
-                          coverImage: _cover(book),
-                          fallbackCoverImage: pageImage,
-                          badgeCountOverride: preferences.unreadBadges.value
-                              ? _unread(book)
-                              : 0,
-                          showDarkOverlay: false,
-                          outlineOnCovers: true,
-                          borderRadius: glass
-                              ? const BorderRadius.all(Radius.circular(18))
-                              : null,
-                          onPressed: () => widget.onOpen(book),
+                        // A "Needs server" series is dimmed: only the
+                        // server reads it (design 3.5).
+                        Opacity(
+                          opacity: isServerOnlySeriesId(book.id) ? 0.55 : 1,
+                          child: MangaCoverGridTile(
+                            titleOverride: book.title,
+                            coverImage: _cover(book),
+                            fallbackCoverImage: pageImage,
+                            badgeCountOverride: preferences.unreadBadges.value
+                                ? _unread(book)
+                                : 0,
+                            showDarkOverlay: false,
+                            outlineOnCovers: true,
+                            borderRadius: glass
+                                ? const BorderRadius.all(Radius.circular(18))
+                                : null,
+                            onPressed: () => widget.onOpen(book),
+                          ),
                         ),
+                        if (isServerOnlySeriesId(book.id))
+                          const Positioned(
+                            top: 8,
+                            left: 8,
+                            child: IgnorePointer(
+                              child: ServerOnlyBadge(compact: true),
+                            ),
+                          ),
                         // Saved chapters, beside the unread count as in
                         // Tachimanga.
                         if (preferences.downloadedBadges.value && saved > 0)
@@ -2137,37 +2204,119 @@ class _QueueRow extends StatelessWidget {
   }
 }
 
+typedef _UpdatesResult = ({List<LocalMangaUpdate> items, int failed});
+
+/// The last Updates check, kept while Kuchie runs. A check asks the source
+/// of every library title (hundreds with a synced library), so opening the
+/// tab again, or the Library refreshing after a sync, reuses it.
+({DateTime at, Set<String> ids, Future<_UpdatesResult> result})? _lastUpdates;
+
+/// The running check's progress and what it found so far, shared by every
+/// Updates page that opens while it runs.
+final _updatesProgress = ValueNotifier<(int, int)?>(null);
+final _updatesPartial = ValueNotifier<List<LocalMangaUpdate>>(const []);
+
+/// How long a check is reused before opening Updates checks again.
+const _updatesFresh = Duration(hours: 3);
+
+Set<String> _libraryIds(List<LocalSeries> library) => {
+  for (final book in library)
+    if (book.inLibrary) book.id,
+};
+
 class _LocalUpdates extends StatefulWidget {
-  const _LocalUpdates({required this.services, required this.library});
+  const _LocalUpdates({
+    required this.services,
+    required this.library,
+    this.refreshRequest = 0,
+  });
 
   final LocalCollectionServices services;
   final List<LocalSeries> library;
+
+  /// Bumped by the toolbar's Refresh: checks again even when fresh.
+  final int refreshRequest;
 
   @override
   State<_LocalUpdates> createState() => _LocalUpdatesState();
 }
 
 class _LocalUpdatesState extends State<_LocalUpdates> {
-  late var _updates = _load();
+  late var _updates = _cachedOrLoad();
 
   static const _baseline = PreferencesUpdateBaseline();
 
-  Future<({List<LocalMangaUpdate> items, int failed})> _load() =>
-      loadLocalUpdates(
-        widget.services.sources,
-        widget.library,
-        baseline: _baseline,
-        readChapters: (seriesId) async => {
-          for (final MapEntry(:key, :value)
-              in (await widget.services.catalog.chapterMarks(seriesId)).entries)
-            if (value.read) key,
-        },
-      );
+  Future<_UpdatesResult> _cachedOrLoad() {
+    final last = _lastUpdates;
+    if (last != null &&
+        DateTime.now().difference(last.at) < _updatesFresh &&
+        _sameIds(last.ids, _libraryIds(widget.library))) {
+      return last.result;
+    }
+    return _load();
+  }
+
+  static bool _sameIds(Set<String> a, Set<String> b) =>
+      a.length == b.length && a.containsAll(b);
+
+  ValueNotifier<(int, int)?> get _progress => _updatesProgress;
+  List<LocalMangaUpdate> get _partial => _updatesPartial.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _updatesPartial.addListener(_onPartial);
+  }
+
+  void _onPartial() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _updatesPartial.removeListener(_onPartial);
+    super.dispose();
+  }
+
+  Future<_UpdatesResult> _load() {
+    _updatesProgress.value = null;
+    _updatesPartial.value = const [];
+    final result = loadLocalUpdates(
+      widget.services.sources,
+      widget.library,
+      baseline: _baseline,
+      onProgress: (checked, total) => _updatesProgress.value = (checked, total),
+      onUpdate: (update) =>
+          _updatesPartial.value = [..._updatesPartial.value, update],
+      readChapters: (seriesId) async => {
+        for (final MapEntry(:key, :value)
+            in (await widget.services.catalog.chapterMarks(seriesId)).entries)
+          if (value.read) key,
+      },
+    );
+    _lastUpdates = (
+      at: DateTime.now(),
+      ids: _libraryIds(widget.library),
+      result: result,
+    );
+    // A failed check isn't reused.
+    result.catchError((Object _) {
+      _lastUpdates = null;
+      return (items: <LocalMangaUpdate>[], failed: 0);
+    });
+    return result;
+  }
 
   @override
   void didUpdateWidget(_LocalUpdates oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.library != oldWidget.library) _updates = _load();
+    // Only a series added or removed, or Refresh, checks again: a sync that
+    // changed progress doesn't need every source asked.
+    if (widget.refreshRequest != oldWidget.refreshRequest) {
+      _updates = _load();
+    } else if (widget.library != oldWidget.library) {
+      _updates = _cachedOrLoad();
+    }
   }
 
   @override
@@ -2184,11 +2333,43 @@ class _LocalUpdatesState extends State<_LocalUpdates> {
           ),
         );
       }
-      if (!snapshot.hasData) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      final (items: updates, :failed) = snapshot.requireData;
-      if (updates.isEmpty) {
+      // A large library takes a while: say how far the check is.
+      Widget checking() => ValueListenableBuilder<(int, int)?>(
+        valueListenable: _progress,
+        builder: (context, progress, _) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  progress == null
+                      ? localText(context, 'Checking…', 'Memeriksa…')
+                      : localText(
+                          context,
+                          'Checking ${progress.$1} of ${progress.$2} titles',
+                          'Memeriksa ${progress.$1} dari ${progress.$2} judul',
+                        ),
+                  style: context.textTheme.bodyMedium?.copyWith(
+                    color: context.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      final done = snapshot.hasData;
+      if (!done && _partial.isEmpty) return Center(child: checking());
+      final (items: updates, :failed) = done
+          ? snapshot.requireData
+          : (items: List.of(_partial), failed: 0);
+      if (done && updates.isEmpty) {
         return _LocalEmpty(
           icon: Icons.bolt_outlined,
           title: failed == 0
@@ -2236,6 +2417,7 @@ class _LocalUpdatesState extends State<_LocalUpdates> {
           itemCount: rows.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
+              if (!done) return checking();
               return _UpdateSummaryBanner(
                 updates: updates,
                 failed: failed,
@@ -2269,7 +2451,27 @@ class _LocalUpdatesState extends State<_LocalUpdates> {
                   update.source,
                   update.manga,
                 );
-                if (mounted) setState(() => _updates = _load());
+                // Seen now: drop it without asking every source again.
+                if (mounted) {
+                  setState(() {
+                    _updates = _updates.then(
+                      (result) => (
+                        items: [
+                          for (final item in result.items)
+                            if (item.seriesId != update.seriesId) item,
+                        ],
+                        failed: result.failed,
+                      ),
+                    );
+                    if (_lastUpdates case final last?) {
+                      _lastUpdates = (
+                        at: last.at,
+                        ids: last.ids,
+                        result: _updates,
+                      );
+                    }
+                  });
+                }
               },
             );
           },

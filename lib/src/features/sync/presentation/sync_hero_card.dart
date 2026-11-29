@@ -54,9 +54,13 @@ class SyncHeroCard extends StatelessWidget {
     this.lastSuccessAt,
     this.celebrate = false,
     this.now,
+    this.cta,
   });
 
   final SyncScene scene;
+
+  /// Replaces the scene's own action, such as Turn sync on while paused.
+  final SyncCta? cta;
   final SyncExplainer explainer;
 
   /// The main action; null leaves the button disabled.
@@ -183,7 +187,10 @@ class SyncHeroCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _PrimaryButton(cta: shown.cta, onPressed: onPrimary),
+                  _PrimaryButton(
+                    cta: explainer.scene == null ? cta ?? shown.cta : shown.cta,
+                    onPressed: onPrimary,
+                  ),
                 ],
               ],
             ),

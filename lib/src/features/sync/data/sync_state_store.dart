@@ -56,6 +56,8 @@ class SyncStateStore {
   static const seriesErrorsKey = 'sync.seriesErrors';
   static const moveSuggestedKey = 'sync.moveSuggested';
   static const disconnectAfterSavingKey = 'sync.disconnectAfterSaving';
+  static const pausedKey = 'sync.paused';
+  static const storesRefreshedAtKey = 'sync.storesRefreshedAt';
 
   /// Cycles the sync log keeps (design 3.2, Advanced → Sync log).
   static const logLength = 200;
@@ -73,9 +75,30 @@ class SyncStateStore {
     seriesErrorsKey,
     moveSuggestedKey,
     disconnectAfterSavingKey,
+    pausedKey,
   ];
 
   SyncMethod get method => SyncMethod.fromName(_prefs.getString(methodKey));
+
+  /// Sync turned off by the reader with the server kept: nothing reaches
+  /// the server until it is turned on again, without connecting anew.
+  bool get paused => _prefs.getBool(pausedKey) ?? false;
+
+  Future<void> setPaused(bool paused) =>
+      paused ? _prefs.setBool(pausedKey, true) : _prefs.remove(pausedKey);
+
+  /// When the extension stores here were last read again for source ids.
+  DateTime? get storesRefreshedAt =>
+      switch (_prefs.getInt(storesRefreshedAtKey)) {
+        final int millis => DateTime.fromMillisecondsSinceEpoch(
+          millis,
+          isUtc: true,
+        ),
+        null => null,
+      };
+
+  Future<void> setStoresRefreshedAt(DateTime at) =>
+      _prefs.setInt(storesRefreshedAtKey, at.millisecondsSinceEpoch);
 
   Future<void> setMethod(SyncMethod method) => method == SyncMethod.none
       ? _prefs.remove(methodKey)
@@ -222,6 +245,7 @@ class SyncLogEntry {
     this.pulled = 0,
     this.pushed = 0,
     this.seriesErrors = 0,
+    this.serverOnly = 0,
     this.message,
   });
 
@@ -233,6 +257,9 @@ class SyncLogEntry {
   final int pulled;
   final int pushed;
   final int seriesErrors;
+
+  /// Series in the library that only the server reads ("Needs server").
+  final int serverOnly;
   final String? message;
 
   String encode() => jsonEncode({
@@ -241,6 +268,7 @@ class SyncLogEntry {
     'pulled': pulled,
     'pushed': pushed,
     'errors': seriesErrors,
+    if (serverOnly > 0) 'serverOnly': serverOnly,
     'message': ?message,
   });
 
@@ -255,6 +283,7 @@ class SyncLogEntry {
             pulled: map['pulled'] as int? ?? 0,
             pushed: map['pushed'] as int? ?? 0,
             seriesErrors: map['errors'] as int? ?? 0,
+            serverOnly: map['serverOnly'] as int? ?? 0,
             message: map['message'] as String?,
           ),
         _ => null,

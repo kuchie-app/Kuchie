@@ -27,12 +27,17 @@ class SyncLocalSource {
     required this.id,
     required this.catalogOrigin,
     required this.name,
+    this.locatorFor,
   });
 
-  /// `<package>:<source id>`.
+  /// `<package>:<source id>`, or the built-in Shinigami adapter's id.
   final String id;
   final Uri catalogOrigin;
   final String name;
+
+  /// The Local locator for a server manga URL; the URL itself when null,
+  /// as for Mihon extensions.
+  final String Function(String url)? locatorFor;
 }
 
 /// What one cycle did.
@@ -55,7 +60,8 @@ class SyncReport {
   /// Local series id → why it did not sync; retried next cycle.
   final Map<String, SyncSeriesError> seriesErrors;
 
-  /// Server series left out because no extension here reads them.
+  /// Server series no extension here reads: in the library as "Needs
+  /// server", read through it.
   final int notReadableHere;
   final Object? error;
 
@@ -100,6 +106,7 @@ class SyncEngine {
     required Future<Map<String, SyncLocalSource>> Function() localSources,
     required Future<String> Function(String baseUrl) ensureServerIdentity,
     this.readerMeta,
+    this.onNewSeries,
     DateTime Function()? clock,
     this.onStatus,
     this.batchSize = 50,
@@ -120,6 +127,14 @@ class SyncEngine {
 
   /// Per-series reader settings; without it they don't sync.
   final LocalSeriesReaderMeta? readerMeta;
+
+  /// Told the series a cycle added to this iPhone from [baseUrl], with the
+  /// server's thumbnail path, so their covers can be fetched.
+  final void Function(
+    String baseUrl,
+    List<({String seriesId, String thumbnailUrl})> series,
+  )?
+  onNewSeries;
   final DateTime Function() _clock;
 
   /// Told each status a cycle passes through; the Sync controller listens.
@@ -134,6 +149,9 @@ class SyncEngine {
     Duration(minutes: 60),
   ];
 
+  /// Chapter lists asked for at once on a full pass.
+  static const parallelRequests = 6;
+
   /// How often an automatic cycle compares every chapter, not just recent
   /// reads.
   static const fullSyncEvery = Duration(hours: 24);
@@ -147,10 +165,14 @@ class SyncEngine {
 
   bool get isRunning => _running != null;
 
-  /// Whether a sync method is on, or a server was just connected and waits
-  /// for its first sync.
-  bool get enabled =>
+  /// Whether a server is connected: a sync method is on, or a server was
+  /// just connected and waits for its first sync. Paused or not.
+  bool get connected =>
       _store.method == SyncMethod.suwayomi || _store.connectChoice != null;
+
+  /// Whether sync runs: connected and not paused by the reader. Everything
+  /// that talks to the server checks this.
+  bool get enabled => connected && !_store.paused;
 
   /// Runs a cycle, or marks one more after the running one. [manual] skips
   /// the backoff and compares every chapter.
@@ -169,7 +191,8 @@ class SyncEngine {
   /// Turns the outbox on while sync is on, so changes made before the next
   /// cycle are not missed.
   Future<void> prepare() async {
-    if (enabled) (await _catalog()).journalEnabled = true;
+    // Paused too: changes made meanwhile go out when sync is back on.
+    if (connected) (await _catalog()).journalEnabled = true;
   }
 
   /// Stops the running cycle at the next batch.
@@ -246,6 +269,7 @@ class SyncEngine {
         pulled: report.pulled,
         pushed: report.pushed,
         seriesErrors: report.seriesErrors.length,
+        serverOnly: report.notReadableHere,
         message: report.error == null ? null : '${report.error}',
       ),
     );
@@ -317,6 +341,7 @@ class SyncEngine {
       journal: journal,
       backend: backend,
       manual: manual,
+      baseUrl: baseUrl,
     );
     final report = await run.run();
     final now = _clock();
@@ -372,8 +397,10 @@ class _Cycle {
     required this.journal,
     required this.backend,
     required this.manual,
+    required this.baseUrl,
   });
 
+  final String baseUrl;
   final SyncEngine engine;
   final LocalCatalog catalog;
   final SyncJournal journal;
@@ -443,8 +470,18 @@ class _Cycle {
     };
     final pairs = <String, _Pair>{};
     final linkedRemote = <String>{};
+    final retired = <String>[];
     for (final link in links) {
       if (link.kind != SyncLinkKind.series) continue;
+      // A "Needs server" series whose extension is here now becomes the
+      // real Mihon series below; the server keeps its reading state.
+      final linkedRemoteSeries = remoteById[link.remoteId];
+      if (isServerOnlySeriesId(link.localKey) &&
+          linkedRemoteSeries != null &&
+          sources.containsKey(linkedRemoteSeries.sourceId)) {
+        retired.add(link.localKey);
+        continue;
+      }
       pairs[link.localKey] = _Pair(
         localId: link.localKey,
         remoteId: link.remoteId,
@@ -459,11 +496,17 @@ class _Cycle {
     for (final series in localSeries) {
       if (!series.inLibrary || pairs.containsKey(series.id)) continue;
       final source = series.source;
-      final parsed = source == null ? null : parseLocalSource(source.sourceId);
-      // Imports, Kuchie repo and built-in sources stay on this iPhone.
-      if (source == null || parsed == null) continue;
-      final url = stableLocator(source.locator);
-      final match = remoteByUrl[(parsed.sourceId, url)];
+      final key = source == null
+          ? null
+          : suwayomiKeyOf(
+              sourceId: source.sourceId,
+              mangaId: source.mangaId,
+              locator: source.locator,
+            );
+      // Imports and Kuchie repo sources stay on this iPhone.
+      if (key == null) continue;
+      final (:sourceId, :url) = key;
+      final match = remoteByUrl[(sourceId, url)];
       if (match != null && linkedRemote.add(match.id)) {
         newLinks.add(
           _Pair(
@@ -476,10 +519,9 @@ class _Cycle {
       } else if (firstSync && choice == ConnectChoice.useServer) {
         dropLocal.add(series);
       } else {
-        lookups.add((series, parsed.sourceId, url));
+        lookups.add((series, sourceId, url));
       }
     }
-    var notReadableHere = 0;
     final dropRemote = <String>[];
     for (final series in remoteLibrary) {
       if (linkedRemote.contains(series.id)) continue;
@@ -487,12 +529,27 @@ class _Cycle {
       if (source == null) {
         if (firstSync && choice == ConnectChoice.useLocal) {
           dropRemote.add(series.id);
-        } else {
-          notReadableHere++;
+          continue;
         }
+        // No extension here: the series still joins the library, read
+        // through the server ("Needs server", design 3.5).
+        linkedRemote.add(series.id);
+        newLinks.add(
+          _Pair(
+            localId: serverOnlySeriesId(series.id),
+            remoteId: series.id,
+            local: localById[serverOnlySeriesId(series.id)],
+            remote: series,
+            newSource: LocalSeriesSource(
+              sourceId: serverOnlySourceId,
+              mangaId: series.id,
+              locator: series.url,
+            ),
+          ),
+        );
         continue;
       }
-      final mangaId = kuchieLocatorId(series.url);
+      final mangaId = localMangaIdFor(series.sourceId, series.url);
       final localId = localSeriesIdFor(
         origin: source.catalogOrigin,
         sourceId: source.id,
@@ -512,7 +569,7 @@ class _Cycle {
           newSource: LocalSeriesSource(
             sourceId: source.id,
             mangaId: mangaId,
-            locator: series.url,
+            locator: source.locatorFor?.call(series.url) ?? series.url,
             sourceName: source.name,
           ),
         ),
@@ -559,6 +616,10 @@ class _Cycle {
         linkFound(series, created[(sourceId, url)]);
       }
     }
+    for (final id in retired) {
+      await journal.removeLink(_key, SyncLinkKind.series, id);
+      await catalog.forgetSyncPlaceholder(id);
+    }
     for (final pair in newLinks) {
       await journal.putLink(
         _key,
@@ -598,30 +659,37 @@ class _Cycle {
         byRemote[key]?.chapters = value;
       }
     }
-    for (final pair in active) {
-      if (!full &&
-          !fresh.contains(pair.localId) &&
-          !changedChapters.contains(pair.localId)) {
-        continue;
-      }
-      engine._checkCancelled();
-      List<RemoteChapter> chapters;
-      try {
-        chapters = await backend.chaptersOf(pair.remoteId);
-        // A manga the server never opened has no chapters yet (spike S3).
-        if (chapters.isEmpty && fresh.contains(pair.localId)) {
-          chapters = await backend.refreshChapters(pair.remoteId);
+    // A few at a time: a full pass of a large library is one request per
+    // series, and the server answers several at once.
+    await _forEachLimited(
+      [
+        for (final pair in active)
+          if (full ||
+              fresh.contains(pair.localId) ||
+              changedChapters.contains(pair.localId))
+            pair,
+      ],
+      SyncEngine.parallelRequests,
+      (pair) async {
+        engine._checkCancelled();
+        List<RemoteChapter> chapters;
+        try {
+          chapters = await backend.chaptersOf(pair.remoteId);
+          // A manga the server never opened has no chapters yet (spike S3).
+          if (chapters.isEmpty && fresh.contains(pair.localId)) {
+            chapters = await backend.refreshChapters(pair.remoteId);
+          }
+        } catch (error) {
+          if (isSyncAuthFailure(error)) rethrow;
+          // Its source is down on the server; the library still syncs.
+          _errors[pair.localId] = SyncSeriesError.requestFailed;
+          return;
         }
-      } catch (error) {
-        if (isSyncAuthFailure(error)) rethrow;
-        // Its source is down on the server; the library still syncs.
-        _errors[pair.localId] = SyncSeriesError.requestFailed;
-        continue;
-      }
-      pair
-        ..chapters = chapters
-        ..allChapters = true;
-    }
+        pair
+          ..chapters = chapters
+          ..allChapters = true;
+      },
+    );
 
     // 4. Merge.
     final categoryKeyById = {
@@ -700,13 +768,22 @@ class _Cycle {
         final localStates = await catalog.syncChapterStates(pair.localId);
         for (final chapter in pair.chapters) {
           _seen(chapter.state.readAt);
-          final chapterId = kuchieLocatorId(chapter.url);
+          final chapterId = localChapterIdFor(pair.localId, chapter.url);
           final key = chapterStateKey(pair.localId, chapterId);
           final base = switch (chapterBases[key]) {
             final json? => ChapterState.fromJson(json),
             null => null,
           };
-          final local = localStates[chapterId] ?? const ChapterState();
+          var local = localStates[chapterId] ?? const ChapterState();
+          // This iPhone keeps a page only with a read time (History). A page
+          // the server holds without one was never changed here: keep it,
+          // instead of sending page 0 back.
+          if (local.readAt == null &&
+              local.page == 0 &&
+              base != null &&
+              base.readAt == null) {
+            local = local.copyWith(page: base.page);
+          }
           var remote = chapter.state;
           // The read time the server stamped on Kuchie's own update stands
           // for the iPhone's; only a newer one is a read elsewhere.
@@ -971,6 +1048,19 @@ class _Cycle {
       seriesMeta: seriesMetaWrites,
     );
     await catalog.applySync(write);
+    // New series, and on a full pass every one still without a cover.
+    final added = [
+      for (final pair in active)
+        if (pair.remote?.thumbnailUrl case final thumbnail?)
+          if (full
+              ? pair.remote!.inLibrary
+              : pair.local == null &&
+                    seriesWrites.any(
+                      (series) => series.id == pair.localId && series.inLibrary,
+                    ))
+            (seriesId: pair.localId, thumbnailUrl: thumbnail),
+    ];
+    if (added.isNotEmpty) engine.onNewSeries?.call(baseUrl, added);
     for (final MapEntry(key: id, value: values) in readerMetaWrites.entries) {
       await readerMeta?.replaceSynced(id, values);
     }
@@ -1131,13 +1221,47 @@ class _Cycle {
       pulled: _pulled,
       pushed: _pushed,
       seriesErrors: Map.unmodifiable(_errors),
-      notReadableHere: notReadableHere,
+      notReadableHere: active
+          .where(
+            (pair) =>
+                isServerOnlySeriesId(pair.localId) &&
+                (pair.remote?.inLibrary ?? false),
+          )
+          .length,
     );
   }
 }
 
 bool _sameSet(Set<String> a, Set<String> b) =>
     a.length == b.length && a.containsAll(b);
+
+/// Runs [action] for every item, at most [limit] at a time. The first error
+/// is thrown once the running ones settle.
+Future<void> _forEachLimited<T>(
+  List<T> items,
+  int limit,
+  Future<void> Function(T item) action,
+) async {
+  var next = 0;
+  Object? failure;
+  StackTrace? stack;
+  Future<void> worker() async {
+    while (failure == null && next < items.length) {
+      final item = items[next++];
+      try {
+        await action(item);
+      } catch (error, trace) {
+        failure ??= error;
+        stack ??= trace;
+      }
+    }
+  }
+
+  await Future.wait([
+    for (var i = 0; i < math.min(limit, items.length); i++) worker(),
+  ]);
+  if (failure case final error?) Error.throwWithStackTrace(error, stack!);
+}
 
 Iterable<List<T>> _batches<T>(List<T> items, int size) sync* {
   for (var start = 0; start < items.length; start += size) {
