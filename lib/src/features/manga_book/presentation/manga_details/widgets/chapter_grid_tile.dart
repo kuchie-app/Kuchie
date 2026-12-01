@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../utils/theme/brand.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/manga/manga_model.dart';
 
@@ -190,7 +189,7 @@ class ChapterGridTileView extends StatelessWidget {
               child: Text(
                 context.l10n.page(lastPageRead + 1),
                 style: TextStyle(
-                  color: cs.secondary,
+                  color: cs.primary,
                   fontSize: 8,
                   fontWeight: FontWeight.w700,
                 ),
@@ -204,7 +203,7 @@ class ChapterGridTileView extends StatelessWidget {
                 height: 6,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: BrandColors.of(context).gradient,
+                  color: cs.primary,
                 ),
               ),
             ),
@@ -215,7 +214,7 @@ class ChapterGridTileView extends StatelessWidget {
     if (inProgress && !isSelected) {
       tile = Container(
         decoration: BoxDecoration(
-          gradient: BrandColors.of(context).gradient,
+          color: cs.primary,
           borderRadius: BorderRadius.circular(13.5),
           boxShadow: [
             BoxShadow(

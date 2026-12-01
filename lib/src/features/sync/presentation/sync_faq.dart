@@ -40,8 +40,8 @@ const syncFaq = <(SyncCopy, SyncCopy)>[
   (
     (en: 'Where are downloads kept?', id: 'Unduhan disimpan di mana?'),
     (
-      en: "While connected, downloads go to the server so your iPhone doesn't fill up. Use Save for offline to read without internet. Older downloads on your iPhone can move to the server from Storage.",
-      id: 'Saat terhubung ke server, unduhan disimpan di server supaya iPhone tidak penuh. Pakai Simpan untuk offline kalau ingin membaca tanpa internet. Unduhan lama di iPhone bisa dipindahkan ke server lewat Penyimpanan.',
+      en: "While connected, Download saves chapters on the server so your iPhone doesn't fill up. To read without internet, pick Save to iPhone in a chapter's menu or the selection bar. Older downloads on your iPhone can move to the server from Storage.",
+      id: 'Saat terhubung ke server, Download menyimpan chapter di server supaya iPhone tidak penuh. Untuk membaca tanpa internet, pilih Simpan di iPhone di menu chapter atau bilah pilihan. Unduhan lama di iPhone bisa dipindahkan ke server lewat Penyimpanan.',
     ),
   ),
   (

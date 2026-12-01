@@ -176,12 +176,11 @@ class BrandButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final brand = BrandColors.of(context);
     final disabled = onPressed == null && !loading;
+    // The theme's primary, as every filled button in the app.
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: disabled ? null : brand.gradient,
-        color: disabled ? cs.onSurface.withValues(alpha: 0.12) : null,
+        color: disabled ? cs.onSurface.withValues(alpha: 0.12) : cs.primary,
         borderRadius: BorderRadius.circular(14),
         boxShadow: disabled ? null : brandGlow(cs),
       ),
@@ -199,7 +198,7 @@ class BrandButton extends StatelessWidget {
                     ? MiniCircularProgressIndicator(
                         size: 16,
                         padding: const EdgeInsets.all(8),
-                        color: brand.onGradient,
+                        color: cs.onPrimary,
                       )
                     : _brandRow(
                         context: context,
@@ -208,7 +207,7 @@ class BrandButton extends StatelessWidget {
                         expand: expand,
                         content: disabled
                             ? cs.onSurface.withValues(alpha: 0.38)
-                            : null,
+                            : cs.onPrimary,
                       ),
               ),
             ),

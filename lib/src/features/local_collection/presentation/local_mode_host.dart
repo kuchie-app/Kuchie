@@ -165,7 +165,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
         if (mounted) ref.read(localCoverEpochProvider.notifier).state++;
       });
     });
-    // Save for offline takes a chapter the sync server has from there.
+    // Save to iPhone takes a chapter the sync server has from there.
     services.downloads.serverPages = ref.read(serverChapterPagesProvider);
     // Lists read kept covers from memory; repaint once they are known.
     unawaited(

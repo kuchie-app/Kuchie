@@ -7,6 +7,7 @@ import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_download_queue.dart';
 import '../data/sync_state_store.dart';
 import 'extension_sync.dart';
+import 'save_to_iphone.dart';
 import 'sync_disconnect.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
@@ -185,6 +186,7 @@ class ServerMirror {
       final chapters = await _ref.read(syncDisconnectProvider).serverChapters();
       if (chapters == null || chapters.isEmpty) return;
       final services = await _ref.read(localCollectionServicesProvider.future);
+      attachServerPages(_ref, services.downloads);
       for (final chapter in chapters) {
         final series = await services.catalog.find(chapter.seriesId);
         await services.downloads.enqueue(
