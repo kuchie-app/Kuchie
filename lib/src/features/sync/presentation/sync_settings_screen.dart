@@ -29,6 +29,7 @@ import 'sync_method_list.dart';
 void openSyncSettings(BuildContext context) => unawaited(
   Navigator.of(
     context,
+    rootNavigator: true,
   ).push(MaterialPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
 );
 

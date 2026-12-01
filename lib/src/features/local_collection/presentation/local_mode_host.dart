@@ -11,15 +11,12 @@ import '../../../routes/router_config.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
-import '../../onboarding/presentation/onboarding_screen.dart'
-    show connectSyncAfterOnboardingKey;
 import '../../sync/controller/placeholder_adopter.dart';
 import '../../sync/controller/server_chapter_pages.dart';
 import '../../sync/controller/sync_controller.dart';
 import '../../sync/controller/sync_disconnect.dart';
 import '../../sync/controller/sync_scheduler.dart';
 import '../../sync/domain/sync_status.dart';
-import '../../sync/presentation/suwayomi_connect_flow.dart';
 import '../data/local_backups.dart';
 import '../data/local_catalog.dart';
 import '../data/local_collection_providers.dart';
@@ -65,14 +62,6 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     _adopter = adopter;
     adopter.adoptions.addListener(_refresh);
     unawaited(adopter.run().catchError((Object _) => 0));
-    // "Add a server" in onboarding opens the connect flow once.
-    final preferences = ref.read(sharedPreferencesProvider);
-    if (preferences.getBool(connectSyncAfterOnboardingKey) ?? false) {
-      unawaited(preferences.remove(connectSyncAfterOnboardingKey));
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) openSuwayomiConnect(context);
-      });
-    }
     unawaited(
       ref
           .read(syncDisconnectProvider)

@@ -56,8 +56,12 @@ void _notify(BuildContext context, String message) =>
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
 
+// Pages open over the tab bar: it belongs to More's own screen only.
 void _push(BuildContext context, Widget page) => unawaited(
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)),
+  Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push(MaterialPageRoute<void>(builder: (_) => page)),
 );
 
 void openLocalGeneralSettings(

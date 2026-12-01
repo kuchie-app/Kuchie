@@ -51,7 +51,6 @@ import '../../settings/widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
 import '../data/onboarding_complete.dart';
 import '../data/server_discovery.dart';
 import '../data/server_resolver.dart';
-import 'collection_choice_step.dart';
 import 'onboarding_motion.dart';
 import 'onboarding_sign_in.dart';
 
@@ -84,10 +83,6 @@ class ServerStepHost {
 bool _onboardingSignedIn(SharedPreferences preferences) =>
     preferences.getInt('onboarding.step') == 2;
 
-/// Set when onboarding ends with "Add a server": the Local
-/// library opens the Sync connect flow once.
-const connectSyncAfterOnboardingKey = 'onboarding.connectSync';
-
 class OnboardingScreen extends HookConsumerWidget {
   const OnboardingScreen({super.key});
 
@@ -96,19 +91,18 @@ class OnboardingScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final preferences = ref.watch(sharedPreferencesProvider);
-    // iOS keeps the library here and starts with one choice: read here,
-    // or also connect a Suwayomi server for Sync. Other platforms still
-    // set up the Server collection.
-    final isDualMode = supportsLocalCollection;
+    // iOS keeps the library here: Appearance, then All set. A Suwayomi
+    // server joins later through More → Sync. Other platforms still set up
+    // the Server collection.
+    final localOnly = supportsLocalCollection;
     final resume =
-        !isDualMode &&
+        !localOnly &&
         ref.watch(onboardingCompleteProvider) != true &&
         preferences.getInt('onboarding.step') == 2;
     final targetSection = preferences.getString('onboarding.returnSection');
-    final choice = useState<StartChoice?>(null);
     final savedStep = preferences.getInt('onboarding.step') ?? 0;
     final step = useState(
-      isDualMode
+      localOnly
           ? 0
           : resume
           ? 2
@@ -156,15 +150,7 @@ class OnboardingScreen extends HookConsumerWidget {
       }
     }
 
-    Future<void> confirmChoice() async {
-      final picked = choice.value;
-      if (picked == null) return;
-      if (picked == StartChoice.connectServer) {
-        await preferences.setBool(connectSyncAfterOnboardingKey, true);
-      } else {
-        await preferences.remove(connectSyncAfterOnboardingKey);
-      }
-      if (!context.mounted) return;
+    void showLocalFinish() {
       localFinish.value = true;
       step.value = 2;
     }
@@ -189,9 +175,9 @@ class OnboardingScreen extends HookConsumerWidget {
                 },
                 finish: localFinish.value ? openLocal : finish,
                 localFinish: localFinish.value,
-                skip: isDualMode ? openLocal : finish,
-                choice: isDualMode ? choice : null,
-                confirmChoice: confirmChoice,
+                skip: localOnly ? openLocal : finish,
+                localOnly: localOnly,
+                showLocalFinish: showLocalFinish,
               ),
             ),
           ),
@@ -357,8 +343,8 @@ class _OnboardingBody extends StatelessWidget {
     required this.finish,
     required this.localFinish,
     required this.skip,
-    required this.choice,
-    required this.confirmChoice,
+    required this.localOnly,
+    required this.showLocalFinish,
   });
 
   final ValueNotifier<int> stepState;
@@ -368,15 +354,18 @@ class _OnboardingBody extends StatelessWidget {
   final VoidCallback finish;
   final bool localFinish;
   final VoidCallback skip;
-  final ValueNotifier<StartChoice?>? choice;
-  final VoidCallback confirmChoice;
+
+  /// iOS: Appearance, then All set, with no server step.
+  final bool localOnly;
+  final VoidCallback showLocalFinish;
 
   Widget _dotsRow(BuildContext context, int step, bool desktop) {
-    if (choice != null && step == 0) return const SizedBox(height: 12);
     return Stack(
       alignment: Alignment.center,
       children: [
-        _StepDots(count: OnboardingScreen._stepCount, active: step),
+        localOnly
+            ? _StepDots(count: 2, active: step == 0 ? 0 : 1)
+            : _StepDots(count: OnboardingScreen._stepCount, active: step),
         if (step < OnboardingScreen._stepCount - 1)
           Positioned(
             right: 4,
@@ -387,11 +376,7 @@ class _OnboardingBody extends StatelessWidget {
                       textStyle: const TextStyle(fontSize: 16),
                     )
                   : null,
-              child: Text(
-                choice == null
-                    ? context.l10n.onboardingSkip
-                    : collectionText(context, 'Start here', 'Mulai di sini'),
-              ),
+              child: Text(context.l10n.onboardingSkip),
             ),
           ),
       ],
@@ -400,11 +385,6 @@ class _OnboardingBody extends StatelessWidget {
 
   Widget _stepBody(BuildContext context, int step) {
     return switch (step) {
-      0 when choice != null => CollectionChoiceStep(
-        selected: choice!.value,
-        onSelected: (mode) => choice!.value = mode,
-        appearance: const _ThemeStep(showWelcome: false),
-      ),
       0 => const _ThemeStep(),
       1 => ServerStep(
         nextRequest: requestState.value,
@@ -428,29 +408,27 @@ class _OnboardingBody extends StatelessWidget {
     String? activity,
     bool isLast,
   ) {
-    final choosingMode = step == 0 && choice != null;
     return _NavBar(
       activity: step == 1 ? activity : null,
       showBack: step > 0,
       isLast: isLast,
       onBack: () => move(stepState.value - 1),
-      nextLabel:
-          (choosingMode && choice?.value != null) || (isLast && localFinish)
-          ? collectionText(context, 'Start reading', 'Mulai membaca')
+      nextLabel: isLast && localFinish
+          ? (Localizations.localeOf(context).languageCode == 'id'
+                ? 'Mulai membaca'
+                : 'Start reading')
           : null,
-      onNext: choosingMode && choice?.value == null
-          ? null
-          : () {
-              if (choosingMode) {
-                confirmChoice();
-              } else if (step == 1) {
-                requestState.value++;
-              } else if (isLast) {
-                finish();
-              } else {
-                move(step + 1);
-              }
-            },
+      onNext: () {
+        if (step == 0 && localOnly) {
+          showLocalFinish();
+        } else if (step == 1) {
+          requestState.value++;
+        } else if (isLast) {
+          finish();
+        } else {
+          move(step + 1);
+        }
+      },
     );
   }
 
@@ -508,9 +486,7 @@ class _OnboardingBody extends StatelessWidget {
 }
 
 class _ThemeStep extends ConsumerWidget {
-  const _ThemeStep({this.showWelcome = true});
-
-  final bool showWelcome;
+  const _ThemeStep();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -519,30 +495,33 @@ class _ThemeStep extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showWelcome) ...[
-          const SizedBox(height: 12),
-          Center(
-            child: KuchieCharacterMotion(
-              phase: KuchieCharacterPhase.intro,
-              width: _shortLandscape(MediaQuery.sizeOf(context)) ? 128 : 220,
-            ),
+        const SizedBox(height: 12),
+        Center(
+          child: KuchieCharacterMotion(
+            phase: KuchieCharacterPhase.intro,
+            width: _shortLandscape(MediaQuery.sizeOf(context)) ? 128 : 220,
           ),
-          const SizedBox(height: 24),
-          Text(
-            context.l10n.onboardingWelcomeTitle,
-            style: context.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+        ),
+        const SizedBox(height: 24),
+        Text(
+          context.l10n.onboardingWelcomeTitle,
+          style: context.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w600,
           ),
-          const SizedBox(height: 8),
-          Text(
-            context.l10n.onboardingWelcomeSubtitle,
-            style: TextStyle(color: cs.onSurfaceVariant),
-          ),
-          const SizedBox(height: 28),
-          Text(context.l10n.appearance, style: context.textTheme.titleMedium),
-          const SizedBox(height: 8),
-        ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          // iOS keeps the library on the device; a server is optional.
+          supportsLocalCollection
+              ? (Localizations.localeOf(context).languageCode == 'id'
+                    ? 'Library Anda tersimpan di iPhone ini.'
+                    : 'Your library lives on this iPhone.')
+              : context.l10n.onboardingWelcomeSubtitle,
+          style: TextStyle(color: cs.onSurfaceVariant),
+        ),
+        const SizedBox(height: 28),
+        Text(context.l10n.appearance, style: context.textTheme.titleMedium),
+        const SizedBox(height: 8),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: SegmentedButton<ThemeMode>(
