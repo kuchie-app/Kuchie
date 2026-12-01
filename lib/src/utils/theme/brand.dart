@@ -7,13 +7,6 @@ import '../motion/reduce_motion.dart';
 
 /// Shared brand gradients and glow; use these components instead of inlining colors.
 
-/// Default 135° gradient: accent at top-left, accent2 at bottom-right.
-LinearGradient schemeBrandGradient(ColorScheme cs) => LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [cs.primary, cs.secondary],
-);
-
 List<BoxShadow> brandGlow(ColorScheme cs) => [
   BoxShadow(
     color: cs.primary.withValues(alpha: 0.35),
@@ -23,19 +16,14 @@ List<BoxShadow> brandGlow(ColorScheme cs) => [
   ),
 ];
 
-/// Active theme gradient and on-accent color; light themes may reverse gradient direction.
+/// Theme colors Material's scheme has no slot for. Accents use the scheme's
+/// primary and onPrimary, so every filled control follows the theme.
 class BrandColors extends ThemeExtension<BrandColors> {
   const BrandColors({
-    required this.gradient,
-    required this.onGradient,
     required this.success,
     this.neutral = false,
     this.navSelectedFill,
   });
-
-  final Gradient gradient;
-
-  final Color onGradient;
 
   final Color success;
 
@@ -46,14 +34,10 @@ class BrandColors extends ThemeExtension<BrandColors> {
 
   @override
   BrandColors copyWith({
-    Gradient? gradient,
-    Color? onGradient,
     Color? success,
     bool? neutral,
     Color? navSelectedFill,
   }) => BrandColors(
-    gradient: gradient ?? this.gradient,
-    onGradient: onGradient ?? this.onGradient,
     success: success ?? this.success,
     neutral: neutral ?? this.neutral,
     navSelectedFill: navSelectedFill ?? this.navSelectedFill,
@@ -63,8 +47,6 @@ class BrandColors extends ThemeExtension<BrandColors> {
   BrandColors lerp(ThemeExtension<BrandColors>? other, double t) {
     if (other is! BrandColors) return this;
     return BrandColors(
-      gradient: Gradient.lerp(gradient, other.gradient, t)!,
-      onGradient: Color.lerp(onGradient, other.onGradient, t)!,
       success: Color.lerp(success, other.success, t)!,
       neutral: t < 0.5 ? neutral : other.neutral,
       navSelectedFill: Color.lerp(navSelectedFill, other.navSelectedFill, t),
@@ -75,8 +57,6 @@ class BrandColors extends ThemeExtension<BrandColors> {
     final theme = Theme.of(context);
     return theme.extension<BrandColors>() ??
         BrandColors(
-          gradient: schemeBrandGradient(theme.colorScheme),
-          onGradient: const Color(0xFF0B0D1A),
           success: brandSuccessColor(theme.colorScheme.brightness),
         );
   }
@@ -125,7 +105,7 @@ Widget _brandRow({
   required bool expand,
   Color? content,
 }) {
-  final color = content ?? BrandColors.of(context).onGradient;
+  final color = content ?? Theme.of(context).colorScheme.onPrimary;
   return Row(
     mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
     mainAxisAlignment: MainAxisAlignment.center,
@@ -461,7 +441,7 @@ class BrandFab extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: BrandColors.of(context).gradient,
+        color: cs.primary,
         borderRadius: BorderRadius.circular(18),
         boxShadow: brandGlow(cs),
       ),

@@ -11,7 +11,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../utils/theme/brand.dart';
 
 class BrandPageSeekBar extends StatelessWidget {
   const BrandPageSeekBar({
@@ -53,7 +52,6 @@ class BrandPageSeekBar extends StatelessWidget {
     // No pages means clamp(1, 0) would throw.
     if (maxValue < 1) return const SizedBox.shrink();
     final cs = context.theme.colorScheme;
-    final brand = BrandColors.of(context);
     final lastIndex = max(maxValue - 1, 1);
     final progress = (currentValue / lastIndex).clamp(0.0, 1.0);
     final position = inverted ? 1 - progress : progress;
@@ -77,8 +75,6 @@ class BrandPageSeekBar extends StatelessWidget {
               position: position,
               inverted: inverted,
               scheme: cs,
-              gradient: brand.gradient,
-              onGradient: brand.onGradient,
               count: maxValue,
             ),
           ),
@@ -145,8 +141,6 @@ class _SeekPainter extends CustomPainter {
     required this.position,
     required this.inverted,
     required this.scheme,
-    required this.gradient,
-    required this.onGradient,
     required this.count,
   });
 
@@ -154,8 +148,6 @@ class _SeekPainter extends CustomPainter {
   final double position;
   final bool inverted;
   final ColorScheme scheme;
-  final Gradient gradient;
-  final Color onGradient;
 
   final int count;
 
@@ -182,12 +174,12 @@ class _SeekPainter extends CustomPainter {
     if ((horizontal ? filled.width : filled.height) > 0.5) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(filled, radius),
-        Paint()..shader = gradient.createShader(filled),
+        Paint()..color = scheme.primary,
       );
     }
 
     if (count > 1) {
-      final onFill = Paint()..color = onGradient.withValues(alpha: 0.45);
+      final onFill = Paint()..color = scheme.onPrimary.withValues(alpha: 0.45);
       final onTrack = Paint()..color = scheme.onSurface.withValues(alpha: 0.4);
       for (var i = 0; i < count; i++) {
         final frac = i / (count - 1);
@@ -218,12 +210,11 @@ class _SeekPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 5),
     );
-    final markerRect = Rect.fromPoints(p1, p2).inflate(mkt);
     canvas.drawLine(
       p1,
       p2,
       Paint()
-        ..shader = gradient.createShader(markerRect)
+        ..color = scheme.primary
         ..strokeWidth = mkt
         ..strokeCap = StrokeCap.round,
     );
@@ -235,7 +226,5 @@ class _SeekPainter extends CustomPainter {
       old.inverted != inverted ||
       old.axis != axis ||
       old.scheme != scheme ||
-      old.gradient != gradient ||
-      old.onGradient != onGradient ||
       old.count != count;
 }
