@@ -41,12 +41,7 @@ class MigrationSourcePickerScreen extends StatelessWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.migrationPickSourceTitle);
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(
-              context,
-              title: title,
-            ),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: const MigrationSourcePickerBody(),
     );
     return titleTopBarSlot(
@@ -229,7 +224,10 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
                 ),
               ],
             ),
-          if (!hideInnerSearchOnDesktop || !context.usesDesktopShell)
+          // In Browse, desktop and phones search from the page's top bar.
+          if (!hideInnerSearchOnDesktop ||
+              (!context.usesDesktopShell &&
+                  context.windowSizeClass != WindowSizeClass.compact))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: SearchField(
@@ -713,10 +711,7 @@ class _DesktopSourceSeries extends HookConsumerWidget {
                 onPressed: selectedIds.isEmpty
                     ? null
                     : () async {
-                        await startMigration(
-                          context,
-                          mangaIds: selectedIds,
-                        );
+                        await startMigration(context, mangaIds: selectedIds);
                         if (!context.mounted) return;
                         selection.value = {};
                       },
@@ -759,11 +754,10 @@ class _DesktopSourceSeries extends HookConsumerWidget {
                                         child: InkWell(
                                           onTap: () => toggle(m.id),
                                           child: Padding(
-                                            padding:
-                                                const EdgeInsets.symmetric(
-                                                  vertical: 8,
-                                                  horizontal: 4,
-                                                ),
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                              horizontal: 4,
+                                            ),
                                             child: Row(
                                               children: [
                                                 Checkbox(
@@ -775,8 +769,7 @@ class _DesktopSourceSeries extends HookConsumerWidget {
                                                   borderRadius:
                                                       KBorderRadius.r8.radius,
                                                   child: ServerImage(
-                                                    imageUrl:
-                                                        m.displayCoverUrl,
+                                                    imageUrl: m.displayCoverUrl,
                                                     fallbackImageUrl:
                                                         m.thumbnailUrl,
                                                     coverVersion:
@@ -801,9 +794,12 @@ class _DesktopSourceSeries extends HookConsumerWidget {
                                                             .ellipsis,
                                                       ),
                                                       Text(
-                                                        context.l10n.noOfChapters(
-                                                          m.chapters.totalCount,
-                                                        ),
+                                                        context.l10n
+                                                            .noOfChapters(
+                                                              m
+                                                                  .chapters
+                                                                  .totalCount,
+                                                            ),
                                                         style: context
                                                             .textTheme
                                                             .bodySmall,

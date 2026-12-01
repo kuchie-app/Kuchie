@@ -25,6 +25,7 @@ import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../library/presentation/library/widgets/desktop_library_toolbar.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../offline/data/server_reachability.dart';
 import '../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../quick_open/presentation/unified_search/phone_search_view.dart';
@@ -51,7 +52,10 @@ class HistoryScreen extends HookConsumerWidget {
     final desktop = context.usesDesktopShell;
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final compactGlass = supportsAppleGlass(context);
-    final connected = compactGlass && !ref.watch(serverUnreachableProvider);
+    // Local mode is a home tab with no server behind it.
+    final local = ref.watch(localLibraryActiveProvider);
+    final connected =
+        !local && compactGlass && !ref.watch(serverUnreachableProvider);
     final incognito = compactGlass && ref.watch(incognitoModeProvider);
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
@@ -148,7 +152,7 @@ class HistoryScreen extends HookConsumerWidget {
           icon: const Icon(FluentIcons.arrow_clockwise_24_regular),
         ),
     ];
-    final backButton = detailNavigationBackButton(context);
+    final backButton = local ? null : detailNavigationBackButton(context);
     final scaffold = Scaffold(
       appBar: topBar
           ? null

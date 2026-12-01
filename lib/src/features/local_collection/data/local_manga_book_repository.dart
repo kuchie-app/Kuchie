@@ -1,0 +1,665 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import '../../../global_providers/global_providers.dart';
+import '../../../utils/webui_meta/webui_meta_codec.dart';
+import '../../library/domain/category/category_model.dart';
+import '../../manga_book/data/manga_book/manga_book_repository.dart';
+import '../../manga_book/domain/chapter/chapter_model.dart';
+import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
+import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
+import '../../manga_book/domain/chapter_page/chapter_page_model.dart';
+import '../../manga_book/domain/manga/manga_model.dart';
+import '../../sync/controller/server_chapter_pages.dart';
+import '../../sync/controller/server_only_series.dart';
+import '../../sync/data/suwayomi/suwayomi_identity.dart';
+import 'chapter_page_resolver.dart';
+import 'local_catalog.dart';
+import 'local_collection_providers.dart';
+import 'local_collection_services.dart';
+import 'local_cover_keeper.dart';
+import 'local_library_bridge.dart';
+import 'local_sources.dart';
+import 'local_updates_bridge.dart';
+
+/// The series pages' repository in Local mode: the same calls the Server
+/// screens make, answered by this iPhone's catalog and extensions.
+class LocalMangaBookRepository extends MangaBookRepository {
+  LocalMangaBookRepository(this._ref, super.client);
+
+  final Ref _ref;
+
+  /// Extension listings found per series, so a page asks the source once.
+  final _sources =
+      <String, ({LocalExtension extension, LocalSourceManga manga})>{};
+  final _chapters = <String, List<LocalSourceChapter>>{};
+
+  /// The source's full details (author, status, description), per series.
+  final _details = <String, LocalSourceManga>{};
+
+  Future<LocalSourceManga?> _fullDetails(
+    LocalCollectionServices services,
+    LocalSeries series,
+    ({LocalExtension extension, LocalSourceManga manga}) source, {
+    bool fresh = false,
+  }) async {
+    final known = _details[series.id];
+    if (!fresh && known != null) return known;
+    try {
+      final details = _details[series.id] = await services.sources.mangaDetails(
+        source.extension.id,
+        source.manga,
+      );
+      // The Library and History show the kept copy; keep one if there's
+      // none yet.
+      unawaited(
+        keepLocalSourceCover(services, series.id, details, replace: false),
+      );
+      return details;
+    } on Object {
+      return known;
+    }
+  }
+
+  Future<LocalCollectionServices> get _services =>
+      _ref.read(localCollectionServicesProvider.future);
+  LocalChapterRegistry get _registry => _ref.read(localChapterRegistryProvider);
+
+  /// Called once the catalog changed, so open Library screens reload.
+  void _changed() {
+    _ref.read(localLibraryActionsProvider).changed?.call();
+    _ref.invalidate(localLibraryIndexProvider);
+  }
+
+  Future<LocalSeries?> _series(int mangaId) async =>
+      (await _ref.read(localLibraryIndexProvider.future)).series[mangaId] ??
+      _ref.read(localBrowsedSeriesProvider)[mangaId]?.series;
+
+  /// The series' extension listing; null offline or when it isn't here.
+  Future<({LocalExtension extension, LocalSourceManga manga})?> _source(
+    LocalCollectionServices services,
+    LocalSeries series, {
+    bool fresh = false,
+  }) async {
+    final known =
+        _sources[series.id] ??
+        switch (_ref.read(localBrowsedSeriesProvider)[localLibraryId(
+          series.id,
+        )]) {
+          final browsed? => (
+            extension: browsed.extension,
+            manga: browsed.manga,
+          ),
+          null => null,
+        };
+    if (!fresh && known != null) return known;
+    final reference = localSeriesReference(services.sources, series);
+    if (reference == null) return null;
+    try {
+      final found = await services.sources.resolveSeries(
+        reference,
+        series.title,
+      );
+      return _sources[series.id] = (
+        extension: found.extension,
+        manga: found.manga,
+      );
+    } on Object {
+      return _sources[series.id];
+    }
+  }
+
+  // Per-series preferences the Server screens keep as manga meta (sort,
+  // reader mode, scanlators), kept on this iPhone.
+  String _metaKey(String seriesId) => 'local.mangaMeta.$seriesId';
+
+  Map<String, String> _meta(String seriesId) {
+    final raw = _ref
+        .read(sharedPreferencesProvider)
+        .getString(_metaKey(seriesId));
+    if (raw == null) return {};
+    try {
+      return Map<String, String>.from(jsonDecode(raw) as Map);
+    } on Object {
+      return {};
+    }
+  }
+
+  Future<void> _writeMeta(String seriesId, Map<String, String> meta) => _ref
+      .read(sharedPreferencesProvider)
+      .setString(_metaKey(seriesId), jsonEncode(meta));
+
+  @override
+  Future<MangaDto?> getManga({required int mangaId}) async {
+    final series = await _series(mangaId);
+    if (series == null) return null;
+    final services = await _services;
+    final details = (await services.catalog.libraryDetails())[series.id];
+    // The page shows what this iPhone knows at once; the source's details
+    // (author, status, description) fill in when the source answers.
+    final source = _sources[series.id] ?? _browsed(series.id);
+    final full = _details[series.id];
+    final json = localMangaJson(
+      series,
+      id: mangaId,
+      categoryIds: [
+        for (final name in series.categories) localCategoryId(name),
+      ],
+      details: details,
+      extension: source?.extension,
+    );
+    final manga = full ?? source?.manga;
+    json
+      ..['author'] = manga?.author
+      ..['artist'] = manga?.artist
+      ..['description'] = manga?.description
+      ..['genre'] = manga?.genres ?? series.source?.genres ?? const <String>[]
+      ..['status'] = switch (manga?.status) {
+        1 => 'ONGOING',
+        2 => 'COMPLETED',
+        3 => 'LICENSED',
+        _ => 'UNKNOWN',
+      }
+      ..['realUrl'] = manga?.webUrl?.toString()
+      ..['thumbnailUrl'] =
+          localSeriesCoverUrl(series, services.catalog.keptCover) ??
+          // Opened from Browse: the listing's cover, which may be http.
+          (manga?.cover ?? manga?.coverFallback)?.toString();
+    (json['user'] as Map<String, dynamic>)['inLibrary'] = series.inLibrary;
+    // Per-series preferences, after rating and tags.
+    final meta = json['meta'] as List<dynamic>;
+    for (final MapEntry(:key, :value) in _meta(series.id).entries) {
+      meta.add({'__typename': 'MangaMetaType', 'key': key, 'value': value});
+    }
+    return MangaDto.fromJson(json);
+  }
+
+  ({LocalExtension extension, LocalSourceManga manga})? _browsed(
+    String seriesId,
+  ) =>
+      switch (_ref.read(localBrowsedSeriesProvider)[localLibraryId(seriesId)]) {
+        final browsed? => (extension: browsed.extension, manga: browsed.manga),
+        null => null,
+      };
+
+  /// Whether the source's details of series [mangaId] are known.
+  bool hasDetails(int mangaId) => _detailsById.contains(mangaId);
+  final _detailsById = <int>{};
+
+  /// Asks the source for the series' details; true once they're known. The
+  /// series page shows what this iPhone knows meanwhile.
+  Future<bool> loadDetails(int mangaId) async {
+    final series = await _series(mangaId);
+    if (series == null) return false;
+    final services = await _services;
+    // Right after launch the extension runtime may still be starting.
+    for (final wait in const [
+      Duration.zero,
+      Duration(seconds: 2),
+      Duration(seconds: 5),
+    ]) {
+      await Future<void>.delayed(wait);
+      final source = await _source(services, series);
+      if (source == null) continue;
+      if (await _fullDetails(services, series, source) == null) continue;
+      _detailsById.add(mangaId);
+      return true;
+    }
+    return false;
+  }
+
+  Future<List<ChapterDto>> _chapterList(
+    int mangaId, {
+    bool fresh = false,
+  }) async {
+    final series = await _series(mangaId);
+    if (series == null) return const [];
+    final services = await _services;
+    final marks = await services.catalog.chapterMarks(series.id);
+    final saved = {for (final chapter in series.chapters) chapter.id: chapter};
+    final source = await _source(services, series, fresh: fresh);
+    List<LocalSourceChapter>? listed = fresh ? null : _chapters[series.id];
+    if (source != null && listed == null) {
+      try {
+        listed = _chapters[series.id] = await services.sources.chapters(
+          source.extension.id,
+          source.manga,
+        );
+      } on Object {
+        listed = _chapters[series.id];
+      }
+    }
+    // Oldest first, as the server orders by source order.
+    final ordered = listed == null
+        ? null
+        : source!.extension.chaptersNewestFirst
+        ? listed.reversed.toList()
+        : listed;
+    final rows = <ChapterDto>[];
+    void add({
+      required String chapterId,
+      required String title,
+      double? number,
+      DateTime? uploaded,
+      LocalSourceChapter? sourceChapter,
+    }) {
+      final kept = saved[chapterId];
+      final mark = marks[chapterId];
+      final id = _registry.register((
+        seriesId: series.id,
+        chapterId: chapterId,
+        title: title,
+        extension: source?.extension,
+        manga: source?.manga,
+        chapter: sourceChapter,
+      ));
+      rows.add(
+        ChapterDto.fromJson({
+          '__typename': 'ChapterType',
+          'chapterNumber': number ?? rows.length + 1,
+          'fetchedAt': '0',
+          'id': id,
+          'user': {
+            '__typename': 'ChapterUserType',
+            'isBookmarked': mark?.bookmarked ?? kept?.bookmarked ?? false,
+            'isDownloaded': kept != null,
+            'isRead': mark?.read ?? false,
+            'lastPageRead': kept?.progress ?? 0,
+            'lastReadAt': '${kept?.lastReadAt?.millisecondsSinceEpoch ?? 0}',
+          },
+          'mangaId': mangaId,
+          'name': title,
+          'pageCount': kept?.pages.length ?? 0,
+          'realUrl': null,
+          'scanlator': null,
+          'sourceOrder': rows.length + 1,
+          'uploadDate': '${uploaded?.millisecondsSinceEpoch ?? 0}',
+          'url': chapterId,
+          'meta': const <Object>[],
+        }),
+      );
+    }
+
+    if (ordered != null) {
+      for (final chapter in ordered) {
+        add(
+          chapterId: chapter.id,
+          title: chapter.title,
+          number: chapter.number,
+          uploaded: chapter.uploadDate,
+          sourceChapter: chapter,
+        );
+      }
+    } else if (await _serverOnlyChapters(series, fresh: fresh)
+        case final serverOnly?) {
+      // No extension here reads it: the sync server lists its chapters.
+      for (final chapter in serverOnly) {
+        add(chapterId: chapter.id, title: chapter.title);
+      }
+    } else {
+      // Offline or from Files: the chapters saved here.
+      for (final chapter in series.chapters) {
+        add(chapterId: chapter.id, title: chapter.title);
+      }
+    }
+    return rows;
+  }
+
+  /// The chapters the sync server lists for a series no extension here
+  /// reads; null for other series, or while the server can't be reached.
+  Future<List<ServerOnlySeriesChapter>?> _serverOnlyChapters(
+    LocalSeries series, {
+    required bool fresh,
+  }) async {
+    if (!isServerOnlySeriesId(series.id)) return null;
+    final serverOnly = _ref.read(serverOnlySeriesProvider);
+    try {
+      if (fresh) await serverOnly.refresh(series.id);
+      return await serverOnly.chapters(series.id);
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<ChapterDto>?> getStoredChapterList(int mangaId) =>
+      _chapterList(mangaId);
+
+  @override
+  Future<List<ChapterDto>?> getChapterList(int mangaId) =>
+      _chapterList(mangaId, fresh: true);
+
+  @override
+  Future<List<ChapterDto>?> getMangaAndChapterList(int mangaId) async {
+    // A manual refresh asks the source for its details again too.
+    final series = await _series(mangaId);
+    if (series != null) _details.remove(series.id);
+    return _chapterList(mangaId, fresh: true);
+  }
+
+  @override
+  Future<ChapterDto?> getChapter({required int chapterId}) async {
+    final ref = _registry[chapterId];
+    if (ref == null) return null;
+    final rows = await _chapterList(localLibraryId(ref.seriesId));
+    for (final row in rows) {
+      if (row.id != chapterId) continue;
+      if (row.user.isDownloaded) return row;
+      // Read online: the reader resumes where History left it.
+      final page = await (await _services).catalog.remoteProgress(
+        ref.seriesId,
+        ref.chapterId,
+      );
+      return page <= row.user.lastPageRead
+          ? row
+          : row.copyWith(user: row.user.copyWith(lastPageRead: page));
+    }
+    return null;
+  }
+
+  /// Online chapters open in the shared reader as files fetched on demand;
+  /// the last few stay ready for going back and forth.
+  final _previews = <int, ({LocalPreviewPages pages, Directory directory})>{};
+  final _http = http.Client();
+
+  Future<List<LocalSourcePage>> _onlinePages(
+    LocalCollectionServices services,
+    LocalSeries series,
+    LocalChapterRef ref,
+  ) async {
+    var extension = ref.extension;
+    var chapter = ref.chapter;
+    if (extension == null || chapter == null) {
+      final source = await _source(services, series);
+      if (source != null) {
+        extension = source.extension;
+        final listed =
+            _chapters[series.id] ??
+            (_chapters[series.id] = await services.sources.chapters(
+              source.extension.id,
+              source.manga,
+            ));
+        for (final item in listed) {
+          if (item.id == ref.chapterId) chapter = item;
+        }
+      }
+    }
+    // The sync server first, then the extension here, as the Local reader.
+    return ChapterPageResolver(
+      sources: services.sources,
+      server: _ref.read(serverChapterPagesProvider),
+      serverTimeout: chapter == null
+          ? const Duration(seconds: 30)
+          : const Duration(seconds: 3),
+    ).pages(
+      seriesId: series.id,
+      chapterId: ref.chapterId,
+      extensionId: extension?.id,
+      chapter: chapter,
+    );
+  }
+
+  Future<void> _forget(int chapterId) async {
+    final preview = _previews.remove(chapterId);
+    if (preview == null) return;
+    for (final page in preview.pages.chapter.pages) {
+      localPagePreparers.remove(page.uri.toString());
+    }
+    try {
+      await preview.directory.delete(recursive: true);
+    } on FileSystemException {
+      // The system clears its temporary folder too.
+    }
+  }
+
+  @override
+  Future<ChapterPagesDto?> getChapterPages({required int chapterId}) async {
+    final ref = _registry[chapterId];
+    if (ref == null) return null;
+    final services = await _services;
+    final series =
+        await services.catalog.find(ref.seriesId) ??
+        _ref
+            .read(localBrowsedSeriesProvider)[localLibraryId(ref.seriesId)]
+            ?.series;
+    if (series == null) return null;
+    List<String> pages;
+    final kept = series.chapters.where((c) => c.id == ref.chapterId);
+    if (kept.isNotEmpty) {
+      pages = [for (final page in kept.first.pages) page.uri.toString()];
+    } else {
+      final known = _previews[chapterId];
+      final LocalPreviewPages preview;
+      if (known != null) {
+        preview = known.pages;
+      } else {
+        final online = await _onlinePages(services, series, ref);
+        final directory = await Directory.systemTemp.createTemp(
+          'kuchie-reader-',
+        );
+        preview = LocalPreviewPages(
+          directory: directory,
+          chapterId: ref.chapterId,
+          title: ref.title,
+          urls: [for (final page in online) page.url],
+          headers: [for (final page in online) page.headers],
+          client: _http,
+          isCancelled: () => !_previews.containsKey(chapterId),
+        );
+        _previews[chapterId] = (pages: preview, directory: directory);
+        while (_previews.length > 6) {
+          await _forget(_previews.keys.first);
+        }
+      }
+      pages = [for (final page in preview.chapter.pages) page.uri.toString()];
+      for (final page in pages) {
+        localPagePreparers[page] = preview.prepare;
+      }
+    }
+    return ChapterPagesDto.fromJson({
+      '__typename': 'FetchChapterPagesPayload',
+      'chapter': {
+        '__typename': 'ChapterType',
+        'id': chapterId,
+        'pageCount': pages.length,
+      },
+      'syncConflict': null,
+      'pages': pages,
+    });
+  }
+
+  @override
+  Future<void> putChapter({
+    required int chapterId,
+    required ChapterChange patch,
+  }) => modifyBulkChapters(ChapterBatch(ids: [chapterId], patch: patch));
+
+  @override
+  Future<void> modifyBulkChapters(ChapterBatch batch) async {
+    final services = await _services;
+    final patch = batch.patch;
+    final bySeries = <String, List<String>>{};
+    for (final id in batch.ids) {
+      final ref = _registry[id];
+      if (ref != null) (bySeries[ref.seriesId] ??= []).add(ref.chapterId);
+    }
+    for (final MapEntry(key: series, value: chapters) in bySeries.entries) {
+      if (patch.isRead != null || patch.isBookmarked != null) {
+        await services.catalog.setChapterMarks(
+          series,
+          chapters,
+          read: patch.isRead,
+          bookmarked: patch.isBookmarked,
+        );
+      }
+      if (patch.lastPageRead case final page?) {
+        final book =
+            await services.catalog.find(series) ??
+            _ref
+                .read(localBrowsedSeriesProvider)[localLibraryId(series)]
+                ?.series;
+        final saved = {for (final c in book?.chapters ?? const []) c.id};
+        for (final chapter in chapters) {
+          if (saved.contains(chapter)) {
+            await services.catalog.setProgress(series, chapter, page);
+          } else if (book != null) {
+            // Read online: History keeps it, as the Local reader did.
+            await services.catalog.recordRemoteRead(
+              series: book,
+              chapterId: chapter,
+              chapterTitle:
+                  _registry[localChapterNumber(series, chapter)]?.title ??
+                  chapter,
+              progress: page,
+            );
+          }
+        }
+      }
+    }
+    _changed();
+  }
+
+  @override
+  Future<void> deleteChapters(List<int> chapterIds) async {
+    final services = await _services;
+    for (final id in chapterIds) {
+      final ref = _registry[id];
+      if (ref == null) continue;
+      await services.catalog.removeChapter(ref.seriesId, ref.chapterId);
+    }
+    _changed();
+  }
+
+  Future<void> _setInLibrary(int mangaId, bool inLibrary) async {
+    final series = await _series(mangaId);
+    if (series == null) return;
+    await (await _services).catalog.setInLibrary(
+      seriesId: series.id,
+      title: series.title,
+      inLibrary: inLibrary,
+      source: series.source,
+    );
+    _changed();
+  }
+
+  @override
+  Future<MangaDto?> addMangaToLibrary(int mangaId) async {
+    await _setInLibrary(mangaId, true);
+    return getManga(mangaId: mangaId);
+  }
+
+  @override
+  Future<List<int>> addMangasToLibrary(List<int> mangaIds) async {
+    for (final id in mangaIds) {
+      await _setInLibrary(id, true);
+    }
+    return mangaIds;
+  }
+
+  @override
+  Future<void> removeMangaFromLibrary(int mangaId) =>
+      _setInLibrary(mangaId, false);
+
+  @override
+  Future<List<CategoryDto>?> getMangaCategoryList({
+    required int mangaId,
+  }) async {
+    final index = await _ref.read(localLibraryIndexProvider.future);
+    final series = index.series[mangaId];
+    if (series == null) return const [];
+    return [
+      for (final category in index.categories)
+        if (series.categories.contains(category.name)) category,
+    ];
+  }
+
+  @override
+  Future<void> addMangaToCategory(int mangaId, int categoryId) =>
+      updateMangasCategories([mangaId], addTo: [categoryId]);
+
+  @override
+  Future<void> removeMangaFromCategory(int mangaId, int categoryId) =>
+      updateMangasCategories([mangaId], removeFrom: [categoryId]);
+
+  @override
+  Future<void> updateMangasCategories(
+    List<int> mangaIds, {
+    List<int> addTo = const [],
+    List<int> removeFrom = const [],
+    bool clearCategories = false,
+  }) async {
+    final index = await _ref.read(localLibraryIndexProvider.future);
+    await updateLocalSeriesCategories(
+      await _services,
+      index,
+      mangaIds,
+      addTo: addTo,
+      removeFrom: clearCategories
+          ? [for (final category in index.categories) category.id]
+          : removeFrom,
+    );
+    _changed();
+  }
+
+  @override
+  Future<void> patchMangaMeta({
+    required int mangaId,
+    required String key,
+    required dynamic value,
+  }) async {
+    final series = await _series(mangaId);
+    if (series == null) return;
+    final catalog = (await _services).catalog;
+    final text = '$value';
+    // Rating, tags and notes are the catalog's; they sync with the server.
+    if (key == 'flutter_rating') {
+      await catalog.setRating(series.id, int.tryParse(text) ?? 0);
+    } else if (key == 'flutter_tags') {
+      final decoded = jsonDecode(text);
+      await catalog.setTags(series.id, [
+        if (decoded is List)
+          for (final tag in decoded) '$tag',
+      ]);
+    } else if (key == webUiKey('notes')) {
+      await catalog.setNotes(series.id, text);
+    } else if (key == MangaMetaKeys.customCover.key) {
+      final uri = Uri.tryParse(text);
+      await catalog.setCover(
+        series.id,
+        uri != null && uri.scheme == 'file' ? File(uri.toFilePath()) : null,
+      );
+    } else {
+      await _writeMeta(series.id, {..._meta(series.id), key: text});
+    }
+    _changed();
+  }
+
+  @override
+  Future<void> deleteMangaMeta({
+    required int mangaId,
+    required String key,
+  }) async {
+    final series = await _series(mangaId);
+    if (series == null) return;
+    if (key == MangaMetaKeys.customCover.key) {
+      await (await _services).catalog.setCover(series.id, null);
+    } else {
+      await _writeMeta(series.id, {..._meta(series.id)}..remove(key));
+    }
+    _changed();
+  }
+
+  @override
+  Future<void> deleteMangaMetas({
+    required Iterable<int> mangaIds,
+    required String key,
+  }) async {
+    for (final id in mangaIds) {
+      await deleteMangaMeta(mangaId: id, key: key);
+    }
+  }
+}

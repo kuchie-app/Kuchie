@@ -12,6 +12,16 @@ const _ignore = 0, _include = 1, _exclude = 2;
 String _valueLabel(Object? value) => switch (value) {
   final String text => text,
   {'name': final String name} => name,
+  {'title': final String title} => title,
+  // Minified extensions send a choice as an object whose fields lost their
+  // names (`{a: Penulis, b: authors}`); its first text is the label, as
+  // its toString() would give on Android.
+  final Map<Object?, Object?> fields =>
+    fields.values
+            .whereType<String>()
+            .where((text) => text.isNotEmpty)
+            .firstOrNull ??
+        '',
   _ => '$value',
 };
 

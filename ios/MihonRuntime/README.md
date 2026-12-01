@@ -25,6 +25,7 @@ OpenJDK Zero executes extension bytecode that users choose to download. Confirm 
 - If iOS closed the loopback listener while Kuchie was suspended, the next start opens a new one; loaded extensions stay in memory.
 - `DELETE /cookies` empties the cookie jar extensions share (Settings → Advanced → Clear cookies).
 - `BytecodeOverlay.java` routes the loader's `PackageTools.dex2jar` call to `DexJarCache`, which keeps each translated JAR under the APK's SHA-256 in `MihonExtensions/dex-jar-cache`. Entries are dropped when the runtime JARs change; bump `DexJarCache.FORMAT` when the translation changes without them changing.
+- `ConstructorRestorer.java` puts back the constructors R8 strips from minified extensions before dex2jar runs. R8 replaces a constructor that only calls its parent's with a direct call to the parent's, which ART allows but dex2jar turns into creating the parent class. Extensions' filters then came out as the wrong class or an abstract one, and searching those sources failed (a `ClassCastException` or an `InstantiationError` in `getSearchManga`).
 
 The app sends a `User-Agent` header with every `/dalvik` request (Settings → Advanced → User agent), which the runtime makes the extensions' default, and forwards the WebView's cookies for the source's site with `Cookie` and `Source-Base-Url`.
 

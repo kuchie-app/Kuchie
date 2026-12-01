@@ -13,6 +13,8 @@ import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../browse_center/data/source_repository/graphql/__generated__/query.graphql.dart';
 import '../../browse_center/domain/source/source_model.dart';
+import '../../local_collection/data/local_browse_repositories.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/__generated__/query.graphql.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
@@ -567,7 +569,11 @@ class MigrationRepositoryImpl implements MigrationRepository {
 }
 
 @riverpod
-MigrationRepository migrationRepository(Ref ref) => MigrationRepositoryImpl(
-  ref.watch(graphQlClientProvider),
-  readOfflineDb: () => ref.read(offlineReadDatabaseProvider),
-);
+MigrationRepository migrationRepository(Ref ref) =>
+    // Local mode: migrates between this iPhone's sources.
+    ref.watch(localLibraryActiveProvider)
+    ? LocalMigrationRepository(ref)
+    : MigrationRepositoryImpl(
+        ref.watch(graphQlClientProvider),
+        readOfflineDb: () => ref.read(offlineReadDatabaseProvider),
+      );

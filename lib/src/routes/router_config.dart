@@ -27,8 +27,9 @@ import '../features/library/presentation/category/edit_category_screen.dart';
 import '../features/library/presentation/duplicates/library_duplicates_screen.dart';
 import '../features/library/presentation/library/library_screen.dart';
 import '../features/local_collection/data/local_collection_platform.dart';
-import '../features/local_collection/presentation/local_cloudflare_prompt.dart';
-import '../features/local_collection/presentation/local_collection_home.dart';
+import '../features/local_collection/data/local_library_bridge.dart';
+import '../features/local_collection/presentation/local_mode_host.dart';
+import '../features/local_collection/presentation/local_mode_screens.dart';
 import '../features/manga_book/presentation/downloads/downloads_screen.dart';
 import '../features/manga_book/presentation/manga_details/manga_details_screen.dart';
 import '../features/manga_book/presentation/reader/reader_screen.dart';
@@ -72,7 +73,6 @@ import '../features/settings/presentation/settings/settings_pane_scope.dart';
 import '../features/settings/presentation/settings/settings_screen.dart';
 import '../features/settings/presentation/settings/settings_window.dart';
 import '../features/settings/presentation/sync/sync_screen.dart';
-import '../features/sync/controller/sync_engine_provider.dart';
 import '../features/tracking/presentation/settings/tracking_settings_screen.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
@@ -189,6 +189,7 @@ bool isSyncServerToolLocation(String location) => const [
 ].any((prefix) => location == prefix || location.startsWith('$prefix/'));
 
 const localAppearanceLocation = '/local-appearance';
+
 const localReaderSettingsLocation = '/local-reader-settings';
 
 String localCollectionLocation([String? section, int? request]) => Uri(
@@ -216,18 +217,6 @@ String serverCollectionLocation(String? section) => switch (section) {
   _ => const LibraryRoute(categoryId: 0).location,
 };
 
-class _LocalCollectionRoute extends ConsumerWidget {
-  const _LocalCollectionRoute({super.key, required this.initialSection});
-
-  final String? initialSection;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      LocalCloudflarePromptHost(
-        child: LocalCollectionHome(initialSection: initialSection),
-      );
-}
-
 @riverpod
 GoRouter routerConfig(Ref ref) {
   final shellState = ref.read(navigationShellStateProvider);
@@ -236,20 +225,15 @@ GoRouter routerConfig(Ref ref) {
     routes: [
       ...$appRoutes,
       if (supportsLocalCollection) ...[
+        // Local mode shows the same screens as Server mode; /local (and its
+        // Live Activity links) lead to the matching tab.
         GoRoute(
           path: Routes.local,
-          pageBuilder: (context, state) {
-            final request = state.uri.queryParameters['open'];
-            return MaterialPage<void>(
-              // Replace the page for a Live Activity link so any Local detail
-              // screens pushed above it are dismissed by Navigator.
-              key: request == null ? state.pageKey : ValueKey(state.uri),
-              child: _LocalCollectionRoute(
-                key: ValueKey(state.uri),
-                initialSection: state.uri.queryParameters['section'],
-              ),
-            );
-          },
+          redirect: (context, state) =>
+              switch (state.uri.queryParameters['section']) {
+                'downloads' => const DownloadsRoute().location,
+                final section => serverCollectionLocation(section),
+              },
         ),
         GoRoute(
           path: localAppearanceLocation,
@@ -291,13 +275,9 @@ GoRouter routerConfig(Ref ref) {
           return null;
         }
         if (atLocal) return null;
-        // The sync server's own tools and tracker logins (Kuchie 1.2.1's
-        // Server collection) stay reachable while it is connected.
-        if (ref.read(syncEngineProvider).enabled &&
-            isSyncServerToolLocation(state.matchedLocation)) {
-          return null;
-        }
-        return localCollectionLocation();
+        // Local mode uses the Server screens, answered by this iPhone.
+        if (atOnboarding) return const LibraryRoute(categoryId: 0).location;
+        return null;
       }
       if (!complete && !atOnboarding) return const OnboardingRoute().location;
       if (complete && atOnboarding) {
@@ -568,7 +548,11 @@ class NavigationShellRoute extends StatefulShellRouteData {
   Widget builder(context, state, navigationShell) => Consumer(
     builder: (context, ref, _) {
       ref.read(navigationShellStateProvider).shell = navigationShell;
-      return NavigationShellScreen(child: navigationShell);
+      final shell = NavigationShellScreen(child: navigationShell);
+      // Local mode: this iPhone's catalog behind the same screens.
+      return ref.watch(localLibraryActiveProvider)
+          ? LocalModeHost(child: shell)
+          : shell;
     },
   );
 

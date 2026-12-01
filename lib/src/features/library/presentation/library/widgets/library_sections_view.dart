@@ -23,6 +23,7 @@ import '../controller/category_library_options.dart';
 import '../controller/library_controller.dart';
 import '../controller/library_grouping.dart';
 import '../controller/library_manga_list.dart';
+import '../library_navigation.dart';
 import 'library_manga_grid_view.dart';
 
 typedef LibrarySection = ({int id, String name});
@@ -113,19 +114,24 @@ class LibrarySectionsView extends HookConsumerWidget {
           trackVisibleSection();
           return false;
         },
-        child: CustomScrollView(
-          controller: scrollController,
-          slivers: [
-            for (final section in sections)
-              _Section(
-                key: ValueKey(section.id),
-                headerKey: headerKeys.value[section.id]!,
-                section: section,
-                byCategory: byCategory,
-                showCount: showCounts,
-              ),
-            const SliverBottomInset(),
-          ],
+        // Pinned headers stay below a see-through title bar, so the list
+        // starts under it rather than scrolling behind.
+        child: Padding(
+          padding: EdgeInsets.only(top: LibraryCoverInset.paddingOf(context)),
+          child: CustomScrollView(
+            controller: scrollController,
+            slivers: [
+              for (final section in sections)
+                _Section(
+                  key: ValueKey(section.id),
+                  headerKey: headerKeys.value[section.id]!,
+                  section: section,
+                  byCategory: byCategory,
+                  showCount: showCounts,
+                ),
+              const SliverBottomInset(),
+            ],
+          ),
         ),
       ),
     );
@@ -187,10 +193,11 @@ class _Section extends ConsumerWidget {
           ),
         LibraryMangaSliver(
           items: items,
-          onOpen: (manga) => MangaRoute(
-            mangaId: manga.id,
+          onOpen: (manga) => openLibraryManga(
+            context,
+            manga,
             categoryId: byCategory ? section.id : null,
-          ).push(context),
+          ),
           linkLocationFor: (manga) => MangaRoute(
             mangaId: manga.id,
             categoryId: byCategory ? section.id : null,
@@ -233,8 +240,9 @@ class _SectionHeaderDelegate extends SliverPersistentHeaderDelegate {
       height: _height,
       color: background,
       alignment: AlignmentDirectional.centerStart,
-      padding: const EdgeInsets.symmetric(horizontal: 8)
-          .onDesktopPageLine(context),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 8,
+      ).onDesktopPageLine(context),
       child: Text(
         title,
         overflow: TextOverflow.ellipsis,

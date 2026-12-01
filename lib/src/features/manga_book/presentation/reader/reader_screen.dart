@@ -21,6 +21,7 @@ import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../history/presentation/history_controller.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_reading_stats.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../settings/presentation/general/widgets/force_portrait_tile.dart';
@@ -108,7 +109,9 @@ class ReaderScreen extends HookConsumerWidget {
       if (incognitoMode || titled == null) return;
       unawaited(
         LocalReadingStats.instance.add(
-          serverReadingKey(mangaId),
+          // Local mode keeps time by the series' own id, as before.
+          localReadingKey(providerContainer, mangaId) ??
+              serverReadingKey(mangaId),
           titled.$1,
           elapsed,
           cover: titled.$2,

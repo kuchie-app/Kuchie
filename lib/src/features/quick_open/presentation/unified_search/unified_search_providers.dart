@@ -74,9 +74,3 @@ final unifiedLibraryResultCountForProvider = Provider.autoDispose
         (m, q) => useDsl ? m.query(q) : titleMatchesQuery(m.title, q),
       );
     });
-
-final unifiedLibraryResultsProvider = Provider<List<MangaDto>>(
-  (Ref ref) => ref.watch(
-    unifiedLibraryResultsForProvider(ref.watch(unifiedSearchQueryProvider)),
-  ),
-);

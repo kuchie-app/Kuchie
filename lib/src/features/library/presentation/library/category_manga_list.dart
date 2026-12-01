@@ -28,6 +28,8 @@ import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
+import '../../../local_collection/data/local_collection_providers.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/data/downloads/downloads_repository.dart';
 import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/data/updates/updates_repository.dart';
@@ -49,6 +51,7 @@ import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
+import 'library_navigation.dart';
 import 'widgets/edit_mangas_category_dialog.dart';
 import 'widgets/library_manga_grid_view.dart';
 
@@ -77,17 +80,24 @@ class CategoryMangaList extends HookConsumerWidget {
   final int categoryId;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canDownload = ref
-        .watch(settledAccountAccessProvider)
-        .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    // Local mode: the same screen on this iPhone's catalog.
+    final local = ref.watch(localLibraryActiveProvider);
+    final canDownload =
+        local ||
+        ref
+            .watch(settledAccountAccessProvider)
+            .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
     final provider = categoryMangaListWithQueryAndFilterProvider(
       categoryId: categoryId,
     );
     final mangaList = ref.watch(provider);
-    refresh() => ref.invalidate(categoryMangaListProvider(categoryId));
+    void refresh() => local
+        ? ref.invalidate(localLibraryIndexProvider)
+        : ref.invalidate(categoryMangaListProvider(categoryId));
     useEffect(() {
       // Effects run during build, when provider invalidation is forbidden.
-      if (mangaList.isNotLoading) {
+      // Local mode reloads when the catalog changes instead.
+      if (!local && mangaList.isNotLoading) {
         Future.microtask(() {
           if (context.mounted) refresh();
         });
@@ -107,7 +117,7 @@ class CategoryMangaList extends HookConsumerWidget {
       if (selecting) {
         toggle(manga.id);
       } else {
-        MangaRoute(mangaId: manga.id, categoryId: categoryId).push(context);
+        openLibraryManga(context, manga, categoryId: categoryId);
       }
     }
 
@@ -123,6 +133,10 @@ class CategoryMangaList extends HookConsumerWidget {
       }
       final ids = selection.value.toList();
       selection.value = const {};
+      if (local) {
+        await _markLocal(context, ref, ids, read: read);
+        return;
+      }
       final repo = ref.read(mangaBookRepositoryProvider);
       final offlineDb = ref.read(offlineReadDatabaseProvider);
       // Capture container.read before awaits so tracker pushes remain valid after widget disposal.
@@ -185,6 +199,8 @@ class CategoryMangaList extends HookConsumerWidget {
     }
 
     return mangaList.showUiWhenData(
+      // A reload keeps the grid, and with it the scroll position.
+      skipLoadingOnReload: true,
       // Each tab loads independently and needs its own offline escape hatch.
       loadingWidget: const OfflineViewLoading(),
       offlineEscapeHatch: true,
@@ -213,8 +229,15 @@ class CategoryMangaList extends HookConsumerWidget {
         );
 
         final list = RefreshIndicator(
+          // Below the title bar and category track that float over the grid.
+          edgeOffset: LibraryCoverInset.paddingOf(context),
           // The spinner waits for the immediate re-read; update completion triggers another refresh.
           onRefresh: () async {
+            if (local) {
+              ref.invalidate(localLibraryIndexProvider);
+              await ref.read(localLibraryIndexProvider.future);
+              return;
+            }
             // Only a user gesture may clear the offline pin, never the mount effect.
             ref.read(viewOfflineNowProvider.notifier).set(false);
             ref.read(serverUnreachableProvider.notifier).set(false);
@@ -251,7 +274,23 @@ class CategoryMangaList extends HookConsumerWidget {
                     onClear: () => selection.value = const {},
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
-                    onKeepOffline: !canDownload
+                    onKeepOffline: local
+                        ? () async {
+                            final ids = selection.value.toList();
+                            if (ids.length > 1 &&
+                                !await confirmBulkDownload(
+                                  context,
+                                  summary: '${ids.length} series',
+                                  toDevice: true,
+                                )) {
+                              return;
+                            }
+                            selection.value = const {};
+                            if (context.mounted) {
+                              await _downloadLocal(context, ref, ids);
+                            }
+                          }
+                        : !canDownload
                         ? null
                         : () async {
                             final current = ref
@@ -397,7 +436,7 @@ class CategoryMangaList extends HookConsumerWidget {
                               );
                             }
                           },
-                    onDownloadToServer: !canDownload
+                    onDownloadToServer: local || !canDownload
                         ? null
                         : (preset) async {
                             final current = ref
@@ -476,7 +515,7 @@ class CategoryMangaList extends HookConsumerWidget {
                       selection.value = const {};
                       await showDialog<void>(
                         context: context,
-                        builder: (context) => selected.length == 1
+                        builder: (context) => selected.length == 1 && !local
                             ? EditMangaCategoryDialog(
                                 mangaId: selected.first.id,
                                 title: selected.first.title,
@@ -486,12 +525,15 @@ class CategoryMangaList extends HookConsumerWidget {
                       );
                       refresh();
                     },
-                    onMigrate: () {
-                      final ids = selection.value.toList();
-                      if (ids.isEmpty) return;
-                      selection.value = const {};
-                      startMigration(context, mangaIds: ids);
-                    },
+                    // Local mode migrates from Browse → Migrate.
+                    onMigrate: local
+                        ? null
+                        : () {
+                            final ids = selection.value.toList();
+                            if (ids.isEmpty) return;
+                            selection.value = const {};
+                            startMigration(context, mangaIds: ids);
+                          },
                   ),
                 ),
             ],
@@ -524,7 +566,7 @@ class _SelectionBar extends StatelessWidget {
   final VoidCallback? onKeepOffline;
   final ValueChanged<DownloadPreset>? onDownloadToServer;
   final VoidCallback onEditCategories;
-  final VoidCallback onMigrate;
+  final VoidCallback? onMigrate;
 
   PopupMenuItem<VoidCallback> _moreItem(
     IconData icon,
@@ -590,4 +632,66 @@ class _SelectionBar extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Marks the Local series [ids] read or unread, then reloads the library.
+Future<void> _markLocal(
+  BuildContext context,
+  WidgetRef ref,
+  List<int> ids, {
+  required bool read,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final l10n = context.l10n;
+  final index = await ref.read(localLibraryIndexProvider.future);
+  final services = await ref.read(localCollectionServicesProvider.future);
+  for (final id in ids) {
+    final series = index.series[id];
+    if (series != null) {
+      await markLocalSeriesRead(services, series, read: read);
+    }
+  }
+  ref.read(localLibraryActionsProvider).changed?.call();
+  ref.invalidate(localLibraryIndexProvider);
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        read
+            ? '${l10n.markAsRead}: ${ids.length}'
+            : '${l10n.markAsUnread}: ${ids.length}',
+      ),
+    ),
+  );
+}
+
+/// Saves every chapter of the Local series [ids] on this iPhone.
+Future<void> _downloadLocal(
+  BuildContext context,
+  WidgetRef ref,
+  List<int> ids,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final index = await ref.read(localLibraryIndexProvider.future);
+  final download = ref.read(localLibraryActionsProvider).downloadSeries;
+  if (download == null) return;
+  var queued = 0;
+  var failed = 0;
+  for (final id in ids) {
+    final series = index.series[id];
+    if (series == null) continue;
+    try {
+      queued += await download(series);
+    } on Object {
+      failed++;
+    }
+  }
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        failed == 0
+            ? 'Saving $queued chapters'
+            : 'Saving $queued chapters; $failed series could not be reached',
+      ),
+    ),
+  );
 }

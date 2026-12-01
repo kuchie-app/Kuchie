@@ -51,6 +51,7 @@ import '../../../utils/flush_progress_on_lifecycle.dart';
 import '../../../utils/reader_initial_page.dart';
 import '../../../utils/reader_progress_queue.dart';
 import '../../chrome/chrome_extents.dart';
+import '../../local_page_gate.dart';
 import '../../mouse_wheel_speed.dart';
 import '../../reader_page_loader.dart';
 import '../../reader_wrapper.dart';
@@ -1253,7 +1254,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       );
     }
 
-
     Widget buildItem(BuildContext context, int index) {
       final loc = _locate(index, loadedChapters.value);
       final fallbackMainAxisExtent = isHorizontal
@@ -1352,6 +1352,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           // Center loosens cross-axis constraints so scaleDown can shrink to native size.
           return pagesAtNaturalSize ? Center(child: image) : image;
         },
+      );
+      // Local mode's online pages download on demand in the shared reader.
+      page = LocalPageGate(
+        url: loc.imageUrl,
+        loading: loadingPlaceholder(),
+        failed: (retry) => loadingPlaceholder(null, retry),
+        child: page,
       );
       if (splitTallImages) {
         final cacheKey = serverImageRequest(ref, loc.imageUrl).cacheKey;

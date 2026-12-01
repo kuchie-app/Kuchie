@@ -13,18 +13,6 @@ import 'server_chapter_pages.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
 
-/// Where a chapter is kept, for its badge (design 3.6).
-enum ChapterLocation {
-  /// On this iPhone only.
-  iphone,
-
-  /// On the server only.
-  server,
-
-  /// An offline copy of a chapter the server also has.
-  both,
-}
-
 /// A chapter's server download, as far as this iPhone knows.
 typedef ServerChapterState = ({bool downloaded, SyncTransferState? transfer});
 

@@ -9,6 +9,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,10 +21,12 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
+import '../../../../widgets/count_badge.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
@@ -31,6 +34,7 @@ import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/data/updates/updates_repository.dart';
 import '../../../manga_book/widgets/update_status_popup_menu.dart';
 import '../../../offline/data/server_reachability.dart';
@@ -41,6 +45,8 @@ import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/search_tips.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../../sync/presentation/sync_settings_screen.dart';
+import '../../../sync/presentation/sync_status_icon.dart';
 import '../../domain/category/category_model.dart';
 import '../../domain/library_group.dart';
 import '../category/controller/edit_category_controller.dart';
@@ -49,12 +55,47 @@ import 'controller/category_library_options.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_grouping.dart';
 import 'controller/library_manga_list.dart';
+import 'library_navigation.dart';
 import 'widgets/category_tab_strip.dart';
 import 'widgets/desktop_library_toolbar.dart';
 import 'widgets/library_manga_grid_view.dart';
 import 'widgets/library_manga_organizer.dart';
 import 'widgets/library_random_entry.dart';
 import 'widgets/library_sections_view.dart';
+import 'widgets/local_library_menu.dart';
+
+/// Whether the phone library's title bar is see-through, with covers
+/// scrolling on behind it as in Local mode.
+bool _seeThroughLibraryBar(BuildContext context) =>
+    !context.usesDesktopShell &&
+    !showsMergedTopBar(context) &&
+    context.windowSizeClass == WindowSizeClass.compact &&
+    AppleGlassFloatingHeader.enabled(context);
+
+/// The see-through bar's backdrop: it fades from the page colour so the
+/// title stays readable over the covers passing beneath it.
+Widget _seeThroughBarFade(BuildContext context) {
+  final surface = Theme.of(context).colorScheme.surface;
+  // Sized to the bar: a bare DecoratedBox has no size of its own there.
+  return IgnorePointer(
+    child: SizedBox.expand(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              surface.withValues(alpha: .92),
+              surface.withValues(alpha: .7),
+              surface.withValues(alpha: 0),
+            ],
+            stops: const [0, .6, 1],
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 /// Keeps the mismatch banner inside the body; [grouped] chooses the provider Retry refreshes.
 /// [header] stays fixed below banners.
@@ -63,6 +104,7 @@ Widget _libraryBody(
   Widget body, {
   bool grouped = false,
   Widget? header,
+  bool seeThrough = false,
 }) {
   final context = ref.context;
   final floatingHeader =
@@ -71,15 +113,38 @@ Widget _libraryBody(
           MediaQuery.textScalerOf(context).scale(14) <= 18
       ? header
       : null;
+  // Local mode has no server to report on.
+  final banners = ref.watch(localLibraryActiveProvider)
+      ? const <Widget>[]
+      : [
+          ServerUnreachableBanner(
+            onRetry: () => ref.invalidate(
+              grouped ? libraryGroupedTabsProvider : categoryControllerProvider,
+            ),
+          ),
+          const OfflineServerMismatchBanner(),
+        ];
+  // A search offers every source too, below the category tabs.
+  const link = _LibraryGlobalSearchLink();
+  if (seeThrough) {
+    final shown = floatingHeader ?? header;
+    return _SeeThroughLibraryBody(
+      banners: banners,
+      header: shown == null
+          ? link
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [shown, link],
+            ),
+      body: body,
+    );
+  }
   return Column(
     children: [
-      ServerUnreachableBanner(
-        onRetry: () => ref.invalidate(
-          grouped ? libraryGroupedTabsProvider : categoryControllerProvider,
-        ),
-      ),
-      const OfflineServerMismatchBanner(),
+      ...banners,
       if (floatingHeader == null) ?header,
+      link,
       Expanded(
         child: floatingHeader != null
             ? Stack(
@@ -94,6 +159,67 @@ Widget _libraryBody(
     ],
   );
 }
+
+/// "Search for … globally" while the Library is searched: every source,
+/// as the Browse search does.
+class _LibraryGlobalSearchLink extends ConsumerWidget {
+  const _LibraryGlobalSearchLink();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final query = ref.watch(libraryQueryProvider)?.trim() ?? '';
+    if (query.isEmpty) return const SizedBox.shrink();
+    return Center(
+      child: TextButton(
+        // A slim line between the tabs and the covers.
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+        ),
+        onPressed: () => GlobalSearchRoute(query: query).push(context),
+        child: Text(
+          context.l10n.librarySearchGlobally(query),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+}
+
+/// Phones search the Library in place: the title row becomes the field and
+/// its close button, then filter, within the page margins; the menu steps
+/// aside so the field has the room.
+Widget _phoneLibrarySearchField(
+  WidgetRef ref, {
+  required bool autofocus,
+  required VoidCallback onClose,
+}) => Row(
+  children: [
+    Expanded(
+      child: SearchField(
+        initialText: ref.read(libraryQueryProvider),
+        autofocus: autofocus,
+        onChanged: (val) => ref.read(libraryQueryProvider.notifier).update(val),
+        onClose: onClose,
+      ),
+    ),
+    _organizerButton(),
+  ],
+);
+
+/// Opens the in-place search on phones.
+Widget _phoneLibrarySearchButton(VoidCallback onPressed) => Builder(
+  builder: (context) => AppleGlassToolbarButton(
+    id: 'search',
+    symbol: 'magnifyingglass',
+    label: context.l10n.search,
+    fallbackIcon: FluentIcons.search_24_regular,
+    onPressed: onPressed,
+  ),
+);
 
 List<LibrarySection> _categorySections(List<CategoryDto> categories) => [
   for (final c in categories)
@@ -395,6 +521,8 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
     final showSearch =
         searchToggled.value || ref.watch(libraryQueryProvider).isNotBlank;
     final desktop = context.usesDesktopShell;
+    final seeThrough = _seeThroughLibraryBar(context);
+    final local = ref.watch(localLibraryActiveProvider);
     final topBar = showsMergedTopBar(context);
     useEffect(() {
       categoryList.showToastOnError(toast, withMicrotask: true);
@@ -402,6 +530,8 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
     }, [categoryList.value]);
 
     return categoryList.showUiWhenData(
+      // A reload keeps the grid, and with it the scroll position.
+      skipLoadingOnReload: true,
       context,
       loadingWidget: const OfflineViewLoading(),
       offlineEscapeHatch: true,
@@ -433,11 +563,24 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
             ),
             child: Scaffold(
               key: scaffoldKey,
+              extendBodyBehindAppBar: seeThrough,
               appBar: desktop
                   ? null
                   : AppBar(
-                      title: phone || !showSearch
+                      backgroundColor: seeThrough ? Colors.transparent : null,
+                      flexibleSpace: seeThrough
+                          ? _seeThroughBarFade(context)
+                          : null,
+                      // Filter is its own button; no implied drawer button.
+                      automaticallyImplyActions: false,
+                      title: !showSearch
                           ? _LibraryTitle(sections: _categorySections(data))
+                          : phone
+                          ? _phoneLibrarySearchField(
+                              ref,
+                              autofocus: searchToggled.value,
+                              onClose: () => searchToggled.value = false,
+                            )
                           : SizedBox(
                               width:
                                   context.windowSizeClass >=
@@ -467,17 +610,16 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                 ),
                               ),
                             ),
-                      actions: showSearch && !phone
-                          ? const [SizedBox.shrink()]
+                      // While searching, the search row holds every control and runs
+                      // to the page margin, with no trailing actions padding.
+                      actions: showSearch
+                          ? (phone ? null : const [SizedBox.shrink()])
                           : [
-                              if (phone) ...[
-                                const PhoneSearchClearFilter(
-                                  origin: PhoneSearchOrigin.library,
-                                ),
-                                const PhoneSearchEntry(
-                                  origin: PhoneSearchOrigin.library,
-                                ),
-                              ] else
+                              if (phone)
+                                _phoneLibrarySearchButton(
+                                  () => searchToggled.value = true,
+                                )
+                              else
                                 IconButton(
                                   onPressed: () => searchToggled.value = true,
                                   icon: const Icon(
@@ -485,23 +627,29 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                   ),
                                 ),
                               _organizerButton(),
-                              SyncYomiSyncButton(
-                                onSynced: () => _refreshLibraryAfterSync(ref),
-                              ),
-                              Builder(
-                                builder: (context) {
-                                  return UpdateStatusPopupMenu(
-                                    // Section headers have no current tab, so update the whole library.
-                                    getCategory: () =>
-                                        useTabs && data.isNotBlank
-                                        ? data[DefaultTabController.of(
-                                            context,
-                                          ).index]
-                                        : null,
-                                    showDuplicatesButton: true,
-                                  );
-                                },
-                              ),
+                              // Local mode: this iPhone's actions instead of
+                              // the server's update menu.
+                              if (local)
+                                const LocalLibraryMenu()
+                              else ...[
+                                SyncYomiSyncButton(
+                                  onSynced: () => _refreshLibraryAfterSync(ref),
+                                ),
+                                Builder(
+                                  builder: (context) {
+                                    return UpdateStatusPopupMenu(
+                                      // Section headers have no current tab, so update the whole library.
+                                      getCategory: () =>
+                                          useTabs && data.isNotBlank
+                                          ? data[DefaultTabController.of(
+                                              context,
+                                            ).index]
+                                          : null,
+                                      showDuplicatesButton: true,
+                                    );
+                                  },
+                                ),
+                              ],
                             ],
                     ),
               endDrawerEnableOpenDragGesture: false,
@@ -540,6 +688,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                     minWidth: libraryTopBarSlotMinWidth(trailing.length),
                     child: _libraryBody(
                       ref,
+                      seeThrough: seeThrough,
                       header: topBar
                           ? tabStrip
                           : desktop
@@ -637,6 +786,8 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
     }, [categoryList.value]);
 
     return categoryList.showUiWhenData(
+      // A reload keeps the grid, and with it the scroll position.
+      skipLoadingOnReload: true,
       context,
       loadingWidget: const OfflineViewLoading(),
       offlineEscapeHatch: true,
@@ -902,6 +1053,8 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
     final showSearch =
         searchToggled.value || ref.watch(libraryQueryProvider).isNotBlank;
     final desktop = context.usesDesktopShell;
+    final seeThrough = _seeThroughLibraryBar(context);
+    final local = ref.watch(localLibraryActiveProvider);
     final topBar = showsMergedTopBar(context);
     useEffect(() {
       groupedTabsAsync.showToastOnError(toast, withMicrotask: true);
@@ -939,11 +1092,24 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
               ? Duration.zero
               : kTabScrollDuration,
           child: Scaffold(
+            extendBodyBehindAppBar: seeThrough,
             appBar: desktop
                 ? null
                 : AppBar(
-                    title: phone || !showSearch
+                    backgroundColor: seeThrough ? Colors.transparent : null,
+                    flexibleSpace: seeThrough
+                        ? _seeThroughBarFade(context)
+                        : null,
+                    // Filter is its own button; no implied drawer button.
+                    automaticallyImplyActions: false,
+                    title: !showSearch
                         ? _LibraryTitle(sections: _groupSections(tabs))
+                        : phone
+                        ? _phoneLibrarySearchField(
+                            ref,
+                            autofocus: searchToggled.value,
+                            onClose: () => searchToggled.value = false,
+                          )
                         : SizedBox(
                             width:
                                 context.windowSizeClass >=
@@ -972,36 +1138,40 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                               ),
                             ),
                           ),
-                    actions: showSearch && !phone
-                        ? const [SizedBox.shrink()]
+                    // While searching, the search row holds every control and runs
+                    // to the page margin, with no trailing actions padding.
+                    actions: showSearch
+                        ? (phone ? null : const [SizedBox.shrink()])
                         : [
-                            if (phone) ...[
-                              const PhoneSearchClearFilter(
-                                origin: PhoneSearchOrigin.library,
-                              ),
-                              const PhoneSearchEntry(
-                                origin: PhoneSearchOrigin.library,
-                              ),
-                            ] else
+                            if (phone)
+                              _phoneLibrarySearchButton(
+                                () => searchToggled.value = true,
+                              )
+                            else
                               IconButton(
                                 onPressed: () => searchToggled.value = true,
                                 icon: const Icon(FluentIcons.search_24_regular),
                               ),
-                            IconButton(
-                              tooltip: context.l10n.migrationPickSourceTitle,
-                              onPressed: () =>
-                                  const MigrationSourcePickerRoute().push(
-                                    context,
-                                  ),
-                              icon: const Icon(
-                                FluentIcons.arrow_swap_24_regular,
+                            if (!local)
+                              IconButton(
+                                tooltip: context.l10n.migrationPickSourceTitle,
+                                onPressed: () =>
+                                    const MigrationSourcePickerRoute().push(
+                                      context,
+                                    ),
+                                icon: const Icon(
+                                  FluentIcons.arrow_swap_24_regular,
+                                ),
                               ),
-                            ),
                             _organizerButton(),
-                            const _LibraryGroupOverflow(),
-                            SyncYomiSyncButton(
-                              onSynced: () => _refreshLibraryAfterSync(ref),
-                            ),
+                            if (local)
+                              const LocalLibraryMenu()
+                            else ...[
+                              const _LibraryGroupOverflow(),
+                              SyncYomiSyncButton(
+                                onSynced: () => _refreshLibraryAfterSync(ref),
+                              ),
+                            ],
                           ],
                   ),
             endDrawerEnableOpenDragGesture: false,
@@ -1038,6 +1208,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                   child: _libraryBody(
                     ref,
                     grouped: true,
+                    seeThrough: seeThrough,
                     header: topBar
                         ? tabStrip
                         : desktop
@@ -1331,39 +1502,51 @@ class _LibraryTabBar extends ConsumerWidget {
   final List<LibrarySection> sections;
   final bool byCategory;
 
-  String _label(WidgetRef ref, LibrarySection section, bool includeCount) {
-    if (!includeCount) return section.name;
-    // Use the same filtered counts as the library contents, including offline data.
-    final count = byCategory
-        ? ref
-              .watch(
-                categoryMangaListWithQueryAndFilterProvider(
-                  categoryId: section.id,
-                ),
-              )
-              .value
-              ?.length
-        : ref
-              .watch(
-                groupedMangaListWithQueryAndFilterProvider(tabId: section.id),
-              )
-              .value
-              ?.length;
-    return count == null ? section.name : '${section.name} ($count)';
-  }
+  /// The section's count, filtered as the library shows it, offline data
+  /// included; null while it loads.
+  int? _count(WidgetRef ref, LibrarySection section) => byCategory
+      ? ref
+            .watch(
+              categoryMangaListWithQueryAndFilterProvider(
+                categoryId: section.id,
+              ),
+            )
+            .value
+            ?.length
+      : ref
+            .watch(
+              groupedMangaListWithQueryAndFilterProvider(tabId: section.id),
+            )
+            .value
+            ?.length;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final nativeTrack = supportsAppleGlass(context);
     final includeCount =
         ref.watch(categoryNumberOfItemsProvider) ?? nativeTrack;
-    final labels = [
-      for (final section in sections) _label(ref, section, includeCount),
-    ];
+    final labels = [for (final section in sections) section.name];
+    // Counts sit in a pill beside each name, as in Local mode.
+    final counts = includeCount
+        ? [for (final section in sections) _count(ref, section)]
+        : const <int?>[];
     final fallback = TabBar(
       isScrollable: true,
       dividerColor: Colors.transparent,
-      tabs: [for (final label in labels) Tab(text: label)],
+      tabs: [
+        for (final (index, label) in labels.indexed)
+          Tab(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [
+                Text(label),
+                if (counts.isNotEmpty && counts[index] != null)
+                  CountBadge(count: counts[index]!),
+              ],
+            ),
+          ),
+      ],
     );
     if (!nativeTrack || labels.length < 2) {
       return fallback;
@@ -1373,6 +1556,7 @@ class _LibraryTabBar extends ConsumerWidget {
       animation: controller,
       builder: (context, _) => AppleGlassSegments(
         labels: labels,
+        counts: counts,
         selectedIndex: controller.index,
         onSelected: controller.animateTo,
         // Follows the category pages while they are swiped.
@@ -1449,6 +1633,8 @@ class _GroupedMangaList extends ConsumerWidget {
     );
 
     return mangaListAsync.showUiWhenData(
+      // A reload keeps the grid, and with it the scroll position.
+      skipLoadingOnReload: true,
       context,
       loadingWidget: const OfflineViewLoading(),
       offlineEscapeHatch: true,
@@ -1479,7 +1665,7 @@ class _GroupedMangaList extends ConsumerWidget {
           },
           child: LibraryMangaGridView(
             items: items,
-            onOpen: (manga) => MangaRoute(mangaId: manga.id).push(context),
+            onOpen: (manga) => openLibraryManga(context, manga),
           ),
         );
       },
@@ -1509,9 +1695,18 @@ class _LibraryTitle extends ConsumerWidget {
         ? sections.firstWhereOrNull((s) => s.id == visibleId)?.name
         : null;
 
-    final connected = !ref.watch(serverUnreachableProvider);
+    final local = ref.watch(localLibraryActiveProvider);
+    final connected = !local && !ref.watch(serverUnreachableProvider);
     // The Server collection runs only where Local isn't supported.
-    final title = ApplePageTitle(context.l10n.library, cloud: connected);
+    final Widget title = local
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: ApplePageTitle(context.l10n.library)),
+              SyncStatusIcon(onPressed: () => openSyncSettings(context)),
+            ],
+          )
+        : ApplePageTitle(context.l10n.library, cloud: connected);
     if (visibleName == null) return title;
 
     return Column(
@@ -1594,4 +1789,113 @@ class _SliverFixedHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   bool shouldRebuild(_SliverFixedHeaderDelegate oldDelegate) =>
       height != oldDelegate.height || child != oldDelegate.child;
+}
+
+/// The library below a see-through title bar: banners and the category
+/// track float under the bar, and covers start below them at rest but
+/// scroll on behind all of it.
+class _SeeThroughLibraryBody extends StatefulWidget {
+  const _SeeThroughLibraryBody({
+    required this.banners,
+    required this.header,
+    required this.body,
+  });
+
+  final List<Widget> banners;
+  final Widget? header;
+  final Widget body;
+
+  @override
+  State<_SeeThroughLibraryBody> createState() => _SeeThroughLibraryBodyState();
+}
+
+class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
+  double _overlay = 0;
+  double _banners = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    // The Scaffold pads the body by the bar it extends under.
+    final bar = MediaQuery.paddingOf(context).top;
+    final gap = widget.header == null ? 0.0 : 8.0;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        LibraryCoverInset(inset: bar + _overlay + gap, child: widget.body),
+        // A shown banner is solid, so covers pass behind the title and
+        // the banner together rather than peek out between them.
+        if (_banners > 0)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: bar + _banners,
+            child: ColoredBox(color: context.theme.scaffoldBackgroundColor),
+          ),
+        Positioned(
+          top: bar,
+          left: 0,
+          right: 0,
+          child: _MeasureHeight(
+            onHeight: (height) {
+              if (mounted && height != _overlay) {
+                setState(() => _overlay = height);
+              }
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _MeasureHeight(
+                  onHeight: (height) {
+                    if (mounted && height != _banners) {
+                      setState(() => _banners = height);
+                    }
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: widget.banners,
+                  ),
+                ),
+                ?widget.header,
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Reports its child's height after each layout that changes it.
+class _MeasureHeight extends SingleChildRenderObjectWidget {
+  const _MeasureHeight({required this.onHeight, required super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureHeight(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMeasureHeight renderObject,
+  ) => renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasureHeight extends RenderProxyBox {
+  _RenderMeasureHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+  double? _reported;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final height = size.height;
+    if (height == _reported) return;
+    _reported = height;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onHeight(height));
+  }
 }

@@ -113,8 +113,7 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     await ref.read(syncStateStoreProvider).setServerUi(true);
     if (!mounted) return;
     final navigator = Navigator.of(context);
-    // The app moves to the server's screens; this page goes with the old
-    // stack.
+    // The app moves to the server's screens and closes this page.
     ref.read(serverModeProvider.notifier).refresh();
     if (!ref.read(serverModeProvider) && navigator.canPop()) {
       navigator.pop(_saved);

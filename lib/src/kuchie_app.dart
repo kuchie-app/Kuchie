@@ -77,6 +77,11 @@ class KuchieApp extends HookConsumerWidget {
     }, const []);
     ref.listen<bool>(serverCollectionRuntimeEnabledProvider, (previous, next) {
       if (!supportsLocalCollection || previous == next) return;
+      // Both modes share one shell, so pages pushed by hand in one (Sync,
+      // the connect flow) would still be open in the other's tabs.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _closePushedPages(ref),
+      );
       routes.go(
         next
             ? const LibraryRoute(categoryId: 0).location
@@ -386,4 +391,17 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     PointerDeviceKind.invertedStylus,
     PointerDeviceKind.unknown,
   };
+}
+
+/// Closes the pages pushed outside the router on every tab, leaving each
+/// tab's routed pages.
+void _closePushedPages(WidgetRef ref) {
+  final shell = ref.read(navigationShellStateProvider).shell;
+  for (final navigator in [
+    rootNavigatorKey.currentState,
+    for (final branch in shell?.route.branches ?? const <StatefulShellBranch>[])
+      branch.navigatorKey.currentState,
+  ]) {
+    navigator?.popUntil((route) => route.settings is Page);
+  }
 }

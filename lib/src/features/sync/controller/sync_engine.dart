@@ -548,7 +548,7 @@ class _Cycle {
             newSource: LocalSeriesSource(
               sourceId: serverOnlySourceId,
               mangaId: series.id,
-              locator: series.url,
+              locator: serverOnlyLocator(series.sourceId, series.url),
             ),
           ),
         );

@@ -59,11 +59,23 @@ Uri? _secureArtifactUri(String raw) {
 }
 
 // API routes and field names follow the public Shinigami API used by Keiyoushi.
+// Shinigami moved to api.shinigami.io (offset/limit, cursor-paged chapters);
+// the old api.shngm.io answers searches with HTTP 502.
 class _ShinigamiSource {
   static const id = 'eu.kanade.tachiyomi.extension.id.shinigami';
   static const sourceId = '3411809758861089969';
-  static const _apiHost = 'api.shngm.io';
-  static const _assetOrigin = 'https://assets.shngm.id';
+  static const _apiHost = 'api.shinigami.io';
+  static const _pageSize = 30;
+
+  /// The most chapters the API returns at once; longer lists follow a cursor.
+  static const chapterPageSize = 500;
+
+  /// Image hosts: the current CDN, and the old one covers saved earlier
+  /// still point to.
+  static const _assetOrigins = {
+    'https://cdn.shinigami.gg',
+    'https://assets.shngm.id',
+  };
   static final origin = Uri.https(_apiHost);
   static final icon = Uri.parse(
     'https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/id/shinigami/res/mipmap-xhdpi/ic_launcher.png',
@@ -76,7 +88,7 @@ class _ShinigamiSource {
     version: version,
     language: 'id',
     catalog: browseUrl('', false, 1),
-    mediaOrigins: const {_assetOrigin},
+    mediaOrigins: _assetOrigins,
     isShinigami: true,
     nativeIcon: icon,
     nativeHomepage: _homepage,
@@ -84,13 +96,27 @@ class _ShinigamiSource {
 
   static Uri browseUrl(String query, bool latest, int page) =>
       Uri.https(_apiHost, '/v1/manga/list', {
-        'page': '$page',
-        'page_size': '30',
+        'offset': '${(page - 1) * _pageSize}',
+        'limit': '$_pageSize',
         if (query.isNotEmpty)
           'q': query
         else
           'sort': latest ? 'latest' : 'popularity',
       });
+
+  /// The chapter list of [mangaId], from [cursor] on.
+  static Uri chapterListUrl(String mangaId, {String? cursor}) => Uri.https(
+    _apiHost,
+    '/v1/chapter/$mangaId/list',
+    {'limit': '$chapterPageSize', 'cursor': ?cursor},
+  );
+
+  /// Where the next page of a chapter list starts; null on the last one.
+  static String? nextCursor(Map<String, Object?> envelope) {
+    final meta = envelope['meta'];
+    if (meta is! Map<String, Object?> || meta['has_next'] != true) return null;
+    return _optionalText(meta['next_cursor'], max: 512);
+  }
 
   static Uri detailsUrl(String mangaId) =>
       Uri.https(_apiHost, '/v1/manga/detail/$mangaId');
@@ -103,6 +129,7 @@ class _ShinigamiSource {
     final meta = _object(envelope['meta']);
     final page = _positiveInt(meta['page']);
     final total = _positiveInt(meta['total_page']);
+    final hasNext = meta['has_next'];
     final seen = <String>{};
     final manga = <LocalSourceManga>[];
     for (final value in _list(envelope, 'data', 30)) {
@@ -113,7 +140,9 @@ class _ShinigamiSource {
     }
     return (
       items: manga,
-      hasMore: page != null && total != null && page < total,
+      hasMore: hasNext is bool
+          ? hasNext
+          : page != null && total != null && page < total,
     );
   }
 
@@ -181,7 +210,7 @@ class _ShinigamiSource {
           known?.alternativeTitle ??
           '',
       webUrl: _homepage.replace(pathSegments: ['series', id]),
-      feed: Uri.https(_apiHost, '/v1/chapter/$id/list', {'page_size': '3000'}),
+      feed: chapterListUrl(id),
       sourceId: source.id,
       sourceVersion: source.version,
     );
@@ -193,7 +222,7 @@ class _ShinigamiSource {
     return url != null &&
             url.scheme == 'https' &&
             url.hasAuthority &&
-            url.origin == _assetOrigin &&
+            _assetOrigins.contains(url.origin) &&
             url.userInfo.isEmpty &&
             !url.hasFragment
         ? url
@@ -267,7 +296,7 @@ class _ShinigamiSource {
     final names = _list(chapter, 'data', 1000);
     if (names.isEmpty) throw const FormatException('The chapter has no pages.');
     final origin = _string(data, 'base_url');
-    if (origin != _assetOrigin) {
+    if (!_assetOrigins.contains(origin)) {
       throw const FormatException('Unknown Shinigami image host.');
     }
     final path = _string(chapter, 'path');

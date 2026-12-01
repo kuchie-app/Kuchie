@@ -7,8 +7,14 @@ class MoreBranch extends StatefulShellBranchData {
 class MoreRoute extends GoRouteData with $MoreRoute {
   const MoreRoute();
   @override
-  Page<void> buildPage(context, state) =>
-      const NoTransitionPage(child: MoreScreen());
+  Page<void> buildPage(context, state) => NoTransitionPage(
+    child: Consumer(
+      // Local mode: this iPhone's settings.
+      builder: (context, ref, _) => ref.watch(localLibraryActiveProvider)
+          ? const LocalMoreScreen()
+          : const MoreScreen(),
+    ),
+  );
 }
 
 // Keep settings in the desktop window beneath the global-shortcut shell.

@@ -103,6 +103,8 @@ class ExtensionScreen extends HookConsumerWidget {
 
     final query = ref.watch(extensionQueryProvider);
     final desktop = context.usesDesktopShell;
+    // Phones search Browse from its title row (BrowseScreen).
+    final ownSearch = context.windowSizeClass != WindowSizeClass.compact;
     final headerInset = AppleGlassFloatingHeader.insetOf(context);
     final searchField = SizedBox(
       width: context.windowSizeClass >= WindowSizeClass.expanded
@@ -141,7 +143,7 @@ class ExtensionScreen extends HookConsumerWidget {
         slivers: [
           if (headerInset > 0) ...[
             SliverToBoxAdapter(child: SizedBox(height: headerInset)),
-            SliverToBoxAdapter(child: searchField),
+            if (ownSearch) SliverToBoxAdapter(child: searchField),
           ],
           if (empty != null)
             // Emoticons sizes with a LayoutBuilder, which cannot report intrinsics.
@@ -207,7 +209,7 @@ class ExtensionScreen extends HookConsumerWidget {
 
     return Column(
       children: [
-        if (!desktop && headerInset == 0) searchField,
+        if (!desktop && headerInset == 0 && ownSearch) searchField,
         Expanded(child: body),
       ],
     );

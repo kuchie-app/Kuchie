@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +32,9 @@ import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/data/local_updates_bridge.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
@@ -75,6 +80,35 @@ Widget _dateHeading(BuildContext context, String label, {bool first = false}) {
     title: Text(label),
   );
 }
+
+/// Local mode: how far the check of the library's sources is.
+Widget _localCheckingLine(BuildContext context, (int, int)? progress) =>
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Row(
+        children: [
+          const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              progress == null
+                  ? localText(context, 'Checking…', 'Memeriksa…')
+                  : localText(
+                      context,
+                      'Checking ${progress.$1} of ${progress.$2} titles',
+                      'Memeriksa ${progress.$1} dari ${progress.$2} judul',
+                    ),
+              style: context.textTheme.bodyMedium?.copyWith(
+                color: context.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
 
 Widget _lastUpdatedLine(BuildContext context, String lastUpdated) => Padding(
   padding: const EdgeInsets.symmetric(
@@ -380,12 +414,27 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
               child: Text(context.l10n.retry),
             ),
           ),
-          noItemsFoundIndicatorBuilder: (context) => Emoticons(
-            title: context.l10n.noUpdatesFound,
-            button: TextButton(
-              onPressed: widget.resetList,
-              child: Text(context.l10n.refresh),
-            ),
+          noItemsFoundIndicatorBuilder: (context) => Consumer(
+            builder: (context, ref, _) {
+              // Local mode: nothing to say until every source answered.
+              final local = ref.watch(localLibraryActiveProvider);
+              if (local && ref.watch(localUpdatesProvider).running) {
+                return const SizedBox.shrink();
+              }
+              return Emoticons(
+                title: context.l10n.noUpdatesFound,
+                button: TextButton(
+                  onPressed: local
+                      ? () => unawaited(
+                          ref
+                              .read(localUpdatesProvider.notifier)
+                              .check(force: true),
+                        )
+                      : widget.resetList,
+                  child: Text(context.l10n.refresh),
+                ),
+              );
+            },
           ),
           itemBuilder: (context, _, index) => _buildItem(context, state, index),
         );
@@ -593,8 +642,13 @@ class UpdatesScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Use the screen context after awaits; row contexts can be recycled during scroll.
     final screenContext = context;
+    // Local mode: this iPhone's sources, checked on demand.
+    final local = ref.watch(localLibraryActiveProvider);
+    final localUpdates = local ? ref.watch(localUpdatesProvider) : null;
     final updatesRepository = ref.watch(updatesRepositoryProvider);
-    final lastUpdated = ref.watch(libraryLastUpdatedProvider).value;
+    final lastUpdated = local
+        ? localUpdates?.checkedAt?.millisecondsSinceEpoch.toString()
+        : ref.watch(libraryLastUpdatedProvider).value;
     final selectedChapters = useState<Map<int, ChapterDto>>({});
     final selectionAnchor = useState<int?>(null);
     final filter = ref.watch(updatesFilterProvider);
@@ -623,11 +677,21 @@ class UpdatesScreen extends HookConsumerWidget {
     final controller = useServerPagingController<ChapterWithMangaDto>(
       firstPageKey: 0,
       // Read the repository per request because endpoint switches dispose the captured client.
-      fetchPage: (pageKey) => _fetchPage(
-        ref.read(updatesRepositoryProvider),
-        pageKey,
-        latestFilter.value,
-      ),
+      fetchPage: (pageKey) async => ref.read(localLibraryActiveProvider)
+          ? (
+              items: pageKey == 0
+                  ? filterLocalUpdates(
+                      ref.read(localUpdatesProvider).items,
+                      latestFilter.value,
+                    )
+                  : const <ChapterWithMangaDto>[],
+              hasNextPage: false,
+            )
+          : await _fetchPage(
+              ref.read(updatesRepositoryProvider),
+              pageKey,
+              latestFilter.value,
+            ),
     );
     // List resets invalidate replies from earlier generations.
     final generation = useRef(0);
@@ -637,6 +701,20 @@ class UpdatesScreen extends HookConsumerWidget {
       selectionAnchor.value = null;
       controller.refresh();
     }, []);
+    // Local mode checks when Updates opens, unless a recent check stands,
+    // and shows chapters as each source answers.
+    useEffect(() {
+      if (local) {
+        Future.microtask(() => ref.read(localUpdatesProvider.notifier).check());
+      }
+      return null;
+    }, [local]);
+    ref.listen(localUpdatesProvider.select((state) => state.items), (
+      previous,
+      next,
+    ) {
+      if (local && !identical(previous, next)) resetList();
+    });
     // Custom covers arrive through meta the cached rows were fetched without.
     final coverRevision = ref.watch(customCoverRevisionProvider);
     final isCoverRevisionMount = useRef(true);
@@ -808,7 +886,7 @@ class UpdatesScreen extends HookConsumerWidget {
       ),
     );
     final updateState = updateStatusOf(
-      ref.watch(updateProgressSocketProvider),
+      local ? const AsyncData(null) : ref.watch(updateProgressSocketProvider),
       context.l10n.update,
     );
     DesktopToolbarBox buildUpdateBox(bool compact) => DesktopToolbarBox(
@@ -886,7 +964,33 @@ class UpdatesScreen extends HookConsumerWidget {
         const PhoneSearchEntry(origin: PhoneSearchOrigin.plain),
       if (desktop)
         ...desktopActions(false)
-      else ...[
+      else if (local) ...[
+        AppleGlassToolbar(
+          joined: true,
+          actions: [
+            AppleGlassToolbarAction(
+              id: 'filter-updates',
+              symbol: 'line.3.horizontal.decrease',
+              label: context.l10n.filter,
+              fallbackIcon: FluentIcons.filter_24_regular,
+              color: hasActiveFilters ? scheme.primary : null,
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                builder: (_) => const UpdatesFilterSheet(),
+              ),
+            ),
+            AppleGlassToolbarAction(
+              id: 'refresh-updates',
+              symbol: 'arrow.clockwise',
+              label: context.l10n.refresh,
+              fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
+              onPressed: () => unawaited(
+                ref.read(localUpdatesProvider.notifier).check(force: true),
+              ),
+            ),
+          ],
+        ),
+      ] else ...[
         SyncYomiSyncButton(onSynced: resetList),
         AppleGlassToolbar(
           joined: true,
@@ -964,7 +1068,7 @@ class UpdatesScreen extends HookConsumerWidget {
                     )
                   : ApplePageTitle(
                       context.l10n.updates,
-                      cloud: !ref.watch(serverUnreachableProvider),
+                      cloud: !local && !ref.watch(serverUnreachableProvider),
                     ),
               bottom: persistentBox
                   ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)
@@ -982,9 +1086,22 @@ class UpdatesScreen extends HookConsumerWidget {
           ?selectionHeader,
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () async => resetList(),
+              onRefresh: () async => local
+                  ? unawaited(
+                      ref
+                          .read(localUpdatesProvider.notifier)
+                          .check(force: true),
+                    )
+                  : resetList(),
               child: CustomScrollView(
                 slivers: [
+                  if (localUpdates?.running ?? false)
+                    SliverToBoxAdapter(
+                      child: _localCheckingLine(
+                        context,
+                        localUpdates?.progress,
+                      ),
+                    ),
                   if (showLastUpdated)
                     SliverToBoxAdapter(
                       child: _lastUpdatedLine(context, lastUpdated),

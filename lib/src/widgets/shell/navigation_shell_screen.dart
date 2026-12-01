@@ -18,6 +18,7 @@ import '../../features/about/presentation/about/widget/app_update_dialog.dart';
 import '../../features/about/presentation/about/widget/update_alert_checker.dart';
 import '../../features/account/data/account_providers.dart';
 import '../../features/auth/presentation/basic_auth_deprecation.dart';
+import '../../features/local_collection/data/local_library_bridge.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
 import '../../global_providers/package_info.dart';
@@ -80,14 +81,17 @@ class NavigationShellScreen extends HookConsumerWidget {
     final canManage = ref
         .watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.MANAGE_SETTINGS);
+    final local = ref.watch(localLibraryActiveProvider);
     useEffect(() {
+      // The server's own update reminders; Local mode has no server.
+      if (local) return null;
       final checker = UpdateAlertChecker(
         context,
         ProviderScope.containerOf(context, listen: false),
       );
       Future.microtask(checker.start);
       return checker.dispose;
-    }, [serverHosted, canManage]);
+    }, [serverHosted, canManage, local]);
     useEffect(() {
       if (!serverHosted) {
         if (!supportsClientReleaseChecks) return null;

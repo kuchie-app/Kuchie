@@ -2894,6 +2894,13 @@
   "saveAsCBZArchive": "Save as CBZ archive",
   "scanlators": "Scanlators",
   "search": "Search",
+  "librarySearchGlobally": "Search for \"{query}\" globally",
+  "@librarySearchGlobally": {
+    "description": "Library search: link that searches every source for the query",
+    "placeholders": {
+      "query": {"type": "String"}
+    }
+  },
   "searchLibraryHint": "Search title or author...",
   "searchingForUpdates": "Searching for updates",
   "select": "Select",

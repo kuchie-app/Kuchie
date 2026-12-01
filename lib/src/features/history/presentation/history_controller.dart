@@ -9,6 +9,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../constants/db_keys.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../local_collection/data/local_history_bridge.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../data/history_repository.dart';
 import '../domain/history_group.dart';
 import '../domain/history_item.dart';
@@ -20,6 +22,16 @@ class ReadingHistory extends _$ReadingHistory {
   @override
   Future<List<HistoryItemDto>?> build() async {
     final inLibrary = ref.watch(historyFilterInLibraryProvider);
+    // Local mode: this iPhone's history, in the same shape.
+    if (ref.watch(localLibraryActiveProvider)) {
+      final items = (await ref.watch(localHistoryIndexProvider.future)).items;
+      return inLibrary == null
+          ? items
+          : [
+              for (final item in items)
+                if (item.manga.user.inLibrary == inLibrary) item,
+            ];
+    }
     final items = await ref
         .watch(historyRepositoryProvider)
         .getReadingHistory(inLibrary: inLibrary);
@@ -29,6 +41,10 @@ class ReadingHistory extends _$ReadingHistory {
   }
 
   Future<void> refresh() async {
+    if (ref.read(localLibraryActiveProvider)) {
+      ref.invalidate(localHistoryIndexProvider);
+      return;
+    }
     // Retain current items while the pull-to-refresh indicator shows progress.
     final inLibrary = ref.read(historyFilterInLibraryProvider);
     final result = await AsyncValue.guard(

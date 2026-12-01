@@ -18,6 +18,7 @@ import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../account/data/account_providers.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
@@ -86,7 +87,10 @@ class ExtensionListTileTailing extends StatelessWidget {
         if (!await confirmAction(
               context,
               title: context.l10n.uninstall,
-              message: context.l10n.confirmUninstallMessage,
+              message: extensionUninstallMessage(
+                context,
+                context.l10n.confirmUninstallMessage,
+              ),
               action: context.l10n.uninstall,
             ) ||
             !context.mounted) {

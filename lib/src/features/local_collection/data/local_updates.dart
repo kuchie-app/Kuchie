@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -129,25 +129,57 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
           );
   }
 
-  // Bound concurrent extension operations while keeping a slow title from
-  // serializing every request in a large library.
-  const concurrency = 3;
-  for (var offset = 0; offset < books.length; offset += concurrency) {
-    final batch = await Future.wait([
-      for (final book in books.skip(offset).take(concurrency))
-        loadBook(book).catchError((Object _) {
-          failed++;
-          return null;
-        }),
-    ]);
-    for (final update in batch.nonNulls) {
-      updates.add(update);
-      onUpdate?.call(update);
+  // A pool rather than fixed batches, so one slow title holds up only its
+  // own slot. Each source answers at most [perSource] titles at once, as
+  // sites rate-limit; different sources run side by side.
+  const total = 8;
+  const perSource = 2;
+  final busy = <String, int>{};
+  final waiting = [...books];
+  var checked = 0;
+
+  String sourceOf(LocalSeries book) =>
+      parseLocalSourceSeriesId(book.id)?.sourceId ?? '';
+
+  /// The next title whose source has a free slot.
+  LocalSeries? take() {
+    for (var i = 0; i < waiting.length; i++) {
+      final source = sourceOf(waiting[i]);
+      if ((busy[source] ?? 0) < perSource) {
+        busy[source] = (busy[source] ?? 0) + 1;
+        return waiting.removeAt(i);
+      }
     }
-    onProgress?.call(
-      math.min(offset + concurrency, books.length),
-      books.length,
-    );
+    return null;
   }
+
+  final freed = StreamController<void>.broadcast();
+  Future<void> worker() async {
+    while (waiting.isNotEmpty) {
+      final book = take();
+      if (book == null) {
+        // Every waiting title's source is busy; wait for a slot.
+        await freed.stream.first;
+        continue;
+      }
+      try {
+        final update = await loadBook(book);
+        if (update != null) {
+          updates.add(update);
+          onUpdate?.call(update);
+        }
+      } on Object {
+        failed++;
+      } finally {
+        busy[sourceOf(book)] = busy[sourceOf(book)]! - 1;
+        checked++;
+        onProgress?.call(checked, books.length);
+        freed.add(null);
+      }
+    }
+  }
+
+  await Future.wait([for (var i = 0; i < total; i++) worker()]);
+  await freed.close();
   return (items: updates, failed: failed);
 }

@@ -12,6 +12,8 @@ import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../local_collection/data/local_collection_providers.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../data/default_category.dart';
@@ -65,13 +67,26 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
       }
       final toast = ref.read(toastProvider);
       try {
-        await ref
-            .read(mangaBookRepositoryProvider)
-            .updateMangasCategories(
-              [for (final m in mangas) m.id],
-              addTo: addTo,
-              removeFrom: removeFrom,
-            );
+        if (ref.read(localLibraryActiveProvider)) {
+          // Local mode: this iPhone's catalog.
+          await updateLocalSeriesCategories(
+            await ref.read(localCollectionServicesProvider.future),
+            await ref.read(localLibraryIndexProvider.future),
+            [for (final m in mangas) m.id],
+            addTo: addTo,
+            removeFrom: removeFrom,
+          );
+          ref.read(localLibraryActionsProvider).changed?.call();
+          ref.invalidate(localLibraryIndexProvider);
+        } else {
+          await ref
+              .read(mangaBookRepositoryProvider)
+              .updateMangasCategories(
+                [for (final m in mangas) m.id],
+                addTo: addTo,
+                removeFrom: removeFrom,
+              );
+        }
       } catch (e) {
         toast?.showError(e.toString());
         return; // keep the dialog open so the user can retry

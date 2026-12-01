@@ -7,6 +7,7 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../account/domain/account_access.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../data/downloads/downloads_repository.dart';
 import '../../../data/downloads/server_downloaded_titles.dart';
 import '../../../domain/downloads/downloads_model.dart';
@@ -159,6 +160,8 @@ class DownloadsMap extends _$DownloadsMap {
 
   @override
   Map<int, DownloadDto> build() {
+    // Local mode has no server queue to listen to.
+    if (ref.watch(localLibraryActiveProvider)) return const {};
     // Defer subscription writes because emissions can arrive during widget build.
     ref.listen(downloadUpdatesProvider, (_, next) {
       Future.microtask(() {

@@ -13,6 +13,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/logger/logger.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import 'chapter_commit.dart';
 import 'offline_database.dart';
@@ -209,6 +210,9 @@ bool offlineEnabled(Ref ref) =>
 
 @riverpod
 bool offlineActive(Ref ref) {
+  // Local mode keeps everything in this iPhone's catalog; the Server
+  // collection's mirror stays as the server left it.
+  if (ref.watch(localLibraryActiveProvider)) return false;
   ref.watch(authCredentialsStoreProvider);
   if (!ref.read(authCredentialsStoreProvider.notifier).sessionAdmitted) {
     return false;

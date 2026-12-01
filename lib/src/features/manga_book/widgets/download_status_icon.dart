@@ -17,6 +17,9 @@ import '../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../account/data/account_providers.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../local_collection/data/local_collection_providers.dart';
+import '../../local_collection/data/local_download_queue.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../offline/data/offline_download_providers.dart';
 import '../data/downloads/downloads_repository.dart';
 import '../data/manga_book/manga_book_repository.dart';
@@ -86,8 +89,92 @@ class DownloadStatusIcon extends HookConsumerWidget {
     }
   }
 
+  /// A queued chapter in Local mode: a ring that fills as pages arrive,
+  /// retry after a failure, resume while paused. Tapping a ring cancels.
+  Widget _localQueued(BuildContext context, WidgetRef ref, LocalDownload item) {
+    Future<LocalDownloadQueue> queue() async =>
+        (await ref.read(localCollectionServicesProvider.future)).downloads;
+    final request = item.request;
+    final color = context.iconColor;
+    return switch (item.state) {
+      LocalDownloadState.failed => IconButton(
+        tooltip: context.l10n.retry,
+        onPressed: () async =>
+            (await queue()).resume(request.seriesId, request.chapterId),
+        icon: const Icon(FluentIcons.replay_24_regular),
+      ),
+      LocalDownloadState.paused => IconButton(
+        tooltip: context.l10n.resume,
+        onPressed: () async =>
+            (await queue()).resume(request.seriesId, request.chapterId),
+        icon: Icon(FluentIcons.pause_circle_24_regular, color: color),
+      ),
+      _ => IconButton(
+        tooltip: context.l10n.cancel,
+        onPressed: () async =>
+            (await queue()).remove(request.seriesId, request.chapterId),
+        icon: MiniCircularProgressIndicator(
+          // Spins until the page count is known, then fills.
+          value:
+              item.state == LocalDownloadState.downloading &&
+                  item.pageCount > 0 &&
+                  item.done > 0
+              ? item.done / item.pageCount
+              : null,
+          color: color,
+        ),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Local mode: this iPhone's queue, then saved or not.
+    if (ref.watch(localLibraryActiveProvider)) {
+      final local = ref.read(localChapterRegistryProvider)[chapter.id];
+      final queued = local == null
+          ? null
+          : ref.watch(
+              localDownloadQueueProvider.select(
+                (queue) => queue[(local.seriesId, local.chapterId)],
+              ),
+            );
+      if (queued != null && !isDownloaded) {
+        return _localQueued(context, ref, queued);
+      }
+      return isDownloaded
+          ? IconButton(
+              onPressed: null,
+              icon: Icon(
+                FluentIcons.checkmark_circle_24_filled,
+                color: context.iconColor,
+              ),
+            )
+          : IconButton(
+              tooltip: context.l10n.download,
+              onPressed: () async {
+                final toast = ref.read(toastProvider);
+                final queued = context.l10n.queued;
+                final failedText = context.l10n.errorSomethingWentWrong;
+                final failed =
+                    await ref
+                        .read(localLibraryActionsProvider)
+                        .downloadChapters
+                        ?.call([chapter.id]) ??
+                    1;
+                if (failed > 0) {
+                  toast?.showError(failedText);
+                } else {
+                  toast?.show(queued);
+                }
+                await updateData();
+              },
+              icon: Icon(
+                FluentIcons.arrow_circle_down_24_regular,
+                color: context.iconColor,
+              ),
+            );
+    }
     final canDownload = ref
         .watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
@@ -128,7 +215,7 @@ class DownloadStatusIcon extends HookConsumerWidget {
         width: box.width,
         height: box.height,
         child: Center(
-        child: MiniCircularProgressIndicator(color: context.iconColor),
+          child: MiniCircularProgressIndicator(color: context.iconColor),
         ),
       );
     } else {

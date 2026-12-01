@@ -1,6 +1,11 @@
 package io.kuchie.runtime;
 
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -9,6 +14,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import com.googlecode.d2j.dex.Dex2jar;
+import com.googlecode.d2j.reader.MultiDexFileReader;
+import com.googlecode.dex2jar.tools.BaksmaliBaseDexExceptionHandler;
+import mextensionserver.util.BytecodeEditor;
 import mextensionserver.util.PackageTools;
 
 /**
@@ -23,7 +35,7 @@ import mextensionserver.util.PackageTools;
  */
 public final class DexJarCache {
     // Bump when the DEX translation changes without the runtime JARs changing.
-    private static final String FORMAT = "1";
+    private static final String FORMAT = "2"; // 2: R8 constructors restored
     private static final int MAX_ENTRIES = 48;
     private static final String STAMP_FILE = "runtime-stamp";
     private static volatile File directory;
@@ -70,9 +82,76 @@ public final class DexJarCache {
                 }
             }
         }
-        tools.dex2jar(apk, jar);
+        translate(tools, apk, jar);
         if (key != null && jar.isFile() && jar.length() > 0) {
             store(cacheDirectory, key, jar);
+        }
+    }
+
+    /**
+     * The server's translation (PackageTools.dex2jar) with the constructors R8
+     * removed put back first; see ConstructorRestorer. Anything unexpected
+     * falls back to the server's own translation.
+     */
+    private static void translate(PackageTools tools, File apk, File jar) {
+        try {
+            var restorer = new ConstructorRestorer(
+                    MultiDexFileReader.open(Files.readAllBytes(apk.toPath())));
+            if (restorer.restoredCount() == 0) {
+                tools.dex2jar(apk, jar);
+                return;
+            }
+            var handler = new BaksmaliBaseDexExceptionHandler();
+            var translated = new ByteArrayOutputStream();
+            Dex2jar.from(restorer)
+                    .withExceptionHandler(handler)
+                    .reUseReg(false)
+                    .topoLogicalSort()
+                    .skipDebug(true)
+                    .optimizeSynchronized(false)
+                    .printIR(false)
+                    .noCode(false)
+                    .skipExceptions(false)
+                    .dontSanitizeNames(true)
+                    .doTranslate(translated);
+            if (handler.hasException()) {
+                tools.dex2jar(apk, jar);
+                return;
+            }
+            writeClasses(translated.toByteArray(), jar);
+            BytecodeEditor.INSTANCE.fixAndroidClasses(jar.toPath());
+        } catch (Exception | LinkageError error) {
+            tools.dex2jar(apk, jar);
+        }
+    }
+
+    /** Writes dex2jar's stream of (name, class bytes) records as a JAR. */
+    private static void writeClasses(byte[] translated, File jar) throws IOException {
+        var seen = new HashSet<String>();
+        try (var input = new DataInputStream(new ByteArrayInputStream(translated));
+                var output = new ZipOutputStream(
+                        new BufferedOutputStream(new FileOutputStream(jar)))) {
+            while (input.available() > 0) {
+                int nameLength = input.readInt();
+                if (nameLength < 1 || nameLength > 1_048_576) {
+                    throw new IOException("Invalid class name length " + nameLength);
+                }
+                String name = new String(input.readNBytes(nameLength), StandardCharsets.UTF_8);
+                int classLength = input.readInt();
+                if (classLength < 1 || classLength > translated.length) {
+                    throw new IOException("Invalid class size for " + name);
+                }
+                byte[] bytes = input.readNBytes(classLength);
+                if (bytes.length != classLength) {
+                    throw new IOException("Incomplete class data for " + name);
+                }
+                if (!seen.add(name)) {
+                    continue;
+                }
+                output.putNextEntry(new ZipEntry(name + ".class"));
+                output.write(bytes);
+                output.closeEntry();
+            }
         }
     }
 

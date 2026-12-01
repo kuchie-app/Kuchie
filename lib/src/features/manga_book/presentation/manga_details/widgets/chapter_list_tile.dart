@@ -586,16 +586,7 @@ class ChapterRowView extends StatelessWidget {
                 ),
                 const Gap(4),
               ],
-              if (leading == null && isDownloaded) ...[
-                Icon(
-                  FluentIcons.arrow_download_24_filled,
-                  color: isRead
-                      ? readColor
-                      : context.theme.colorScheme.primary,
-                  size: 16,
-                ),
-                const Gap(4),
-              ],
+              // Downloaded shows as the checkmark on the right only.
               Expanded(
                 child: Text(title, style: dim, overflow: TextOverflow.ellipsis),
               ),

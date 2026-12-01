@@ -634,6 +634,7 @@
     "save": "Simpan",
     "saveAsCBZArchive": "Simpan sebagai arsip CBZ",
     "search": "Pencarian",
+  "librarySearchGlobally": "Cari \"{query}\" di semua sumber",
     "serverAddress": "Alamat server",
     "serverBindings": "Binding server",
     "serverVersion": "Versi server",

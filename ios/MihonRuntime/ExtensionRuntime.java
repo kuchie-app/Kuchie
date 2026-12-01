@@ -2,14 +2,22 @@ package io.kuchie.runtime;
 
 import fi.iki.elonen.NanoHTTPD;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import eu.kanade.tachiyomi.network.NetworkHelper;
 import kotlinx.serialization.protobuf.ProtoBuf;
+import kotlin.LazyKt;
 import mextensionserver.MainKt;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.dnsoverhttps.DnsOverHttps;
 import mextensionserver.controller.DalvikHandler;
 import mextensionserver.controller.ImageProxyHandler;
 import mextensionserver.impl.MExtensionServerLoader;
@@ -101,6 +109,7 @@ public final class ExtensionRuntime extends NanoHTTPD {
             // (Danbooru's CDN refuses the desktop Firefox default) on the
             // user agent Kuchie chose.
             applyUserAgent(request.getHeaders().get("user-agent"));
+            applyDns(request.getHeaders().get("kuchie-dns"));
             return new DalvikHandler().serve(request);
         }
         if (path.equals("/cookies") && method == Method.DELETE) {
@@ -127,6 +136,67 @@ public final class ExtensionRuntime extends NanoHTTPD {
         } catch (RuntimeException error) {
             // DalvikHandler applies it again once the extension is loaded.
         }
+    }
+
+    /** DoH resolvers Kuchie offers, with their own addresses for bootstrap. */
+    private static final Map<String, List<String>> DOH_BOOTSTRAP = Map.of(
+            "https://cloudflare-dns.com/dns-query", List.of("1.1.1.1", "1.0.0.1"),
+            "https://dns.google/dns-query", List.of("8.8.8.8", "8.8.4.4"),
+            "https://dns-unfiltered.adguard.com/dns-query", List.of("94.140.14.140", "94.140.14.141"),
+            "https://dns.quad9.net/dns-query", List.of("9.9.9.9", "149.112.112.112"));
+    private static String appliedDns = "off";
+    private static OkHttpClient originalClient;
+    private static OkHttpClient originalCloudflareClient;
+
+    /**
+     * Resolves the extensions' hosts through DNS over HTTPS, as Mihon's
+     * Advanced → DNS over HTTPS does: some networks answer blocked sites with
+     * a block page. Applied before an extension loads, since it builds its
+     * client from NetworkHelper once; extensions loaded earlier keep theirs.
+     */
+    private static synchronized void applyDns(String url) {
+        String wanted = url == null || url.isBlank() ? "off" : url.trim();
+        if (wanted.equals(appliedDns)) {
+            return;
+        }
+        if (!wanted.equals("off") && !DOH_BOOTSTRAP.containsKey(wanted)) {
+            return;
+        }
+        try {
+            NetworkHelper network = InjektKt.getInjekt().getInstance(NetworkHelper.class);
+            if (originalClient == null) {
+                originalClient = network.getClient();
+                originalCloudflareClient = network.getCloudflareClient();
+            }
+            OkHttpClient client = originalClient;
+            OkHttpClient cloudflare = originalCloudflareClient;
+            if (!wanted.equals("off")) {
+                List<InetAddress> hosts = new java.util.ArrayList<>();
+                for (String address : DOH_BOOTSTRAP.get(wanted)) {
+                    hosts.add(InetAddress.getByName(address));
+                }
+                DnsOverHttps dns = new DnsOverHttps.Builder()
+                        .client(new OkHttpClient())
+                        .url(HttpUrl.get(wanted))
+                        .bootstrapDnsHosts(hosts)
+                        .includeIPv6(false)
+                        .build();
+                client = originalClient.newBuilder().dns(dns).build();
+                cloudflare = originalCloudflareClient.newBuilder().dns(dns).build();
+            }
+            replaceLazy(network, "client$delegate", client);
+            replaceLazy(network, "cloudflareClient$delegate", cloudflare);
+            appliedDns = wanted;
+        } catch (ReflectiveOperationException | IOException | RuntimeException error) {
+            // The network's own DNS stays; the source reports its error.
+        }
+    }
+
+    private static void replaceLazy(NetworkHelper network, String name, OkHttpClient client)
+            throws ReflectiveOperationException {
+        Field field = NetworkHelper.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(network, LazyKt.lazyOf(client));
     }
 
     public static void main(String[] args) throws InterruptedException, IOException {

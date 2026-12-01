@@ -36,9 +36,9 @@ class MangaDetailsAppBar extends StatelessWidget
           context,
           (leading) => AppBar(
             leading: leading,
-            backgroundColor: twoColumn
-                ? surface
-                : Color.lerp(Colors.transparent, surface, t),
+            // One column: no bar to scroll under; the page passes behind the
+            // floating buttons and the title stays in the page itself.
+            backgroundColor: twoColumn ? surface : Colors.transparent,
             elevation: 0,
             scrolledUnderElevation: 0,
             systemOverlayStyle: coverBehindBar && t < .55
@@ -58,7 +58,7 @@ class MangaDetailsAppBar extends StatelessWidget
                       ),
                     ),
                   ),
-            title: twoColumn ? title : Opacity(opacity: t, child: title),
+            title: twoColumn ? title : null,
             actions: actions,
           ),
         );

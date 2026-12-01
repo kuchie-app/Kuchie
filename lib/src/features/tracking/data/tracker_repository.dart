@@ -10,13 +10,15 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import 'graphql/__generated__/query.graphql.dart';
 
 part 'tracker_repository.g.dart';
 
 /// Per-client capability cache; switching servers must trigger a fresh check.
-final Expando<Future<bool>> _capabilityCache =
-    Expando<Future<bool>>('bindTrackRecordSupport');
+final Expando<Future<bool>> _capabilityCache = Expando<Future<bool>>(
+  'bindTrackRecordSupport',
+);
 
 class TrackerRepository {
   const TrackerRepository(this.client);
@@ -29,34 +31,32 @@ class TrackerRepository {
   Future<void> loginOAuth({
     required int trackerId,
     required String callbackUrl,
-  }) =>
-      client
-          .mutate$TrackerLoginOAuth(
-            Options$Mutation$TrackerLoginOAuth(
-              variables: Variables$Mutation$TrackerLoginOAuth(
-                trackerId: trackerId,
-                callbackUrl: callbackUrl,
-              ),
-            ),
-          )
-          .getData((d) => d);
+  }) => client
+      .mutate$TrackerLoginOAuth(
+        Options$Mutation$TrackerLoginOAuth(
+          variables: Variables$Mutation$TrackerLoginOAuth(
+            trackerId: trackerId,
+            callbackUrl: callbackUrl,
+          ),
+        ),
+      )
+      .getData((d) => d);
 
   Future<void> loginCredentials({
     required int trackerId,
     required String username,
     required String password,
-  }) =>
-      client
-          .mutate$TrackerLoginCredentials(
-            Options$Mutation$TrackerLoginCredentials(
-              variables: Variables$Mutation$TrackerLoginCredentials(
-                trackerId: trackerId,
-                username: username,
-                password: password,
-              ),
-            ),
-          )
-          .getData((d) => d);
+  }) => client
+      .mutate$TrackerLoginCredentials(
+        Options$Mutation$TrackerLoginCredentials(
+          variables: Variables$Mutation$TrackerLoginCredentials(
+            trackerId: trackerId,
+            username: username,
+            password: password,
+          ),
+        ),
+      )
+      .getData((d) => d);
 
   Future<void> logout(int trackerId) => client
       .mutate$TrackerLogout(
@@ -69,17 +69,16 @@ class TrackerRepository {
   Future<List<Fragment$TrackSearchDto>?> search({
     required int trackerId,
     required String query,
-  }) =>
-      client
-          .query$SearchTracker(
-            Options$Query$SearchTracker(
-              variables: Variables$Query$SearchTracker(
-                trackerId: trackerId,
-                query: query,
-              ),
-            ),
-          )
-          .getData((data) => data.searchTracker.trackSearches);
+  }) => client
+      .query$SearchTracker(
+        Options$Query$SearchTracker(
+          variables: Variables$Query$SearchTracker(
+            trackerId: trackerId,
+            query: query,
+          ),
+        ),
+      )
+      .getData((data) => data.searchTracker.trackSearches);
 
   Future<Fragment$TrackRecordDto> bind({
     required int mangaId,
@@ -145,7 +144,7 @@ class TrackerRepository {
       if (result.hasException) return false;
       final fields =
           (result.data?['__type']?['fields'] as List?)?.cast<dynamic>() ??
-              const [];
+          const [];
       return fields.any((f) => (f as Map)['name'] == 'bindTrackRecord');
     } catch (_) {
       return false;
@@ -180,14 +179,15 @@ class TrackerRepository {
     );
 
     // A mismatch must fail so the caller retains the source and its progress.
-    final refreshed = (await getMangaTrackRecords(toMangaId))
-        ?.where((r) => r.trackerId == record.trackerId)
-        .firstOrNull;
+    final refreshed = (await getMangaTrackRecords(
+      toMangaId,
+    ))?.where((r) => r.trackerId == record.trackerId).firstOrNull;
     if (refreshed == null ||
         refreshed.status != record.status ||
         (refreshed.lastChapterRead - record.lastChapterRead).abs() > 0.001) {
       throw Exception(
-          'Track-record copy did not carry progress/status (tracker ${record.trackerId})');
+        'Track-record copy did not carry progress/status (tracker ${record.trackerId})',
+      );
     }
     return refreshed;
   }
@@ -200,29 +200,25 @@ class TrackerRepository {
     String? startDate,
     String? finishDate,
     bool? private,
-  }) =>
-      client
-          .mutate$UpdateTrack(
-            Options$Mutation$UpdateTrack(
-              variables: Variables$Mutation$UpdateTrack(
-                input: Input$UpdateTrackInput(
-                  recordId: recordId,
-                  status: status,
-                  scoreString: scoreString,
-                  lastChapterRead: lastChapterRead,
-                  startDate: startDate,
-                  finishDate: finishDate,
-                  private: private,
-                ),
-              ),
+  }) => client
+      .mutate$UpdateTrack(
+        Options$Mutation$UpdateTrack(
+          variables: Variables$Mutation$UpdateTrack(
+            input: Input$UpdateTrackInput(
+              recordId: recordId,
+              status: status,
+              scoreString: scoreString,
+              lastChapterRead: lastChapterRead,
+              startDate: startDate,
+              finishDate: finishDate,
+              private: private,
             ),
-          )
-          .getData((d) => d);
+          ),
+        ),
+      )
+      .getData((d) => d);
 
-  Future<void> unbind({
-    required int recordId,
-    bool? deleteRemoteTrack,
-  }) =>
+  Future<void> unbind({required int recordId, bool? deleteRemoteTrack}) =>
       client
           .mutate$UnbindTrack(
             Options$Mutation$UnbindTrack(
@@ -250,15 +246,11 @@ class TrackerRepository {
       )
       .getData((d) => d);
 
-  Future<List<Fragment$TrackRecordDto>?> getMangaTrackRecords(
-    int mangaId,
-  ) =>
+  Future<List<Fragment$TrackRecordDto>?> getMangaTrackRecords(int mangaId) =>
       client
           .query$GetMangaTrackRecords(
             Options$Query$GetMangaTrackRecords(
-              variables: Variables$Query$GetMangaTrackRecords(
-                mangaId: mangaId,
-              ),
+              variables: Variables$Query$GetMangaTrackRecords(mangaId: mangaId),
             ),
           )
           .getData((data) => data.manga.trackRecords.nodes);
@@ -276,6 +268,8 @@ Future<List<Fragment$TrackerDto>> trackers(Ref ref) async {
 
 @riverpod
 Future<List<Fragment$TrackerDto>> loggedInTrackers(Ref ref) async {
+  // Trackers sign in on the server; Local mode has none.
+  if (ref.watch(localLibraryActiveProvider)) return const [];
   final all = await ref.watch(trackersProvider.future);
   return all.where((t) => t.isLoggedIn).toList();
 }

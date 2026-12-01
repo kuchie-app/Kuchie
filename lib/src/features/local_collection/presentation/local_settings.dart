@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 import '../../../constants/urls.dart';
+import '../../../global_providers/global_providers.dart';
 import '../../../global_providers/package_info.dart';
+import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
@@ -19,6 +21,8 @@ import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../about/data/about_repository.dart';
 import '../../about/presentation/about/widget/app_update_dialog.dart';
+import '../../browse_center/presentation/extension/controller/extension_controller.dart';
+import '../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
 import '../../settings/presentation/appearance/widgets/app_language/app_language_tile.dart';
@@ -32,13 +36,15 @@ import '../data/local_backups.dart';
 import '../data/local_browse_preferences.dart';
 import '../data/local_catalog.dart';
 import '../data/local_collection_services.dart';
+import '../data/local_data_eraser.dart';
 import '../data/local_download_queue.dart';
+import '../data/local_history_bridge.dart';
+import '../data/local_library_bridge.dart';
 import '../data/local_network_settings.dart';
 import '../data/local_preferences.dart';
 import '../data/local_reading_stats.dart';
 import '../data/local_sources.dart';
-import 'local_extension_browser.dart';
-import 'local_source_settings.dart';
+import '../data/local_updates_bridge.dart';
 import 'local_ui.dart';
 
 const _chevron = Icon(FluentIcons.chevron_right_24_regular);
@@ -465,7 +471,7 @@ class _LocalBrowseSettings extends StatelessWidget {
               icon: FluentIcons.puzzle_piece_24_regular,
               title: l10n.extensionStores,
               trailing: _chevron,
-              onTap: () => openLocalExtensionStores(context, services.sources),
+              onTap: () => const ExtensionStoreRoute().push(context),
             ),
             SettingsGroupRow(
               icon: FluentIcons.settings_24_regular,
@@ -564,6 +570,45 @@ class _LocalAdvancedSettings extends ConsumerWidget {
     }
   }
 
+  Future<void> _chooseDns(BuildContext context) async {
+    final settings = LocalNetworkSettings.instance;
+    final chosen = await showAppBottomSheet<LocalDnsOverHttps>(
+      context: context,
+      builder: (sheet) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSheetHeader(
+            title: localText(sheet, 'DNS over HTTPS', 'DNS over HTTPS (DoH)'),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              localText(
+                sheet,
+                'Extensions look up sites through this service instead of '
+                    'your network, so sites your provider blocks still open. '
+                    'Takes full effect after restarting Kuchie.',
+                'Extension mencari alamat situs lewat layanan ini, bukan '
+                    'lewat jaringanmu, jadi situs yang diblokir provider tetap '
+                    'terbuka. Berlaku penuh setelah Kuchie dibuka ulang.',
+              ),
+              style: Theme.of(sheet).textTheme.bodySmall,
+            ),
+          ),
+          for (final mode in LocalDnsOverHttps.values)
+            ListTile(
+              title: Text(mode.label),
+              trailing: settings.dnsOverHttps.value == mode
+                  ? const Icon(FluentIcons.checkmark_24_regular)
+                  : null,
+              onTap: () => Navigator.pop(sheet, mode),
+            ),
+        ],
+      ),
+    );
+    if (chosen != null) await settings.setDnsOverHttps(chosen);
+  }
+
   Future<void> _clearCookies(BuildContext context) async {
     final l10n = context.l10n;
     if (!await localConfirm(
@@ -633,6 +678,7 @@ class _LocalAdvancedSettings extends ConsumerWidget {
             settings.mutedHosts,
             settings.userAgent,
             settings.customUserAgent,
+            settings.dnsOverHttps,
           ]),
           builder: (context, _) => SettingsGroupCard(
             children: [
@@ -671,6 +717,17 @@ class _LocalAdvancedSettings extends ConsumerWidget {
                 subtitle: _userAgentLabel(context, settings.userAgent.value),
                 trailing: _chevron,
                 onTap: () => _chooseUserAgent(context),
+              ),
+              SettingsGroupRow(
+                icon: FluentIcons.globe_shield_24_regular,
+                title: localText(
+                  context,
+                  'DNS over HTTPS',
+                  'DNS over HTTPS (DoH)',
+                ),
+                subtitle: settings.dnsOverHttps.value.label,
+                trailing: _chevron,
+                onTap: () => _chooseDns(context),
               ),
             ],
           ),
@@ -1069,6 +1126,15 @@ class _LocalStorageSettingsState extends State<_LocalStorageSettings> {
                       ),
                       trailing: Text(_formatBytes(usage.covers)),
                       onTap: _clearCovers,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SettingsGroupCard(
+                  children: [
+                    _DeleteDataRow(
+                      services: widget.services,
+                      onDeleted: _reload,
                     ),
                   ],
                 ),
@@ -1767,17 +1833,244 @@ class _LocalSourceSettingsList extends StatelessWidget {
                 title: Text(source.name),
                 subtitle: Text(source.language),
                 trailing: _chevron,
-                onTap: () => _push(
-                  context,
-                  LocalSourceSettingsScreen(
-                    sources: sources,
-                    extension: source,
-                  ),
-                ),
+                // The same source settings screen as Server mode.
+                onTap: () =>
+                    SourcePreferenceRoute(sourceId: source.id).push(context),
               ),
           ],
         );
       },
     ),
+  );
+}
+
+/// Delete data: offered while sync is off, as there's no server to keep a
+/// copy or to tell.
+class _DeleteDataRow extends StatelessWidget {
+  const _DeleteDataRow({required this.services, required this.onDeleted});
+
+  final LocalCollectionServices services;
+  final VoidCallback onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final syncOn = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(syncEngineProvider).enabled;
+    final color = Theme.of(context).colorScheme.error;
+    return ListTile(
+      enabled: !syncOn,
+      leading: Icon(
+        FluentIcons.delete_24_regular,
+        color: syncOn ? null : color,
+      ),
+      title: Text(
+        localText(context, 'Delete data', 'Hapus data'),
+        style: syncOn ? null : TextStyle(color: color),
+      ),
+      subtitle: Text(
+        syncOn
+            ? localText(
+                context,
+                'Turn sync off first; the server keeps a copy while it is on.',
+                'Matikan sinkronisasi dulu; server menyimpan salinan selama aktif.',
+              )
+            : localText(
+                context,
+                'Start fresh: choose what to remove from this iPhone.',
+                'Mulai dari awal: pilih apa yang dihapus dari iPhone ini.',
+              ),
+      ),
+      onTap: () async {
+        final deleted = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => _DeleteDataPage(services: services),
+          ),
+        );
+        if (deleted ?? false) onDeleted();
+      },
+    );
+  }
+}
+
+class _DeleteDataPage extends StatefulWidget {
+  const _DeleteDataPage({required this.services});
+
+  final LocalCollectionServices services;
+
+  @override
+  State<_DeleteDataPage> createState() => _DeleteDataPageState();
+}
+
+class _DeleteDataPageState extends State<_DeleteDataPage> {
+  var _library = false;
+  var _downloads = false;
+  var _extensions = false;
+  var _coversAndCache = false;
+  var _deleting = false;
+
+  bool get _any => _library || _downloads || _extensions || _coversAndCache;
+
+  List<String> _chosen(BuildContext context) => [
+    if (_library)
+      localText(context, 'Library and history', 'Library dan riwayat'),
+    if (_downloads)
+      localText(context, 'Downloaded chapters', 'Chapter terunduh'),
+    if (_extensions)
+      localText(context, 'Extensions and stores', 'Ekstensi dan store'),
+    if (_coversAndCache)
+      localText(context, 'Covers and cache', 'Cover dan cache'),
+  ];
+
+  Future<void> _delete() async {
+    final chosen = _chosen(context);
+    if (!await localConfirm(
+          context,
+          localText(context, 'Delete for good?', 'Hapus permanen?'),
+          localText(
+            context,
+            '${chosen.join(', ')} will be removed from this iPhone. This '
+                "can't be undone; make a backup first in Backup & Restore to "
+                'keep a copy.',
+            '${chosen.join(', ')} akan dihapus dari iPhone ini. Ini tidak '
+                'bisa dibatalkan; buat cadangan dulu di Cadangan & Pemulihan '
+                'untuk menyimpan salinan.',
+          ),
+        ) ||
+        !mounted) {
+      return;
+    }
+    setState(() => _deleting = true);
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      await eraseLocalData(
+        widget.services,
+        container.read(sharedPreferencesProvider),
+        (
+          library: _library,
+          downloads: _downloads,
+          extensions: _extensions,
+          coversAndCache: _coversAndCache,
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _deleting = false);
+        localFailure(context, error);
+      }
+      return;
+    }
+    // Every screen reads again what is left.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    container.read(localLibraryActionsProvider).changed?.call();
+    container
+      ..invalidate(localLibraryIndexProvider)
+      ..invalidate(localHistoryIndexProvider)
+      ..invalidate(localUpdatesProvider)
+      ..invalidate(extensionProvider)
+      ..invalidate(sourceListProvider);
+    if (!mounted) return;
+    _notify(context, localText(context, 'Data deleted.', 'Data dihapus.'));
+    Navigator.of(context).pop(true);
+  }
+
+  Widget _option({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) => CheckboxListTile(
+    secondary: Icon(icon),
+    title: Text(title),
+    subtitle: Text(subtitle),
+    value: value,
+    onChanged: _deleting ? null : (value) => onChanged(value ?? false),
+  );
+
+  @override
+  Widget build(BuildContext context) => SettingsListPage(
+    title: localText(context, 'Delete data', 'Hapus data'),
+    children: [
+      SettingsGroupCard(
+        children: [
+          _option(
+            icon: FluentIcons.library_24_regular,
+            title: localText(
+              context,
+              'Library and history',
+              'Library dan riwayat',
+            ),
+            subtitle: localText(
+              context,
+              'Titles, categories, reading progress, History, bookmarks, ratings, tags and notes.',
+              'Judul, kategori, progres baca, riwayat, bookmark, rating, tag dan catatan.',
+            ),
+            value: _library,
+            onChanged: (value) => setState(() => _library = value),
+          ),
+          _option(
+            icon: FluentIcons.arrow_download_24_regular,
+            title: localText(
+              context,
+              'Downloaded chapters',
+              'Chapter terunduh',
+            ),
+            subtitle: localText(
+              context,
+              'Every saved and imported chapter, and the download queue.',
+              'Semua chapter yang disimpan dan diimpor, serta antrean unduhan.',
+            ),
+            value: _downloads,
+            onChanged: (value) => setState(() => _downloads = value),
+          ),
+          _option(
+            icon: FluentIcons.puzzle_piece_24_regular,
+            title: localText(
+              context,
+              'Extensions and stores',
+              'Ekstensi dan store',
+            ),
+            subtitle: localText(
+              context,
+              'Installed extensions, their settings and cookies, and the stores added.',
+              'Ekstensi terpasang, pengaturan dan cookie-nya, serta store yang ditambahkan.',
+            ),
+            value: _extensions,
+            onChanged: (value) => setState(() => _extensions = value),
+          ),
+          _option(
+            icon: FluentIcons.image_multiple_24_regular,
+            title: localText(context, 'Covers and cache', 'Cover dan cache'),
+            subtitle: localText(
+              context,
+              'Saved covers and extension data; both come back when needed.',
+              'Cover tersimpan dan data ekstensi; keduanya kembali saat diperlukan.',
+            ),
+            value: _coversAndCache,
+            onChanged: (value) => setState(() => _coversAndCache = value),
+          ),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
+          ),
+          onPressed: _any && !_deleting ? _delete : null,
+          child: _deleting
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(localText(context, 'Delete', 'Hapus')),
+        ),
+      ),
+    ],
   );
 }

@@ -1,5 +1,7 @@
 import Flutter
+import ImageIO
 import UIKit
+import UniformTypeIdentifiers
 import workmanager_apple
 
 @main
@@ -77,11 +79,70 @@ import workmanager_apple
           "lowPowerModeChanged", arguments: ProcessInfo.processInfo.isLowPowerModeEnabled)
       }
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CoverThumbnail") {
+      let channel = FlutterMethodChannel(
+        name: "kuchie/cover_thumbnail", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "shrink",
+              let arguments = call.arguments as? [String: Any],
+              let path = arguments["path"] as? String
+        else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let maxPixels = arguments["maxPixels"] as? Int ?? 600
+        DispatchQueue.global(qos: .utility).async {
+          let shrunk = AppDelegate.shrinkImage(atPath: path, maxPixels: maxPixels)
+          DispatchQueue.main.async { result(shrunk) }
+        }
+      }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "BackgroundDownloads") {
       let channel = FlutterMethodChannel(
         name: "kuchie/background_downloads", binaryMessenger: registrar.messenger())
       backgroundDownloadsChannel = channel
       channel.setMethodCallHandler(handleBackgroundDownloads)
+    }
+  }
+
+  /// Rewrites the image at [path] at most [maxPixels] on its longer side:
+  /// JPEG, or PNG when it has transparency. False when it was already that
+  /// small or isn't an image ImageIO reads; the file is then left as is.
+  static func shrinkImage(atPath path: String, maxPixels: Int) -> Bool {
+    let url = URL(fileURLWithPath: path)
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil)
+            as? [CFString: Any],
+          let width = properties[kCGImagePropertyPixelWidth] as? Int,
+          let height = properties[kCGImagePropertyPixelHeight] as? Int,
+          max(width, height) > maxPixels
+    else { return false }
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+    ]
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    else { return false }
+    let alpha = image.alphaInfo
+    let opaque = alpha == .none || alpha == .noneSkipFirst || alpha == .noneSkipLast
+    let type = opaque ? UTType.jpeg : UTType.png
+    let data = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(
+      data as CFMutableData, type.identifier as CFString, 1, nil)
+    else { return false }
+    CGImageDestinationAddImage(
+      destination, image,
+      [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+    guard CGImageDestinationFinalize(destination) else { return false }
+    // Keep the original when the copy wouldn't save space.
+    let original = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+    guard data.length < original else { return false }
+    do {
+      try (data as Data).write(to: url, options: .atomic)
+      return true
+    } catch {
+      return false
     }
   }
 

@@ -20,11 +20,12 @@ import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/search_field.dart';
 import '../../../../widgets/touch_tab_pager.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../migration/controller/bulk_migration_providers.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
-import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../extension/controller/extension_controller.dart';
 import '../extension/controller/extension_update_badge.dart';
@@ -77,12 +78,34 @@ class BrowseScreen extends HookConsumerWidget {
     final topBar = showsMergedTopBar(context);
     final desktop = context.usesDesktopShell;
     final search = _BrowseDesktopSearch(tabIndex: tabController.index);
+    // Phones search Browse from the title row: one query filters Sources,
+    // Extensions and Migrate alike, and stays while switching tabs.
+    final searching = useState(
+      phone && (ref.read(sourceSearchQueryProvider)?.isNotEmpty ?? false),
+    );
+    void setQuery(String? query) {
+      final text = query?.isEmpty ?? true ? null : query;
+      ref.read(sourceSearchQueryProvider.notifier).update(text);
+      ref.read(extensionQueryProvider.notifier).update(text);
+      ref.read(migrationSourcePickerQueryProvider.notifier).update(text ?? '');
+    }
+
+    void closeSearch() {
+      setQuery(null);
+      searching.value = false;
+    }
+
+    final phoneSearch = phone && searching.value;
     final actions = <Widget>[
+      if (phone && !persistentBox)
+        AppleGlassToolbarButton(
+          id: 'search-browse',
+          symbol: 'magnifyingglass',
+          label: context.l10n.search,
+          onPressed: () => searching.value = true,
+          fallbackIcon: FluentIcons.search_24_regular,
+        ),
       if (tabController.index == 0) ...[
-        if (phone && !persistentBox) ...[
-          const PhoneSearchClearFilter(origin: PhoneSearchOrigin.sources),
-          const PhoneSearchEntry(origin: PhoneSearchOrigin.sources),
-        ],
         if (desktop) BrowseFilterButton(tabIndex: tabController.index),
       ],
       if (tabController.index == 1) ...[
@@ -177,11 +200,23 @@ class BrowseScreen extends HookConsumerWidget {
                         child: search,
                       ),
                     )
+                  : phoneSearch
+                  ? SearchField(
+                      initialText: ref.read(sourceSearchQueryProvider),
+                      autofocus: true,
+                      onChanged: setQuery,
+                      onClose: closeSearch,
+                    )
                   : ApplePageTitle(
                       context.l10n.browse,
-                      cloud: !ref.watch(serverUnreachableProvider),
+                      cloud:
+                          !ref.watch(localLibraryActiveProvider) &&
+                          !ref.watch(serverUnreachableProvider),
                     ),
-              actions: actions,
+              // While searching, the field and its close button fill the
+              // row within the page margins.
+              automaticallyImplyActions: !phoneSearch,
+              actions: phoneSearch ? null : actions,
               bottom: floatingTabs ? null : tabBar,
             ),
       body: topBar

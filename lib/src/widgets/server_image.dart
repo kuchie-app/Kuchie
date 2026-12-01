@@ -21,6 +21,7 @@ import '../constants/enum.dart';
 import '../features/auth/data/auth_coordinator.dart';
 import '../features/auth/data/auth_credentials_store.dart';
 import '../features/auth/data/custom_headers_store.dart';
+import '../features/local_collection/data/local_library_bridge.dart';
 import '../features/manga_book/presentation/reader/crop/cropped_image_provider.dart';
 import '../features/offline/data/offline_image_provider.dart';
 import '../features/settings/data/server_connection/basic_auth_credentials.dart';
@@ -313,7 +314,12 @@ class ServerImage extends HookConsumerWidget {
       final provider = bounds == null
           ? _capDecode(source, width, height)
           : TextureLimitedImageProvider(
-              ResizeImage(source, width: width, height: height, policy: ResizeImagePolicy.fit),
+              ResizeImage(
+                source,
+                width: width,
+                height: height,
+                policy: ResizeImagePolicy.fit,
+              ),
             );
       if (imageBuilder != null) {
         return AppUtils.wrapOn(wrapper, imageBuilder!(context, provider));
@@ -416,6 +422,11 @@ class ServerImage extends HookConsumerWidget {
         ? uiAccessTokenSnapshot
         : null;
     httpHeaders = withUiLoginImageAuth(httpHeaders, uiToken);
+    // Local mode: a source's covers may need its own headers.
+    final sourceHeaders = external ? localImageHeaders[imageUrl] : null;
+    if (sourceHeaders != null) {
+      httpHeaders = {...?httpHeaders, ...sourceHeaders};
+    }
     final fetchUrl = uiLoginImageUrl(baseApi, uiToken);
 
     final cover = isCoverImagePath(imageUrl) || external;
@@ -839,6 +850,10 @@ ImageProvider serverPageImageProvider(
 }
 
 Future<String> serverPageFilePath(WidgetRef ref, String imageUrl) async {
+  // Local mode's online pages download on demand.
+  if (localPagePreparers[imageUrl] case final prepare?) {
+    return (await prepare(imageUrl)).path;
+  }
   final request = serverImageRequest(ref, imageUrl);
   if (request.localPath != null) return request.localPath!;
   final file = await ref

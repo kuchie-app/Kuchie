@@ -461,9 +461,3 @@ final extensionSuggestionsProvider =
       _keepForAWhile(ref);
       return ref.watch(extensionSyncProvider).suggestions();
     });
-
-final serverExtensionPackagesProvider =
-    FutureProvider.autoDispose<Set<String>?>((ref) {
-      _keepForAWhile(ref);
-      return ref.watch(extensionSyncProvider).serverInstalled();
-    });

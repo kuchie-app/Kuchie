@@ -4,7 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../utils/extensions/custom_extensions.dart';
@@ -58,28 +57,6 @@ Future<void> _pushTrackProgressIfEnabled({
   }
   result.showToastOnError(toast, withMicrotask: true);
 }
-
-/// Captures ref dependencies synchronously; errors toast without interrupting reading.
-Future<void> maybeTrackProgressOnRead(
-  WidgetRef ref, {
-  required int mangaId,
-  required bool isRead,
-  required bool manual,
-  required int trackRecordCount,
-}) =>
-    _pushTrackProgressIfEnabled(
-      repo: ref.read(trackerRepositoryProvider),
-      toast: ref.read(toastProvider),
-      enabledAfterReading:
-          ref.read(updateProgressAfterReadingProvider).ifNull(),
-      enabledManualMarkRead:
-          ref.read(updateProgressManualMarkReadProvider).ifNull(),
-      mangaId: mangaId,
-      isRead: isRead,
-      manual: manual,
-      trackRecordCount: trackRecordCount,
-      offlineCaptureActive: ref.read(offlineActiveProvider),
-    );
 
 /// Fetches uncached records so bulk mark-read can find bound trackers.
 /// Pass ProviderContainer.read if the caller may have unmounted before invoking this.

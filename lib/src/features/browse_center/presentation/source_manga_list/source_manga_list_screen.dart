@@ -153,10 +153,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
       return null;
     }, [query.value]);
     final glassLayout = supportsAppleGlass(context);
-    final showSearch = useState(
-      initialQuery.isNotBlank ||
-          (glassLayout && sourceType == SourceType.SEARCH),
-    );
+    // A search made here keeps its field open; a filter alone doesn't.
+    final showSearch = useState(initialQuery.isNotBlank);
     final sourcePages = useMemoized(() => SourcePageSequence<MangaDto>());
     final controller = useServerPagingController<MangaDto>(
       firstPageKey: 1,
@@ -240,11 +238,12 @@ class SourceMangaListScreen extends HookConsumerWidget {
             return;
           }
           final searching = type == SourceType.SEARCH;
+          // Popular and Latest start over: no search, no filters.
+          if (!searching) appliedFilterNotifier.reset();
           SourceTypeRoute(
             sourceId: sourceId,
             sourceType: type,
             query: searching ? withQuery ?? activeSearch : null,
-            search: !searching && activeSearch.isNotBlank ? activeSearch : null,
           ).go(context);
         }
 
@@ -253,6 +252,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
           showSearch.value = false;
           searchDraft.value = null;
           if (sourceType == SourceType.SEARCH) {
+            appliedFilterNotifier.reset();
             SourceTypeRoute(
               sourceId: sourceId,
               sourceType: SourceType.POPULAR,
@@ -411,35 +411,29 @@ class SourceMangaListScreen extends HookConsumerWidget {
               ),
           ],
         );
-        final showingResults =
-            sourceType == SourceType.SEARCH || keptSearch.isNotBlank;
-        final resultIndex = supportsLatest ? 2 : 1;
-        final filterIndex = resultIndex + (showingResults ? 1 : 0);
+        // Search results show under Filter, as a search is a filter; no
+        // separate tab.
+        final filterIndex = supportsLatest ? 2 : 1;
         final glassSegments = AppleGlassSegments(
           labels: [
             context.l10n.sourceTypePopular,
             if (supportsLatest) context.l10n.sourceTypeLatest,
-            if (showingResults) context.l10n.searchResults,
             context.l10n.filter,
           ],
           symbols: [
             'heart',
             if (supportsLatest) 'clock',
-            if (showingResults) '',
             'line.3.horizontal.decrease',
           ],
           selectedIndex: switch (sourceType) {
             SourceType.LATEST when supportsLatest => 1,
-            SourceType.SEARCH => resultIndex,
+            SourceType.SEARCH => filterIndex,
             _ => 0,
           },
           actionIndices: {filterIndex},
-          scrollable: showingResults && supportsLatest,
           onSelected: (index) {
             if (index == filterIndex) {
               showFilters();
-            } else if (showingResults && index == resultIndex) {
-              openType(SourceType.SEARCH);
             } else {
               openType(index == 0 ? SourceType.POPULAR : SourceType.LATEST);
             }
@@ -900,7 +894,24 @@ class SourceMangaListScreen extends HookConsumerWidget {
           return CollapsingTitleScaffold(
             title: sourceName,
             subtitle: sourceHost,
-            below: showSearch.value ? toolbarBottom : null,
+            // The search takes the bar's place, above the title.
+            barSearch: showSearch.value
+                ? SearchField(
+                    key: ValueKey(activeSearch),
+                    initialText: activeSearch,
+                    autofocus: activeSearch.isBlank,
+                    focusNode: searchFocus,
+                    onChanged: (value) => searchDraft.value = value,
+                    onClose: clearSearch,
+                    onSubmitted: (val) {
+                      if (val.isBlank) {
+                        clearSearch();
+                      } else {
+                        openType(SourceType.SEARCH, withQuery: val);
+                      }
+                    },
+                  )
+                : null,
             pinned: glassSegments,
             actions: glassActions,
             onRefresh: () async => refresh(),

@@ -33,6 +33,7 @@ import '../../library/data/category_repository.dart';
 import '../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../library/presentation/library/controller/category_library_options.dart';
 import '../../library/presentation/library/controller/library_manga_list.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
@@ -111,34 +112,6 @@ final downloadStarterProvider =
         }
       };
     });
-
-/// Persists pause and applies it immediately to the active download pipeline.
-Future<void> setOfflineDownloadsPaused(WidgetRef ref, bool paused) async {
-  final saved = await ref
-      .read(sharedPreferencesProvider)
-      .setBool(DBKeys.offlineDownloadsPaused.name, paused);
-  if (!saved) throw StateError('Could not persist download pause');
-  ref.read(offlineDownloadsPausedProvider.notifier).update(paused);
-  if (isAndroidNative) {
-    final controller = ref.read(backgroundDownloadControllerProvider);
-    if (paused) {
-      await controller.pause();
-    } else {
-      await controller.resume();
-    }
-  } else {
-    final coordinator = ref.read(offlineDownloadCoordinatorProvider);
-    if (paused) {
-      coordinator?.pause();
-    } else {
-      unawaited(coordinator?.resume());
-    }
-  }
-  if (isAndroidNative) {
-    await writeCatchupWorkSpec(ref.read);
-    await ref.read(notificationsControllerProvider).sync();
-  }
-}
 
 Future<void> clearOfflineCatalog(WidgetRef ref) async {
   if (!ref.read(offlineEnabledProvider)) return;
@@ -364,14 +337,14 @@ Future<AsyncValue<void>> recordReadingProgress(
             return Future.value(const AsyncValue<void>.data(null));
           }
           return recordReadingProgressWithDependencies(
-          offlineEnabled: offline,
-          offlineDatabase: db,
-          repository: repository,
-          chapterId: chapterId,
-          lastPageRead: lastPageRead,
-          isRead: isRead,
-          completionChapterIds: completionChapterIds,
-          isCurrentSession: current,
+            offlineEnabled: offline,
+            offlineDatabase: db,
+            repository: repository,
+            chapterId: chapterId,
+            lastPageRead: lastPageRead,
+            isRead: isRead,
+            completionChapterIds: completionChapterIds,
+            isCurrentSession: current,
           );
         }),
       );
@@ -410,7 +383,7 @@ Future<AsyncValue<void>> recordReadingProgressWithDependencies({
       final cause = e is OperationMessageException ? e.exception : e;
       if (!isConnectionError(cause)) return result;
     } else if (result.hasError) {
-    return result;
+      return result;
     }
   }
 
@@ -855,7 +828,6 @@ Future<void> flushPendingReadDeletes(ProviderContainer container) =>
       }
     });
 
-
 /// Pass container.read for work that can outlive its widget.
 Future<void> maybeDeleteOnManualLocal(ReadFn read, {required int chapterId}) =>
     _trackForegroundWrite(read, (current) async {
@@ -882,7 +854,6 @@ Future<void> _deleteDeviceCopyIfDeletable(
     logger.e('Offline: on-device delete-on-read failed for $chapterId: $e');
   }
 });
-
 
 /// Deletes the server copy and cascades to the device; pass container.read after async widget work.
 Future<void> maybeDeleteOnManualServer(
@@ -1118,8 +1089,7 @@ Future<void> _pushPendingProgress(
       if (!current()) return;
       try {
         trackResult.showToastOnError(container.read(toastProvider));
-      } catch (_) {
-      }
+      } catch (_) {}
     } catch (e) {
       // Tracker failures must not interrupt progress sync.
       logger.e('Offline: tracker push skipped for manga $mangaId: $e');
@@ -1367,6 +1337,12 @@ Future<PageBytes> fetchOfflinePageBytes(
 /// Local downloads remain visible before identity verification and during server outages.
 @riverpod
 Stream<Set<int>> offlineDeviceMangaIds(Ref ref) {
+  // Local mode: everything with chapters saved here is on this iPhone.
+  if (ref.watch(localLibraryActiveProvider)) {
+    return Stream.fromFuture(
+      ref.watch(localLibraryIndexProvider.future).then((index) => index.saved),
+    );
+  }
   if (!ref.watch(offlineEnabledProvider)) return Stream.value(const {});
   return ref
       .watch(offlineRepositoryProvider)
@@ -1461,48 +1437,6 @@ Stream<List<OfflineSeriesEntry>> offlineSeries(Ref ref) {
     });
     return sorted;
   });
-}
-
-/// Keeps downloaded chapters, drops unfinished work, and disables the rule.
-/// Pin before clearing the rule so concurrent reconciliation cannot evict retained chapters.
-Future<void> detachKeepRule(WidgetRef ref, int mangaId) {
-  final container = ProviderScope.containerOf(ref.context, listen: false);
-  return _trackForegroundWrite(
-    container.read,
-    (current) => container
-        .read(backgroundDownloadControllerProvider)
-        .withOwnership(() => _detachKeepRuleOwned(container, mangaId, current)),
-  );
-}
-
-Future<void> _detachKeepRuleOwned(
-  ProviderContainer container,
-  int mangaId,
-  bool Function() current,
-) async {
-  if (!current()) return;
-  if (!container.read(offlineActiveProvider)) return;
-  final db = container.read(offlineDatabaseProvider);
-  final repo = container.read(offlineRepositoryProvider);
-  for (final c in await db.chaptersForManga(mangaId)) {
-    if (!current()) return;
-    if (c.deviceState == OfflineDeviceState.queued ||
-        c.deviceState == OfflineDeviceState.downloading) {
-      await _deleteChapterFromDeviceRead(container.read, c.id);
-    }
-  }
-  if (!current()) return;
-  final cfg = await repo.keepConfigFor(mangaId);
-  // Re-read and pin atomically with clearing the rule; Android cancellation above is async.
-  if (!current()) return;
-  await db.transaction(() async {
-    for (final c in await db.downloadedChaptersForManga(mangaId)) {
-      await db.setChapterPinned(c.id, true);
-    }
-    await db.setKeepRule(mangaId, OfflineKeepRule.off, cfg.count);
-  });
-  if (!current()) return;
-  await reconcileMangaContainer(container, mangaId);
 }
 
 Future<void> removeAllDownloadsFromDevice(WidgetRef ref) {

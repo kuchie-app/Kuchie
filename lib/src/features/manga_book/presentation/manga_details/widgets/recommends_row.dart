@@ -15,6 +15,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/cover_row_section.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../settings/data/server_connection/server_url.dart';
 import '../../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
@@ -36,6 +37,8 @@ class RecommendsRow extends HookConsumerWidget {
     final credentials = ref.watch(authCredentialsStoreProvider).value;
     final server = ref.watch(serverUrlProvider);
     final visible =
+        // Recommendations come from the server's sources and trackers.
+        !ref.watch(localLibraryActiveProvider) &&
         ref.watch(showRecommendationsProvider).ifNull(true) &&
         !ref.watch(recommendsInOverflowProvider).ifNull(false) &&
         !ref.watch(serverUnreachableProvider) &&

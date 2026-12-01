@@ -33,7 +33,18 @@ void main() {
       'requestTimeout',
       'gridCover',
       'badges',
+      'emptyCategoriesShown',
     ]);
+  });
+
+  test('empty categories show once; turning it off later sticks', () async {
+    final prefs = await _prefs({'showEmptyCategoriesSearch': false});
+    await _runAll(prefs);
+    expect(prefs.getBool('showEmptyCategoriesSearch'), isNull);
+
+    await prefs.setBool('showEmptyCategoriesSearch', false);
+    await _runAll(prefs);
+    expect(prefs.getBool('showEmptyCategoriesSearch'), isFalse);
   });
 
   test(
