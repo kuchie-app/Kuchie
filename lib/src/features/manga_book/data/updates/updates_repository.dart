@@ -260,4 +260,7 @@ Future<List<MangaDto>> failedUpdates(Ref ref) =>
 
 @riverpod
 Future<int> failedUpdateCount(Ref ref) async =>
-    await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;
+    // No server in Local mode: the failing query was retried every few seconds.
+    ref.watch(localLibraryActiveProvider)
+    ? 0
+    : await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;

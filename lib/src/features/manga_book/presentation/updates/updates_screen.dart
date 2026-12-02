@@ -946,10 +946,13 @@ class UpdatesScreen extends HookConsumerWidget {
         Tooltip(message: updateState.label, child: buildUpdateBox(true))
       else
         buildUpdateBox(false),
-      if (compact)
-        Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
-      else
-        buildUpcomingBox(false),
+      // Upcoming predicts from the server's chapter history; phones hide it in
+      // Local mode too.
+      if (!local)
+        if (compact)
+          Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
+        else
+          buildUpcomingBox(false),
       if (compact)
         Tooltip(message: context.l10n.filter, child: buildFilterBox(true))
       else
