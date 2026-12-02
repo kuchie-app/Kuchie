@@ -61,5 +61,25 @@ void main() {
 
       expect(index, 2);
     });
+  
+    test('a read chapter resumes part-way through a re-read', () {
+      final index = readerInitialPageIndex(
+        chapter: _chapter(isRead: true, lastPageRead: 2),
+        chapterPages: _pages(),
+        openAtEnd: false,
+      );
+
+      expect(index, 2);
+    });
+
+    test('a read chapter finished again starts over', () {
+      final index = readerInitialPageIndex(
+        chapter: _chapter(isRead: true, lastPageRead: 4),
+        chapterPages: _pages(),
+        openAtEnd: false,
+      );
+
+      expect(index, 0);
+    });
   });
 }

@@ -44,6 +44,24 @@ void main() {
     expect(group.groupState, hasLength(2));
   });
 
+  test('labels choices a minified extension sends as objects', () {
+    // Doujindesu's "Filter Tipe": R8 renamed the fields of each choice.
+    final filters = filtersFromRuntime([
+      {
+        'name': 'Filter Tipe',
+        'state': 0,
+        'values': [
+          {'a': 'Tidak Ada', 'b': ''},
+          {'a': 'Penulis', 'b': 'authors'},
+        ],
+      },
+    ]);
+    expect((filters.single as FilterSelect).displayValues, [
+      'Tidak Ada',
+      'Penulis',
+    ]);
+  });
+
   test('sends nothing until the reader changes a filter', () {
     expect(runtimeFilterList(_kiryuu, const []), isEmpty);
   });

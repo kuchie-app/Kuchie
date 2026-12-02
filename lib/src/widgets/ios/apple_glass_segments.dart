@@ -25,6 +25,7 @@ class AppleGlassSegments extends StatelessWidget
     required this.onSelected,
     required this.fallback,
     this.symbols = const [],
+    this.counts = const [],
     this.actionIndices = const {},
     this.scrollable = false,
     this.position,
@@ -32,6 +33,9 @@ class AppleGlassSegments extends StatelessWidget
 
   final List<String> labels;
   final List<String> symbols;
+
+  /// A count shown in a small pill beside each label; null shows none.
+  final List<int?> counts;
   final Set<int> actionIndices;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -63,6 +67,7 @@ class AppleGlassSegments extends StatelessWidget
           key: ValueKey(scrollable),
           labels: labels,
           symbols: symbols,
+          counts: counts,
           actionIndices: actionIndices,
           selectedIndex: selectedIndex,
           onSelected: onSelected,
@@ -82,6 +87,7 @@ class _NativeSegments extends StatefulWidget {
     super.key,
     required this.labels,
     required this.symbols,
+    required this.counts,
     required this.actionIndices,
     required this.selectedIndex,
     required this.onSelected,
@@ -96,6 +102,7 @@ class _NativeSegments extends StatefulWidget {
 
   final List<String> labels;
   final List<String> symbols;
+  final List<int?> counts;
   final Set<int> actionIndices;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -107,6 +114,7 @@ class _NativeSegments extends StatefulWidget {
   Map<String, Object> get configuration => {
     'labels': labels,
     'symbols': symbols,
+    'counts': [for (final count in counts) count ?? -1],
     'actionIndices': actionIndices.toList(),
     'selectedIndex': selectedIndex,
     'scrollable': scrollable,
@@ -178,7 +186,8 @@ class _NativeSegmentsState extends State<_NativeSegments> {
         oldWidget.reduceMotion != widget.reduceMotion ||
         !listEquals(oldWidget.labels, widget.labels) ||
         !setEquals(oldWidget.actionIndices, widget.actionIndices) ||
-        !listEquals(oldWidget.symbols, widget.symbols)) {
+        !listEquals(oldWidget.symbols, widget.symbols) ||
+        !listEquals(oldWidget.counts, widget.counts)) {
       unawaited(_updateNative());
     }
   }

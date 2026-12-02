@@ -5,11 +5,14 @@ import '../../../global_providers/global_providers.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../offline/data/offline_repository.dart';
 import '../../offline/data/server_reachability.dart';
 import 'category_repository.dart';
 
 final defaultCategoryIdProvider = FutureProvider<int?>((ref) async {
+  // This iPhone's library keeps its Default category at 0.
+  if (ref.watch(localLibraryActiveProvider)) return localDefaultCategoryId;
   if (ref.watch(authTypeKeyProvider) != AuthType.uiLogin) return 0;
   final serverUnreachable = ref.watch(serverUnreachableProvider);
   final offline = ref.watch(viewOfflineNowProvider) || serverUnreachable;
@@ -23,14 +26,15 @@ final defaultCategoryIdProvider = FutureProvider<int?>((ref) async {
     accountAccessProvider.selectAsync((access) => access.capability),
   );
   final repository = ref.watch(categoryRepositoryProvider);
-  final capability = await capabilityFuture.catchError(
-    (Object error, StackTrace stack) {
-      if (serverUnreachable || isConnectionError(error)) {
-        return AccountCapability.unknown;
-      }
-      Error.throwWithStackTrace(error, stack);
-    },
-  );
+  final capability = await capabilityFuture.catchError((
+    Object error,
+    StackTrace stack,
+  ) {
+    if (serverUnreachable || isConnectionError(error)) {
+      return AccountCapability.unknown;
+    }
+    Error.throwWithStackTrace(error, stack);
+  });
   return switch (capability) {
     AccountCapability.unsupported => 0,
     AccountCapability.supported => repository.getDefaultCategoryId(),

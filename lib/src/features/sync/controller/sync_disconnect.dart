@@ -11,6 +11,7 @@ import '../data/suwayomi/suwayomi_sync_client.dart';
 import '../data/sync_journal.dart';
 import '../data/sync_state_store.dart';
 import '../domain/sync_change.dart';
+import 'placeholder_adopter.dart';
 import 'server_chapter_pages.dart';
 import 'server_mode.dart';
 import 'sync_background.dart';
@@ -52,20 +53,33 @@ class SyncDisconnect {
     final backend = SuwayomiBackend(
       _ref.read(suwayomiSyncClientProvider).at(baseUrl),
     );
+    final links = [
+      for (final link in await SyncJournal(services.catalog).links('suwayomi'))
+        if (link.kind == SyncLinkKind.series) link,
+    ];
     final kept = <ServerKeptChapter>[];
-    for (final link in await SyncJournal(services.catalog).links('suwayomi')) {
-      if (link.kind != SyncLinkKind.series) continue;
-      for (final chapter in await backend.chaptersOf(link.remoteId)) {
-        final id = localChapterIdFor(link.localKey, chapter.url);
-        if (!chapter.downloaded || saved.contains((link.localKey, id))) {
-          continue;
+    // A thousand series one by one takes minutes; eight at a time keeps the
+    // dialog short without crowding the server.
+    const parallel = 8;
+    for (var start = 0; start < links.length; start += parallel) {
+      final batch = links.skip(start).take(parallel).toList();
+      final chapters = await Future.wait([
+        for (final link in batch) backend.chaptersOf(link.remoteId),
+      ]);
+      for (var i = 0; i < batch.length; i++) {
+        final link = batch[i];
+        for (final chapter in chapters[i]) {
+          final id = localChapterIdFor(link.localKey, chapter.url);
+          if (!chapter.downloaded || saved.contains((link.localKey, id))) {
+            continue;
+          }
+          kept.add((
+            seriesId: link.localKey,
+            seriesTitle: titles[link.localKey] ?? link.localKey,
+            chapterId: id,
+            chapterTitle: chapter.name.trim().isEmpty ? id : chapter.name,
+          ));
         }
-        kept.add((
-          seriesId: link.localKey,
-          seriesTitle: titles[link.localKey] ?? link.localKey,
-          chapterId: id,
-          chapterTitle: chapter.name.trim().isEmpty ? id : chapter.name,
-        ));
       }
     }
     return kept;
@@ -73,6 +87,14 @@ class SyncDisconnect {
 
   /// Turns sync off and forgets the server.
   Future<void> disconnect() async {
+    // A last cycle first: "Needs server" series whose extension is here now
+    // become regular ones while the server can still say which is which.
+    try {
+      final engine = _ref.read(syncEngineProvider);
+      if (engine.enabled) await engine.sync(manual: true);
+    } catch (_) {
+      // Unreachable: the adopter below and later ones try without it.
+    }
     final services = await _services();
     final journal = SyncJournal(services.catalog);
     _ref.read(syncEngineProvider).cancel();
@@ -92,6 +114,7 @@ class SyncDisconnect {
     _ref.invalidate(syncEngineProvider);
     // Back to the Local library, with what was kept on this iPhone.
     _ref.read(serverModeProvider.notifier).refresh();
+    unawaited(_ref.read(placeholderAdopterProvider).run().catchError((_) => 0));
   }
 
   /// Queues [chapters] for saving here from the server, then disconnects

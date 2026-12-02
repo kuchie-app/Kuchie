@@ -16,7 +16,7 @@ import 'app_security.dart';
 const _chevron = Icon(FluentIcons.chevron_right_24_regular);
 
 void openSecuritySettings(BuildContext context) => unawaited(
-  Navigator.of(context).push(
+  Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(builder: (_) => const SecuritySettingsScreen()),
   ),
 );

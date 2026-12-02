@@ -31,14 +31,6 @@ class ZoomViewController {
     return 1 / _state!._scale;
   }
 
-  /// After onScaleEnd, retains the last gesture mode.
-  DragMode get dragMode {
-    if (!isAttached) {
-      throw ("Controler is not attached to a ZoomView");
-    }
-    return _state!._dragMode;
-  }
-
   void setScale(double newScale, {Offset? focalPoint}) {
     if (!isAttached) return;
     final state = _state!;
@@ -1001,12 +993,6 @@ final class _TouchHandler {
   Drag? _drag;
   ScrollHoldController? _hold;
 
-  void handleDragDown(DragDownDetails details) {
-    assert(_drag == null);
-    assert(_hold == null);
-    _hold = controller.position.hold(disposeHold);
-  }
-
   void handleDragStart(DragStartDetails details) {
     assert(_drag == null);
     _drag = controller.position.drag(details, disposeDrag);
@@ -1023,18 +1009,6 @@ final class _TouchHandler {
     assert(_hold == null || _drag == null);
     _drag?.end(details);
     assert(_drag == null);
-  }
-
-  void handleDragCancel() {
-    assert(_hold == null || _drag == null);
-    _hold?.cancel();
-    _drag?.cancel();
-    assert(_hold == null);
-    assert(_drag == null);
-  }
-
-  void disposeHold() {
-    _hold = null;
   }
 
   void disposeDrag() {

@@ -11,7 +11,6 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'db_keys.dart';
 
-const kTabSize = Size.fromHeight(kAppBarBottomHeight);
 const kAppBarBottomHeight = 46.0;
 const kDrawerWidth = 384.0;
 
@@ -92,12 +91,6 @@ double mangaCoverBoxHeight(
   double coverInset = kMangaCoverCardInset,
 }) =>
     max(0.0, width - coverInset) / kMangaCoverAspectRatio + coverInset;
-
-final kDescriptiveTileExtent =
-    mangaCoverBoxHeight(kDescriptiveCoverWidth) + kListTilePadding * 2;
-final kCompactTileExtent =
-    mangaCoverBoxHeight(kCompactCoverWidth, coverInset: 0) +
-        kListTilePadding * 2;
 
 /// Derive height from resolved cover width to preserve 2:3 at every column count.
 SliverGridRegularTileLayout _coverTileLayout(

@@ -18,6 +18,8 @@ import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/offline_types.dart';
 import '../../../../offline/presentation/offline_action_confirmations.dart';
 import '../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
+import '../../../../sync/controller/save_to_iphone.dart';
+import '../../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../reader/utils/koreader_progress_actions.dart';
@@ -214,6 +216,31 @@ Future<void> showChapterContextMenu({
         label: context.l10n.download,
       ),
     );
+    // Sync on, server screens: a copy here for reading away from home.
+    final iphoneCopy = ref
+        .read(iphoneCopyProvider((chapter.mangaId, chapter.url)))
+        .state;
+    final PopupMenuItem<void>? iphoneItem =
+        !ref.read(saveToIphoneAvailableProvider) ||
+            iphoneCopy == IphoneCopy.saving
+        ? null
+        : PopupMenuItem(
+            onTap: () async {
+              if (iphoneCopy == IphoneCopy.saved) {
+                await removeChaptersFromIphone(ref, [chapter]);
+              } else {
+                await saveChaptersToIphone(context, ref, [chapter]);
+              }
+            },
+            child: ChapterMenuRow(
+              icon: iphoneCopy == IphoneCopy.saved
+                  ? onIphoneIcon
+                  : saveToIphoneIcon,
+              label: iphoneCopy == IphoneCopy.saved
+                  ? removeFromIphoneLabel(context)
+                  : saveToIphoneLabel(context),
+            ),
+          );
     final PopupMenuItem<void>? browserItem =
         chapterHasBrowserTarget(chapter, seriesUrl)
         ? PopupMenuItem(
@@ -281,6 +308,7 @@ Future<void> showChapterContextMenu({
         ?browserItem,
         ?keepOfflineItem,
         if (!downloaded) downloadItem,
+        ?iphoneItem,
       ];
     }
 
@@ -307,6 +335,7 @@ Future<void> showChapterContextMenu({
         const PopupMenuDivider(),
         ?keepOfflineItem,
         if (!downloaded) downloadItem,
+        ?iphoneItem,
         ?browserItem,
         const PopupMenuDivider(),
         deleteItem,
@@ -398,6 +427,7 @@ Future<void> showChapterContextMenu({
       ?browserItem,
       if (browserItem != null) const PopupMenuDivider(),
       ?keepOfflineItem,
+      ?iphoneItem,
       if (downloaded) deleteItem else downloadItem,
     ];
   }
@@ -458,6 +488,14 @@ Future<void> showChapterContextMenu({
           label: context.l10n.download,
         ),
       ),
+      if (ref.read(saveToIphoneAvailableProvider))
+        PopupMenuItem(
+          onTap: () => saveChaptersToIphone(context, ref, targets),
+          child: ChapterMenuRow(
+            icon: saveToIphoneIcon,
+            label: saveToIphoneLabel(context),
+          ),
+        ),
       const PopupMenuDivider(),
       _DangerMenuItem(
         icon: FluentIcons.delete_24_regular,

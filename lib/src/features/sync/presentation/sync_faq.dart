@@ -40,8 +40,8 @@ const syncFaq = <(SyncCopy, SyncCopy)>[
   (
     (en: 'Where are downloads kept?', id: 'Unduhan disimpan di mana?'),
     (
-      en: "While connected, downloads go to the server so your iPhone doesn't fill up. Use Save for offline to read without internet. Older downloads on your iPhone can move to the server from Storage.",
-      id: 'Saat terhubung ke server, unduhan disimpan di server supaya iPhone tidak penuh. Pakai Simpan untuk offline kalau ingin membaca tanpa internet. Unduhan lama di iPhone bisa dipindahkan ke server lewat Penyimpanan.',
+      en: "Where you choose when connecting, and later in Sync → Suwayomi server → Downloaded chapters: on the server (the default, so your iPhone doesn't fill up), on this iPhone, readable without the server, or both. Save to iPhone in a chapter's menu keeps a single chapter here whatever you chose. Older downloads on your iPhone can move to the server from Storage.",
+      id: 'Di tempat yang Anda pilih saat menghubungkan, dan nanti di Sync → Server Suwayomi → Chapter yang diunduh: di server (bawaan, supaya iPhone tidak penuh), di iPhone ini, bisa dibaca tanpa server, atau keduanya. Simpan di iPhone di menu chapter menyimpan satu chapter di iPhone apa pun pilihannya. Unduhan lama di iPhone bisa dipindahkan ke server lewat Penyimpanan.',
     ),
   ),
   (

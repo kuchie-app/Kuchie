@@ -13,6 +13,7 @@ import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/logger/logger.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import 'chapter_commit.dart';
 import 'offline_database.dart';
@@ -31,18 +32,6 @@ class OfflineRepository {
 
   final OfflineDatabase db;
   final OfflinePaths paths;
-
-  /// Null if no downloaded page exists.
-  Future<String?> localPagePath(int chapterId, int pageIndex) async {
-    final rows =
-        await (db.select(db.offlinePages)..where(
-              (t) =>
-                  t.chapterId.equals(chapterId) & t.pageIndex.equals(pageIndex),
-            ))
-            .get();
-    if (rows.isEmpty) return null;
-    return paths.absolute(rows.single.relativePath);
-  }
 
   /// Ordered absolute paths, or null unless the chapter is fully downloaded.
   Future<List<String>?> localChapterPages(int chapterId) async {
@@ -88,16 +77,6 @@ class OfflineRepository {
       // Drift emits on any chapter-table write; distinct avoids unrelated row rebuilds.
       .distinct();
 
-  Stream<int> watchChapterDownloadedPages(int chapterId) {
-    final cnt = db.offlinePages.pageIndex.count();
-    return (db.selectOnly(db.offlinePages)
-          ..addColumns([cnt])
-          ..where(db.offlinePages.chapterId.equals(chapterId)))
-        .watchSingle()
-        .map((r) => r.read(cnt) ?? 0)
-        .distinct();
-  }
-
   /// Defaults to off when the manga is not synced.
   Future<OfflineKeepRule> keepRuleFor(int mangaId) async {
     final m = await (db.select(
@@ -115,9 +94,6 @@ class OfflineRepository {
       count: m?.keepUnreadCount ?? 5,
     );
   }
-
-  Future<Set<int>> deviceDownloadedMangaIds() =>
-      db.mangaIdsWithDeviceDownloads();
 
   Stream<Set<int>> watchDeviceDownloadedMangaIds() =>
       db.watchMangaIdsWithDeviceDownloads();
@@ -209,6 +185,9 @@ bool offlineEnabled(Ref ref) =>
 
 @riverpod
 bool offlineActive(Ref ref) {
+  // Local mode keeps everything in this iPhone's catalog; the Server
+  // collection's mirror stays as the server left it.
+  if (ref.watch(localLibraryActiveProvider)) return false;
   ref.watch(authCredentialsStoreProvider);
   if (!ref.read(authCredentialsStoreProvider.notifier).sessionAdmitted) {
     return false;

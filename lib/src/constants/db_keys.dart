@@ -169,7 +169,7 @@ enum DBKeys<T> {
   // Section headers: true uses one continuous scroll; false uses a page per section.
   sectionHeadersShowAllCategories(false),
   showHiddenCategories(false),
-  showEmptyCategoriesSearch(false),
+  showEmptyCategoriesSearch(true),
   categoryNumberOfItems(false),
   libraryPersistentSearchBar(false),
   // 0=category, 1=source, 2=status, 3=track status, 4=ungrouped.
@@ -266,5 +266,3 @@ enum DBKeys<T> {
 
   final T initial;
 }
-
-enum DBStoreName { settings }

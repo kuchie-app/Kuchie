@@ -87,9 +87,9 @@ class SeriesHeader extends ConsumerWidget {
         : context.l10n.addToLibrary;
     // Switch layout when measured labels, padding, and icons no longer fit beside the cover.
     final resumeWidth = next != null
-        ? _pillWidth(context, resumeLabel, gradient: true)
+        ? _pillWidth(context, resumeLabel, filled: true)
         : 0.0;
-    final libraryWidth = _pillWidth(context, libraryLabel, gradient: false);
+    final libraryWidth = _pillWidth(context, libraryLabel, filled: false);
     final controlsWidth = resumeWidth + libraryWidth + (next != null ? 10 : 0);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -108,7 +108,7 @@ class SeriesHeader extends ConsumerWidget {
           Widget stacked(Widget pill, double width) =>
               Expanded(flex: equalButtons ? 1 : width.ceil(), child: pill);
           Widget resumePill() => SeriesHeaderPill(
-            gradient: true,
+            filled: true,
             icon: FluentIcons.play_24_regular,
             label: resumeLabel,
             onPressed: () => ReaderRoute(
@@ -283,7 +283,7 @@ class SeriesHeader extends ConsumerWidget {
 double _pillWidth(
   BuildContext context,
   String label, {
-  required bool gradient,
+  required bool filled,
 }) {
   final painter = TextPainter(
     text: TextSpan(
@@ -299,7 +299,7 @@ double _pillWidth(
   final labelWidth = painter.width.ceilToDouble();
   painter.dispose();
   // Horizontal padding, the 20 px icon and its gap, matching SeriesHeaderPill.
-  return labelWidth + (gradient ? 44 : 40) + 20 + (gradient ? 6 : 8);
+  return labelWidth + (filled ? 44 : 40) + 20 + (filled ? 6 : 8);
 }
 
 class SeriesHeaderPill extends HookWidget {
@@ -308,13 +308,13 @@ class SeriesHeaderPill extends HookWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.gradient = false,
+    this.filled = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
-  final bool gradient;
+  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -323,9 +323,8 @@ class SeriesHeaderPill extends HookWidget {
     final focused = useState(false);
     final highlighted = hovered.value || focused.value;
     final cs = context.colorScheme;
-    final brand = BrandColors.of(context);
     final radius = BorderRadius.circular(18);
-    final fill = gradient
+    final fill = filled
         ? OnImage.text.withValues(
             alpha: pressed.value
                 ? .24
@@ -350,15 +349,15 @@ class SeriesHeaderPill extends HookWidget {
       child: AnimatedContainer(
         duration: Duration(milliseconds: context.reduceMotion ? 0 : 120),
         decoration: BoxDecoration(
-          gradient: gradient ? brand.gradient : null,
+          color: filled ? cs.primary : null,
           borderRadius: radius,
-          border: gradient
+          border: filled
               ? null
               : Border.all(color: cs.primary.withValues(alpha: .45)),
-          boxShadow: gradient
+          boxShadow: filled
               ? [
                   BoxShadow(
-                    color: cs.secondary.withValues(
+                    color: cs.primary.withValues(
                       alpha: highlighted ? .45 : .25,
                     ),
                     blurRadius: highlighted ? 22 : 18,
@@ -380,8 +379,8 @@ class SeriesHeaderPill extends HookWidget {
             child: Ink(
               color: fill,
               padding: EdgeInsets.symmetric(
-                horizontal: gradient ? 22 : 20,
-                vertical: gradient ? 12 : 11,
+                horizontal: filled ? 22 : 20,
+                vertical: filled ? 12 : 11,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -389,16 +388,16 @@ class SeriesHeaderPill extends HookWidget {
                   Icon(
                     icon,
                     size: 20,
-                    color: gradient ? brand.onGradient : cs.primary,
+                    color: filled ? cs.onPrimary : cs.primary,
                   ),
-                  SizedBox(width: gradient ? 6 : 8),
+                  SizedBox(width: filled ? 6 : 8),
                   Flexible(
                     child: Text(
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: gradient ? brand.onGradient : cs.onSurface,
+                        color: filled ? cs.onPrimary : cs.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

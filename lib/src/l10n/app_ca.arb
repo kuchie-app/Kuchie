@@ -109,10 +109,6 @@
     "@filterOptionRead": {
         "description": "Read-status filter chip: only fully read entries"
     },
-    "filterOptionStarted": "Iniciat",
-    "@filterOptionStarted": {
-        "description": "Progress filter chip: only entries with at least one chapter read"
-    },
     "filterOptionBookmarked": "Amb marcador",
     "@filterOptionBookmarked": {
         "description": "Bookmarks filter chip: only entries with a bookmarked chapter"
@@ -769,18 +765,6 @@
     "@checkDescription": {
         "description": "Switch title to include description-substring matching in the duplicate scan"
     },
-    "offlineChaptersDownloadedSection": "Baixat",
-    "@offlineChaptersDownloadedSection": {
-        "description": "Section header for fully downloaded chapters in the offline chapter list"
-    },
-    "offlineChapterRetry": "Torna-ho a provar",
-    "@offlineChapterRetry": {
-        "description": "Button to retry a failed chapter download"
-    },
-    "offlineChaptersQueued": "En cua",
-    "@offlineChaptersQueued": {
-        "description": "Status label for a chapter waiting in the download queue"
-    },
     "accountPreviousPage": "Pàgina anterior",
     "offlineRecoveryRead": "Llegit",
     "syncyomi": "SyncYomi",
@@ -979,10 +963,6 @@
             }
         }
     },
-    "autoWebtoonSnack": "Lectura en estil webtoon",
-    "@autoWebtoonSnack": {
-        "description": "Toast when Auto Webtoon Mode switches a long-strip series to the webtoon reader (SY eh_auto_webtoon_snack)"
-    },
     "automaticBackup": "Còpia de seguretat automàtica",
     "@automaticBackup": {
         "description": "Settings group title for automatic backup settings"
@@ -1041,10 +1021,6 @@
     "pageLayoutDoublePages": "Pàgines dobles",
     "@pageLayoutDoublePages": {
         "description": "Page layout chip"
-    },
-    "readerForThisSeries": "Per a aquesta sèrie",
-    "@readerForThisSeries": {
-        "description": "Group heading for the per-manga override settings in the reader sheet"
     },
     "readerGroupActions": "Accions",
     "@readerGroupActions": {
@@ -1116,10 +1092,6 @@
     "backup": "Còpia de seguretat i restauració",
     "@backup": {
         "description": "Screen title and Button text of Backup & Restore screen"
-    },
-    "backupAndRestore": "Còpia de seguretat i restauració",
-    "@backupAndRestore": {
-        "description": "Title for Backup and Restore section in settings"
     },
     "backupCleanup": "Neteja de còpies de seguretat",
     "@backupCleanup": {
@@ -1466,14 +1438,6 @@
     "filterHeaderReadStatus": "Estat de lectura",
     "@filterHeaderReadStatus": {
         "description": "Section label for the unread filter chip row"
-    },
-    "filterHeaderProgress": "Progrés",
-    "@filterHeaderProgress": {
-        "description": "Section label for the started filter chip row"
-    },
-    "filterOptionNotStarted": "No iniciat",
-    "@filterOptionNotStarted": {
-        "description": "Progress filter chip: only entries with no chapters read yet"
     },
     "filterHeaderBookmarks": "Marcadors",
     "@filterHeaderBookmarks": {
@@ -2248,14 +2212,6 @@
     "@readerPadding": {
         "description": "Slider title text for Reader Padding"
     },
-    "readerFeedbackToasts": "Avisos de lectura",
-    "@readerFeedbackToasts": {
-        "description": "Switch title for the toggle that shows reader feedback toasts"
-    },
-    "readerFeedbackToastsSubtitle": "Mostra missatges com ara «s'està carregant el capítol següent» i «no hi ha més capítols»",
-    "@readerFeedbackToastsSubtitle": {
-        "description": "Switch subtitle explaining the reader feedback toasts toggle"
-    },
     "readerSwipeChapterToggle": "Canvi lliscant",
     "@readerSwipeChapterToggle": {
         "description": "Switch title to toggle `swipe to change chapter` in reader screen"
@@ -2276,49 +2232,9 @@
     "@loadingNextChapter": {
         "description": "Loading text shown when loading next chapter in continuous reading"
     },
-    "loadingPreviousChapter": "S'està carregant el capítol anterior...",
-    "@loadingPreviousChapter": {
-        "description": "Loading text shown when loading previous chapter in continuous reading"
-    },
     "noMoreChaptersAhead": "No hi ha capítol següent",
     "@noMoreChaptersAhead": {
         "description": "Shown at the end of the last chapter when no next chapter exists"
-    },
-    "noMoreChaptersBehind": "No hi ha cap capítol anterior",
-    "@noMoreChaptersBehind": {
-        "description": "Notification text shown when user tries to scroll past the first chapter"
-    },
-    "nextChapterLoaded": "S'ha carregat: {chapterName}",
-    "@nextChapterLoaded": {
-        "description": "Success message shown when next chapter is loaded",
-        "placeholders": {
-            "chapterName": {
-                "type": "String",
-                "description": "The name of the loaded chapter"
-            }
-        }
-    },
-    "previousChapterLoaded": "S'ha carregat: {chapterName}",
-    "@previousChapterLoaded": {
-        "description": "Success message shown when previous chapter is loaded",
-        "placeholders": {
-            "chapterName": {
-                "type": "String",
-                "description": "The name of the loaded chapter"
-            }
-        }
-    },
-    "failedToLoadNextChapter": "No s'ha pogut carregar el capítol següent",
-    "@failedToLoadNextChapter": {
-        "description": "Error message shown when next chapter fails to load"
-    },
-    "failedToLoadPreviousChapter": "No s'ha pogut carregar el capítol anterior",
-    "@failedToLoadPreviousChapter": {
-        "description": "Error message shown when previous chapter fails to load"
-    },
-    "chapterCompleted": "Capítol completat",
-    "@chapterCompleted": {
-        "description": "Text shown when a chapter is completed in continuous reading"
     },
     "readerVolumeTap": "Tecles de volum",
     "@readerVolumeTap": {
@@ -2786,12 +2702,7 @@
         "description": "Text to show unknown Source in Manga details screen"
     },
     "readProgressBar": "Barra de progrés de lectura",
-    "updateCompleted": "S'ha completat l'actualització",
-    "@updateCompleted": {
-        "description": "Button text to show that extension update is completed"
-    },
     "updatesGroupingLabel": "Agrupació de capítols",
-    "updatesGroupingHint": "Agrupa els capítols d'una sèrie del mateix dia en una sola entrada plegable.",
     "updatesGroupingModeCollapsed": "Plegat",
     "updatesGroupingModeExpanded": "Desplegat",
     "updatesGroupingShowMore": "+{count} més",
@@ -2981,28 +2892,12 @@
     "@keepOfflineAll": {
         "description": "Keep-offline rule: keep every chapter on device"
     },
-    "offlineDownloadAction": "Sense connexió",
-    "@offlineDownloadAction": {
-        "description": "Series offline button label when nothing is downloaded yet"
-    },
-    "offlineOnDevice": "Al dispositiu",
-    "@offlineOnDevice": {
-        "description": "Series offline button label when the series has downloads on this device"
-    },
     "offlineSheetTitle": "Lectura sense connexió",
     "viewOffline": "Mostra sense connexió",
     "@viewOffline": {
         "description": "Button on loading screens that skips waiting for the server and shows the on-device library"
     },
     "offlineSheetSubtitle": "Manté els capítols baixats en aquest dispositiu i els completa automàticament a mesura que llegiu.",
-    "offlineRemoveSeries": "Elimina les baixades",
-    "@offlineRemoveSeries": {
-        "description": "Series offline action: remove this series' downloads from the device"
-    },
-    "offlineDownloadingToast": "S'està baixant a aquest dispositiu…",
-    "@offlineDownloadingToast": {
-        "description": "Snackbar shown after starting a series download"
-    },
     "chapterSwipeToLeft": "Capítol en lliscar cap a l'esquerra",
     "chapterSwipeToRight": "Capítol en lliscar cap a la dreta",
     "chapterSwipeBookmarkChapter": "Posa un marcador al capítol",
@@ -3026,19 +2921,9 @@
             }
         }
     },
-    "manageDownloadsNothingYet": "Encara no s'ha baixat res",
     "offlineManualOnly": "Només manual",
-    "manageDownloadsChangeRule": "Canvia la regla",
     "manageDownloadsStopKeep": "Deixa de conservar",
     "manageDownloadsStopDelete": "Deixa de conservar i elimina els fitxers",
-    "manageDownloadsKeepFilesConfirm": "Voleu deixar de conservar automàticament {count} sèries, però mantenir els capítols ja baixats en aquest dispositiu?",
-    "@manageDownloadsKeepFilesConfirm": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "manageDownloadsDeleteConfirm": "Voleu deixar de conservar {count} sèries i eliminar-ne els capítols baixats d'aquest dispositiu? Les còpies del servidor no es toquen.",
     "@manageDownloadsDeleteConfirm": {
         "placeholders": {
@@ -3046,27 +2931,6 @@
                 "type": "int"
             }
         }
-    },
-    "manageDownloadsGrowConfirm": "Això baixarà més capítols de {count} sèries. Voleu continuar?",
-    "@manageDownloadsGrowConfirm": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "offlineDownloadingCount": "S'estan baixant {count}",
-    "@offlineDownloadingCount": {
-        "description": "Series button label while N chapters are downloading",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "downloadsOnDeviceTab": "Al dispositiu",
-    "@downloadsOnDeviceTab": {
-        "description": "Downloads tab: files downloaded on this device"
     },
     "downloadsQueue": "Cua",
     "@downloadsQueue": {
@@ -3083,10 +2947,6 @@
                 "type": "int"
             }
         }
-    },
-    "offlineNoFiles": "Encara no s'ha baixat res en aquest dispositiu",
-    "@offlineNoFiles": {
-        "description": "Empty state for the on-device downloads tab"
     },
     "yourRating": "La vostra valoració",
     "addTag": "Afegeix una etiqueta",
@@ -3475,26 +3335,6 @@
             }
         }
     },
-    "offlineChaptersScreenTitle": "Capítols baixats",
-    "@offlineChaptersScreenTitle": {
-        "description": "AppBar title for the offline series drill-down chapter list"
-    },
-    "offlineChaptersActiveSection": "S'estan baixant / En cua",
-    "@offlineChaptersActiveSection": {
-        "description": "Section header for chapters currently downloading or queued in the offline chapter list"
-    },
-    "offlineChaptersErrorSection": "Fallits",
-    "@offlineChaptersErrorSection": {
-        "description": "Section header for chapters that failed to download"
-    },
-    "offlineChaptersEmpty": "Encara no hi ha capítols desats en aquest dispositiu.",
-    "@offlineChaptersEmpty": {
-        "description": "Empty state for the offline chapter drill-down screen"
-    },
-    "offlineChapterDelete": "Elimina del dispositiu",
-    "@offlineChapterDelete": {
-        "description": "Button / tooltip to remove an on-device chapter"
-    },
     "notificationDownloadsPausedBudget": "S'ha arribat al límit de baixades en segon pla d'Android. Obriu Kuchie per tornar-ho a provar.",
     "accountRegistrationTitle": "Crea un compte",
     "accountRecoveryTitle": "Restableix la contrasenya",
@@ -3588,7 +3428,6 @@
     "accountCatalogueRemoveFailed": "No s'han pogut eliminar les baixades del compte. Pot ser que s'estiguin fent servir.",
     "offlineRecoveryRunning": "S'estan recuperant les baixades. Podeu continuar fent servir l'aplicació.",
     "offlineRecoveryFailed": "S'ha aturat la recuperació de les baixades. S'han conservat els fitxers existents. Torneu-ho a provar per continuar.",
-    "offlineRecoveryUnavailable": "Els capítols desats no estan disponibles temporalment mentre es recuperen les baixades.",
     "offlineRecoveryCompleted": "S'han recuperat {count} imatges",
     "@offlineRecoveryCompleted": {
         "placeholders": {
@@ -3635,7 +3474,6 @@
             }
         }
     },
-    "syncyomiSubtitle": "Sincronitzeu la biblioteca i el progrés de lectura mitjançant un servidor SyncYomi",
     "syncYomiEnabled": "Sincronitza amb SyncYomi",
     "syncYomiHost": "Amfitrió",
     "@syncYomiHost": {
@@ -3712,7 +3550,6 @@
     "@syncYomiUnsupported": {
         "description": "Message on the SyncYomi settings screen when the server has no SyncYomi settings"
     },
-    "koreaderSyncSubtitle": "Sincronitzeu el progrés de lectura amb KOReader",
     "koreaderSyncConnectedAs": "Connectat com a {username} a {serverAddress}",
     "@koreaderSyncConnectedAs": {
         "description": "KOReader Sync connection status subtitle",
@@ -4216,7 +4053,6 @@
     "confirmOverwriteAction": "Sobreescriu",
     "confirmDeleteBothDownloadsMessage": "Això elimina el capítol baixat del servidor i d'aquest dispositiu, incloses les còpies d'altres scanlators que hi coincideixin.",
     "confirmDeleteDeviceMessage": "Això elimina la baixada del capítol d'aquest dispositiu.",
-    "confirmDeleteSeriesDeviceMessage": "Això deixa de conservar la sèrie sense connexió i n'elimina totes les baixades del dispositiu.",
     "confirmServerOriginTitle": "Canvia l'adreça del servidor",
     "confirmServerOriginMessage": "Canviar l'esquema, el nom d'amfitrió o el port esborra les credencials d'inici de sessió desades en aquest dispositiu. Haureu de tornar a iniciar la sessió.",
     "confirmNoSignInTitle": "Sense inici de sessió",
@@ -4244,23 +4080,6 @@
     "confirmTrackerLogoutMessage": "Això tanca la sessió d'aquest servei de seguiment per a tothom al servidor.",
     "confirmWebInterfaceChangeTitle": "Voleu canviar la interfície web?",
     "confirmWebInterfaceChangeMessage": "Això canvia la interfície web que el servidor ofereix a tothom.",
-    "keepOfflineNextUnreadShort": "{count} no llegits",
-    "@keepOfflineNextUnreadShort": {
-        "description": "Short keep-offline status on the series page button",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "keepOfflineAllUnreadShort": "Tots els no llegits",
-    "@keepOfflineAllUnreadShort": {
-        "description": "Short keep-offline status on the series page button"
-    },
-    "keepOfflineAllShort": "Tots els capítols",
-    "@keepOfflineAllShort": {
-        "description": "Short keep-offline status on the series page button"
-    },
     "sourceRemoved": "Font eliminada",
     "@sourceRemoved": {
         "description": "Downloads queue state when the series' source is no longer installed on the server"
@@ -4408,10 +4227,6 @@
     "moveSeriesToBottom": "Mou la sèrie al final",
     "@moveSeriesToBottom": {
         "description": "Move all queued chapters of a series to the bottom"
-    },
-    "keepOnThisDevice": "Mantén en aquest dispositiu",
-    "@keepOnThisDevice": {
-        "description": "Heading for a series' offline keep rules"
     },
     "cancelDownloadsTitle": "{count, plural, =1{Voleu cancel·lar 1 baixada?} other{Voleu cancel·lar {count} baixades?}}",
     "@cancelDownloadsTitle": {

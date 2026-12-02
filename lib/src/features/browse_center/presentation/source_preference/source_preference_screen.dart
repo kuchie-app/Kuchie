@@ -12,6 +12,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../data/source_repository/source_repository.dart';
@@ -42,39 +43,52 @@ class SourcePreferenceScreen extends HookConsumerWidget {
       appBar: topBar ? null : AppBar(title: title),
       body: networkPreferences.showUiWhenData(
         context,
-        (data) => Column(
-          children: [
-            if (!canManage)
-              ListTile(subtitle: Text(context.l10n.accountPermissionDenied)),
-            Expanded(
-              child: ListView.builder(
-                itemBuilder: (context, index) {
-                  final sourcePreference = preferences?[index];
-                  if (sourcePreference == null) return const SizedBox.shrink();
-                  return SourcePreferenceToWidget(
-                    enabled: canManage,
-                    key: ValueKey("Source-preference-$index"),
-                    index: index,
-                    sourcePreference: sourcePreference,
-                    onChanged: (value) async {
-                      await AppUtils.guard(
-                        () => ref
-                            .read(sourceRepositoryProvider)
-                            .updateSourcePreferenceById(
-                              sourceId,
-                              value.copyWith(position: index),
-                            ),
-                        ref.read(toastProvider),
-                      );
-                      if (context.mounted) ref.invalidate(preferenceProvider);
-                    },
-                  );
-                },
-                itemCount: preferences?.length ?? 0,
+        (data) => (data?.isEmpty ?? true)
+            // A source without settings says so instead of a blank page.
+            ? Emoticons(
+                title: context.l10n.noPropFound(
+                  context.l10n.settings.toLowerCase(),
+                ),
+              )
+            : Column(
+                children: [
+                  if (!canManage)
+                    ListTile(
+                      subtitle: Text(context.l10n.accountPermissionDenied),
+                    ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemBuilder: (context, index) {
+                        final sourcePreference = preferences?[index];
+                        if (sourcePreference == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return SourcePreferenceToWidget(
+                          enabled: canManage,
+                          key: ValueKey("Source-preference-$index"),
+                          index: index,
+                          sourcePreference: sourcePreference,
+                          onChanged: (value) async {
+                            await AppUtils.guard(
+                              () => ref
+                                  .read(sourceRepositoryProvider)
+                                  .updateSourcePreferenceById(
+                                    sourceId,
+                                    value.copyWith(position: index),
+                                  ),
+                              ref.read(toastProvider),
+                            );
+                            if (context.mounted) {
+                              ref.invalidate(preferenceProvider);
+                            }
+                          },
+                        );
+                      },
+                      itemCount: preferences?.length ?? 0,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
     return titleTopBarSlot(

@@ -410,10 +410,6 @@
     "@chapterSortSource": {
         "description": "Radio button text for sort by Source"
     },
-    "updateCompleted": "更新已完成",
-    "@updateCompleted": {
-        "description": "Button text to show that extension update is completed"
-    },
     "themeModeLight": "亮色",
     "@themeModeLight": {
         "description": "Radio button text for App theme - Light"
@@ -857,10 +853,6 @@
     "@includeCategories": {
         "description": "Check box text to include categories during create backup"
     },
-    "backupAndRestore": "備份與還原",
-    "@backupAndRestore": {
-        "description": "Title for Backup and Restore section in settings"
-    },
     "chapterDownloadLimit": "章節下載限制",
     "@chapterDownloadLimit": {
         "description": "Title Text for changing Chapter download limit settings"
@@ -1169,10 +1161,6 @@
             }
         }
     },
-    "autoWebtoonSnack": "正在以條漫方式閱讀",
-    "@autoWebtoonSnack": {
-        "description": "Toast when Auto Webtoon Mode switches a long-strip series to the webtoon reader (SY eh_auto_webtoon_snack)"
-    },
     "centerMarginDoubleAndWide": "雙頁和寬頁",
     "@centerMarginDoubleAndWide": {
         "description": "Center margin chip"
@@ -1251,10 +1239,6 @@
     "pageLayoutSinglePage": "單頁",
     "@pageLayoutSinglePage": {
         "description": "Page layout chip"
-    },
-    "readerForThisSeries": "僅此作品",
-    "@readerForThisSeries": {
-        "description": "Group heading for the per-manga override settings in the reader sheet"
     },
     "readerGroupActions": "操作",
     "@readerGroupActions": {
@@ -1615,18 +1599,6 @@
     "filterOptionRead": "已讀",
     "@filterOptionRead": {
         "description": "Read-status filter chip: only fully read entries"
-    },
-    "filterHeaderProgress": "進度",
-    "@filterHeaderProgress": {
-        "description": "Section label for the started filter chip row"
-    },
-    "filterOptionStarted": "已開始",
-    "@filterOptionStarted": {
-        "description": "Progress filter chip: only entries with at least one chapter read"
-    },
-    "filterOptionNotStarted": "未開始",
-    "@filterOptionNotStarted": {
-        "description": "Progress filter chip: only entries with no chapters read yet"
     },
     "filterHeaderBookmarks": "書籤",
     "@filterHeaderBookmarks": {
@@ -2066,14 +2038,6 @@
     "@readerOrientationReversePortrait": {
         "description": "Rotation chip - Reverse portrait"
     },
-    "readerFeedbackToasts": "閱讀反饋提示",
-    "@readerFeedbackToasts": {
-        "description": "Switch title for the toggle that shows reader feedback toasts"
-    },
-    "readerFeedbackToastsSubtitle": "顯示“正在載入下一章”“沒有更多章節”等訊息",
-    "@readerFeedbackToastsSubtitle": {
-        "description": "Switch subtitle explaining the reader feedback toasts toggle"
-    },
     "readerLastPageSwipeToggle": "最後一頁滑動",
     "@readerLastPageSwipeToggle": {
         "description": "Last page swipe"
@@ -2086,49 +2050,9 @@
     "@loadingNextChapter": {
         "description": "Loading text shown when loading next chapter in continuous reading"
     },
-    "loadingPreviousChapter": "正在載入上一章...",
-    "@loadingPreviousChapter": {
-        "description": "Loading text shown when loading previous chapter in continuous reading"
-    },
     "noMoreChaptersAhead": "以下空白",
     "@noMoreChaptersAhead": {
         "description": "Notification text shown when user tries to scroll past the last chapter"
-    },
-    "noMoreChaptersBehind": "後方沒有更多章節",
-    "@noMoreChaptersBehind": {
-        "description": "Notification text shown when user tries to scroll past the first chapter"
-    },
-    "nextChapterLoaded": "已載入：{chapterName}",
-    "@nextChapterLoaded": {
-        "description": "Success message shown when next chapter is loaded",
-        "placeholders": {
-            "chapterName": {
-                "type": "String",
-                "description": "The name of the loaded chapter"
-            }
-        }
-    },
-    "previousChapterLoaded": "已載入：{chapterName}",
-    "@previousChapterLoaded": {
-        "description": "Success message shown when previous chapter is loaded",
-        "placeholders": {
-            "chapterName": {
-                "type": "String",
-                "description": "The name of the loaded chapter"
-            }
-        }
-    },
-    "failedToLoadNextChapter": "下一章載入失敗",
-    "@failedToLoadNextChapter": {
-        "description": "Error message shown when next chapter fails to load"
-    },
-    "failedToLoadPreviousChapter": "上一章載入失敗",
-    "@failedToLoadPreviousChapter": {
-        "description": "Error message shown when previous chapter fails to load"
-    },
-    "chapterCompleted": "本章已讀完",
-    "@chapterCompleted": {
-        "description": "Text shown when a chapter is completed in continuous reading"
     },
     "readerTapInvertBoth": "兩者",
     "@readerTapInvertBoth": {
@@ -2493,7 +2417,6 @@
     "reinstalling": "正在重新安裝",
     "readProgressBar": "閱讀進度條",
     "updatesGroupingLabel": "章節分組",
-    "updatesGroupingHint": "將同一作品連續章節堆疊成一個可摺疊條目。",
     "updatesGroupingModeDisabled": "已禁用",
     "updatesGroupingModeCollapsed": "摺疊",
     "updatesGroupingModeExpanded": "展開",
@@ -2651,60 +2574,17 @@
     "@keepOfflineAll": {
         "description": "Keep-offline rule: keep every chapter on device"
     },
-    "offlineDownloadAction": "離線",
-    "@offlineDownloadAction": {
-        "description": "Series offline button label when nothing is downloaded yet"
-    },
-    "offlineOnDevice": "本機",
-    "@offlineOnDevice": {
-        "description": "Series offline button label when the series has downloads on this device"
-    },
     "offlineSheetTitle": "離線閱讀",
     "viewOffline": "檢視離線內容",
     "@viewOffline": {
         "description": "Button on loading screens that skips waiting for the server and shows the on-device library"
     },
     "offlineSheetSubtitle": "在本裝置儲存章節，並在閱讀時自動補充。它與伺服器下載（頂部的雲圖示）相互獨立。",
-    "offlineRemoveSeries": "全部移除（此作品）",
-    "@offlineRemoveSeries": {
-        "description": "Series offline action: remove this series' downloads from the device"
-    },
-    "offlineDownloadingToast": "正在下載到此裝置…",
-    "@offlineDownloadingToast": {
-        "description": "Snackbar shown after starting a series download"
-    },
-    "manageDownloadsNothingYet": "尚無下載內容",
     "offlineManualOnly": "僅手動",
-    "manageDownloadsChangeRule": "更改規則",
     "manageDownloadsStopKeep": "停止保留（保留檔案）",
     "manageDownloadsStopDelete": "停止保留並刪除檔案",
-    "manageDownloadsKeepFilesConfirm": "停止自動保留 {count} 部作品，但保留已下載到此裝置的章節？",
-    "@manageDownloadsKeepFilesConfirm": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "manageDownloadsDeleteConfirm": "停止保留 {count} 部作品，並從此裝置刪除其已下載章節？伺服器副本不會受影響。",
     "@manageDownloadsDeleteConfirm": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "manageDownloadsGrowConfirm": "這會為 {count} 部作品下載更多章節。是否繼續？",
-    "@manageDownloadsGrowConfirm": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "offlineDownloadingCount": "正在下載 {count} 項",
-    "@offlineDownloadingCount": {
-        "description": "Series button label while N chapters are downloading",
         "placeholders": {
             "count": {
                 "type": "int"
@@ -2714,10 +2594,6 @@
     "downloadsServerTab": "伺服器",
     "@downloadsServerTab": {
         "description": "Downloads tab: the server download queue"
-    },
-    "downloadsOnDeviceTab": "本機",
-    "@downloadsOnDeviceTab": {
-        "description": "Downloads tab: files downloaded on this device"
     },
     "downloadsQueue": "佇列",
     "@downloadsQueue": {
@@ -2734,10 +2610,6 @@
                 "type": "int"
             }
         }
-    },
-    "offlineNoFiles": "此裝置尚未下載任何內容",
-    "@offlineNoFiles": {
-        "description": "Empty state for the on-device downloads tab"
     },
     "tracking": "追蹤",
     "@tracking": {
@@ -3242,38 +3114,6 @@
             }
         }
     },
-    "offlineChaptersScreenTitle": "已下載章節",
-    "@offlineChaptersScreenTitle": {
-        "description": "AppBar title for the offline series drill-down chapter list"
-    },
-    "offlineChaptersActiveSection": "下載中/排隊",
-    "@offlineChaptersActiveSection": {
-        "description": "Section header for chapters currently downloading or queued in the offline chapter list"
-    },
-    "offlineChaptersDownloadedSection": "已下載",
-    "@offlineChaptersDownloadedSection": {
-        "description": "Section header for fully downloaded chapters in the offline chapter list"
-    },
-    "offlineChaptersErrorSection": "失敗",
-    "@offlineChaptersErrorSection": {
-        "description": "Section header for chapters that failed to download"
-    },
-    "offlineChaptersEmpty": "此裝置尚未儲存章節。",
-    "@offlineChaptersEmpty": {
-        "description": "Empty state for the offline chapter drill-down screen"
-    },
-    "offlineChapterRetry": "重試",
-    "@offlineChapterRetry": {
-        "description": "Button to retry a failed chapter download"
-    },
-    "offlineChapterDelete": "從裝置移除",
-    "@offlineChapterDelete": {
-        "description": "Button / tooltip to remove an on-device chapter"
-    },
-    "offlineChaptersQueued": "排隊中",
-    "@offlineChaptersQueued": {
-        "description": "Status label for a chapter waiting in the download queue"
-    },
     "notificationDownloadsPausedBudget": "Android 的後臺下載上限已達到。開啟 Kuchie 重試。",
     "deleteChaptersConfirm": "確定要刪除所選的章節嗎？",
     "libraryUpdateErrors": "書櫃更新失敗",
@@ -3353,7 +3193,6 @@
     "accountCatalogueRemoveFailed": "無法移除帳戶下載，可能正在使用中。",
     "offlineRecoveryRunning": "正在復原下載。你可以繼續使用應用程式。",
     "offlineRecoveryFailed": "下載復原已停止。現有檔案已保留。請重試以繼續。",
-    "offlineRecoveryUnavailable": "復原下載期間，已儲存的章節暫時無法使用。",
     "offlineRecoveryCompleted": "已復原 {count} 張圖片",
     "offlineRecoveryConflicts": "部分章節的原始副本與目前副本閱讀進度不同。請選擇要保留的進度。兩份副本均已備份。",
     "offlineRecoveryReview": "檢查閱讀進度",

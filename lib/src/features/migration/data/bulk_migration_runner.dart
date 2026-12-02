@@ -125,7 +125,6 @@ class BulkMigrationRunner extends ChangeNotifier {
     return text.startsWith(prefix) ? text.substring(prefix.length) : text;
   }
 
-
   /// Populates matches and confidence without server mutations.
   Future<void> search() async {
     final work = _entries
@@ -162,7 +161,6 @@ class BulkMigrationRunner extends ChangeNotifier {
     }
   }
 
-
   /// Detects existing targets and tracker collisions without server mutations.
   Future<void> preflight() async {
     final work = _entries
@@ -193,7 +191,6 @@ class BulkMigrationRunner extends ChangeNotifier {
       // Missing preflight preserves target tracking by default.
     }
   }
-
 
   Future<void> inspectTarget(int fromMangaId) async {
     final e = _byId(fromMangaId);
@@ -530,7 +527,6 @@ class BulkMigrationRunner extends ChangeNotifier {
     }
   }
 
-
   Future<void> recover() => recoverMigrationJournal(
     repo: repo,
     journal: journal,
@@ -553,12 +549,6 @@ class BulkMigrationRunner extends ChangeNotifier {
     }
   }
 
-
-  void approve(int fromMangaId) {
-    final e = _byId(fromMangaId);
-    if (e != null && e.toMangaId != null) _set(e, BulkEntryPhase.ready);
-  }
-
   void skip(int fromMangaId) {
     if (_inFlight.contains(fromMangaId)) return;
     final e = _byId(fromMangaId);
@@ -567,13 +557,6 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   void remove(int fromMangaId) {
     _entries.removeWhere((e) => e.fromMangaId == fromMangaId);
-    notifyListeners();
-  }
-
-  void setOverwriteTracking(int fromMangaId, bool overwrite) {
-    final e = _byId(fromMangaId);
-    if (e == null) return;
-    e.overwriteTracking = overwrite;
     notifyListeners();
   }
 

@@ -343,7 +343,8 @@ void main() {
       find.descendant(of: list, matching: find.byType(Viewport)),
     );
     final contentHeight = viewport.firstChild!.geometry!.scrollExtent;
-    expect(contentHeight, 576);
+    // Connection moved into Sync, one row fewer than before.
+    expect(contentHeight, 544);
     debugPrint(
       'Settings list: content $contentHeight, viewport ${scrollable.position.viewportDimension}, maxScrollExtent ${scrollable.position.maxScrollExtent}',
     );

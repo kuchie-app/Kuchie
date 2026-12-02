@@ -13,6 +13,7 @@ import '../../../../../utils/crash/redact_tokens.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../offline/data/offline_cover_warmer.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
@@ -24,6 +25,10 @@ part 'library_manga_list.g.dart';
 
 @riverpod
 Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
+  // Local mode: this iPhone's catalog, in the same shape.
+  if (ref.watch(localLibraryActiveProvider)) {
+    return (await ref.watch(localLibraryIndexProvider.future)).mangas;
+  }
   final sessionCurrent = watchAuthSession(ref);
   bool current() => ref.mounted && sessionCurrent();
   if (!current()) return null;

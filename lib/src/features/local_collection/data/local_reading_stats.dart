@@ -79,6 +79,19 @@ class LocalReadingStats extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Forgets every reading time, as Delete data does with the Library.
+  Future<void> clear() async {
+    await load();
+    _seconds.clear();
+    _titles.clear();
+    _covers.clear();
+    _since = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+    await prefs.remove(_sinceKey);
+    notifyListeners();
+  }
+
   Duration timeFor(String seriesId) =>
       Duration(seconds: _seconds[seriesId] ?? 0);
 

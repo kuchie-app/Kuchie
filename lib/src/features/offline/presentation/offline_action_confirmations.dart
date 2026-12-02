@@ -86,16 +86,3 @@ Future<bool> confirmKeepRuleChanges(
   return confirmed && context.mounted && current();
 }
 
-Future<bool> confirmAndChangeKeepRule(
-  WidgetRef ref,
-  int mangaId,
-  OfflineKeepRule rule,
-  int count,
-) async {
-  if (!await confirmKeepRuleChanges(ref, [mangaId], rule, count) ||
-      !ref.context.mounted) {
-    return false;
-  }
-  await changeKeepRule(ref, mangaId, rule, count);
-  return true;
-}

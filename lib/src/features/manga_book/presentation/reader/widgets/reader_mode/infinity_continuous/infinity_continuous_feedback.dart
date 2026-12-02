@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/theme/reader_overlay_colors.dart';
+import '../../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../domain/chapter/chapter_model.dart';
 import '../../../../../domain/chapter/missing_chapters.dart';
 import '../../../../../domain/chapter_page/chapter_page_model.dart';
@@ -26,6 +27,7 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
     this.alwaysShow = true,
     this.gapCount = 0,
     this.note,
+    this.loadingNext = false,
   });
 
   /// The chapter that just ended, or with [isChapterStart] the one beginning.
@@ -36,6 +38,10 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
   final String? nextChapterName;
   final int gapCount;
   final String? note;
+
+  /// The next chapter is on its way: a spinner says so instead of a blank
+  /// space the pages suddenly fill.
+  final bool loadingNext;
 
   /// "Always show chapter transition": off collapses this to a slim label so
   /// chapters run together with less interruption.
@@ -49,7 +55,30 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
     final foreground = readerCanvasForeground(readerBackground);
     final secondary = foreground.withValues(alpha: 0.6);
     final current = isChapterStart ? chapterName : nextChapterName;
+    final loading = loadingNext
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MiniCircularProgressIndicator(size: 16, color: secondary),
+              const Gap(8),
+              Flexible(
+                child: Text(
+                  context.l10n.loadingNextChapter,
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: secondary,
+                  ),
+                ),
+              ),
+            ],
+          )
+        : null;
     if (!alwaysShow && gapCount == 0 && note == null) {
+      if (loading != null) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Center(heightFactor: 1, child: loading),
+        );
+      }
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Text(
@@ -92,6 +121,7 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
                   if (!isChapterStart) const Gap(12),
                   line(context.l10n.readerChapterCurrent, current),
                 ],
+                if (loading != null) ...[const Gap(16), loading],
                 if (note case final note?) ...[
                   const Gap(12),
                   Text(

@@ -6,6 +6,7 @@
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter/chapter_resume.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
 
 int readerInitialPageIndex({
@@ -19,11 +20,12 @@ int readerInitialPageIndex({
       : chapterPages.chapter.pageCount;
   final lastIndex = pageCount > 0 ? pageCount - 1 : 0;
   if (openAtEnd) return lastIndex;
-  if (chapter.user.isRead.ifNull()) return 0;
-  return _clampPageIndex(
-    chapter.user.lastPageRead.getValueOnNullOrNegative(),
-    lastIndex,
+  final resume = chapterResumePage(
+    isRead: chapter.user.isRead.ifNull(),
+    lastPageRead: chapter.user.lastPageRead.getValueOnNullOrNegative(),
+    pageCount: pageCount,
   );
+  return resume == null ? 0 : _clampPageIndex(resume, lastIndex);
 }
 
 int _clampPageIndex(int index, int lastIndex) {

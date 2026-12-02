@@ -191,9 +191,6 @@
   "@pageLayoutSinglePage": {
     "description": "Page layout chip"
   },
-  "@readerForThisSeries": {
-    "description": "Group heading for the per-manga override settings in the reader sheet"
-  },
   "@showTapZonesOverlay": {
     "description": "Reader setting: flash the tap zones when a chapter opens"
   },
@@ -247,9 +244,6 @@
   },
   "@backup": {
     "description": "Screen title and Button text of Backup & Restore screen"
-  },
-  "@backupAndRestore": {
-    "description": "Title for Backup and Restore section in settings"
   },
   "@backupCleanup": {
     "description": "Title for file backup cleanup edit tile"
@@ -613,41 +607,8 @@
   "@loadingNextChapter": {
     "description": "Loading text shown when loading next chapter in continuous reading"
   },
-  "@loadingPreviousChapter": {
-    "description": "Loading text shown when loading previous chapter in continuous reading"
-  },
   "@noMoreChaptersAhead": {
     "description": "Shown at the end of the last chapter when no next chapter exists"
-  },
-  "@noMoreChaptersBehind": {
-    "description": "Notification text shown when user tries to scroll past the first chapter"
-  },
-  "@nextChapterLoaded": {
-    "description": "Success message shown when next chapter is loaded",
-    "placeholders": {
-      "chapterName": {
-        "type": "String",
-        "description": "The name of the loaded chapter"
-      }
-    }
-  },
-  "@previousChapterLoaded": {
-    "description": "Success message shown when previous chapter is loaded",
-    "placeholders": {
-      "chapterName": {
-        "type": "String",
-        "description": "The name of the loaded chapter"
-      }
-    }
-  },
-  "@failedToLoadNextChapter": {
-    "description": "Error message shown when next chapter fails to load"
-  },
-  "@failedToLoadPreviousChapter": {
-    "description": "Error message shown when previous chapter fails to load"
-  },
-  "@chapterCompleted": {
-    "description": "Text shown when a chapter is completed in continuous reading"
   },
   "@manga": {
     "description": "Screen title and Button text of Manga details screen"
@@ -977,12 +938,6 @@
   "@readerPadding": {
     "description": "Slider title text for Reader Padding"
   },
-  "@readerFeedbackToasts": {
-    "description": "Switch title for the toggle that shows reader feedback toasts"
-  },
-  "@readerFeedbackToastsSubtitle": {
-    "description": "Switch subtitle explaining the reader feedback toasts toggle"
-  },
   "@readerSwipeChapterToggle": {
     "description": "Switch title to toggle `swipe to change chapter` in reader screen"
   },
@@ -1219,9 +1174,6 @@
   "@update": {
     "description": "Button text to update the extension"
   },
-  "@updateCompleted": {
-    "description": "Button text to show that extension update is completed"
-  },
   "@updateFailed": {
     "description": "Failed to update Text"
   },
@@ -1379,10 +1331,6 @@
       }
     }
   },
-  "autoWebtoonSnack": "Reading webtoon style",
-  "@autoWebtoonSnack": {
-    "description": "Toast when Auto Webtoon Mode switches a long-strip series to the webtoon reader (SY eh_auto_webtoon_snack)"
-  },
   "automaticBackup": "Automated backup",
   "automaticUpdate": "Automatic updates",
   "centerMarginDoubleAndWide": "Double and wide",
@@ -1409,7 +1357,6 @@
   "pageLayoutAutomatic": "Automatic",
   "pageLayoutDoublePages": "Double pages",
   "pageLayoutSinglePage": "Single page",
-  "readerForThisSeries": "For this series",
   "readerGroupActions": "Actions",
   "showTapZonesOverlay": "Show tap zones overlay",
   "showTapZonesOverlaySubtitle": "Briefly show when reader is opened",
@@ -1468,7 +1415,6 @@
   "automaticallyRefreshMetadata": "Automatically refresh metadata",
   "automaticallyRefreshMetadataSubtitle": "Check for new cover and details when updating library",
   "backup": "Backup and restore",
-  "backupAndRestore": "Backup and restore",
   "backupCleanup": "Backup cleanup",
   "backupCleanupDescription": "{count, select, 0{Never} 01{Delete backups that are older than 1 day} other{Delete backups that are older than {count} days}}",
   "backupInterval": "Backup interval",
@@ -1804,18 +1750,6 @@
   "filterOptionRead": "Read",
   "@filterOptionRead": {
     "description": "Read-status filter chip: only fully read entries"
-  },
-  "filterHeaderProgress": "Progress",
-  "@filterHeaderProgress": {
-    "description": "Section label for the started filter chip row"
-  },
-  "filterOptionStarted": "Started",
-  "@filterOptionStarted": {
-    "description": "Progress filter chip: only entries with at least one chapter read"
-  },
-  "filterOptionNotStarted": "Not started",
-  "@filterOptionNotStarted": {
-    "description": "Progress filter chip: only entries with no chapters read yet"
   },
   "filterHeaderBookmarks": "Bookmarks",
   "@filterHeaderBookmarks": {
@@ -2502,21 +2436,12 @@
   "readerOverlay": "Reader initial overlay",
   "readerOverlaySubtitle": "Shows title and quick settings when opening a chapter",
   "readerPadding": "Reader padding",
-  "readerFeedbackToasts": "Reading feedback toasts",
-  "readerFeedbackToastsSubtitle": "Show messages like \"loading next chapter\" and \"no more chapters\"",
   "readerSwipeChapterToggle": "Swipe toggle",
   "readerSwipeChapterToggleDescription": "Swipe to change chapter in reader",
   "readerLastPageSwipeToggle": "Last page swipe",
   "readerLastPageSwipeToggleDescription": "Swipe to next chapter only at last page",
   "loadingNextChapter": "Loading next chapter...",
-  "loadingPreviousChapter": "Loading previous chapter...",
   "noMoreChaptersAhead": "There's no next chapter",
-  "noMoreChaptersBehind": "No previous chapter",
-  "nextChapterLoaded": "Loaded: {chapterName}",
-  "previousChapterLoaded": "Loaded: {chapterName}",
-  "failedToLoadNextChapter": "Failed to load next chapter",
-  "failedToLoadPreviousChapter": "Failed to load previous chapter",
-  "chapterCompleted": "Chapter completed",
   "readerTapInvertBoth": "Both",
   "readerTapInvertHorizontal": "Horizontal",
   "readerTapInvertNone": "None",
@@ -2894,6 +2819,13 @@
   "saveAsCBZArchive": "Save as CBZ archive",
   "scanlators": "Scanlators",
   "search": "Search",
+  "librarySearchGlobally": "Search for \"{query}\" globally",
+  "@librarySearchGlobally": {
+    "description": "Library search: link that searches every source for the query",
+    "placeholders": {
+      "query": {"type": "String"}
+    }
+  },
   "searchLibraryHint": "Search title or author...",
   "searchingForUpdates": "Searching for updates",
   "select": "Select",
@@ -3048,10 +2980,8 @@
   "readProgressBar": "Read progress bar",
   "update": "Update",
   "updateAll": "Update all",
-  "updateCompleted": "Update completed",
   "updates": "Updates",
   "updatesGroupingLabel": "Chapter grouping",
-  "updatesGroupingHint": "Stack a series' chapters from the same day into one foldable entry.",
   "updatesGroupingModeDisabled": "Disabled",
   "updatesGroupingModeCollapsed": "Collapsed",
   "updatesGroupingModeExpanded": "Expanded",
@@ -3223,45 +3153,12 @@
   "@keepOfflineAll": {
     "description": "Keep-offline rule: keep every chapter on device"
   },
-  "keepOfflineNextUnreadShort": "{count} unread",
-  "@keepOfflineNextUnreadShort": {
-    "description": "Short keep-offline status on the series page button",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "keepOfflineAllUnreadShort": "All unread",
-  "@keepOfflineAllUnreadShort": {
-    "description": "Short keep-offline status on the series page button"
-  },
-  "keepOfflineAllShort": "All chapters",
-  "@keepOfflineAllShort": {
-    "description": "Short keep-offline status on the series page button"
-  },
-  "offlineDownloadAction": "Offline",
-  "@offlineDownloadAction": {
-    "description": "Series offline button label when nothing is downloaded yet"
-  },
-  "offlineOnDevice": "On device",
-  "@offlineOnDevice": {
-    "description": "Series offline button label when the series has downloads on this device"
-  },
   "offlineSheetTitle": "Offline reading",
   "viewOffline": "View offline",
   "@viewOffline": {
     "description": "Button on loading screens that skips waiting for the server and shows the on-device library"
   },
   "offlineSheetSubtitle": "Keep chapters downloaded on this device, topped up automatically as you read.",
-  "offlineRemoveSeries": "Remove downloads",
-  "@offlineRemoveSeries": {
-    "description": "Series offline action: remove this series' downloads from the device"
-  },
-  "offlineDownloadingToast": "Downloading to this device…",
-  "@offlineDownloadingToast": {
-    "description": "Snackbar shown after starting a series download"
-  },
   "markAsRead": "Mark as read",
   "settingsSectionBehavior": "Behavior",
   "@settingsSectionBehavior": {
@@ -3293,38 +3190,11 @@
       }
     }
   },
-  "manageDownloadsNothingYet": "Nothing downloaded yet",
   "offlineManualOnly": "Manual only",
-  "manageDownloadsChangeRule": "Change rule",
   "manageDownloadsStopKeep": "Stop keeping",
   "manageDownloadsStopDelete": "Stop keeping & delete files",
-  "manageDownloadsKeepFilesConfirm": "Stop auto-keeping {count} series but leave the chapters already downloaded on this device?",
-  "@manageDownloadsKeepFilesConfirm": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "manageDownloadsDeleteConfirm": "Stop keeping {count} series and delete their downloaded chapters from this device? The server copies are untouched.",
   "@manageDownloadsDeleteConfirm": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "manageDownloadsGrowConfirm": "This will download more chapters for {count} series. Continue?",
-  "@manageDownloadsGrowConfirm": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "offlineDownloadingCount": "Downloading {count}",
-  "@offlineDownloadingCount": {
-    "description": "Series button label while N chapters are downloading",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3334,10 +3204,6 @@
   "downloadsServerTab": "Server",
   "@downloadsServerTab": {
     "description": "Downloads tab: the server download queue"
-  },
-  "downloadsOnDeviceTab": "On device",
-  "@downloadsOnDeviceTab": {
-    "description": "Downloads tab: files downloaded on this device"
   },
   "downloadsQueue": "Queue",
   "@downloadsQueue": {
@@ -3350,10 +3216,6 @@
   "moveSeriesToBottom": "Move series to bottom",
   "@moveSeriesToBottom": {
     "description": "Move all queued chapters of a series to the bottom"
-  },
-  "keepOnThisDevice": "Keep on this device",
-  "@keepOnThisDevice": {
-    "description": "Heading for a series' offline keep rules"
   },
   "cancelDownloadsTitle": "{count, plural, =1{Cancel 1 download?} other{Cancel {count} downloads?}}",
   "@cancelDownloadsTitle": {
@@ -3387,10 +3249,6 @@
         "type": "int"
       }
     }
-  },
-  "offlineNoFiles": "Nothing downloaded on this device yet",
-  "@offlineNoFiles": {
-    "description": "Empty state for the on-device downloads tab"
   },
   "tracking": "Tracking",
   "yourRating": "Your rating",
@@ -3966,38 +3824,6 @@
       }
     }
   },
-  "offlineChaptersScreenTitle": "Downloaded chapters",
-  "@offlineChaptersScreenTitle": {
-    "description": "AppBar title for the offline series drill-down chapter list"
-  },
-  "offlineChaptersActiveSection": "Downloading / queued",
-  "@offlineChaptersActiveSection": {
-    "description": "Section header for chapters currently downloading or queued in the offline chapter list"
-  },
-  "offlineChaptersDownloadedSection": "Downloaded",
-  "@offlineChaptersDownloadedSection": {
-    "description": "Section header for fully downloaded chapters in the offline chapter list"
-  },
-  "offlineChaptersErrorSection": "Failed",
-  "@offlineChaptersErrorSection": {
-    "description": "Section header for chapters that failed to download"
-  },
-  "offlineChaptersEmpty": "No chapters saved on this device yet.",
-  "@offlineChaptersEmpty": {
-    "description": "Empty state for the offline chapter drill-down screen"
-  },
-  "offlineChapterRetry": "Retry",
-  "@offlineChapterRetry": {
-    "description": "Button to retry a failed chapter download"
-  },
-  "offlineChapterDelete": "Remove from device",
-  "@offlineChapterDelete": {
-    "description": "Button / tooltip to remove an on-device chapter"
-  },
-  "offlineChaptersQueued": "Queued",
-  "@offlineChaptersQueued": {
-    "description": "Status label for a chapter waiting in the download queue"
-  },
   "notificationDownloadsPausedBudget": "Android's background download limit was reached. Open Kuchie to try again.",
   "accountRegistrationTitle": "Create account",
   "accountRecoveryTitle": "Reset password",
@@ -4067,7 +3893,6 @@
   "accountCatalogueRemoveFailed": "Account downloads could not be removed. They may be in use.",
   "offlineRecoveryRunning": "Recovering downloads. You can keep using the app.",
   "offlineRecoveryFailed": "Download recovery stopped. Existing files have been kept. Retry to continue.",
-  "offlineRecoveryUnavailable": "Saved chapters are temporarily unavailable while downloads are recovered.",
   "offlineRecoveryCompleted": "{count} images recovered",
   "@offlineRecoveryCompleted": {
     "placeholders": {
@@ -4106,7 +3931,6 @@
   "@syncyomi": {
     "description": "Settings entry and screen title for the SyncYomi library sync server"
   },
-  "syncyomiSubtitle": "Sync your library and reading progress through a SyncYomi server",
   "syncYomiEnabled": "Sync with SyncYomi",
   "syncYomiHost": "Host",
   "@syncYomiHost": {
@@ -4196,7 +4020,6 @@
     "description": "Message on the SyncYomi settings screen when the server has no SyncYomi settings"
   },
   "koreaderSync": "KOReader Sync",
-  "koreaderSyncSubtitle": "Sync reading progress with KOReader",
   "koreaderSyncStatus": "Sync status",
   "koreaderSyncStatusDisconnected": "Disconnected",
   "koreaderSyncConnectedAs": "Connected as {username} to {serverAddress}",
@@ -4518,7 +4341,6 @@
   },
   "confirmDeleteBothDownloadsMessage": "This deletes the downloaded chapter from the server and this device, including matching scanlator copies.",
   "confirmDeleteDeviceMessage": "This removes the chapter download from this device.",
-  "confirmDeleteSeriesDeviceMessage": "This stops keeping the series offline and deletes all its device downloads.",
   "confirmServerOriginTitle": "Change server address",
   "confirmServerOriginMessage": "Changing the scheme, hostname or port clears saved sign-in credentials on this device. You will need to sign in again.",
   "confirmNoSignInTitle": "Use no sign-in",
@@ -4657,7 +4479,6 @@
   "clearCookies": "Clear cookies",
   "clearCookiesSubtitle": "Signs you out of sites and resets Cloudflare checks for every source",
   "cookiesCleared": "Cookies cleared",
-  "settingsGroupData": "Data",
   "checkingForUpdates": "Checking for updates…",
   "updateCheckFailed": "Could not check for updates. Try again later.",
   "openSourceLicenses": "Open-source licenses",

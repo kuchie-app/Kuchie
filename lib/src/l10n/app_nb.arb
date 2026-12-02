@@ -21,10 +21,6 @@
     "@appLanguage": {
         "description": "Popup title and Button text to change App Language"
     },
-    "backupAndRestore": "Sikkerhetskopi og gjenopprett",
-    "@backupAndRestore": {
-        "description": "Title for Backup and Restore section in settings"
-    },
     "authType": "Autentiseringstype",
     "@authType": {
         "description": "Popup title and Button text to change App Authentication"
@@ -263,7 +259,6 @@
     "imageScaleTypeSmartFit": "Smart tilpasning",
     "imageScaleTypeStretch": "Strekk",
     "navigateToPan": "Panorer brede bilder",
-    "readerForThisSeries": "For denne serien",
     "readerGroupActions": "Handlinger",
     "showTapZonesOverlay": "Vis overlay for navigasjonsoppsett",
     "showTapZonesOverlaySubtitle": "Vis tap-bare områder når leseren åpnes",
@@ -318,7 +313,6 @@
     "filterOptionDownloaded": "Nedlastet",
     "filterOptionUnread": "Ulest",
     "filterOptionRead": "Lest",
-    "filterOptionStarted": "Startet",
     "filterOptionBookmarked": "Bokmerket",
     "filterHeaderLibrary": "Bibliotek",
     "filterOptionInLibrary": "I biblioteket",
@@ -494,9 +488,6 @@
     "unknownScanlator": "Ukjent",
     "actionAddAnyway": "Legg til likevel",
     "actionShowEntry": "Vis oppføring",
-    "offlineChaptersScreenTitle": "Nedlastede kapitler",
-    "offlineChaptersDownloadedSection": "Nedlastet",
-    "offlineChapterRetry": "Prøv igjen",
     "offlineRecoveryRead": "Lest",
     "readerGroupWebtoonViewer": "Lang stripe",
     "readerModeChipLongStrip": "Lang stripe",

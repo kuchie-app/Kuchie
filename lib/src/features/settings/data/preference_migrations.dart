@@ -43,6 +43,7 @@ List<PreferenceMigration> preferenceMigrations({
     (prefs) => migrateGridCoverPreference(prefs, windowWidth: windowWidth),
   ),
   const PreferenceMigration('badges', migrateBadgePreferences),
+  const PreferenceMigration('emptyCategoriesShown', _showEmptyCategoriesOn),
 ];
 
 /// Runs [migrations] in order. A failing step is reported and skipped so
@@ -59,6 +60,16 @@ Future<void> runPreferenceMigrations(
       onError(migration.name, error, stack);
     }
   }
+}
+
+/// Searching keeps empty categories, with a count of 0, now by default.
+/// The old default was saved on first read, so installs from before reset
+/// it once; turning it off later sticks.
+Future<void> _showEmptyCategoriesOn(SharedPreferences prefs) async {
+  const migratedKey = 'showEmptyCategoriesSearchDefaultOnMigrated';
+  if (prefs.getBool(migratedKey) == true) return;
+  await prefs.remove('showEmptyCategoriesSearch');
+  await prefs.setBool(migratedKey, true);
 }
 
 Future<void> _readerIgnoreSafeAreaOn(SharedPreferences prefs) async {

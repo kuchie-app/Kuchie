@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/account/data/account_providers.dart';
 import 'package:kuchie/src/features/account/domain/account_access.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/downloads/downloads_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/downloads_queue/downloads_queue_model.dart';
 import 'package:kuchie/src/features/manga_book/presentation/downloads/controller/downloads_controller.dart';
@@ -177,6 +178,8 @@ void main() {
       final resumeStatus = Completer<DownloadStatusDto?>();
       final container = ProviderContainer(
         overrides: [
+          // The server's download queue runs in Server mode.
+          localLibraryActiveProvider.overrideWithValue(false),
           offlineActiveProvider.overrideWith((ref) => true),
           offlineDownloadsPausedProvider.overrideWith(_Pause.new),
           downloadLiveActivityPendingProvider.overrideWith(

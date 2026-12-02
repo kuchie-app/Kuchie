@@ -15,6 +15,8 @@ import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../account/data/account_permission.dart';
+import '../../../local_collection/data/local_browse_repositories.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../domain/extension/extension_model.dart';
 import 'graphql/__generated__/query.graphql.dart';
 import 'graphql/__generated__/store_query.graphql.dart';
@@ -128,7 +130,11 @@ class ExtensionRepository {
 }
 
 @riverpod
-ExtensionRepository extensionRepository(Ref ref) => ExtensionRepository(
-  ref.watch(graphQlClientProvider),
-  permissions: ref.watch(accountPermissionGuardProvider),
-);
+ExtensionRepository extensionRepository(Ref ref) =>
+    // Local mode: this iPhone's extensions and stores.
+    ref.watch(localLibraryActiveProvider)
+    ? LocalBrowseExtensionRepository(ref, ref.watch(graphQlClientProvider))
+    : ExtensionRepository(
+        ref.watch(graphQlClientProvider),
+        permissions: ref.watch(accountPermissionGuardProvider),
+      );

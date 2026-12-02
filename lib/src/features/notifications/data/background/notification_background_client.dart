@@ -59,13 +59,6 @@ class NotificationEndpoint {
           );
   }
 
-  String get graphqlUrl => Endpoints.baseApi(
-    baseUrl: baseUrl,
-    port: port,
-    addPort: addPort,
-    isGraphQl: true,
-  );
-
   Map<String, Object?> toJson() => {
     'baseUrl': baseUrl,
     'port': port,

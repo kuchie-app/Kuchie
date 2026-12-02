@@ -17,6 +17,8 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/web_route_link.dart';
+import '../../../local_collection/data/local_history_bridge.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_reading_stats.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
@@ -395,28 +397,51 @@ class _PhoneTile extends ConsumerWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => HistoryRowView(
-    cover: (size) => ServerImage(
-      imageUrl: item.manga.displayCoverUrl,
-      fallbackImageUrl: item.manga.thumbnailUrl,
-      coverVersion: item.manga.coverVersion,
-      fallbackCoverVersion: item.manga.thumbnailUrlLastFetched,
-      size: size,
-    ),
-    seriesTitle: item.manga.title,
-    chapterTitle: item.name,
-    readAt: item.readAt,
-    readingTime: LocalReadingStats.instance.timeFor(
-      serverReadingKey(item.mangaId),
-    ),
-    linkLocation: MangaRoute(mangaId: item.mangaId).location,
-    // Like Tachimanga: the row opens the series; resuming is in the sheet.
-    onTap: onTap ?? () => MangaRoute(mangaId: item.mangaId).push(context),
-    onLongPress: () =>
-        showHistoryActionsSheet(context: context, ref: ref, item: item),
-    onMore: () =>
-        showHistoryActionsSheet(context: context, ref: ref, item: item),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Local mode: this iPhone's cover and reading time.
+    final local = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localHistoryIndexProvider).value
+        : null;
+    final localCover = local?.covers[item.mangaId];
+    final localSeries = local?.entryFor(item)?.book.id;
+    return HistoryRowView(
+      cover: (size) => localCover != null
+          ? Image(
+              image: ResizeImage.resizeIfNeeded(
+                (size.width * MediaQuery.devicePixelRatioOf(context)).round(),
+                null,
+                localCover,
+              ),
+              width: size.width,
+              height: size.height,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => SizedBox.fromSize(
+                size: size,
+                child: const Icon(Icons.book_outlined),
+              ),
+            )
+          : ServerImage(
+              imageUrl: item.manga.displayCoverUrl,
+              fallbackImageUrl: item.manga.thumbnailUrl,
+              coverVersion: item.manga.coverVersion,
+              fallbackCoverVersion: item.manga.thumbnailUrlLastFetched,
+              size: size,
+            ),
+      seriesTitle: item.manga.title,
+      chapterTitle: item.name,
+      readAt: item.readAt,
+      readingTime: LocalReadingStats.instance.timeFor(
+        localSeries ?? serverReadingKey(item.mangaId),
+      ),
+      linkLocation: MangaRoute(mangaId: item.mangaId).location,
+      // Like Tachimanga: the row opens the series; resuming is in the sheet.
+      onTap: onTap ?? () => MangaRoute(mangaId: item.mangaId).push(context),
+      onLongPress: () =>
+          showHistoryActionsSheet(context: context, ref: ref, item: item),
+      onMore: () =>
+          showHistoryActionsSheet(context: context, ref: ref, item: item),
+    );
+  }
 }
 
 /// One read series in History, for every collection, laid out like

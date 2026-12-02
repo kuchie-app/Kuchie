@@ -247,6 +247,26 @@ String serverOnlySeriesId(String remoteId) => '$_serverOnlyPrefix$remoteId';
 bool isServerOnlySeriesId(String seriesId) =>
     seriesId.startsWith(_serverOnlyPrefix);
 
+const _serverOnlyLocatorPrefix = 'suwayomi-source:';
+
+/// The locator of a "Needs server" series: the server's source id and the
+/// manga URL, so the series can become the regular one without the server
+/// once its extension is here.
+String serverOnlyLocator(String sourceId, String url) =>
+    '$_serverOnlyLocatorPrefix$sourceId:$url';
+
+/// The source id and URL in a [serverOnlyLocator]; the source id is null for
+/// series made before Kuchie 2.1.1 kept it.
+({String? sourceId, String url}) parseServerOnlyLocator(String locator) {
+  if (!locator.startsWith(_serverOnlyLocatorPrefix)) {
+    return (sourceId: null, url: locator);
+  }
+  final rest = locator.substring(_serverOnlyLocatorPrefix.length);
+  final colon = rest.indexOf(':');
+  if (colon <= 0) return (sourceId: null, url: locator);
+  return (sourceId: rest.substring(0, colon), url: rest.substring(colon + 1));
+}
+
 /// The server manga id of a [serverOnlySeriesId], or null.
 String? serverOnlyRemoteId(String seriesId) => isServerOnlySeriesId(seriesId)
     ? seriesId.substring(_serverOnlyPrefix.length)

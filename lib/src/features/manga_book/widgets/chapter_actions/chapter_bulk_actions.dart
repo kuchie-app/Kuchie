@@ -18,10 +18,13 @@ import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
+import '../../../local_collection/data/local_collection_providers.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_repository.dart';
 import '../../../offline/data/offline_runtime_storage.dart';
 import '../../../offline/presentation/offline_action_confirmations.dart';
+import '../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
 import '../../data/downloads/downloads_repository.dart';
 import '../../data/manga_book/manga_book_repository.dart';
@@ -43,6 +46,18 @@ Future<void> markChaptersRead({
   bool showUndoToast = true,
 }) async {
   if (chapters.isEmpty) return;
+  // Local mode: this iPhone's marks.
+  if (ref.read(localLibraryActiveProvider)) {
+    await markLocalChaptersRead(
+      await ref.read(localCollectionServicesProvider.future),
+      ref.read(localChapterRegistryProvider),
+      [for (final chapter in chapters) chapter.id],
+      read: isRead,
+    );
+    ref.read(localLibraryActionsProvider).changed?.call();
+    await refresh(true);
+    return;
+  }
   // Undo must survive the selection UI (and its ref) clearing, so it runs off
   // the container rather than this ref.
   final container = ProviderScope.containerOf(context, listen: false);
@@ -243,47 +258,41 @@ Future<void> setChaptersBookmark({
   await refresh(true);
 }
 
-Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) =>
-    recordBookmark(
-      ref,
-      chapterId: chapter.id,
-      isBookmarked: !chapter.user.isBookmarked.ifNull(),
+Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) async {
+  // Local mode: this iPhone's marks.
+  if (ref.read(localLibraryActiveProvider)) {
+    await bookmarkLocalChapter(
+      await ref.read(localCollectionServicesProvider.future),
+      ref.read(localChapterRegistryProvider),
+      chapter.id,
+      bookmarked: !chapter.user.isBookmarked.ifNull(),
     );
+    ref.read(localLibraryActionsProvider).changed?.call();
+    return;
+  }
+  await recordBookmark(
+    ref,
+    chapterId: chapter.id,
+    isBookmarked: !chapter.user.isBookmarked.ifNull(),
+  );
+}
 
-Future<void> keepChapterOffline(WidgetRef ref, int chapterId) =>
-    saveChapterToDevice(ref, chapterId);
+Future<void> keepChapterOffline(WidgetRef ref, int chapterId) async {
+  // Local mode saves through this iPhone's download queue.
+  if (ref.read(localLibraryActiveProvider)) {
+    final failed =
+        await ref.read(localLibraryActionsProvider).downloadChapters?.call([
+          chapterId,
+        ]) ??
+        1;
+    if (failed > 0) throw StateError('The chapter could not be saved.');
+    return;
+  }
+  await saveChapterToDevice(ref, chapterId);
+}
 
 Future<void> removeChapterFromDevice(WidgetRef ref, int chapterId) =>
     confirmDeleteChapterFromDevice(ref, chapterId);
-
-Future<void> keepChaptersOffline({
-  required BuildContext context,
-  required WidgetRef ref,
-  required List<ChapterDto> chapters,
-  required AsyncValueSetter<bool> refresh,
-}) async {
-  if (chapters.isEmpty) return;
-  if (chapters.length > kBulkDownloadConfirmThreshold &&
-      !await confirmBulkDownload(
-        context,
-        summary: '${chapters.length} chapters',
-        toDevice: true,
-      )) {
-    return;
-  }
-  var failures = 0;
-  for (final chapter in chapters) {
-    try {
-      await saveChapterToDevice(ref, chapter.id);
-    } catch (_) {
-      failures++;
-    }
-  }
-  if (failures > 0 && context.mounted) {
-    ref.read(toastProvider)?.showError(context.l10n.errorSomethingWentWrong);
-  }
-  await refresh(true);
-}
 
 Future<void> queueServerDownload({
   required BuildContext context,
@@ -300,18 +309,47 @@ Future<void> queueServerDownload({
       )) {
     return;
   }
-  final result = await AsyncValue.guard(
-    () => ref
-        .read(downloadsRepositoryProvider)
-        .addChaptersBatchToDownloadQueue(chapterIds),
-  );
-  if (context.mounted) {
-    if (result.hasError) {
-      result.showToastOnError(ref.read(toastProvider));
+  // Local mode: there is one place to save to, this iPhone.
+  if (ref.read(localLibraryActiveProvider)) {
+    if (!context.mounted) return;
+    final toast = ref.read(toastProvider);
+    final failedText = context.l10n.errorSomethingWentWrong;
+    final queuedText = context.l10n.queued;
+    final failed =
+        await ref
+            .read(localLibraryActionsProvider)
+            .downloadChapters
+            ?.call(chapterIds) ??
+        chapterIds.length;
+    if (failed > 0) {
+      toast?.showError(failedText);
     } else {
-      ref.read(toastProvider)?.show(context.l10n.queued);
+      toast?.show(queuedText);
     }
+    await refresh(false);
+    return;
   }
+  // On the server, this iPhone or both, as chosen in Sync.
+  if (!context.mounted) return;
+  await downloadWhereChosen(
+    context,
+    ref,
+    chapterIds,
+    onServer: () async {
+      final result = await AsyncValue.guard(
+        () => ref
+            .read(downloadsRepositoryProvider)
+            .addChaptersBatchToDownloadQueue(chapterIds),
+      );
+      if (context.mounted) {
+        if (result.hasError) {
+          result.showToastOnError(ref.read(toastProvider));
+        } else {
+          ref.read(toastProvider)?.show(context.l10n.queued);
+        }
+      }
+    },
+  );
   await refresh(false);
 }
 
@@ -430,6 +468,9 @@ void openChapterInBrowser(
 bool chapterHasBrowserTarget(ChapterDto chapter, String? seriesUrl) =>
     chapter.realUrl != null || seriesUrl != null;
 
-bool canDownloadChapters(WidgetRef ref) => ref
-    .read(settledAccountAccessProvider)
-    .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+bool canDownloadChapters(WidgetRef ref) =>
+    // Local mode saves on this iPhone; no server account to ask.
+    ref.read(localLibraryActiveProvider) ||
+    ref
+        .read(settledAccountAccessProvider)
+        .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);

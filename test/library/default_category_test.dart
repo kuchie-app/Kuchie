@@ -185,7 +185,11 @@ void main() {
 
     expect(shown(), [1, 2]);
 
+    // By default a filter keeps empty categories, with a count of 0.
     container.read(libraryMangaFilterUnreadProvider.notifier).update(true);
+    expect(shown(), [1, 2]);
+
+    container.read(showEmptyCategoriesSearchProvider.notifier).update(false);
     expect(shown(), [1]);
 
     container.read(showEmptyCategoriesSearchProvider.notifier).update(true);

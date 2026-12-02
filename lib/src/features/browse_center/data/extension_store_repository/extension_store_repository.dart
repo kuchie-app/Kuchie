@@ -5,6 +5,8 @@ import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../account/data/account_permission.dart';
+import '../../../local_collection/data/local_browse_repositories.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../domain/extension_store/extension_store_model.dart';
 import 'graphql/__generated__/query.graphql.dart';
 
@@ -55,10 +57,13 @@ class ExtensionStoreRepository {
 
 @riverpod
 ExtensionStoreRepository extensionStoreRepository(Ref ref) =>
-    ExtensionStoreRepository(
-      ref.watch(graphQlClientProvider),
-      permissions: ref.watch(accountPermissionGuardProvider),
-    );
+    // Local mode: the stores added on this iPhone.
+    ref.watch(localLibraryActiveProvider)
+    ? LocalBrowseStoreRepository(ref, ref.watch(graphQlClientProvider))
+    : ExtensionStoreRepository(
+        ref.watch(graphQlClientProvider),
+        permissions: ref.watch(accountPermissionGuardProvider),
+      );
 
 @riverpod
 Future<({List<ExtensionStore> stores, int totalCount})?> extensionStoreList(

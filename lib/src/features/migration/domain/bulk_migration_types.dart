@@ -186,11 +186,6 @@ class BulkMigrationEntry {
 
   bool get hasTrackerCollision => collidingTrackerIds.isNotEmpty;
 
-  bool get isTerminal =>
-      phase == BulkEntryPhase.done ||
-      phase == BulkEntryPhase.skipped ||
-      phase == BulkEntryPhase.noMatch;
-
   bool get isRetryable =>
       phase == BulkEntryPhase.failed ||
       phase == BulkEntryPhase.noMatch ||

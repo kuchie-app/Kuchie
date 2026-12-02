@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/power/low_power_mode.dart';
+import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
@@ -28,6 +29,7 @@ import 'sync_method_list.dart';
 void openSyncSettings(BuildContext context) => unawaited(
   Navigator.of(
     context,
+    rootNavigator: true,
   ).push(MaterialPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
 );
 
@@ -85,6 +87,18 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
     });
   }
 
+  Future<void> _resumeOrDisconnect(
+    SyncOverview overview,
+    SyncController controller,
+  ) async {
+    final choice = await _confirmResume(context, overview);
+    if (choice == _PausedChoice.resume) {
+      unawaited(controller.setPaused(false));
+    } else if (choice == _PausedChoice.disconnect && mounted) {
+      await showDisconnectDialog(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(syncControllerProvider);
@@ -92,6 +106,8 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
     final scene = overview.scene(librarySize: librarySize);
     final previewing = overview.preview != null;
     final controller = ref.read(syncControllerProvider.notifier);
+    final downloads = ref.watch(downloadsTargetProvider);
+    final suwayomi = !previewing && overview.method == SyncMethod.suwayomi;
     return SettingsListPage(
       title: localText(context, 'Sync', 'Sinkronisasi'),
       actions: [
@@ -117,6 +133,19 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                 ? DateTime.now().subtract(const Duration(days: 9))
                 : scene.figures.lastSuccessAt,
             celebrate: _celebrate,
+            downloadsAt: suwayomi
+                ? switch (downloads) {
+                    DownloadsTarget.server => (
+                      en: 'on the server',
+                      id: 'di server',
+                    ),
+                    DownloadsTarget.iphone => (
+                      en: 'on this iPhone',
+                      id: 'di iPhone ini',
+                    ),
+                    DownloadsTarget.both => (en: 'on both', id: 'di keduanya'),
+                  }
+                : null,
             cta: !previewing && overview.paused ? SyncCta.resume : null,
             // The preview plays what the action would do.
             onPrimary: previewing
@@ -124,11 +153,7 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                     onFirstSync: _celebrateFirstSync,
                   )
                 : overview.paused
-                ? () async {
-                    if (await _confirmResume(context, overview)) {
-                      unawaited(controller.setPaused(false));
-                    }
-                  }
+                ? () => _resumeOrDisconnect(overview, controller)
                 : switch (scene.cta) {
                     SyncCta.connect ||
                     SyncCta.signIn => () => openSuwayomiConnect(context),
@@ -138,7 +163,8 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                   },
           ),
         ),
-        if (!previewing && overview.method == SyncMethod.suwayomi)
+        // Downloads kept on this iPhone by choice aren't offered to move.
+        if (suwayomi && downloads == DownloadsTarget.server)
           const MoveToServerCard(),
         SettingsGroupHeading(label: localText(context, 'Method', 'Metode')),
         SyncMethodList(
@@ -159,10 +185,7 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                   }
                   if (kind != SyncMethodKind.suwayomi) return;
                   if (overview.paused) {
-                    if (await _confirmResume(context, overview)) {
-                      unawaited(controller.setPaused(false));
-                    }
-                    return;
+                    return _resumeOrDisconnect(overview, controller);
                   }
                   if (overview.methodSpec.kind == SyncMethodKind.local) {
                     if (context.mounted) {
@@ -288,15 +311,40 @@ Future<bool> _confirmPause(BuildContext context) => localConfirm(
   ),
 );
 
-Future<bool> _confirmResume(BuildContext context, SyncOverview overview) =>
-    localConfirm(
-      context,
-      localText(context, 'Turn sync on?', 'Nyalakan sinkronisasi?'),
+enum _PausedChoice { resume, disconnect }
+
+/// Paused: turn sync back on, or let go of the server for good.
+Future<_PausedChoice?> _confirmResume(
+  BuildContext context,
+  SyncOverview overview,
+) => showAppDialog<_PausedChoice>(
+  context: context,
+  builder: (dialog) => AppDialogPanel(
+    title: localText(dialog, 'Turn sync on?', 'Nyalakan sinkronisasi?'),
+    content: Text(
       localText(
-        context,
+        dialog,
         'Syncs with ${overview.serverAddress ?? 'the server'} again. What '
-            'changed meanwhile on either side is combined.',
+            'changed meanwhile on either side is combined. Or disconnect to '
+            'stop using this server.',
         'Sinkron lagi dengan ${overview.serverAddress ?? 'server'}. '
-            'Perubahan di kedua sisi selama dijeda digabungkan.',
+            'Perubahan di kedua sisi selama dijeda digabungkan. Atau putuskan '
+            'untuk berhenti memakai server ini.',
       ),
-    );
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(dialog),
+        child: Text(MaterialLocalizations.of(dialog).cancelButtonLabel),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(dialog, _PausedChoice.disconnect),
+        child: Text(localText(dialog, 'Disconnect', 'Putuskan')),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(dialog, _PausedChoice.resume),
+        child: Text(localText(dialog, 'Turn on', 'Nyalakan')),
+      ),
+    ],
+  ),
+);

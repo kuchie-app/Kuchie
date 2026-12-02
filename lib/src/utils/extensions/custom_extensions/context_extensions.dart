@@ -32,9 +32,7 @@ extension ContextExtensions on BuildContext {
 
   // Size-only lookups rebuild on resize, not on keyboard or inset changes.
   double get horizontal => MediaQuery.sizeOf(this).shortestSide;
-  double horizontalScale({double scale = 1}) => scale * horizontal;
 
-  double verticalScale({double scale = 1}) => scale * vertical;
   double get vertical => MediaQuery.sizeOf(this).longestSide;
 
   Size get mediaQuerySize => MediaQuery.sizeOf(this);
@@ -67,29 +65,17 @@ extension ContextExtensions on BuildContext {
 
   ThemeData get theme => Theme.of(this);
 
-  bool get isDarkMode => (theme.brightness == Brightness.dark);
-
   Color? get iconColor => theme.iconTheme.color;
 
   TextTheme get textTheme => Theme.of(this).textTheme;
 
-  EdgeInsets get mediaQueryPadding => MediaQuery.paddingOf(this);
-
   MediaQueryData get mediaQuery => MediaQuery.of(this);
-
-  EdgeInsets get mediaQueryViewPadding => MediaQuery.viewPaddingOf(this);
-
-  EdgeInsets get mediaQueryViewInsets => MediaQuery.viewInsetsOf(this);
 
   Orientation get orientation => MediaQuery.orientationOf(this);
 
   bool get isLandscape => orientation == Orientation.landscape;
 
-  bool get isPortrait => orientation == Orientation.portrait;
-
   double get devicePixelRatio => MediaQuery.devicePixelRatioOf(this);
-
-  TextScaler get textScaleFactor => MediaQuery.textScalerOf(this);
 
   double get mediaQueryShortestSide => mediaQuerySize.shortestSide;
 
@@ -109,57 +95,7 @@ extension ContextExtensions on BuildContext {
 
   AppLocalizations get l10n => AppLocalizations.of(this)!;
 
-  void navPop<T>([T? result]) => Navigator.pop<T>(this, result);
-
   Locale get currentLocale => Localizations.localeOf(this);
 
   ColorScheme get colorScheme => Theme.of(this).colorScheme;
-
-  /// Prefer the widest eligible non-null value; fall back to the narrowest supplied value.
-  T responsiveValue<T>({T? watch, T? mobile, T? tablet, T? desktop}) {
-    assert(
-      watch != null || mobile != null || tablet != null || desktop != null,
-    );
-
-    var deviceWidth = mediaQuerySize.width;
-    final strictValues = [
-      if (deviceWidth >= 1200) desktop, //desktop is allowed
-      if (deviceWidth >= 600) tablet, //tablet is allowed
-      if (deviceWidth >= 300) mobile, //mobile is allowed
-      watch, //watch is allowed
-    ].whereType<T>();
-    final looseValues = [watch, mobile, tablet, desktop].whereType<T>();
-    return strictValues.firstOrNull ?? looseValues.first;
-  }
-
-  Future<T?> pushBottomSheet<T>(Widget sheet) async {
-    return showModalBottomSheet<T>(
-      context: this,
-      useSafeArea: true,
-      isScrollControlled: true,
-      enableDrag: false,
-      isDismissible: false,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: sheet,
-      ),
-      sheetAnimationStyle: motionStyle,
-    );
-  }
-
-  Future<T?> showFullScreenDialog<T>(Widget dialog) async {
-    return showDialog<T>(
-      context: this,
-      useSafeArea: true,
-      useRootNavigator: false,
-      barrierDismissible: true,
-      builder: (context) => Dialog.fullscreen(child: dialog),
-      animationStyle: motionStyle,
-    );
-  }
 }

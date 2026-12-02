@@ -324,9 +324,6 @@ class AuthCoordinator extends _$AuthCoordinator {
     _proactiveBackoffStep = 0;
   }
 
-  @visibleForTesting
-  bool get debugHasProactiveTimer => _proactiveRefreshTimer != null;
-
   /// Returns a verified cookie without persisting it; the server still creates a session.
   Future<String> verifySimpleCredentials({
     required String serverBaseUrl,

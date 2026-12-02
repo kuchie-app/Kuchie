@@ -108,32 +108,26 @@ void main() {
   final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 
   testWidgets(
-    'starting here goes to the library, no server step',
+    'Appearance comes first, then the Local library, no server step',
     variant: ios,
     (tester) async {
       final prefs = await pumpWelcome(tester);
       expect(find.text('Your library lives on this iPhone.'), findsOneWidget);
-      await tap(tester, 'Start here');
-      await tap(tester, 'Start reading');
+      expect(find.text('Choose your theme'), findsOneWidget);
+      expect(find.text('Add a server'), findsNothing);
+      await tap(tester, 'Next');
       expect(find.text("You're all set"), findsOneWidget);
       expect(find.text('Connect your server'), findsNothing);
       await tap(tester, 'Start reading');
       expect(find.text('Local destination'), findsOneWidget);
       expect(prefs.getBool('onboardingComplete'), isTrue);
-      expect(prefs.getBool(connectSyncAfterOnboardingKey), isNull);
     },
   );
 
-  testWidgets('a Suwayomi server joins through Sync afterwards', variant: ios, (
-    tester,
-  ) async {
+  testWidgets('Skip opens the Local library', variant: ios, (tester) async {
     final prefs = await pumpWelcome(tester);
-    await tap(tester, 'Add a server');
-    await tap(tester, 'Start reading');
-    await tap(tester, 'Start reading');
+    await tap(tester, 'Skip');
     expect(find.text('Local destination'), findsOneWidget);
-    expect(find.text('Connect your server'), findsNothing);
-    expect(prefs.getBool(connectSyncAfterOnboardingKey), isTrue);
     expect(prefs.getBool('onboardingComplete'), isTrue);
   });
 }

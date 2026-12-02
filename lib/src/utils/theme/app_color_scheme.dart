@@ -11,7 +11,8 @@ ColorScheme schemeFromTokens(ThemeTokens t, Brightness brightness) {
   return ColorScheme(
     brightness: brightness,
     primary: t.accent,
-    onPrimary: t.onAccent ??
+    onPrimary:
+        t.onAccent ??
         (ThemeData.estimateBrightnessForColor(t.accent) == Brightness.light
             ? Colors.black
             : Colors.white),
@@ -19,8 +20,10 @@ ColorScheme schemeFromTokens(ThemeTokens t, Brightness brightness) {
     onPrimaryContainer: t.accent,
     secondary: t.accent2,
     onSecondary: accentBg != null ? t.onAccent! : t.bg,
-    secondaryContainer: accentBg ?? mix(t.accent2, t.bg, 0.72),
-    onSecondaryContainer: accentBg != null ? t.accent : t.accent2,
+    // Selected and highlighted states follow the main accent, as light
+    // themes already do with accentBg, not the second accent.
+    secondaryContainer: accentBg ?? mix(t.accent, t.bg, 0.72),
+    onSecondaryContainer: t.accent,
     tertiary: t.accent2,
     onTertiary: accentBg != null ? t.onAccent! : t.bg,
     tertiaryContainer: mix(t.accent2, t.bg, 0.72),

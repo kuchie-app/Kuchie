@@ -18,10 +18,6 @@ class OfflinePaths {
   /// Contains only complete chapters, promoted from staging by a directory rename.
   String chapterDirRel(int mangaId, int chapterId) => '$mangaId/$chapterId';
 
-  String pageRel(int mangaId, int chapterId, int pageIndex, String ext) =>
-      '${chapterDirRel(mangaId, chapterId)}/'
-      '${pageIndex.toString().padLeft(3, '0')}.$ext';
-
   String chapterStagingDirRel(int mangaId, int chapterId) =>
       '$mangaId/$chapterId.part';
 
@@ -37,8 +33,6 @@ class OfflinePaths {
   /// Written into staging before any page.
   String stagingManifestRel(int mangaId, int chapterId) =>
       '${chapterStagingDirRel(mangaId, chapterId)}/$kChapterManifestName';
-
-  String coverRel(int mangaId, String ext) => 'covers/$mangaId.$ext';
 
   String absolute(String relPath) =>
       p.joinAll([baseDir, ...p.posix.split(relPath)]);

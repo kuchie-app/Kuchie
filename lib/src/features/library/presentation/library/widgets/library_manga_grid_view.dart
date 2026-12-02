@@ -23,22 +23,26 @@ import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_til
 import '../../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../controller/library_controller.dart';
 
-/// Leave a gap below the category track at rest and let covers scroll behind it.
+/// Leave a gap below the category track at rest and let covers scroll behind
+/// it; [inset] also clears a see-through title bar above the track.
 class LibraryCoverInset extends InheritedWidget {
-  const LibraryCoverInset({super.key, required super.child});
+  const LibraryCoverInset({super.key, this.inset = 52, required super.child});
+
+  final double inset;
 
   static double paddingOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<LibraryCoverInset>() == null
-      ? 0
-      : 52;
+      context.dependOnInheritedWidgetOfExactType<LibraryCoverInset>()?.inset ??
+      0;
 
   @override
-  bool updateShouldNotify(LibraryCoverInset oldWidget) => false;
+  bool updateShouldNotify(LibraryCoverInset oldWidget) =>
+      oldWidget.inset != inset;
 }
 
 class LibraryMangaGridView extends StatelessWidget {
@@ -101,13 +105,19 @@ class LibraryMangaSliver extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final displayMode = ref.watch(libraryDisplayModeProvider);
+    // Local mode draws this iPhone's covers rather than the server's.
+    final local = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localLibraryCoversProvider)
+        : null;
+    ImageProvider? coverOf(MangaDto manga) => local?.of(manga.id);
+    ImageProvider? fallbackCoverOf(MangaDto manga) =>
+        local?.fallbackOf(manga.id);
     final gridStyle =
         ref.watch(libraryGridStyleKeyProvider) ?? LibraryGridStyle.uniform;
     final outlineOnCovers = ref.watch(outlineOnCoversProvider).ifNull(true);
     final limitTitleLines = ref.watch(limitTitleLinesProvider).ifNull(true);
     final listScale =
-        ref.watch(libraryListScaleProvider) ??
-        DBKeys.listScale.initial;
+        ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial;
     final gridWidth =
         ref.watch(gridMinWidthProvider) ??
         DBKeys.gridMangaCoverMinWidth.initial;
@@ -144,7 +154,9 @@ class LibraryMangaSliver extends ConsumerWidget {
             () => ref.read(mangaChapterListProvider(mangaId: manga.id).future),
           );
           if (!context.mounted) return;
-          unawaited(ReaderRoute(mangaId: manga.id, chapterId: chapter.id).push(context));
+          unawaited(
+            ReaderRoute(mangaId: manga.id, chapterId: chapter.id).push(context),
+          );
         }());
       };
     }
@@ -192,6 +204,8 @@ class LibraryMangaSliver extends ConsumerWidget {
         return MangaCoverGridTile(
           key: ValueKey<int>(manga.id),
           manga: manga,
+          coverImage: coverOf(manga),
+          fallbackCoverImage: fallbackCoverOf(manga),
           selected: selection.contains(manga.id),
           linkLocation:
               linkLocationFor?.call(manga) ??
@@ -272,6 +286,8 @@ class LibraryMangaSliver extends ConsumerWidget {
           MangaCoverListTile(
             key: ValueKey<int>(items[index].id),
             manga: items[index],
+            coverImage: coverOf(items[index]),
+            fallbackCoverImage: fallbackCoverOf(items[index]),
             selected: selection.contains(items[index].id),
             linkLocation:
                 linkLocationFor?.call(items[index]) ??
@@ -294,6 +310,8 @@ class LibraryMangaSliver extends ConsumerWidget {
           MangaCoverDescriptiveListTile(
             key: ValueKey<int>(items[index].id),
             manga: items[index],
+            coverImage: coverOf(items[index]),
+            fallbackCoverImage: fallbackCoverOf(items[index]),
             selected: selection.contains(items[index].id),
             linkLocation:
                 linkLocationFor?.call(items[index]) ??

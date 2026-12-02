@@ -18,9 +18,13 @@ import '../../../../../widgets/download_presets_menu.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../account/data/account_providers.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../sync/data/sync_state_store.dart';
+import '../../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/chapter/chapter_download_presets.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import 'manga_action_button.dart';
 
 class ChapterDownloadPresetsButton extends HookConsumerWidget {
@@ -63,6 +67,17 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
       return;
     }
 
+    // Local mode saves on this iPhone; the server's screens go where Sync
+    // says. Both through the shared download action.
+    if (ref.read(localLibraryActiveProvider) ||
+        downloadsTargetOf(ref) != DownloadsTarget.server) {
+      return queueServerDownload(
+        context: context,
+        ref: ref,
+        chapterIds: ids,
+        refresh: refresh,
+      );
+    }
     final result = await AsyncValue.guard(
       () => ref
           .read(downloadsRepositoryProvider)

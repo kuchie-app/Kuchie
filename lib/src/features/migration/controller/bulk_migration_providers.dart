@@ -93,7 +93,8 @@ Future<List<LibrarySourceGroup>> librarySourceGroups(Ref ref) async {
   ]);
 }
 
-@riverpod
+// Kept while Browse's other tabs show: one search filters all three.
+@Riverpod(keepAlive: true)
 class MigrationSourcePickerQuery extends _$MigrationSourcePickerQuery
     with StateProviderMixin<String> {
   @override

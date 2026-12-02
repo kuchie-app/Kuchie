@@ -45,11 +45,6 @@ class LastPageSwipeUtils {
     return mangaReaderMode;
   }
 
-  static bool isCorrectDirection(SwipeDirection actual, ReaderMode mode) {
-    final expected = getExpectedSwipeDirection(mode);
-    return actual == expected;
-  }
-
   static SwipeDirection? detectSwipeDirection(DragEndDetails details) {
     final velocity = details.velocity.pixelsPerSecond;
     final primaryVelocity = details.primaryVelocity;

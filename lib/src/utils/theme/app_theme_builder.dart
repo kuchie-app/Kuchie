@@ -54,10 +54,7 @@ ThemeData buildAppTheme({
           ? solveContrast(scheme.primary, scheme.onSurface, 7, lighten: false)
           : null);
 
-  // Named light themes use their own gradients and on-accent colors.
   final brandColors = BrandColors(
-    gradient: tokens?.grad ?? schemeBrandGradient(scheme),
-    onGradient: tokens?.onAccent ?? const Color(0xFF0B0D1A),
     success: brandSuccessColor(brightness),
     neutral: theme == AppTheme.mono && brightness == Brightness.light,
     navSelectedFill: navFill,

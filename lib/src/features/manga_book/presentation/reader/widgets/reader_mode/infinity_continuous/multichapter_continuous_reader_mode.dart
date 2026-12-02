@@ -51,6 +51,7 @@ import '../../../utils/flush_progress_on_lifecycle.dart';
 import '../../../utils/reader_initial_page.dart';
 import '../../../utils/reader_progress_queue.dart';
 import '../../chrome/chrome_extents.dart';
+import '../../local_page_gate.dart';
 import '../../mouse_wheel_speed.dart';
 import '../../reader_page_loader.dart';
 import '../../reader_wrapper.dart';
@@ -273,14 +274,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         .read(readerProgressQueuesProvider)
         .putIfAbsent(id, ReaderProgressQueue.new);
 
-    bool shouldWriteProgress(_LoadedChapter lc, int rel) {
-      if (lc.chapter.user.isRead.ifNull()) return false;
-      final pageCount = lc.pages.pages.length;
-      final completed = pageCount > 0 && rel >= pageCount - 1;
-      return completed ||
-          rel > lc.chapter.user.lastPageRead.getValueOnNullOrNegative();
-    }
-
     Future<void> writeVisibleProgress(
       int chapterId,
       int rel,
@@ -296,7 +289,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       if (chapterId != currentVisibleChapter.value.id) return;
       if (completedChapterIds.value.contains(chapterId)) return;
       final lc = loadedById(chapterId);
-      if (lc == null || !shouldWriteProgress(lc, rel)) return;
+      // Every page move counts, back as well as forward and in read chapters:
+      // progress follows the latest page.
+      if (lc == null) return;
       final pageCount = lc.pages.pages.length;
       final completed = rel >= (pageCount - 1) && pageCount > 0;
       final progressResult = await recordReadingProgress(
@@ -443,7 +438,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         if (incognitoForFlush || offlineDbForFlush == null) return;
         // A teardown racing completion must preserve the completed state rather than write unread.
         final lc = loadedById(p.chapterId);
-        if (lc == null || !shouldWriteProgress(lc, p.rel)) return;
+        if (lc == null) return;
         final pageCount = lc.pages.pages.length;
         final isCompletion = pageCount > 0 && p.rel >= pageCount - 1;
         final chapterIds = isCompletion
@@ -1221,6 +1216,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         note: pair != null && pair.first == null
             ? context.l10n.noMoreChaptersAhead
             : null,
+        loadingNext: pair?.first != null && loadingNext.value,
       );
       final clearance = isHorizontal
           ? Gap(reverse ? safeInsets.left : safeInsets.right)
@@ -1252,7 +1248,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             : [marker, clearance],
       );
     }
-
 
     Widget buildItem(BuildContext context, int index) {
       final loc = _locate(index, loadedChapters.value);
@@ -1352,6 +1347,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           // Center loosens cross-axis constraints so scaleDown can shrink to native size.
           return pagesAtNaturalSize ? Center(child: image) : image;
         },
+      );
+      // Local mode's online pages download on demand in the shared reader.
+      page = LocalPageGate(
+        url: loc.imageUrl,
+        loading: loadingPlaceholder(),
+        failed: (retry) => loadingPlaceholder(null, retry),
+        child: page,
       );
       if (splitTallImages) {
         final cacheKey = serverImageRequest(ref, loc.imageUrl).cacheKey;

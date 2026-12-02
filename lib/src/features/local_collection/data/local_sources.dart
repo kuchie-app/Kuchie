@@ -1090,9 +1090,7 @@ class LocalSources {
     if (!_idPattern.hasMatch(mangaId)) {
       throw const FormatException('Invalid Shinigami manga ID.');
     }
-    return Uri.https(_ShinigamiSource._apiHost, '/v1/chapter/$mangaId/list', {
-      'page_size': '3000',
-    });
+    return _ShinigamiSource.chapterListUrl(mangaId);
   }
 
   Future<LocalSourceManga> mangaDetails(
@@ -1180,11 +1178,27 @@ class LocalSources {
       return items;
     }
     if (source._manifest.isShinigami) {
-      return _feed(
-        source,
-        manga._feed,
-        (data) => _ShinigamiSource.chapters(source, data),
-      );
+      // The API returns at most 500 chapters at once; follow its cursor.
+      final chapters = <LocalSourceChapter>[];
+      final seen = <String>{};
+      var url = manga._feed;
+      for (var pages = 0; pages < 20; pages++) {
+        final page = await _feed(
+          source,
+          url,
+          (data) => (
+            items: _ShinigamiSource.chapters(source, data),
+            next: _ShinigamiSource.nextCursor(data),
+          ),
+        );
+        for (final chapter in page.items) {
+          if (seen.add(chapter.id)) chapters.add(chapter);
+        }
+        final next = page.next;
+        if (next == null) break;
+        url = _ShinigamiSource.chapterListUrl(manga.id, cursor: next);
+      }
+      return chapters;
     }
     return _feed(source, manga._feed, (data) {
       final seen = <String>{};

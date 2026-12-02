@@ -22,8 +22,7 @@ enum SyncDataKind {
 enum KeepOnIphone {
   stores(true),
   extensions(true),
-  library(true),
-  downloads(false);
+  library(true);
 
   const KeepOnIphone(this.byDefault);
 
@@ -31,6 +30,26 @@ enum KeepOnIphone {
   final bool byDefault;
 
   String get preferenceKey => 'sync.keep.$name';
+}
+
+/// Where chapters downloaded from the server's screens are kept, chosen
+/// when connecting and in Sync settings.
+enum DownloadsTarget {
+  /// On the server only, as Suwayomi downloads. The default.
+  server,
+
+  /// On this iPhone only, in the Local library, readable without the server.
+  iphone,
+
+  /// On the server, with a copy on this iPhone; the server's own downloads
+  /// are copied here too.
+  both;
+
+  static DownloadsTarget? fromName(String? name) =>
+      values.where((target) => target.name == name).firstOrNull;
+
+  bool get onServer => this != iphone;
+  bool get onIphone => this != server;
 }
 
 /// What the first sync does with two different libraries (design 3.3).
@@ -75,6 +94,10 @@ class SyncStateStore {
   static const pausedKey = 'sync.paused';
   static const storesRefreshedAtKey = 'sync.storesRefreshedAt';
   static const serverUiKey = 'sync.serverUi';
+  static const downloadsTargetKey = 'sync.downloadsTarget';
+
+  /// Before 2.2 a checkbox: a copy of the server's downloads here.
+  static const _legacyKeepDownloadsKey = 'sync.keep.downloads';
 
   /// Cycles the sync log keeps (design 3.2, Advanced → Sync log).
   static const logLength = 200;
@@ -97,7 +120,8 @@ class SyncStateStore {
     'sync.keep.stores',
     'sync.keep.extensions',
     'sync.keep.library',
-    'sync.keep.downloads',
+    _legacyKeepDownloadsKey,
+    downloadsTargetKey,
   ];
 
   SyncMethod get method => SyncMethod.fromName(_prefs.getString(methodKey));
@@ -122,6 +146,18 @@ class SyncStateStore {
 
   Future<void> setKeeps(KeepOnIphone kind, bool keep) =>
       _prefs.setBool(kind.preferenceKey, keep);
+
+  /// Where downloads from the server's screens go.
+  DownloadsTarget get downloadsTarget =>
+      DownloadsTarget.fromName(_prefs.getString(downloadsTargetKey)) ??
+      (_prefs.getBool(_legacyKeepDownloadsKey) == true
+          ? DownloadsTarget.both
+          : DownloadsTarget.server);
+
+  Future<void> setDownloadsTarget(DownloadsTarget target) async {
+    await _prefs.setString(downloadsTargetKey, target.name);
+    await _prefs.remove(_legacyKeepDownloadsKey);
+  }
 
   /// When the extension stores here were last read again for source ids.
   DateTime? get storesRefreshedAt =>
@@ -333,3 +369,20 @@ class SyncLogEntry {
 final syncStateStoreProvider = Provider<SyncStateStore>(
   (ref) => SyncStateStore(ref.watch(sharedPreferencesProvider)),
 );
+
+/// Where downloads from the server's screens go, kept in [SyncStateStore];
+/// screens watch this so a change shows at once.
+class DownloadsTargetNotifier extends Notifier<DownloadsTarget> {
+  @override
+  DownloadsTarget build() => ref.watch(syncStateStoreProvider).downloadsTarget;
+
+  Future<void> set(DownloadsTarget target) async {
+    await ref.read(syncStateStoreProvider).setDownloadsTarget(target);
+    state = target;
+  }
+}
+
+final downloadsTargetProvider =
+    NotifierProvider<DownloadsTargetNotifier, DownloadsTarget>(
+      DownloadsTargetNotifier.new,
+    );

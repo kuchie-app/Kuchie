@@ -18,6 +18,8 @@ import '../../../../auth/data/auth_credentials_store.dart';
 import '../../../../history/presentation/history_controller.dart';
 import '../../../../library/domain/category/category_model.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
 import '../../../../offline/data/offline_repository.dart';
@@ -43,6 +45,23 @@ class MangaWithId extends _$MangaWithId {
 
   @override
   Future<MangaDto?> build({required int mangaId}) async {
+    // Local mode: this iPhone's catalog, no server mirror to fall back on.
+    if (ref.watch(localLibraryActiveProvider)) {
+      final repository = ref.watch(mangaBookRepositoryProvider);
+      final manga = await repository.getManga(mangaId: mangaId);
+      if (!ref.mounted) return manga;
+      ref.keepAlive();
+      // The source's details (author, status, description) follow.
+      if (repository case final LocalMangaBookRepository local
+          when manga != null && !local.hasDetails(mangaId)) {
+        unawaited(
+          local.loadDetails(mangaId).then((loaded) {
+            if (loaded && ref.mounted) ref.invalidateSelf();
+          }),
+        );
+      }
+      return manga;
+    }
     final buildId = ++_buildId;
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
@@ -119,6 +138,14 @@ class MangaWithId extends _$MangaWithId {
 class MangaChapterList extends _$MangaChapterList {
   @override
   Future<List<ChapterDto>?> build({required int mangaId}) async {
+    // Local mode: the extension's chapters with this iPhone's marks.
+    if (ref.watch(localLibraryActiveProvider)) {
+      final chapters = await ref
+          .watch(mangaBookRepositoryProvider)
+          .getStoredChapterList(mangaId);
+      if (ref.mounted) ref.keepAlive();
+      return chapters;
+    }
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
@@ -194,6 +221,32 @@ class MangaChapterList extends _$MangaChapterList {
   }
 
   Future<void> refresh([bool onlineFetch = false]) async {
+    if (ref.read(localLibraryActiveProvider)) {
+      final repo = ref.read(mangaBookRepositoryProvider);
+      final before = state.value?.length;
+      if (onlineFetch) {
+        _reportCheck((state: ChapterCheckState.checking, count: 0));
+      }
+      final result = await AsyncValue.guard(
+        () => onlineFetch
+            ? repo.getChapterList(mangaId)
+            : repo.getStoredChapterList(mangaId),
+      );
+      if (!ref.mounted) return;
+      if (onlineFetch) {
+        final now = result.value?.length;
+        _reportCheck(switch ((result.hasError, before, now)) {
+          (true, _, _) => (state: ChapterCheckState.failed, count: 0),
+          (_, final b?, final n?) when n > b => (
+            state: ChapterCheckState.newChapters,
+            count: n - b,
+          ),
+          _ => (state: ChapterCheckState.upToDate, count: 0),
+        });
+      }
+      if (!result.hasError) state = result;
+      return;
+    }
     final auth = ref.read(authCredentialsStoreProvider.notifier);
     final epoch = auth.sessionEpoch;
     bool current() =>

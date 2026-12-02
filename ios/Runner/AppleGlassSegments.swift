@@ -121,6 +121,8 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
     segments.update(
       labels: labels,
       symbols: configuration["symbols"] as? [String] ?? [],
+      counts: (configuration["counts"] as? [Int] ?? []).map { $0 < 0 ? nil : $0 },
+      dark: configuration["dark"] as? Bool == true,
       actionIndices: Set(configuration["actionIndices"] as? [Int] ?? []),
       selectedIndex: selectedIndex,
       rtl: configuration["rtl"] as? Bool == true,
@@ -136,6 +138,8 @@ private final class SegmentScrollView: UIScrollView {
   private var buttons: [UIButton] = []
   private var labels: [String] = []
   private var symbols: [String] = []
+  private var counts: [Int?] = []
+  private var dark = false
   private var actionIndices = Set<Int>()
   private var rtl = false
   private var reduceMotion = false
@@ -181,14 +185,18 @@ private final class SegmentScrollView: UIScrollView {
   }
 
   func update(
-    labels: [String], symbols: [String], actionIndices: Set<Int>,
-    selectedIndex: Int, rtl: Bool, reduceMotion: Bool
+    labels: [String], symbols: [String], counts: [Int?], dark: Bool,
+    actionIndices: Set<Int>, selectedIndex: Int, rtl: Bool, reduceMotion: Bool
   ) {
     self.reduceMotion = reduceMotion
     self.actionIndices = actionIndices
-    if self.labels != labels || self.symbols != symbols {
+    if self.labels != labels || self.symbols != symbols || self.counts != counts
+      || self.dark != dark
+    {
       self.labels = labels
       self.symbols = symbols
+      self.counts = counts
+      self.dark = dark
       if buttons.count != labels.count {
         buttons.forEach { $0.removeFromSuperview() }
         buttons = labels.indices.map { index in
@@ -218,9 +226,17 @@ private final class SegmentScrollView: UIScrollView {
         style.baseForegroundColor = .label
         var title = AttributedString(labels[index])
         title.font = font
+        let count = counts.indices.contains(index) ? counts[index] : nil
+        if let count {
+          // The count sits in its own small pill beside the name.
+          var gap = AttributedString("  ")
+          gap.font = UIFont.systemFont(ofSize: 6)
+          title += gap
+          title += AttributedString(NSAttributedString(attachment: countPill(count)))
+        }
         style.attributedTitle = title
         button.configuration = style
-        button.accessibilityLabel = labels[index]
+        button.accessibilityLabel = count.map { "\(labels[index]), \($0)" } ?? labels[index]
       }
       needsSegmentLayout = true
     }
@@ -231,6 +247,32 @@ private final class SegmentScrollView: UIScrollView {
     }
     select(selectedIndex)
     if needsSegmentLayout { setNeedsLayout() }
+  }
+
+  /// A rounded badge holding [count], drawn once per label change.
+  private func countPill(_ count: Int) -> NSTextAttachment {
+    let text = NSAttributedString(
+      string: "\(count)",
+      attributes: [
+        .font: UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold),
+        .foregroundColor: dark ? UIColor.white : UIColor.black,
+      ]
+    )
+    let textSize = text.size()
+    let height: CGFloat = 22
+    let size = CGSize(width: max(height, ceil(textSize.width) + 14), height: height)
+    let image = UIGraphicsImageRenderer(size: size).image { _ in
+      (dark ? UIColor.white.withAlphaComponent(0.16) : UIColor.black.withAlphaComponent(0.08))
+        .setFill()
+      UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: height / 2).fill()
+      text.draw(at: CGPoint(
+        x: (size.width - textSize.width) / 2, y: (size.height - textSize.height) / 2))
+    }
+    let attachment = NSTextAttachment(image: image)
+    // Centred on the name's cap height.
+    attachment.bounds = CGRect(
+      x: 0, y: (font.capHeight - height) / 2, width: size.width, height: height)
+    return attachment
   }
 
   @objc private func tapped(_ button: UIButton) {

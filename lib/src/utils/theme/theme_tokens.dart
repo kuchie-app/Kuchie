@@ -17,7 +17,6 @@ class ThemeTokens {
     this.onAccent,
     this.accentBg,
     this.accentFill,
-    this.grad,
   });
 
   final Color bg; // scaffold / base surface  (--bg)
@@ -34,7 +33,6 @@ class ThemeTokens {
   final Color? onAccent; // text on a filled accent  (--on-accent)
   final Color? accentBg; // tinted accent container  (--accent-bg)
   final Color? accentFill; // selected nav fill  (--accent-fill)
-  final LinearGradient? grad; // brand gradient  (--grad)
 }
 
 const _indigoDark = ThemeTokens(
@@ -49,11 +47,6 @@ const _indigoDark = ThemeTokens(
   border: Color(0x14FFFFFF), // --panel-brd: white @ 0.08
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF46459D),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF7C7BFF), Color(0xFF33D6FF)],
-  ),
 );
 const _carbonDark = ThemeTokens(
   bg: Color(0xFF08100E),
@@ -67,11 +60,6 @@ const _carbonDark = ThemeTokens(
   border: Color(0x12FFFFFF), // white @ 0.07
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF016148),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF19E6B0), Color(0xFF22D3EE)],
-  ),
 );
 const _plumDark = ThemeTokens(
   bg: Color(0xFF120A16),
@@ -85,11 +73,6 @@ const _plumDark = ThemeTokens(
   border: Color(0x17FFFFFF), // white @ 0.09
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF912460),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFF5DB1), Color(0xFFFF9F5C)],
-  ),
 );
 
 const _regressionDark = ThemeTokens(
@@ -104,11 +87,6 @@ const _regressionDark = ThemeTokens(
   border: Color(0x38508CFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF094799),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF3D8BFF), Color(0xFF6FD2FF)],
-  ),
 );
 const _emberDark = ThemeTokens(
   bg: Color(0xFF140A0C),
@@ -122,11 +100,6 @@ const _emberDark = ThemeTokens(
   border: Color(0x14FFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF95212B),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFF3B4E), Color(0xFFFFB338)],
-  ),
 );
 const _synthwaveDark = ThemeTokens(
   bg: Color(0xFF150B2E),
@@ -140,11 +113,6 @@ const _synthwaveDark = ThemeTokens(
   border: Color(0x17FFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF8F2355),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFF2E97), Color(0xFF2DE2FF)],
-  ),
 );
 const _terminalDark = ThemeTokens(
   bg: Color(0xFF060A06),
@@ -158,11 +126,6 @@ const _terminalDark = ThemeTokens(
   border: Color(0x1A78FF96),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF026027),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF36FF7A), Color(0xFFFFD84D)],
-  ),
 );
 const _catppuccinDark = ThemeTokens(
   bg: Color(0xFF1E1E2E),
@@ -176,11 +139,6 @@ const _catppuccinDark = ThemeTokens(
   border: Color(0x14FFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF532F76),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFCBA6F7), Color(0xFF89B4FA)],
-  ),
 );
 const _nordDark = ThemeTokens(
   bg: Color(0xFF2E3440),
@@ -194,11 +152,6 @@ const _nordDark = ThemeTokens(
   border: Color(0x1AFFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF1C5563),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF88C0D0), Color(0xFF81A1C1)],
-  ),
 );
 const _gruvboxDark = ThemeTokens(
   bg: Color(0xFF1D2021),
@@ -212,11 +165,6 @@ const _gruvboxDark = ThemeTokens(
   border: Color(0x14FFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF6E3405),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFFE8019), Color(0xFF8EC07C)],
-  ),
 );
 const _draculaDark = ThemeTokens(
   bg: Color(0xFF282A36),
@@ -230,11 +178,6 @@ const _draculaDark = ThemeTokens(
   border: Color(0x17FFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF63468A),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFBD93F9), Color(0xFFFF79C6)],
-  ),
 );
 const _monoDark = ThemeTokens(
   bg: Color(0xFF0A0A0B),
@@ -248,11 +191,6 @@ const _monoDark = ThemeTokens(
   border: Color(0x1AFFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF515156),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFE8E8EE), Color(0xFFA8A8B2)],
-  ),
 );
 const _royalDark = ThemeTokens(
   bg: Color(0xFF0D0B16),
@@ -266,11 +204,6 @@ const _royalDark = ThemeTokens(
   border: Color(0x17FFFFFF),
   onAccent: Color(0xFF0A0A12),
   accentFill: Color(0xFF644D03),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFE8C468), Color(0xFF9B7BFF)],
-  ),
 );
 
 const _indigoLight = ThemeTokens(
@@ -285,11 +218,6 @@ const _indigoLight = ThemeTokens(
   border: Color(0xFFD7D6E4), // --panel-brd
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFE2DFFF),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF5550EC), Color(0xFF0677B3)],
-  ),
 );
 const _carbonLight = ThemeTokens(
   bg: Color(0xFFE4F1EC),
@@ -303,11 +231,6 @@ const _carbonLight = ThemeTokens(
   border: Color(0xFFCCDAD5),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFAFF0D4),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF007759), Color(0xFF007889)],
-  ),
 );
 const _plumLight = ThemeTokens(
   bg: Color(0xFFF7EAF7),
@@ -321,11 +244,6 @@ const _plumLight = ThemeTokens(
   border: Color(0xFFE0D3E1),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFFFD8E6),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFBE267D), Color(0xFFA85817)],
-  ),
 );
 
 const _regressionLight = ThemeTokens(
@@ -340,11 +258,6 @@ const _regressionLight = ThemeTokens(
   border: Color(0xFFD5D6E4),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFD7E2FF),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF0065CF), Color(0xFF00769A)],
-  ),
 );
 const _emberLight = ThemeTokens(
   bg: Color(0xFFFFE9EB),
@@ -358,11 +271,6 @@ const _emberLight = ThemeTokens(
   border: Color(0xFFEBD1D4),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFFFDAD8),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFCF0E31), Color(0xFF956300)],
-  ),
 );
 const _synthwaveLight = ThemeTokens(
   bg: Color(0xFFF2EBF8),
@@ -376,12 +284,6 @@ const _synthwaveLight = ThemeTokens(
   border: Color(0xFFDBD4E3),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFFFD9E3),
-  grad: LinearGradient(
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-    colors: [Color(0xFFC8007A), Color(0xFF6B2BD6), Color(0xFF0079A0)],
-    stops: [0, 0.55, 1],
-  ),
 );
 const _terminalLight = ThemeTokens(
   bg: Color(0xFFE8F0E3),
@@ -395,11 +297,6 @@ const _terminalLight = ThemeTokens(
   border: Color(0xFFD0DACC),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFBDEFBF),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF15803D), Color(0xFF0F766E)],
-  ),
 );
 const _catppuccinLight = ThemeTokens(
   bg: Color(0xFFEFF1F5),
@@ -413,11 +310,6 @@ const _catppuccinLight = ThemeTokens(
   border: Color(0xFFCCD0DA),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFECE2FC),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF7A2FE0), Color(0xFF1A5AE0)],
-  ),
 );
 const _nordLight = ThemeTokens(
   bg: Color(0xFFEBEDF9),
@@ -431,11 +323,6 @@ const _nordLight = ThemeTokens(
   border: Color(0xFFD3D7E3),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFACECFF),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF007286), Color(0xFF0772B0)],
-  ),
 );
 const _gruvboxLight = ThemeTokens(
   bg: Color(0xFFE7E5DF),
@@ -449,11 +336,6 @@ const _gruvboxLight = ThemeTokens(
   border: Color(0xFFCFCBC2),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFF5DCC8),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFFC2530C), Color(0xFF9D3205)],
-  ),
 );
 const _draculaLight = ThemeTokens(
   bg: Color(0xFFEEEDF9),
@@ -467,11 +349,6 @@ const _draculaLight = ThemeTokens(
   border: Color(0xFFD6D6E4),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFEDDCFF),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF7C54B4), Color(0xFFB73E88)],
-  ),
 );
 const _monoLight = ThemeTokens(
   bg: Color(0xFFF3F3F5),
@@ -485,11 +362,6 @@ const _monoLight = ThemeTokens(
   border: Color(0xFFD9D9DE),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFE3E3E8),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF1A1A1E), Color(0xFF55555C)],
-  ),
 );
 const _royalLight = ThemeTokens(
   bg: Color(0xFFF1EBF9),
@@ -503,11 +375,6 @@ const _royalLight = ThemeTokens(
   border: Color(0xFFDAD5E3),
   onAccent: Color(0xFFFFFFFF),
   accentBg: Color(0xFFE7E0FF),
-  grad: LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF5F45CC), Color(0xFF8E3FB8)],
-  ),
 );
 
 ThemeTokens tokensFor(AppTheme theme, Brightness brightness) {

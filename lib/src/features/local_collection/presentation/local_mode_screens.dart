@@ -1,0 +1,658 @@
+import 'dart:async';
+
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../../constants/urls.dart';
+import '../../../routes/router_config.dart';
+import '../../../utils/extensions/custom_extensions.dart';
+import '../../../widgets/compact_switch.dart';
+import '../../../widgets/emoticons.dart';
+import '../../../widgets/in_app_web_view.dart';
+import '../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../widgets/scroll_bottom_inset.dart';
+import '../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../security/security_settings_screen.dart';
+import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
+import '../../settings/presentation/incognito/incognito_mode.dart';
+import '../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../sync/controller/sync_controller.dart';
+import '../../sync/presentation/server_downloads_section.dart';
+import '../../sync/presentation/sync_settings_screen.dart';
+import '../../sync/presentation/sync_status_icon.dart';
+import '../data/local_catalog.dart';
+import '../data/local_collection_providers.dart';
+import '../data/local_collection_services.dart';
+import '../data/local_download_queue.dart';
+import '../data/local_library_bridge.dart';
+import '../data/local_preferences.dart';
+import 'local_settings.dart';
+import 'local_source_actions.dart';
+import 'local_ui.dart';
+
+/// The More tab in Local mode: this iPhone's settings, in Tachimanga's flat
+/// list.
+class LocalMoreScreen extends ConsumerStatefulWidget {
+  const LocalMoreScreen({super.key});
+
+  @override
+  ConsumerState<LocalMoreScreen> createState() => _LocalMoreScreenState();
+}
+
+class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
+  void _refresh() => ref.read(localLibraryActionsProvider).changed?.call();
+
+  void _addCategory(LocalCatalog _) =>
+      ref.read(localLibraryActionsProvider).newCategory?.call();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(centerTitle: true, title: Text(context.l10n.more)),
+    body: switch (ref.watch(localCollectionServicesProvider)) {
+      AsyncData(value: final services) => _more(services),
+      AsyncError() => Center(
+        child: TextButton(
+          onPressed: () => ref.invalidate(localCollectionServicesProvider),
+          child: Text(context.l10n.retry),
+        ),
+      ),
+      _ => const Center(child: CircularProgressIndicator()),
+    },
+  );
+
+  Widget _more(LocalCollectionServices services) => ListView(
+    padding: EdgeInsets.fromLTRB(0, 8, 0, scrollBottomInset(context)),
+    children: [
+      Consumer(
+        builder: (context, ref, _) {
+          final incognito = ref.watch(incognitoModeProvider);
+          return SettingsGroupRow(
+            icon: FluentIcons.incognito_24_regular,
+            title: context.l10n.incognitoMode,
+            subtitle: context.l10n.incognitoModeDescription,
+            trailing: CompactSwitch(
+              value: incognito,
+              onChanged: (value) =>
+                  ref.read(incognitoModeProvider.notifier).set(value),
+            ),
+            onTap: () =>
+                ref.read(incognitoModeProvider.notifier).set(!incognito),
+          );
+        },
+      ),
+      // The same flat list as Tachimanga's More tab.
+      _moreRow(
+        FluentIcons.options_24_regular,
+        context.l10n.general,
+        () => openLocalGeneralSettings(context, services),
+      ),
+      _moreRow(
+        FluentIcons.color_24_regular,
+        context.l10n.appearance,
+        () => context.push<void>(localAppearanceLocation),
+      ),
+      _moreRow(
+        FluentIcons.library_24_regular,
+        context.l10n.library,
+        () => openLocalLibrarySettings(
+          context,
+          onEditCategories: () => _addCategory(services.catalog),
+        ),
+      ),
+      _moreRow(
+        FluentIcons.book_open_24_regular,
+        context.l10n.reader,
+        () => context.push<void>(localReaderSettingsLocation),
+      ),
+      _moreRow(
+        FluentIcons.puzzle_piece_24_regular,
+        context.l10n.extensions,
+        () => openLocalBrowseSettings(context, services),
+      ),
+      _moreRow(
+        FluentIcons.arrow_counterclockwise_24_regular,
+        localText(context, 'Backup & Restore', 'Backup & Pulihkan'),
+        () => openLocalBackups(context, services, onRestored: _refresh),
+      ),
+      Consumer(
+        builder: (context, ref, _) => SettingsGroupRow(
+          icon: FluentIcons.arrow_sync_24_regular,
+          title: localText(context, 'Sync', 'Sinkronisasi'),
+          subtitle: syncSummary(context, ref.watch(syncControllerProvider)),
+          trailing: const Icon(FluentIcons.chevron_right_24_regular),
+          onTap: () => openSyncSettings(context),
+        ),
+      ),
+      _moreRow(
+        FluentIcons.shield_lock_24_regular,
+        context.l10n.securityAndPrivacy,
+        () => openSecuritySettings(context),
+      ),
+      _moreRow(
+        FluentIcons.data_trending_24_regular,
+        context.l10n.readingInsights,
+        () => openLocalReadingInsights(context, services),
+      ),
+      _moreRow(
+        FluentIcons.arrow_download_24_regular,
+        context.l10n.downloads,
+        () => Navigator.of(context, rootNavigator: true).push<void>(
+          MaterialPageRoute(
+            builder: (_) => const LocalDownloadsScreen(standalone: true),
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      _moreRow(
+        FluentIcons.share_ios_24_regular,
+        localText(context, 'Share', 'Bagikan'),
+        () => SharePlus.instance.share(
+          ShareParams(uri: Uri.parse(KuchieLinks.project), title: 'Kuchie'),
+        ),
+      ),
+      _moreRow(
+        FluentIcons.question_circle_24_regular,
+        context.l10n.help,
+        () => openInAppWebView(context, '${KuchieLinks.project}#readme'),
+      ),
+      _moreRow(
+        FluentIcons.info_24_regular,
+        context.l10n.about,
+        () => openLocalAbout(context),
+      ),
+    ],
+  );
+
+  Widget _moreRow(IconData icon, String title, VoidCallback onTap) =>
+      SettingsGroupRow(
+        icon: icon,
+        title: title,
+        trailing: const Icon(FluentIcons.chevron_right_24_regular),
+        onTap: onTap,
+      );
+}
+
+/// Downloads in Local mode: the chapters being saved on this iPhone.
+class LocalDownloadsScreen extends ConsumerStatefulWidget {
+  const LocalDownloadsScreen({super.key, this.standalone = false});
+
+  /// Opened from More, with a back button; otherwise the Downloads tab.
+  final bool standalone;
+
+  @override
+  ConsumerState<LocalDownloadsScreen> createState() =>
+      _LocalDownloadsScreenState();
+}
+
+class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
+  Future<List<LocalSeries>>? _library;
+  LocalCollectionServices? _bound;
+  bool _openingManga = false;
+
+  void _refresh() {
+    ref.read(localLibraryActionsProvider).changed?.call();
+    final services = _bound;
+    if (services != null && mounted) {
+      setState(() => _library = services.catalog.list());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final services = ref.watch(localCollectionServicesProvider).value;
+    if (services != null && !identical(services, _bound)) {
+      _bound = services;
+      _library = services.catalog.list();
+    }
+    final queue = services?.downloads;
+    final leading = widget.standalone
+        ? detailBackButton(() => Navigator.of(context).maybePop())
+        : null;
+    return Scaffold(
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: queue == null
+            ? AppBar(title: Text(context.l10n.downloads))
+            : ListenableBuilder(
+                listenable: queue,
+                builder: (context, _) => detailNavigationBar(
+                  context,
+                  (leading) => _downloadsBar(leading, queue),
+                  back: leading,
+                ),
+              ),
+      ),
+      body: services == null
+          ? const Center(child: CircularProgressIndicator())
+          : _downloadsPage(services),
+    );
+  }
+
+  Future<void> _openManga(
+    LocalCollectionServices services,
+    LocalSeries book,
+  ) async {
+    if (_openingManga) return;
+    _openingManga = true;
+    try {
+      await _openMangaDetail(services, book);
+    } catch (error) {
+      if (mounted) localFailure(context, error);
+    } finally {
+      _openingManga = false;
+    }
+  }
+
+  Future<void> _runQueue(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) localFailure(context, error);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openMangaDetail(
+    LocalCollectionServices services,
+    LocalSeries book,
+  ) async {
+    final page = await _pushMangaDetail(services, book);
+    if (page != null) await page.closed;
+    _refresh();
+  }
+
+  /// Pushes the manga page for [book] and returns at once, with a future
+  /// that completes when the page closes; null when it cannot open.
+  Future<({Future<void> closed})?> _pushMangaDetail(
+    LocalCollectionServices services,
+    LocalSeries book,
+  ) async {
+    // No extension here reads it: its page comes from the sync server.
+    // The same series page as Server mode, for anything in the catalog.
+    final index = await ref.read(localLibraryIndexProvider.future);
+    final mangaId = localLibraryId(book.id);
+    if (!mounted) return null;
+    if (index.series.containsKey(mangaId)) {
+      return (closed: MangaRoute(mangaId: mangaId).push<void>(context));
+    }
+    // Read online only: open it from its source.
+    final reference = localSeriesReference(services.sources, book);
+    if (reference != null) {
+      try {
+        final found = await services.sources.resolveSeries(
+          reference,
+          book.title,
+        );
+        if (!mounted) return null;
+        return (
+          closed: openLocalSourceManga(
+            context,
+            services,
+            found.extension,
+            found.manga,
+          ),
+        );
+      } on Exception {
+        // Falls through to the hint below.
+      }
+    }
+    if (!mounted) return null;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          localText(
+            context,
+            'Install or enable this extension in Browse to view the manga.',
+            'Pasang atau aktifkan ekstensi ini di Jelajahi untuk membuka manga.',
+          ),
+        ),
+      ),
+    );
+    return null;
+  }
+
+  /// The Downloads bar: title centred, clear queue and settings on the right.
+  AppBar _downloadsBar(Widget? leading, LocalDownloadQueue? queue) {
+    final l10n = context.l10n;
+    return AppBar(
+      leading: leading,
+      centerTitle: true,
+      title: Text(l10n.downloads),
+      actions: [
+        if (queue != null && queue.value.isNotEmpty)
+          AppleGlassToolbarButton(
+            id: 'clear-downloads',
+            symbol: 'trash',
+            label: l10n.confirmClearQueueTitle,
+            fallbackIcon: FluentIcons.delete_24_regular,
+            onPressed: () async {
+              if (await localConfirm(
+                context,
+                l10n.confirmClearQueueTitle,
+                l10n.confirmClearQueueMessage,
+              )) {
+                await _runQueue(queue.clear);
+              }
+            },
+          ),
+        AppleGlassToolbarButton(
+          id: 'download-settings',
+          symbol: 'gearshape',
+          label: localText(context, 'Download settings', 'Setelan unduhan'),
+          fallbackIcon: FluentIcons.settings_24_regular,
+          onPressed: () => openLocalDownloadSettings(context),
+        ),
+      ],
+    );
+  }
+
+  /// Opens the titles saved on this iPhone, newest download first.
+  Future<void> _openRecentlyDownloaded(LocalCollectionServices services) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RecentlyDownloadedPage(
+          load: () async => [
+            for (final entry in await localSavedTitlesNewestFirst(
+              services.catalog,
+            ))
+              (
+                cover: _LocalCover(
+                  services: services,
+                  seriesId: entry.book.id,
+                  book: entry.book,
+                ),
+                title: entry.book.title,
+                chapters: entry.book.chapters.length,
+                downloadedAt: entry.savedAt,
+                onTap: () => unawaited(_openManga(services, entry.book)),
+                onLongPress: () => _deleteDownloads(services, entry.book),
+              ),
+          ],
+        ),
+      ),
+    );
+    _refresh();
+  }
+
+  Future<void> _chooseConcurrency() async {
+    final preferences = LocalPreferences.instance;
+    await preferences.load();
+    if (!mounted) return;
+    final chosen = await pickDownloadConcurrency(
+      context,
+      current: preferences.downloadConcurrency.value,
+      max: LocalDownloadQueue.maxConcurrency,
+      note: localText(
+        context,
+        'Some sources slow down or block many requests at once.',
+        'Beberapa sumber melambat atau memblokir terlalu banyak permintaan '
+            'sekaligus.',
+      ),
+    );
+    if (chosen != null) await preferences.setDownloadConcurrency(chosen);
+  }
+
+  Widget _downloadsPage(LocalCollectionServices services) {
+    final queue = services.downloads;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RecentlyDownloadedRow(onTap: () => _openRecentlyDownloaded(services)),
+        const ServerDownloadsSection(),
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            queue,
+            LocalPreferences.instance.downloadConcurrency,
+          ]),
+          builder: (context, _) => DownloadsQueueActions(
+            running: queue.running,
+            onToggle: queue.value.isEmpty
+                ? null
+                : () => _runQueue(
+                    queue.running ? queue.pauseAll : queue.resumeAll,
+                  ),
+            concurrency: LocalPreferences.instance.downloadConcurrency.value,
+            onConcurrency: _chooseConcurrency,
+          ),
+        ),
+        Expanded(
+          child: ValueListenableBuilder(
+            valueListenable: queue,
+            builder: (context, jobs, _) => FutureBuilder<List<LocalSeries>>(
+              future: _library,
+              builder: (context, snapshot) {
+                if (jobs.isEmpty) {
+                  return Emoticons(title: context.l10n.noDownloads);
+                }
+                final byId = {
+                  for (final book in snapshot.data ?? const <LocalSeries>[])
+                    book.id: book,
+                };
+                return ListView.builder(
+                  padding: EdgeInsets.fromLTRB(
+                    12,
+                    8,
+                    12,
+                    scrollBottomInset(context),
+                  ),
+                  itemCount: jobs.length,
+                  itemBuilder: (context, index) {
+                    final job = jobs[index];
+                    return _QueueRow(
+                      services: services,
+                      queue: queue,
+                      job: job,
+                      book: byId[job.request.seriesId],
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Deletes every saved chapter of [book] from this iPhone.
+  Future<bool> _deleteDownloads(
+    LocalCollectionServices services,
+    LocalSeries book,
+  ) async {
+    unawaited(HapticFeedback.mediumImpact());
+    if (!await localConfirm(
+          context,
+          localText(context, 'Delete all downloads?', 'Hapus semua unduhan?'),
+          localText(
+            context,
+            '${book.chapters.length} chapters of ${book.title} will be '
+                'removed from this iPhone.',
+            '${book.chapters.length} chapter ${book.title} akan dihapus dari '
+                'iPhone ini.',
+          ),
+        ) ||
+        !mounted) {
+      return false;
+    }
+    try {
+      for (final chapter in book.chapters) {
+        await services.catalog.removeChapter(book.id, chapter.id);
+      }
+    } catch (error) {
+      if (mounted) localFailure(context, error);
+      return false;
+    } finally {
+      _refresh();
+    }
+    return true;
+  }
+}
+
+/// A title's cover: the reader's own, the saved source cover, the first
+/// saved page, then the source's link.
+class _LocalCover extends StatelessWidget {
+  const _LocalCover({
+    required this.services,
+    required this.seriesId,
+    this.book,
+    this.remote,
+  });
+
+  final LocalCollectionServices services;
+  final String seriesId;
+  final LocalSeries? book;
+  final Uri? remote;
+
+  static const _width = 44.0;
+  static const _height = 62.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final file =
+        book?.customCover ??
+        services.catalog.keptCover(seriesId) ??
+        book?.chapters.firstOrNull?.pages.firstOrNull;
+    final link = remote ?? book?.source?.cover;
+    final cacheWidth = (_width * MediaQuery.devicePixelRatioOf(context))
+        .round();
+    final placeholder = ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: const Icon(Icons.book_outlined),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: _width,
+        height: _height,
+        child: file != null
+            ? Image.file(
+                file,
+                fit: BoxFit.cover,
+                cacheWidth: cacheWidth,
+                errorBuilder: (_, _, _) => placeholder,
+              )
+            : link != null
+            ? Image.network(
+                link.toString(),
+                fit: BoxFit.cover,
+                cacheWidth: cacheWidth,
+                errorBuilder: (_, _, _) => placeholder,
+              )
+            : placeholder,
+      ),
+    );
+  }
+}
+
+class _QueueRow extends StatelessWidget {
+  const _QueueRow({
+    required this.services,
+    required this.queue,
+    required this.job,
+    this.book,
+  });
+
+  final LocalCollectionServices services;
+  final LocalDownloadQueue queue;
+  final LocalDownload job;
+
+  /// The title in this iPhone's catalog, for its custom cover.
+  final LocalSeries? book;
+
+  @override
+  Widget build(BuildContext context) {
+    final request = job.request;
+    final active =
+        job.state == LocalDownloadState.queued ||
+        job.state == LocalDownloadState.downloading;
+    final status = switch (job.state) {
+      LocalDownloadState.queued => localText(
+        context,
+        'Queued',
+        'Dalam antrean',
+      ),
+      LocalDownloadState.downloading => localText(
+        context,
+        'Downloading',
+        'Mengunduh',
+      ),
+      LocalDownloadState.paused => localText(context, 'Paused', 'Dijeda'),
+      LocalDownloadState.failed => localText(context, 'Failed', 'Gagal'),
+    };
+    Future<void> action(Future<void> Function() operation) async {
+      try {
+        await operation();
+      } catch (error) {
+        if (context.mounted) localFailure(context, error);
+      }
+    }
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      leading: _LocalCover(
+        services: services,
+        seriesId: request.seriesId,
+        book: book,
+        remote: request.source?.cover,
+      ),
+      title: Text(request.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            job.pageCount == 0
+                ? '${request.chapterTitle} · $status'
+                : '${request.chapterTitle} · $status · ${job.done}/${job.pageCount}',
+          ),
+          if (active)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: LinearProgressIndicator(
+                value: job.pageCount == 0 ? null : job.done / job.pageCount,
+              ),
+            ),
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: active
+                ? localText(context, 'Pause', 'Jeda')
+                : localText(context, 'Resume', 'Lanjutkan'),
+            icon: Icon(active ? Icons.pause : Icons.play_arrow),
+            onPressed: () => action(
+              () => active
+                  ? queue.pause(request.seriesId, request.chapterId)
+                  : queue.resume(request.seriesId, request.chapterId),
+            ),
+          ),
+          IconButton(
+            tooltip: localText(context, 'Remove download', 'Hapus unduhan'),
+            icon: const Icon(Icons.close),
+            onPressed: () async {
+              if (await localConfirm(
+                    context,
+                    localText(
+                      context,
+                      'Remove from queue?',
+                      'Hapus dari antrean?',
+                    ),
+                    request.chapterTitle,
+                  ) &&
+                  context.mounted) {
+                await action(
+                  () => queue.remove(request.seriesId, request.chapterId),
+                );
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

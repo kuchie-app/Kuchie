@@ -502,10 +502,6 @@
     "@update": {
         "description": "Button text to update the extension"
     },
-    "updateCompleted": "اكتمل التحديث",
-    "@updateCompleted": {
-        "description": "Button text to show that extension update is completed"
-    },
     "gitHub": "GitHub",
     "@gitHub": {
         "description": "GitHub app title"
@@ -861,10 +857,6 @@
     "@automaticallyRefreshMetadata": {
         "description": "Settings text to update Automatically refresh metadata"
     },
-    "backupAndRestore": "النسخ الاحتياطي والاستعادة",
-    "@backupAndRestore": {
-        "description": "Title for Backup and Restore section in settings"
-    },
     "backupCleanup": "إدارة النسخ الاحتياطي",
     "@backupCleanup": {
         "description": "Title for file backup cleanup edit tile"
@@ -941,7 +933,6 @@
     "imageScaleTypeStretch": "التمدد",
     "navigateToPan": "حرِّك الصور الواسعة",
     "pageLayoutSinglePage": "صفحة واحدة",
-    "readerForThisSeries": "القسم الخاص بهذه السلسلة",
     "readerGroupActions": "الإجراءات",
     "showTapZonesOverlay": "إظهار مناطق اللمس",
     "showTapZonesOverlaySubtitle": "عرض مناطق اللمس للتنقل عند فتح القارئ لفترة وجيزة",
@@ -1010,7 +1001,6 @@
     "filterOptionDownloaded": "المنزَّل",
     "filterOptionUnread": "غير مقروءة",
     "filterOptionRead": "إقرا",
-    "filterOptionStarted": "بدأت",
     "filterOptionBookmarked": "المحفوظة",
     "filterOptionFinished": "إنتهى",
     "filterHeaderLibrary": "المكتبة",
@@ -1174,10 +1164,6 @@
     "actionShowEntry": "إظهار الدخول",
     "duplicatedEntries": "الإدخالات المكررة",
     "checkDescription": "التحقق من الوصف",
-    "offlineChaptersScreenTitle": "الفصول المنزَّلة",
-    "offlineChaptersDownloadedSection": "المنزَّل",
-    "offlineChapterRetry": "إعادة المحاولة",
-    "offlineChaptersQueued": "في قائمة الانتظار",
     "offlineRecoveryRead": "إقرا",
     "smoothAutoScroll": "التمرير التلقائي السلس",
     "readerGroupWebtoonViewer": "شريط طويل",

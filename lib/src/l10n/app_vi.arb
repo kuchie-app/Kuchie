@@ -797,10 +797,6 @@
     "@readerModeContinuousHorizontalRTL": {
         "description": "Radio button text for Reader Mode Type - Continuous Horizontal (RTL)"
     },
-    "updateCompleted": "Cập nhật đã hoàn tất",
-    "@updateCompleted": {
-        "description": "Button text to show that extension update is completed"
-    },
     "autoDownload": "Tự động tải xuống",
     "@autoDownload": {
         "description": "Title for Auto-download Section in downloads settings"
@@ -812,10 +808,6 @@
     "automaticallyRefreshMetadataSubtitle": "Kiểm tra bìa và thông tin chi tiết mới khi cập nhật thư viện",
     "@automaticallyRefreshMetadataSubtitle": {
         "description": "Settings sub title text to update Automatically refresh metadata"
-    },
-    "backupAndRestore": "Sao lưu và khôi phục",
-    "@backupAndRestore": {
-        "description": "Title for Backup and Restore section in settings"
     },
     "backupCleanup": "Dọn dẹp sao lưu",
     "@backupCleanup": {
@@ -1103,7 +1095,6 @@
     "imageScaleTypeStretch": "Kéo dãn",
     "navigateToPan": "Xoay ảnh rộng",
     "pageLayoutSinglePage": "Trang đơn",
-    "readerForThisSeries": "Dành cho phần truyện này",
     "readerGroupActions": "Hành động",
     "showTapZonesOverlay": "Hiển thị khu vực nhấn",
     "showTapZonesOverlaySubtitle": "Hiển thị nhanh các vùng chạm khi trình đọc được mở",
@@ -1172,7 +1163,6 @@
     "filterOptionDownloaded": "Đã tải xuống",
     "filterOptionUnread": "Chưa đọc",
     "filterOptionRead": "Đã đọc",
-    "filterOptionStarted": "Đang tiến hành",
     "filterOptionBookmarked": "Đã đánh dấu",
     "filterOptionFinished": "Hoàn thành",
     "filterHeaderLibrary": "Thư viện",
@@ -1315,10 +1305,6 @@
     "actionShowEntry": "Hiển thị truyện",
     "duplicatedEntries": "Mục trùng lặp",
     "checkDescription": "Kiểm tra mô tả",
-    "offlineChaptersScreenTitle": "Các chương đã tải",
-    "offlineChaptersDownloadedSection": "Đã tải xuống",
-    "offlineChapterRetry": "Thử lại",
-    "offlineChaptersQueued": "Xếp hàng",
     "offlineRecoveryRead": "Đã đọc",
     "smoothAutoScroll": "Cuộn tự động mượt mà",
     "readerGroupWebtoonViewer": "Cuộc dọc",

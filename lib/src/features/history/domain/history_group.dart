@@ -42,13 +42,6 @@ abstract class HistoryGroup with _$HistoryGroup {
         );
   }
 
-  String? getLastReadDescription(BuildContext context) {
-    final lastRead = mostRecentReadDate;
-    if (lastRead == null) return null;
-
-    return lastRead.convertToDaysAgo(context);
-  }
-
   String getLocalizedTitle(BuildContext context) {
     if (title == DateGroupKeys.today.value) {
       return context.l10n.today;

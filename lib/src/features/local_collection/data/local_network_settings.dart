@@ -25,6 +25,23 @@ enum LocalUserAgent {
   custom,
 }
 
+/// Who answers the extensions' DNS lookups. Some networks answer blocked
+/// sites with a block page (Indonesia's lamanlabuh.aduankonten.id), so a
+/// source fails with "Failed to connect" while a server elsewhere reads it.
+enum LocalDnsOverHttps {
+  /// The network's own DNS.
+  off(null, 'Off'),
+  cloudflare('https://cloudflare-dns.com/dns-query', 'Cloudflare'),
+  google('https://dns.google/dns-query', 'Google'),
+  adguard('https://dns-unfiltered.adguard.com/dns-query', 'AdGuard'),
+  quad9('https://dns.quad9.net/dns-query', 'Quad9');
+
+  const LocalDnsOverHttps(this.url, this.label);
+
+  final String? url;
+  final String label;
+}
+
 /// Network settings for extensions in the Local collection.
 ///
 /// The runtime reads the `User-Agent` of each request Kuchie sends it and
@@ -56,12 +73,18 @@ class LocalNetworkSettings {
   static const _mutedHostsKey = 'local.cloudflare.mutedHosts';
   static const _userAgentKey = 'local.network.userAgent';
   static const _customUserAgentKey = 'local.network.customUserAgent';
+  static const _dnsKey = 'local.network.dnsOverHttps';
 
   /// When on, extensions get a hidden browser to pass Cloudflare checks, and
   /// Kuchie asks the reader to verify when a check needs a tap.
   final autoBypass = ValueNotifier<bool>(true);
   final userAgent = ValueNotifier<LocalUserAgent>(LocalUserAgent.device);
   final customUserAgent = ValueNotifier<String>('');
+
+  /// On by default: blocked domains otherwise fail on many home networks.
+  final dnsOverHttps = ValueNotifier<LocalDnsOverHttps>(
+    LocalDnsOverHttps.cloudflare,
+  );
 
   /// Sites whose verification prompt the reader turned off.
   final mutedHosts = ValueNotifier<Set<String>>(const {});
@@ -77,6 +100,10 @@ class LocalNetworkSettings {
       orElse: () => LocalUserAgent.device,
     );
     customUserAgent.value = prefs.getString(_customUserAgentKey) ?? '';
+    dnsOverHttps.value = LocalDnsOverHttps.values.firstWhere(
+      (mode) => mode.name == prefs.getString(_dnsKey),
+      orElse: () => LocalDnsOverHttps.cloudflare,
+    );
     mutedHosts.value = Set.unmodifiable(
       prefs.getStringList(_mutedHostsKey) ?? const <String>[],
     );
@@ -103,6 +130,12 @@ class LocalNetworkSettings {
     }
     userAgent.value = mode;
     await prefs.setString(_userAgentKey, mode.name);
+  }
+
+  Future<void> setDnsOverHttps(LocalDnsOverHttps mode) async {
+    await load();
+    dnsOverHttps.value = mode;
+    await (await SharedPreferences.getInstance()).setString(_dnsKey, mode.name);
   }
 
   bool isMuted(String host) => mutedHosts.value.contains(_hostKey(host));
@@ -191,6 +224,8 @@ class LocalNetworkSettings {
     await load();
     return {
       'User-Agent': await effectiveUserAgent(),
+      // The runtime resolves the extensions' hosts through it.
+      'Kuchie-Dns': dnsOverHttps.value.url ?? 'off',
       if (autoBypass.value && Platform.isIOS)
         ...await RemoteWebViewServer.instance.headers(),
     };

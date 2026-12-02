@@ -75,4 +75,33 @@ void main() {
     );
     expect(holds, 1);
   });
+
+  testWidgets('a touch that stops a fling does not tap', (tester) async {
+    await pumpStrip(tester);
+
+    await tester.fling(find.byType(ListView), const Offset(0, -600), 3000);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byType(ListView));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(taps, 0, reason: 'stopping the scroll is not opening the controls');
+
+    // Once the page is still, a tap works again.
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byType(ListView));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(taps, 1);
+  });
+
+  testWidgets('a tap just after scrolling stopped does not tap', (
+    tester,
+  ) async {
+    await pumpStrip(tester);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ListView));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(taps, 0);
+  });
 }

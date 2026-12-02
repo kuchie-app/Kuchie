@@ -41,9 +41,6 @@ class Semaphore {
   int _permits;
   final Queue<Completer<void>> _waiters = Queue<Completer<void>>();
 
-  int get availablePermits => _permits;
-  int get queueLength => _waiters.length;
-
   Future<void> acquire([CancelToken? token]) async {
     token?.throwIfCancelled();
     if (_permits > 0) {

@@ -212,8 +212,12 @@ void main() {
     await tester.pump();
     expect(find.text('Copy the server library'), findsOneWidget);
     expect(find.text('Keep on this iPhone'), findsOneWidget);
-    // Downloads start unticked; the reader unticks extensions.
+    // The reader unticks extensions and keeps downloads on this iPhone.
     await tester.tap(find.text('Extensions'));
+    await tester.pump();
+    expect(find.text('Downloaded chapters'), findsOneWidget);
+    await tester.ensureVisible(find.text('This iPhone'));
+    await tester.tap(find.text('This iPhone'));
     await tester.pump();
     await tester.ensureVisible(find.text('Start sync'));
     await tester.tap(find.text('Start sync'));
@@ -225,7 +229,7 @@ void main() {
     expect(store.keeps(KeepOnIphone.library), isTrue);
     expect(store.keeps(KeepOnIphone.stores), isTrue);
     expect(store.keeps(KeepOnIphone.extensions), isFalse);
-    expect(store.keeps(KeepOnIphone.downloads), isFalse);
+    expect(store.downloadsTarget, DownloadsTarget.iphone);
     // The server's screens wait until the reader leaves the flow.
     expect(store.serverUi, isFalse);
     expect(mirror.started, 1);

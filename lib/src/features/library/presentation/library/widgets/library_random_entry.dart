@@ -5,12 +5,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/enum.dart';
-import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../category/controller/edit_category_controller.dart';
 import '../controller/library_controller.dart';
 import '../controller/library_grouping.dart';
+import '../library_navigation.dart';
 
 VoidCallback randomLibraryEntryAction(BuildContext context, WidgetRef ref) {
   final tabs = DefaultTabController.maybeOf(context);
@@ -69,9 +69,7 @@ VoidCallback randomLibraryEntryAction(BuildContext context, WidgetRef ref) {
       for (final manga in candidates) manga.id: manga,
     }.values.toList();
     if (unique.isEmpty) return;
-    MangaRoute(
-      mangaId: unique[Random().nextInt(unique.length)].id,
-    ).push(context);
+    openLibraryManga(context, unique[Random().nextInt(unique.length)]);
   };
 }
 

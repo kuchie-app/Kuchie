@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +14,9 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
+import '../../../local_collection/data/local_collection_providers.dart';
+import '../../../local_collection/data/local_history_bridge.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/domain/chapter/chapter_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../manga_book/presentation/manga_details/widgets/add_to_library_category.dart';
@@ -23,6 +28,7 @@ import '../../../offline/data/offline_repository.dart';
 import '../../../offline/data/offline_types.dart';
 import '../../domain/history_item.dart';
 import '../history_controller.dart';
+import 'history_item_tile.dart';
 
 Future<void> addHistorySeriesToLibrary(
   WidgetRef ref,
@@ -101,6 +107,10 @@ Future<void> showHistoryActionsSheet({
   required WidgetRef ref,
   required HistoryItemDto item,
 }) {
+  // Local mode: this iPhone's history and pages.
+  if (ref.read(localLibraryActiveProvider)) {
+    return _showLocalHistorySheet(context: context, ref: ref, item: item);
+  }
   final read = item.user.isRead;
   final bookmarked = item.user.isBookmarked;
   final downloaded = item.user.isDownloaded;
@@ -262,6 +272,99 @@ Future<void> showHistoryActionsSheet({
                         refresh: (_) => refreshHistory(ref),
                       ),
                     );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The History sheet in Local mode: the same actions on this iPhone's
+/// catalog.
+Future<void> _showLocalHistorySheet({
+  required BuildContext context,
+  required WidgetRef ref,
+  required HistoryItemDto item,
+}) async {
+  final entry = ref.read(localHistoryIndexProvider).value?.entryFor(item);
+  if (entry == null) return;
+  final actions = ref.read(localLibraryActionsProvider);
+  final services = await ref.read(localCollectionServicesProvider.future);
+  if (!context.mounted) return;
+  final bookmarked = entry.chapter.bookmarked;
+  Future<void> changed() async {
+    actions.changed?.call();
+    ref.invalidate(localHistoryIndexProvider);
+  }
+
+  await showAppBottomSheet<void>(
+    context: context,
+    builder: (sheetContext) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppSheetHeader(title: item.manga.title),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 8),
+            children: [
+              ListTile(
+                leading: const Icon(FluentIcons.play_24_regular),
+                title: Text(context.l10n.resume),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  navigateHistoryItemToReader(context, ref, item);
+                },
+              ),
+              ListTile(
+                leading: const Icon(FluentIcons.book_open_24_regular),
+                title: Text(context.l10n.viewManga),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(MangaRoute(mangaId: item.mangaId).push(context));
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  bookmarked
+                      ? FluentIcons.bookmark_24_filled
+                      : FluentIcons.bookmark_24_regular,
+                ),
+                title: Text(
+                  bookmarked
+                      ? context.l10n.removeBookmark
+                      : context.l10n.bookmark,
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await services.catalog.setChapterMarks(entry.book.id, [
+                    entry.chapter.id,
+                  ], bookmarked: !bookmarked);
+                  await changed();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.done_rounded),
+                title: Text(context.l10n.markAsRead),
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await services.catalog.setChapterMarks(entry.book.id, [
+                    entry.chapter.id,
+                  ], read: true);
+                  await changed();
+                },
+              ),
+              if (actions.removeFromHistory case final remove?)
+                ListTile(
+                  leading: const Icon(FluentIcons.delete_24_regular),
+                  title: Text(context.l10n.delete),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await remove(entry.book.id);
+                    await changed();
                   },
                 ),
             ],

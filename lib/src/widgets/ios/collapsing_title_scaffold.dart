@@ -31,7 +31,12 @@ class CollapsingTitleScaffold extends StatefulWidget {
     required this.actions,
     required this.body,
     this.onRefresh,
+    this.barSearch,
   });
+
+  /// Replaces the bar's back button, small title and actions while set: a
+  /// search field across the bar, within the page margins.
+  final Widget? barSearch;
 
   final Future<void> Function()? onRefresh;
 
@@ -159,63 +164,69 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                 0.0,
                 1.0,
               );
-          return detailNavigationBar(
-            context,
-            (leading) => AppBar(
-              leading: leading,
-              centerTitle: true,
-              elevation: 0,
-              scrolledUnderElevation: 0,
-              surfaceTintColor: Colors.transparent,
-              backgroundColor: glass
-                  ? Colors.transparent
-                  : Color.lerp(surface.withValues(alpha: 0), surface, covered),
-              flexibleSpace: glass
-                  ? IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            // Light scrim only, for the status bar and title;
-                            // the covers stay visible behind the bar.
-                            colors: [
-                              OnImage.shadow.withValues(alpha: .35 * covered),
-                              OnImage.shadow.withValues(alpha: 0),
-                            ],
-                          ),
+          AppBar bar(Widget? leading) => AppBar(
+            leading: widget.barSearch == null ? leading : null,
+            automaticallyImplyLeading: widget.barSearch == null,
+            centerTitle: widget.barSearch == null,
+            titleSpacing: widget.barSearch == null ? null : 16,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            surfaceTintColor: Colors.transparent,
+            backgroundColor: glass
+                ? Colors.transparent
+                : Color.lerp(surface.withValues(alpha: 0), surface, covered),
+            flexibleSpace: glass
+                ? IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          // Light scrim only, for the status bar and title;
+                          // the covers stay visible behind the bar.
+                          colors: [
+                            OnImage.shadow.withValues(alpha: .35 * covered),
+                            OnImage.shadow.withValues(alpha: 0),
+                          ],
                         ),
-                      ),
-                    )
-                  : null,
-              title: Opacity(
-                opacity: titleOpacity,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (widget.subtitle case final subtitle?)
+                  )
+                : null,
+            title:
+                widget.barSearch ??
+                Opacity(
+                  opacity: titleOpacity,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        subtitle,
+                        widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                  ],
+                      if (widget.subtitle case final subtitle?)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              actions: widget.actions,
-            ),
+            actions: widget.barSearch == null ? widget.actions : null,
           );
+          // The search replaces the back button too, so no glass button is
+          // laid over it.
+          return widget.barSearch != null
+              ? bar(null)
+              : detailNavigationBar(context, bar);
         },
       ),
     );

@@ -1,4 +1,3 @@
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -13,12 +12,6 @@ abstract class AppUtils {
     return keys.isControlPressed ||
         keys.isMetaPressed ||
         keys.isShiftPressed;
-  }
-
-  static String? getPanFromGst(String gst) {
-    return gst.isBlank || gst.length < 10
-        ? null
-        : gst.substring(2, min(12, gst.length)).toUpperCase();
   }
 
   static Widget wrapOn(Widget Function(Widget)? wrapper, Widget child) {
@@ -40,17 +33,6 @@ abstract class AppUtils {
     return elseWrap?.call(child) ?? child;
   }
 
-  static T? wrapIf<T, U>({
-    bool? condition,
-    required U? child,
-    T? Function(U?)? wrap,
-  }) {
-    if (wrap != null && condition.ifNull()) {
-      return wrap(child);
-    }
-    return null;
-  }
-
   static T? returnIf<T>(
     bool? condition,
     T? value, [
@@ -60,16 +42,6 @@ abstract class AppUtils {
       return value;
     }
     return elseValue;
-  }
-
-  static String stringCompose(
-      List<String Function(Object)> composeList, String param) {
-    String resultParam = param;
-    final reversedList = composeList.reversed;
-    for (final f in reversedList) {
-      resultParam = f(resultParam);
-    }
-    return resultParam;
   }
 
   static Future<T?> guard<T>(

@@ -20,6 +20,7 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../account/data/account_providers.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
 import '../../../domain/source/source_model.dart';
@@ -279,7 +280,10 @@ class _DialogActions extends StatelessWidget {
       if (!await confirmAction(
             context,
             title: context.l10n.uninstall,
-            message: context.l10n.confirmUninstallMessage,
+            message: extensionUninstallMessage(
+              context,
+              context.l10n.confirmUninstallMessage,
+            ),
             action: context.l10n.uninstall,
           ) ||
           !context.mounted) {

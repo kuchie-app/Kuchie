@@ -9,8 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../utils/theme/brand.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter/chapter_resume.dart';
 import '../../../domain/manga/manga_model.dart';
 
 class ChapterGridTile extends StatelessWidget {
@@ -53,6 +53,7 @@ class ChapterGridTile extends StatelessWidget {
       isBookmarked: chapter.user.isBookmarked.ifNull(),
       isDownloaded: chapter.user.isDownloaded.ifNull(),
       lastPageRead: lastPage,
+      pageCount: chapter.pageCount,
       isSelected: isSelected,
       onLongPressAt: onLongPressAt,
       onSecondaryTapDown: (position) {
@@ -95,6 +96,7 @@ class ChapterGridTileView extends StatelessWidget {
     required this.isBookmarked,
     required this.isDownloaded,
     required this.lastPageRead,
+    this.pageCount = 0,
     required this.isSelected,
     required this.onTap,
     required this.onLongPress,
@@ -111,6 +113,9 @@ class ChapterGridTileView extends StatelessWidget {
 
   /// Zero-based page the reader stopped on; 0 means not started.
   final int lastPageRead;
+
+  /// Pages in the chapter, when known; 0 when not.
+  final int pageCount;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -132,7 +137,15 @@ class ChapterGridTileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
-    final inProgress = !isRead && lastPageRead != 0;
+    // Read chapters keep their look and only show the page of a re-read.
+    final showsPage =
+        chapterResumePage(
+          isRead: isRead,
+          lastPageRead: lastPageRead,
+          pageCount: pageCount,
+        ) !=
+        null;
+    final inProgress = !isRead && showsPage;
 
     final Color background;
     final Color textColor;
@@ -184,13 +197,13 @@ class ChapterGridTileView extends StatelessWidget {
                 color: isRead ? cs.outline : cs.primary,
               ),
             ),
-          if (inProgress)
+          if (showsPage)
             Positioned(
               bottom: 3,
               child: Text(
                 context.l10n.page(lastPageRead + 1),
                 style: TextStyle(
-                  color: cs.secondary,
+                  color: isRead ? cs.outline : cs.primary,
                   fontSize: 8,
                   fontWeight: FontWeight.w700,
                 ),
@@ -204,7 +217,7 @@ class ChapterGridTileView extends StatelessWidget {
                 height: 6,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: BrandColors.of(context).gradient,
+                  color: cs.primary,
                 ),
               ),
             ),
@@ -215,7 +228,7 @@ class ChapterGridTileView extends StatelessWidget {
     if (inProgress && !isSelected) {
       tile = Container(
         decoration: BoxDecoration(
-          gradient: BrandColors.of(context).gradient,
+          color: cs.primary,
           borderRadius: BorderRadius.circular(13.5),
           boxShadow: [
             BoxShadow(

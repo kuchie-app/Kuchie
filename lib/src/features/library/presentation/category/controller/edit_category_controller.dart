@@ -10,6 +10,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/network/graphql_errors.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/server_reachability.dart';
@@ -26,6 +27,10 @@ part 'edit_category_controller.g.dart';
 class CategoryController extends _$CategoryController {
   @override
   Future<List<CategoryDto>?> build() async {
+    // Local mode: this iPhone's categories, in the same shape.
+    if (ref.watch(localLibraryActiveProvider)) {
+      return (await ref.watch(localLibraryIndexProvider.future)).categories;
+    }
     // Capture dependencies before awaiting: this provider may auto-dispose mid-build.
     final offlineDb = ref.watch(offlineReadDatabaseProvider);
     final viewOffline =
@@ -219,7 +224,7 @@ AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {
 @riverpod
 AsyncValue<List<CategoryDto>?> libraryShownCategoryList(Ref ref) {
   final base = ref.watch(visibleCategoryListProvider);
-  if (ref.watch(showEmptyCategoriesSearchProvider).ifNull(false)) return base;
+  if (ref.watch(showEmptyCategoriesSearchProvider).ifNull(true)) return base;
   final searching =
       (ref.watch(libraryQueryDebouncedProvider)?.trim()).isNotBlank;
   if (!searching &&
@@ -234,19 +239,17 @@ AsyncValue<List<CategoryDto>?> libraryShownCategoryList(Ref ref) {
       : ref.watch(libraryActiveCategoryProvider);
   return base.copyWithData((list) {
     if (list.isBlank) return list;
-    final shown = list!
-        .where((category) {
-          if (activeId != null && category.id == activeId) return true;
-          final filtered = ref
-              .watch(
-                categoryMangaListWithQueryAndFilterProvider(
-                  categoryId: category.id,
-                ),
-              )
-              .value;
-          return filtered == null || filtered.isNotEmpty;
-        })
-        .toList();
+    final shown = list!.where((category) {
+      if (activeId != null && category.id == activeId) return true;
+      final filtered = ref
+          .watch(
+            categoryMangaListWithQueryAndFilterProvider(
+              categoryId: category.id,
+            ),
+          )
+          .value;
+      return filtered == null || filtered.isNotEmpty;
+    }).toList();
     if (shown.isNotEmpty) return shown;
     final defaultId = ref.watch(settledDefaultCategoryIdProvider);
     final fallback = list.where((category) => category.id == defaultId);

@@ -55,9 +55,13 @@ class SyncHeroCard extends StatelessWidget {
     this.celebrate = false,
     this.now,
     this.cta,
+    this.downloadsAt,
   });
 
   final SyncScene scene;
+
+  /// Where downloads are kept, replacing the method's own note.
+  final SyncCopy? downloadsAt;
 
   /// Replaces the scene's own action, such as Turn sync on while paused.
   final SyncCta? cta;
@@ -156,7 +160,15 @@ class SyncHeroCard extends StatelessWidget {
                   ),
                   _StepDots(step: explainer.step!, onStep: explainer.goTo),
                 ] else ...[
-                  _Legend(items: shown.method.legend),
+                  _Legend(
+                    items: switch (downloadsAt) {
+                      final where? => legendWithDownloadsAt(
+                        shown.method.legend,
+                        where,
+                      ),
+                      null => shown.method.legend,
+                    },
+                  ),
                   const SizedBox(height: 12),
                   Padding(
                     padding: EdgeInsets.only(right: kiri == null ? 0 : 84),

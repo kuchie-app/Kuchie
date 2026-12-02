@@ -16,6 +16,8 @@ import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../account/data/account_providers.dart';
+import '../../../sync/controller/save_to_iphone.dart';
+import '../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import 'chapter_bulk_actions.dart';
@@ -131,6 +133,17 @@ class MultiChaptersActionsBottomAppBar extends HookConsumerWidget {
                 refresh: refresh,
               ),
       ),
+      if (ref.watch(saveToIphoneAvailableProvider))
+        IconButton(
+          tooltip: saveToIphoneLabel(context),
+          icon: const Icon(saveToIphoneIcon),
+          onPressed: selected.isEmpty
+              ? null
+              : () async {
+                  await saveChaptersToIphone(context, ref, selected);
+                  await refresh(false);
+                },
+        ),
       IconButton(
         tooltip: context.l10n.delete,
         icon: const Icon(FluentIcons.delete_24_regular),

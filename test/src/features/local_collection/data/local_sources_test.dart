@@ -1163,7 +1163,9 @@ void main() {
         page: 2,
       );
       expect(requests.last.url.queryParameters['q'], 'The Villain');
-      expect(requests.last.url.queryParameters['page'], '2');
+      expect(requests.last.url.host, 'api.shinigami.io');
+      expect(requests.last.url.queryParameters['offset'], '30');
+      expect(requests.last.url.queryParameters['limit'], '30');
       final manga = search.items.first;
       expect(manga.title, 'The Villain Wants to Live');
       expect(manga.description, 'QA synopsis');

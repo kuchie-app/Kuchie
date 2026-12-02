@@ -10,14 +10,6 @@ dynamic fileToJson(MultipartFile data) {
   return data;
 }
 
-dynamic dateTimeToJson(DateTime data) {
-  return data.millisecondsSinceEpoch ~/ 1000;
-}
-
-DateTime dateTimeFromJson(dynamic data) {
-  return DateTime.fromMillisecondsSinceEpoch((data as int) * 1000);
-}
-
 dynamic longStringToJson(String data) {
   return data;
 }

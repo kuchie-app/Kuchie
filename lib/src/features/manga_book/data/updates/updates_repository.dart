@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../../domain/manga/manga_model.dart';
@@ -39,31 +40,31 @@ typedef UpdatesPage = ({List<ChapterWithMangaDto> nodes, bool hasNextPage});
 Input$BooleanFilterInput? _equals(bool? value) =>
     value == null ? null : Input$BooleanFilterInput(equalTo: value);
 
-Input$ChapterFilterInput updatesFilterInput(UpdatesFilter filter) =>
-    Input$ChapterFilterInput(
-      inLibrary: Input$BooleanFilterInput(equalTo: true),
-      isDownloaded: _equals(filter.downloaded),
-      isRead: filter.unread == null ? null : _equals(!filter.unread!),
-      isBookmarked: _equals(filter.bookmarked),
-      // Finished chapters count as neither started nor not-started (updatesView.sq).
-      and: filter.started == null
-          ? null
-          : [
-              Input$ChapterFilterInput(isRead: _equals(false)),
-              Input$ChapterFilterInput(
-                lastPageRead: filter.started!
-                    ? Input$IntFilterInput(greaterThan: 0)
-                    : Input$IntFilterInput(equalTo: 0),
-              ),
-            ],
-    );
+Input$ChapterFilterInput updatesFilterInput(
+  UpdatesFilter filter,
+) => Input$ChapterFilterInput(
+  inLibrary: Input$BooleanFilterInput(equalTo: true),
+  isDownloaded: _equals(filter.downloaded),
+  isRead: filter.unread == null ? null : _equals(!filter.unread!),
+  isBookmarked: _equals(filter.bookmarked),
+  // Finished chapters count as neither started nor not-started (updatesView.sq).
+  and: filter.started == null
+      ? null
+      : [
+          Input$ChapterFilterInput(isRead: _equals(false)),
+          Input$ChapterFilterInput(
+            lastPageRead: filter.started!
+                ? Input$IntFilterInput(greaterThan: 0)
+                : Input$IntFilterInput(equalTo: 0),
+          ),
+        ],
+);
 
 class UpdatesRepository {
   const UpdatesRepository(this.client, this.subscriptionClient);
 
   final GraphQLClient client;
   final GraphQLClient subscriptionClient;
-
 
   /// Fetch one extra row to detect another page without the server cost of COUNT/pageInfo.
   Future<UpdatesPage?> getRecentChaptersPage({
@@ -77,28 +78,27 @@ class UpdatesRepository {
   Future<ChapterPageWithMangaDto?> _getRecentChaptersWindow(
     int pageNo,
     UpdatesFilter filter,
-  ) =>
-      client
-          .query$GetChapterWithMangaPage(
-            Options$Query$GetChapterWithMangaPage(
-              variables: Variables$Query$GetChapterWithMangaPage(
-                filter: updatesFilterInput(filter),
-                first: updatesPageSize + 1,
-                offset: pageNo * updatesPageSize,
-                order: [
-                  Input$ChapterOrderInput(
-                    by: Enum$ChapterOrderBy.FETCHED_AT,
-                    byType: Enum$SortOrder.DESC,
-                  ),
-                  Input$ChapterOrderInput(
-                    by: Enum$ChapterOrderBy.SOURCE_ORDER,
-                    byType: Enum$SortOrder.DESC,
-                  ),
-                ],
+  ) => client
+      .query$GetChapterWithMangaPage(
+        Options$Query$GetChapterWithMangaPage(
+          variables: Variables$Query$GetChapterWithMangaPage(
+            filter: updatesFilterInput(filter),
+            first: updatesPageSize + 1,
+            offset: pageNo * updatesPageSize,
+            order: [
+              Input$ChapterOrderInput(
+                by: Enum$ChapterOrderBy.FETCHED_AT,
+                byType: Enum$SortOrder.DESC,
               ),
-            ),
-          )
-          .getData((data) => data.chapters);
+              Input$ChapterOrderInput(
+                by: Enum$ChapterOrderBy.SOURCE_ORDER,
+                byType: Enum$SortOrder.DESC,
+              ),
+            ],
+          ),
+        ),
+      )
+      .getData((data) => data.chapters);
 
   Future<List<ChapterWithMangaDto>> getChaptersInRange({
     required DateTime start,
@@ -142,9 +142,7 @@ class UpdatesRepository {
     }
   }
 
-  Future<void> fetchUpdates({
-    int? categoryId,
-  }) async {
+  Future<void> fetchUpdates({int? categoryId}) async {
     if (categoryId != null) {
       await client.mutate$UpdateCategoryMangas(
         Options$Mutation$UpdateCategoryMangas(
@@ -165,12 +163,12 @@ class UpdatesRepository {
   }
 
   Future<void> stopUpdates() => client.mutate$StopCategoryUpdate(
-        Options$Mutation$StopCategoryUpdate(
-          variables: Variables$Mutation$StopCategoryUpdate(
-            input: Input$UpdateStopInput(),
-          ),
-        ),
-      );
+    Options$Mutation$StopCategoryUpdate(
+      variables: Variables$Mutation$StopCategoryUpdate(
+        input: Input$UpdateStopInput(),
+      ),
+    ),
+  );
 
   Future<UpdateProgressDto?> updateProgress() async => client
       .query$UpdateProgress(Options$Query$UpdateProgress())
@@ -187,10 +185,12 @@ class UpdatesRepository {
               ),
             ),
           )
-          .getData((data) => [
-                for (final update in data.libraryUpdateStatus.mangaUpdates)
-                  if (update.status == Enum$MangaJobStatus.FAILED) update.manga,
-              ])) ??
+          .getData(
+            (data) => [
+              for (final update in data.libraryUpdateStatus.mangaUpdates)
+                if (update.status == Enum$MangaJobStatus.FAILED) update.manga,
+            ],
+          )) ??
       const [];
 
   Future<int?> failedUpdateCount() async => client
@@ -218,8 +218,9 @@ class UpdatesRepository {
 
 @riverpod
 UpdatesRepository updatesRepository(Ref ref) => UpdatesRepository(
-    ref.watch(graphQlClientProvider),
-    ref.watch(graphQlSubscriptionClientProvider));
+  ref.watch(graphQlClientProvider),
+  ref.watch(graphQlSubscriptionClientProvider),
+);
 
 /// One-shot fallback when [updateProgressSocketProvider] has not delivered data.
 @riverpod
@@ -237,11 +238,15 @@ Stream<UpdateProgressDto?> updateProgressSocket(Ref ref) =>
 
 /// Emits running-state changes from the progress socket, ignoring count-only ticks.
 @riverpod
-AsyncValue<bool?> updateRunningSocket(Ref ref) => ref.watch(
-  updateProgressSocketProvider.select(
-    (progress) => progress.whenData((value) => value?.isRunning),
-  ),
-);
+AsyncValue<bool?> updateRunningSocket(Ref ref) =>
+    // No server to listen to in Local mode.
+    ref.watch(localLibraryActiveProvider)
+    ? const AsyncData(null)
+    : ref.watch(
+        updateProgressSocketProvider.select(
+          (progress) => progress.whenData((value) => value?.isRunning),
+        ),
+      );
 
 @riverpod
 Future<List<MangaDto>> failedUpdates(Ref ref) =>

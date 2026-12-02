@@ -65,11 +65,6 @@ void main() {
       );
       _expectRatio(s.error, s.surface, 4.5, 'error/surface');
       _expectRatio(s.outline, s.surface, 3.0, 'outline/surface');
-
-      final onAccent = tokens.onAccent!;
-      for (final stop in tokens.grad!.colors) {
-        _expectRatio(onAccent, stop, 4.5, 'onAccent/$stop (grad stop)');
-      }
     });
   }
 

@@ -94,7 +94,7 @@ class LocalDownloadQueue extends ValueNotifier<List<LocalDownload>> {
   final http.Client Function() _clientFactory;
   final ResolveLocalDownload? _resolveRuntimeChapter;
 
-  /// The sync server, asked first for pages: Save for offline takes a
+  /// The sync server, asked first for pages: Save to iPhone takes a
   /// chapter the server has from there (design 3.6). Set while sync is on.
   ServerChapterPages? serverPages;
   final ValueNotifier<int> completed = ValueNotifier(0);

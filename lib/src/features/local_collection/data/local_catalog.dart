@@ -16,6 +16,7 @@ import 'package:uuid/uuid.dart';
 import '../../sync/domain/sync_change.dart';
 import '../../sync/domain/sync_records.dart'
     show ChapterState, SeriesMeta, categoryKey;
+import 'local_cover_thumbnail.dart';
 
 const _maxPages = 4000;
 const _maxPageBytes = 64 * 1024 * 1024;
@@ -133,6 +134,14 @@ class LocalSeries {
   /// A cover the user picked; shown before the source cover and pages.
   final File? customCover;
 }
+
+/// A series' rating, tags and bookmarked chapters, for the library.
+typedef LocalLibraryDetails = ({
+  int rating,
+  List<String> tags,
+  int bookmarks,
+  Set<String> readChapters,
+});
 
 /// Read and bookmark state for a chapter, saved on this iPhone or not.
 typedef LocalChapterMarks = ({bool read, bool bookmarked});
@@ -359,6 +368,31 @@ class LocalCatalog {
 
   /// Deletes every kept source cover; History and the library fall back to
   /// the source link or the first saved page.
+  /// Whether the kept source cover of [seriesId] is an image file; false
+  /// when it is missing or a page kept by mistake.
+  Future<bool> keptCoverIsImage(String seriesId) async {
+    RandomAccessFile? file;
+    try {
+      file = await sourceCoverFile(seriesId).open();
+      return looksLikeImage(await file.read(16));
+    } on FileSystemException {
+      return false;
+    } finally {
+      await file?.close();
+    }
+  }
+
+  /// Forgets the kept source cover of [seriesId].
+  Future<void> removeSourceCover(String seriesId) async {
+    final file = sourceCoverFile(seriesId);
+    _keptCovers?.remove(p.basename(file.path));
+    try {
+      await file.delete();
+    } on FileSystemException {
+      // Already gone.
+    }
+  }
+
   Future<void> clearSourceCovers() async {
     try {
       _keptCovers?.clear();
@@ -371,12 +405,15 @@ class LocalCatalog {
   }
 
   Future<void> saveSourceCover(String seriesId, Uint8List bytes) async {
-    if (bytes.isEmpty || bytes.length > _maxCoverBytes) return;
+    // A site's error or Cloudflare page is no cover.
+    if (bytes.length > _maxCoverBytes || !looksLikeImage(bytes)) return;
     final target = sourceCoverFile(seriesId);
     await target.parent.create(recursive: true);
     final partial = File('${target.path}.partial');
     await partial.writeAsBytes(bytes, flush: true);
     await partial.rename(target.path);
+    // Lists draw covers small; keep no more than they need.
+    await shrinkCoverFile(target);
     (_keptCovers ??= {}).add(p.basename(target.path));
     _keptCoverAdded.add(null);
   }
@@ -981,20 +1018,6 @@ class LocalCatalog {
     return [for (final row in rows) _remoteRead(row)];
   });
 
-  /// The chapter of [seriesId] last read online, if any.
-  Future<LocalRemoteRead?> lastRemoteRead(String seriesId) =>
-      _metadata.run(() async {
-        final db = await _database;
-        final row = await db
-            .customSelect(
-              'SELECT * FROM remote_history WHERE series_id = ? '
-              'ORDER BY last_read_at DESC LIMIT 1',
-              variables: [Variable.withString(seriesId)],
-            )
-            .getSingleOrNull();
-        return row == null ? null : _remoteRead(row);
-      });
-
   LocalRemoteRead _remoteRead(QueryRow row) => LocalRemoteRead(
     seriesId: row.read<String>('series_id'),
     seriesTitle: row.read<String>('series_title'),
@@ -1082,6 +1105,53 @@ class LocalCatalog {
       });
 
   /// Saved chapters report their own bookmark; marks cover the rest.
+  /// Rating, tags, bookmark count and chapters marked read of every
+  /// series, for the library's filters and sorting.
+  Future<Map<String, LocalLibraryDetails>>
+  libraryDetails() => _metadata.run(() async {
+    final db = await _database;
+    final ratings = <String, int>{};
+    final tags = <String, List<String>>{};
+    for (final row
+        in await db
+            .customSelect('SELECT series_id, rating, tags FROM series_meta')
+            .get()) {
+      final id = row.read<String>('series_id');
+      ratings[id] = row.read<int>('rating');
+      tags[id] = _decodeTags(row.read<String>('tags'));
+    }
+    final bookmarks = <String, int>{};
+    for (final row
+        in await db
+            .customSelect(
+              'SELECT series_id, COUNT(*) AS n FROM chapter_marks '
+              'WHERE bookmarked = 1 GROUP BY series_id',
+            )
+            .get()) {
+      bookmarks[row.read<String>('series_id')] = row.read<int>('n');
+    }
+    final read = <String, Set<String>>{};
+    for (final row
+        in await db
+            .customSelect(
+              'SELECT series_id, chapter_id FROM chapter_marks WHERE read = 1',
+            )
+            .get()) {
+      (read[row.read<String>('series_id')] ??= {}).add(
+        row.read<String>('chapter_id'),
+      );
+    }
+    return {
+      for (final id in {...ratings.keys, ...bookmarks.keys, ...read.keys})
+        id: (
+          rating: ratings[id] ?? 0,
+          tags: tags[id] ?? const <String>[],
+          bookmarks: bookmarks[id] ?? 0,
+          readChapters: read[id] ?? const <String>{},
+        ),
+    };
+  });
+
   Future<Map<String, LocalChapterMarks>> chapterMarks(
     String seriesId,
   ) => _metadata.run(() async {
@@ -1581,6 +1651,70 @@ class LocalCatalog {
         });
       });
 
+  /// Turns a series sync stood in for while only its server read it into
+  /// the regular series [seriesId] of [source], once its extension is here:
+  /// the library flag, categories, marks, History and meta move along. An
+  /// existing [seriesId] keeps what it has. Nothing goes to the outbox.
+  Future<void> adoptSyncPlaceholder(
+    String placeholderId, {
+    required String seriesId,
+    required LocalSeriesSource source,
+  }) => _metadata.run(() async {
+    final db = await _database;
+    final encoded = _encodeSeriesSource(source);
+    await db.transaction(() async {
+      await db.customStatement(
+        '''
+        INSERT INTO series (id, title, source, in_library)
+        SELECT ?, title, ?, in_library FROM series WHERE id = ?
+        ON CONFLICT(id) DO UPDATE SET
+          in_library = MAX(
+            COALESCE(series.in_library, 0),
+            COALESCE(excluded.in_library, 0)
+          ),
+          source = excluded.source
+        ''',
+        [seriesId, encoded, placeholderId],
+      );
+      for (final table in const [
+        'series_categories',
+        'chapter_marks',
+        'series_meta',
+        'chapters',
+      ]) {
+        await db.customStatement(
+          'UPDATE OR IGNORE $table SET series_id = ? WHERE series_id = ?',
+          [seriesId, placeholderId],
+        );
+        await db.customStatement('DELETE FROM $table WHERE series_id = ?', [
+          placeholderId,
+        ]);
+      }
+      await db.customStatement(
+        'UPDATE OR IGNORE remote_history SET series_id = ?, source = ? '
+        'WHERE series_id = ?',
+        [seriesId, encoded, placeholderId],
+      );
+      await db.customStatement(
+        'DELETE FROM remote_history WHERE series_id = ?',
+        [placeholderId],
+      );
+      await db.customStatement('DELETE FROM series WHERE id = ?', [
+        placeholderId,
+      ]);
+    });
+    // The server's cover, kept under the placeholder.
+    final from = sourceCoverFile(placeholderId);
+    final to = sourceCoverFile(seriesId);
+    if (await from.exists() && !await to.exists()) {
+      await to.parent.create(recursive: true);
+      await from.rename(to.path);
+      (_keptCovers ??= {})
+        ..remove(p.basename(from.path))
+        ..add(p.basename(to.path));
+    }
+  });
+
   /// Exports library, category and reading metadata. Page files stay on the device.
   Future<void> exportMetadata(File destination) async {
     final contents = await _metadata.run(() async {
@@ -1763,6 +1897,71 @@ class LocalCatalog {
       return (restored: restored, skipped: backup.chapters.length - restored);
     });
   }
+
+  /// Deletes what the reader chose in Delete data, for a fresh start with
+  /// sync off. [library]: the Library, categories, History, reading
+  /// progress, marks, ratings, tags, notes, custom covers and sync's
+  /// records. [downloads]: every saved and imported chapter. Series that
+  /// keep neither go entirely.
+  Future<void> erase({required bool library, required bool downloads}) =>
+      _metadata.run(() async {
+        if (!library && !downloads) return;
+        final db = await _database;
+        await db.transaction(() async {
+          if (downloads) await db.customStatement('DELETE FROM chapters');
+          if (library) {
+            for (final table in const [
+              'series_categories',
+              'categories',
+              'remote_history',
+              'series_meta',
+              'chapter_marks',
+              'sync_changes',
+              'sync_links',
+              'sync_base',
+              'sync_transfers',
+            ]) {
+              await db.customStatement('DELETE FROM $table');
+            }
+            await db.customStatement(
+              'UPDATE chapters SET progress = 0, bookmarked = 0, '
+              'last_read_at = NULL',
+            );
+            await db.customStatement('UPDATE series SET in_library = 0');
+          }
+          await db.customStatement(
+            'DELETE FROM series WHERE (in_library IS NULL OR in_library = 0) '
+            'AND NOT EXISTS '
+            '(SELECT 1 FROM chapters WHERE chapters.series_id = series.id)',
+          );
+        });
+        Future<void> empty(Directory folder) async {
+          try {
+            if (await folder.exists()) await folder.delete(recursive: true);
+            await folder.create(recursive: true);
+          } on FileSystemException {
+            // A file in use goes on the next erase.
+          }
+        }
+
+        if (downloads) {
+          await empty(_pages);
+          await empty(_downloads);
+          await empty(_imports);
+        }
+        if (library) {
+          // Custom covers; kept source covers stay for Covers and cache.
+          try {
+            if (await _covers.exists()) {
+              await for (final entry in _covers.list()) {
+                if (entry is File) await entry.delete();
+              }
+            }
+          } on FileSystemException {
+            // Left over covers are never shown without their series.
+          }
+        }
+      });
 
   Future<void> removeChapter(String seriesId, String chapterId) {
     final id = _downloadId(seriesId, chapterId);
@@ -2191,6 +2390,25 @@ class _SerialOperations {
 
 const _maxNotesLength = 20000;
 const _maxCoverBytes = 20 * 1024 * 1024;
+
+/// Whether [bytes] start like an image Flutter can show: JPEG, PNG, GIF,
+/// WebP, BMP, or AVIF/HEIC.
+bool looksLikeImage(List<int> bytes) {
+  bool at(int offset, List<int> magic) {
+    if (bytes.length < offset + magic.length) return false;
+    for (var i = 0; i < magic.length; i++) {
+      if (bytes[offset + i] != magic[i]) return false;
+    }
+    return true;
+  }
+
+  return at(0, const [0xFF, 0xD8, 0xFF]) ||
+      at(0, const [0x89, 0x50, 0x4E, 0x47]) ||
+      at(0, 'GIF8'.codeUnits) ||
+      (at(0, 'RIFF'.codeUnits) && at(8, 'WEBP'.codeUnits)) ||
+      at(0, 'BM'.codeUnits) ||
+      at(4, 'ftyp'.codeUnits);
+}
 
 String _coverExtension(String path) {
   final extension = p.extension(path).toLowerCase();

@@ -107,7 +107,8 @@ AsyncValue<Map<String, List<Extension>>> extensionMapFilteredAndQueried(
   );
 }
 
-@riverpod
+// Kept while Browse's other tabs show: one search filters all three.
+@Riverpod(keepAlive: true)
 class ExtensionQuery extends _$ExtensionQuery with StateProviderMixin<String?> {
   @override
   String? build() => null;

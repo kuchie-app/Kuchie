@@ -27,6 +27,8 @@ import '../../../history/presentation/history_controller.dart';
 import '../../../library/domain/library_search_query.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../library/presentation/library/library_navigation.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/search/settings_search_registry.dart';
@@ -288,6 +290,12 @@ class PhoneSearchOverlay extends HookConsumerWidget {
     void submit() {
       final q = controller.text;
       if (q.trim().isEmpty) return;
+      // Local mode has no server to search beyond this page.
+      if (ref.read(localLibraryActiveProvider) &&
+          origin != PhoneSearchOrigin.plain) {
+        applyPage();
+        return;
+      }
       if (origin != PhoneSearchOrigin.plain &&
           _hasPageMatches(ref, origin, q)) {
         applyPage();
@@ -510,6 +518,17 @@ class _PhoneSearchResults extends ConsumerWidget {
     final cs = context.colorScheme;
     final hasQuery = query.trim().isNotEmpty;
     if (!hasQuery) return const SizedBox.shrink();
+    // Local mode searches this iPhone's library; the rest is the server's.
+    final local = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localLibraryIndexProvider).value
+        : null;
+    final covers = local == null ? null : ref.watch(localLibraryCoversProvider);
+    void openHit(MangaDto manga) => local != null
+        ? onLeave(() => openLibraryManga(context, manga))
+        : onLeave(
+            () =>
+                pushDetailPage(context, MangaRoute(mangaId: manga.id).location),
+          );
     final libraryHits = ref.watch(unifiedLibraryResultsForProvider(query));
     final libraryTotal = ref.watch(unifiedLibraryResultCountForProvider(query));
     final historyMatches = origin == PhoneSearchOrigin.history
@@ -692,12 +711,8 @@ class _PhoneSearchResults extends ConsumerWidget {
                   fallbackThumbnailUrl: m.thumbnailUrl,
                   coverVersion: m.coverVersion,
                   fallbackCoverVersion: m.thumbnailUrlLastFetched,
-                  onTap: () => onLeave(
-                    () => pushDetailPage(
-                      context,
-                      MangaRoute(mangaId: m.id).location,
-                    ),
-                  ),
+                  image: covers?.of(m.id),
+                  onTap: () => openHit(m),
                 );
               },
             )
@@ -726,16 +741,11 @@ class _PhoneSearchResults extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: context.textTheme.bodySmall,
                 ),
-                onTap: () => onLeave(
-                  () => pushDetailPage(
-                    context,
-                    MangaRoute(mangaId: m.id).location,
-                  ),
-                ),
+                onTap: () => openHit(m),
               ),
           ],
         ],
-        if (hasQuery && goToHits.isNotEmpty) ...[
+        if (local == null && hasQuery && goToHits.isNotEmpty) ...[
           SearchSectionHeader(l.unifiedSearchGoToSection),
           for (final t in goToHits)
             ListTile(
@@ -752,7 +762,7 @@ class _PhoneSearchResults extends ConsumerWidget {
               onTap: () => onLeave(() => t.navigate(context)),
             ),
         ],
-        if (hasQuery && settingsHits.isNotEmpty) ...[
+        if (local == null && hasQuery && settingsHits.isNotEmpty) ...[
           SearchSectionHeader(l.settings),
           for (final e in settingsHits)
             SettingsSearchResultRow(
@@ -761,7 +771,7 @@ class _PhoneSearchResults extends ConsumerWidget {
               onTap: () => onLeave(() => e.open(context)),
             ),
         ],
-        if (plainQuery.isNotEmpty) ...[
+        if (local == null && plainQuery.isNotEmpty) ...[
           const Divider(height: 1),
           ListTile(
             leading: const Icon(FluentIcons.globe_search_24_regular),
@@ -783,9 +793,13 @@ class _PhoneLibraryCoverCard extends StatelessWidget {
     required this.onTap,
     this.coverVersion,
     this.fallbackCoverVersion,
+    this.image,
   });
 
   final String title;
+
+  /// A cover from this iPhone, drawn instead of the server's.
+  final ImageProvider? image;
   final String? thumbnailUrl;
   final String? fallbackThumbnailUrl;
   final String? coverVersion;
@@ -804,13 +818,29 @@ class _PhoneLibraryCoverCard extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: ServerImage(
-              imageUrl: thumbnailUrl ?? '',
-              fallbackImageUrl: fallbackThumbnailUrl,
-              coverVersion: coverVersion,
-              fallbackCoverVersion: fallbackCoverVersion,
-              size: const Size(110, 165),
-            ),
+            child: image != null
+                ? Image(
+                    image: ResizeImage.resizeIfNeeded(
+                      (110 * MediaQuery.devicePixelRatioOf(context)).round(),
+                      null,
+                      image!,
+                    ),
+                    width: 110,
+                    height: 165,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox(
+                      width: 110,
+                      height: 165,
+                      child: Icon(Icons.book_outlined),
+                    ),
+                  )
+                : ServerImage(
+                    imageUrl: thumbnailUrl ?? '',
+                    fallbackImageUrl: fallbackThumbnailUrl,
+                    coverVersion: coverVersion,
+                    fallbackCoverVersion: fallbackCoverVersion,
+                    size: const Size(110, 165),
+                  ),
           ),
           const SizedBox(height: 4),
           Text(

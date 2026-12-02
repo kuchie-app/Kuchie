@@ -809,12 +809,6 @@ class OfflineDatabase extends _$OfflineDatabase {
     offlineCategories,
   )..orderBy([(t) => OrderingTerm(expression: t.sortOrder)])).get();
 
-
-  Future<void> setMangaCoverPath(int mangaId, String relPath) =>
-      (update(offlineMangas)..where((t) => t.id.equals(mangaId))).write(
-        OfflineMangasCompanion(thumbnailRelPath: Value(relPath)),
-      );
-
   // Read-modify-write runs in one transaction so a concurrent sync mirror cannot slip between.
   Future<void> updateMangaMetaValue({
     required int mangaId,
@@ -1194,7 +1188,6 @@ class OfflineDatabase extends _$OfflineDatabase {
                 t.readStateDirty.equals(true),
           ))
           .get();
-
 
   Future<OfflineManga?> mangaById(int mangaId) => (select(
     offlineMangas,
@@ -1584,16 +1577,6 @@ class OfflineDatabase extends _$OfflineDatabase {
               (t) => OrderingTerm(expression: t.chapterIndex),
             ]))
           .get();
-
-  Future<OfflineChapter?> nextQueuedChapter() =>
-      (select(offlineChapters)
-            ..where((t) => t.deviceState.equalsValue(OfflineDeviceState.queued))
-            ..orderBy([
-              (t) => OrderingTerm(expression: t.mangaId),
-              (t) => OrderingTerm(expression: t.chapterIndex),
-            ])
-            ..limit(1))
-          .getSingleOrNull();
 
   Future<List<OfflineChapter>> downloadedChaptersForManga(int mangaId) =>
       (select(offlineChapters)..where(

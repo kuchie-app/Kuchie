@@ -15,7 +15,6 @@ import '../../../features/manga_book/domain/manga/manga_model.dart';
 import '../../../features/offline/data/offline_download_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/language_flag.dart';
-import '../../../utils/theme/brand.dart';
 import '../../server_image.dart';
 import '../providers/manga_cover_providers.dart';
 
@@ -124,12 +123,11 @@ class MangaBadgesRow extends ConsumerWidget {
           );
         case LibraryBadge.onDevice:
           if (!onDevice) return null;
-          final brand = BrandColors.of(context);
           return (
-            decoration: BoxDecoration(gradient: brand.gradient),
+            decoration: BoxDecoration(color: scheme.primary),
             child: Icon(
               FluentIcons.checkmark_circle_24_filled,
-              color: brand.onGradient,
+              color: scheme.onPrimary,
               size: height * .8,
             ),
             fill: false,

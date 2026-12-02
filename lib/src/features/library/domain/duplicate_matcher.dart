@@ -46,21 +46,6 @@ String? _paddedNormalizedDescription(String? description) {
   return normalized.isEmpty ? null : ' $normalized ';
 }
 
-List<DupEntry> descriptionDuplicates({
-  required int candidateId,
-  required String candidateTitle,
-  required List<DupEntry> entries,
-}) {
-  final normalizedCandidate = normalizeTitle(candidateTitle);
-  if (normalizedCandidate.length < kMinDescriptionMatchTitleLength) return [];
-  final paddedCandidate = ' $normalizedCandidate ';
-  return entries.where((entry) {
-    if (entry.id == candidateId) return false;
-    final padded = _paddedNormalizedDescription(entry.description);
-    return padded != null && padded.contains(paddedCandidate);
-  }).toList();
-}
-
 List<DupEntry> trackerDuplicates({
   required int candidateId,
   required List<TrackerPair> candidatePairs,

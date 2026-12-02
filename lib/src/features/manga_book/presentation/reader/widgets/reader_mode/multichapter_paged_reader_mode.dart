@@ -222,14 +222,6 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         .read(readerProgressQueuesProvider)
         .putIfAbsent(id, ReaderProgressQueue.new);
 
-    bool shouldWriteProgress(_LoadedChapter lc, int rel) {
-      if (lc.chapter.user.isRead.ifNull()) return false;
-      final pageCount = lc.pages.pages.length;
-      final completed = pageCount > 0 && rel >= pageCount - 1;
-      return completed ||
-          rel > lc.chapter.user.lastPageRead.getValueOnNullOrNegative();
-    }
-
     Future<void> writeVisibleProgress(
       int chapterId,
       int rel,
@@ -243,7 +235,9 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       if (chapterId != currentVisibleChapter.value.id) return;
       if (completedChapterIds.value.contains(chapterId)) return;
       final lc = loadedById(chapterId);
-      if (lc == null || !shouldWriteProgress(lc, rel)) return;
+      // Every page move counts, back as well as forward and in read chapters:
+      // progress follows the latest page.
+      if (lc == null) return;
       final pageCount = lc.pages.pages.length;
       final completed = rel >= (pageCount - 1) && pageCount > 0;
       final progressResult = await recordReadingProgress(
@@ -288,7 +282,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       });
     }
 
-    void scheduleVisibleProgress(int chapterId, int rel) {
+    void scheduleVisibleProgress(int chapterId, int rel, {bool record = true}) {
       unawaited(
         downloadAhead(
           ref,
@@ -301,7 +295,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         }),
       );
 
-      if (ref.read(incognitoModeProvider)) return;
+      if (!record || ref.read(incognitoModeProvider)) return;
       final queue = progressQueue(chapterId);
       if (queue.syncing) return;
       final generation = queue.generation;
@@ -324,14 +318,33 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
 
     // Skip restored progress after page 0 so reopening the last page cannot complete it.
     final initialProgressConsumed = useRef<bool>(initialChapterPageIndex == 0);
+    // The page the reader opened at is where progress already stands: only a
+    // move away from it is recorded, so opening and closing writes nothing.
+    final openedAt = useRef<(int, int)?>(null);
+    openedAt.value ??= (currentVisibleChapter.value.id, initialChapterPageIndex);
+    final movedSinceOpen = useRef<bool>(false);
     useEffect(() {
       if (!initialProgressConsumed.value) {
         initialProgressConsumed.value = true;
         return null;
       }
-      scheduleVisibleProgress(
+      final here = (
         currentVisibleChapter.value.id,
         currentChapterPageIndex.value,
+      );
+      if (here != openedAt.value) movedSinceOpen.value = true;
+      // Opening an unread one-page chapter at its only page finishes it.
+      final lc = loadedById(here.$1);
+      final pageCount = lc?.pages.pages.length ?? 0;
+      final completesUnread =
+          lc != null &&
+          !lc.chapter.user.isRead.ifNull() &&
+          pageCount > 0 &&
+          here.$2 >= pageCount - 1;
+      scheduleVisibleProgress(
+        here.$1,
+        here.$2,
+        record: movedSinceOpen.value || completesUnread,
       );
       return null;
     }, [currentChapterPageIndex.value, currentVisibleChapter.value.id]);
@@ -357,7 +370,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         if (completedChapterIds.value.contains(p.chapterId)) return;
         if (incognitoForFlush) return;
         final lc = loadedById(p.chapterId);
-        if (lc == null || !shouldWriteProgress(lc, p.rel)) return;
+        if (lc == null) return;
         final pageCount = lc.pages.pages.length;
         final isCompletion = pageCount > 0 && p.rel >= pageCount - 1;
         // Fire-and-forget so leaving mid-chapter still saves the spot. A
@@ -713,6 +726,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
           higher: to?.chapterNumber,
           lower: from?.chapterNumber,
         ),
+        loadingNext: t.isEnd && to != null && loadingNext.value,
       );
     }
 
@@ -880,6 +894,7 @@ class _PagedChapterTransition extends StatelessWidget {
     required this.gapCount,
     this.nextChapterName,
     this.note,
+    this.loadingNext = false,
   });
 
   final String chapterName;
@@ -887,6 +902,7 @@ class _PagedChapterTransition extends StatelessWidget {
   final int gapCount;
   final String? nextChapterName;
   final String? note;
+  final bool loadingNext;
 
   @override
   Widget build(BuildContext context) {
@@ -898,6 +914,7 @@ class _PagedChapterTransition extends StatelessWidget {
           nextChapterName: nextChapterName,
           note: note,
           gapCount: gapCount,
+          loadingNext: loadingNext,
         ),
       ),
     );

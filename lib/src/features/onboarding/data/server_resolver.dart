@@ -666,22 +666,6 @@ String normalisedFallbackUrl(String rawInput) {
   return 'http://$input';
 }
 
-/// Browser probes follow redirects; unreadable responses, 401, and 403 require auth.
-Future<bool> webAuthRequired(
-  String baseUrl, {
-  required http.Client client,
-  Duration timeout = const Duration(seconds: 4),
-  Map<String, String>? extraHeaders,
-}) async {
-  final probe = await webAuthProbe(
-    baseUrl,
-    client: client,
-    timeout: timeout,
-    extraHeaders: extraHeaders,
-  );
-  return probe.required;
-}
-
 /// Web cannot observe the root redirect; 200 + Unauthorized therefore selects UI login.
 Future<({bool required, AuthType? detected})> webAuthProbe(
   String baseUrl, {

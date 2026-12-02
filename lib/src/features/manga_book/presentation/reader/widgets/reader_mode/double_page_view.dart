@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
 import '../../../../../../widgets/server_image.dart';
+import '../local_page_gate.dart';
 import '../reader_page_loader.dart';
 import 'paged_spread_mapping.dart';
 import 'reader_page_file.dart';
@@ -145,7 +146,17 @@ class DoublePageView extends StatelessWidget {
       ),
     );
     final prepare = preparePage;
-    if (prepare == null) return child;
+    if (prepare == null) {
+      // Local mode's online pages download on demand in the shared reader.
+      return LocalPageGate(
+        url: url,
+        loading: Center(child: ReaderPageLoader(pageNumber: unit.raw + 1)),
+        failed: (retry) => Center(
+          child: ReaderPageLoader(pageNumber: unit.raw + 1, onRetry: retry),
+        ),
+        child: child,
+      );
+    }
     return ReaderPageFile(
       uri: url,
       prepare: prepare,

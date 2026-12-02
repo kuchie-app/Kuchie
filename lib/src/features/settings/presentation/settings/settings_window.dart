@@ -305,12 +305,8 @@ class _SettingsWindowPageListState
                           location: const BackupRoute().location,
                         ),
                       ]),
+                      // The connection is in Sync → Suwayomi server.
                       group(l.settingsGroupSuwayomi, [
-                        (
-                          icon: FluentIcons.server_24_regular,
-                          title: l.connection,
-                          location: const ConnectionRoute().location,
-                        ),
                         (
                           icon: FluentIcons.cloud_sync_24_regular,
                           title: l.sync,

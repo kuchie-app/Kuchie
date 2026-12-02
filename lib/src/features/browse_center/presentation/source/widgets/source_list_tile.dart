@@ -91,14 +91,6 @@ class SourceListTileView extends StatelessWidget {
   final String? popularLocation;
   final String? latestLocation;
 
-  /// Icon slot for sources without a server icon URL.
-  static Widget iconFor(Uri? url) => url == null
-      ? const SizedBox.square(
-          dimension: 48,
-          child: Icon(FluentIcons.puzzle_piece_24_regular, size: 28),
-        )
-      : ServerImage(imageUrl: url.toString(), size: const Size.square(48));
-
   @override
   Widget build(BuildContext context) {
     final glass = supportsAppleGlass(context);

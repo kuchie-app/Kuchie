@@ -71,6 +71,32 @@ void main() {
     },
   );
 
+  test('Delete data erases the library and downloads separately', () async {
+    final series = await catalog.importArchive(
+      await archive('Kept', {
+        'page1.jpg': [1],
+      }),
+    );
+    final chapter = series.chapters.single;
+    await catalog.setProgress(series.id, chapter.id, 1);
+    await catalog.createCategory('Shelf');
+
+    // Library only: the downloaded title stays, out of the library and
+    // unread.
+    await catalog.erase(library: true, downloads: false);
+    expect(await catalog.categories(), isEmpty);
+    final kept = (await catalog.list()).single;
+    expect(kept.inLibrary, isFalse);
+    expect(kept.chapters.single.progress, 0);
+    expect(await kept.chapters.single.pages.single.exists(), isTrue);
+
+    // Downloads too: nothing is left, files included.
+    final page = kept.chapters.single.pages.single;
+    await catalog.erase(library: false, downloads: true);
+    expect(await catalog.list(), isEmpty);
+    expect(await page.exists(), isFalse);
+  });
+
   test('rejects archive traversal before publishing a series', () async {
     final file = await archive('Untrusted', {
       '../escape.jpg': [1],
