@@ -518,16 +518,23 @@ class SettingsWindowShellRoute extends ShellRouteData {
   static final $parentNavigatorKey = _quickOpenNavigatorKey;
 
   @override
-  Page<void> pageBuilder(context, state, navigator) =>
-      CustomTransitionPage<void>(
-        key: state.pageKey,
-        opaque: false,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-            child,
-        child: SettingsWindow(child: navigator),
-      );
+  Page<void> pageBuilder(context, state, navigator) {
+    final window = SettingsWindow(child: navigator);
+    // Below the window size the shell is just its pages. Slide it in like a
+    // detail page: shown instantly, its first page had no back swipe.
+    if (context.windowSizeClass < WindowSizeClass.expanded) {
+      return _detailNavigationPage(context, state, window);
+    }
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      opaque: false,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+          child,
+      child: window,
+    );
+  }
 }
 
 class SettingsLibraryDuplicatesRoute extends GoRouteData

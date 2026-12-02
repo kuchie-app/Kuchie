@@ -101,6 +101,12 @@ Widget detailBackButton(VoidCallback onPressed) => Builder(
 /// Shell ModalRoute.canPop misses outer pages; consult GoRouter for back navigation.
 Widget? detailNavigationBackButton(BuildContext context) {
   const back = detailBackButton;
+  // A page pushed as a plain route (Sync, Advanced) is unknown to GoRouter,
+  // which would answer for the tab below it and show no button at all.
+  final route = ModalRoute.of(context);
+  if (route != null && route.settings is! Page && route.canPop) {
+    return back(Navigator.of(context).maybePop);
+  }
   final router = GoRouter.maybeOf(context);
   if (router == null) {
     final navigator = Navigator.of(context);

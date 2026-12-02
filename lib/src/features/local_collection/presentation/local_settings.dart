@@ -16,6 +16,7 @@ import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/compact_switch.dart';
+import '../../../widgets/emoticons.dart';
 import '../../../widgets/kuchie_logo.dart';
 import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -58,9 +59,7 @@ void _notify(BuildContext context, String message) =>
 
 // Pages open over the tab bar: it belongs to More's own screen only.
 void _push(BuildContext context, Widget page) => unawaited(
-  detailNavigator(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => page)),
+  detailNavigator(context).push(MaterialPageRoute<void>(builder: (_) => page)),
 );
 
 void openLocalGeneralSettings(
@@ -1799,17 +1798,11 @@ class _LocalSourceSettingsList extends StatelessWidget {
             if (source.canHaveSettings) source,
         ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
         if (configurable.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(
-                localText(
-                  context,
-                  'No installed source has settings.',
-                  'Belum ada sumber terpasang yang punya pengaturan.',
-                ),
-                textAlign: TextAlign.center,
-              ),
+          return Emoticons(
+            title: localText(
+              context,
+              'No installed source has settings.',
+              'Belum ada sumber terpasang yang punya pengaturan.',
             ),
           );
         }
