@@ -152,7 +152,28 @@ struct EmbeddedRuntime {
       }
     }
 
-    NSArray<NSString *> *arguments = @[
+    // 2 GB devices (iPad 5th/6th generation, iPhone 7/8; they report about
+    // 2.0 GB, 3 GB devices about 2.8 GB) get a smaller heap and smaller
+    // reservations: iOS gives the whole app about 1.4 GB there, and the
+    // defaults below reserve over 1.5 GB of address space for the JVM alone.
+    // Running out of heap fails the request; running out of the app's memory
+    // ends Kuchie.
+    BOOL compact = NSProcessInfo.processInfo.physicalMemory < 2500000000ULL;
+    NSArray<NSString *> *memory = compact ? @[
+      @"-Xms32m",
+      @"-Xmx256m",
+      @"-XX:NewSize=16m",
+      @"-XX:MaxNewSize=96m",
+      @"-XX:CompressedClassSpaceSize=96m",
+      @"-XX:MaxMetaspaceSize=160m",
+      @"-XX:ReservedCodeCacheSize=32m",
+    ] : @[
+      @"-Xms128m",
+      @"-Xmx512m",
+      @"-XX:NewSize=64m",
+      @"-XX:MaxNewSize=256m",
+    ];
+    NSArray<NSString *> *arguments = [@[
       [NSString stringWithFormat:@"-Djava.class.path=%@:%@:%@", bridgePath, overlayPath, serverPath],
       [@"-Xbootclasspath/a:" stringByAppendingString:loggingPath],
       [@"-Djava.home=" stringByAppendingString:home.path],
@@ -169,12 +190,8 @@ struct EmbeddedRuntime {
       // the JDK, including extension code. Re-verifying the signed JDK image
       // on each launch only slowed the interpreter's startup.
       @"-XX:+UseSerialGC",
-      @"-Xms128m",
-      @"-Xmx512m",
-      @"-XX:NewSize=64m",
-      @"-XX:MaxNewSize=256m",
       @"-Xss8m",
-    ];
+    ] arrayByAddingObjectsFromArray:memory];
     std::vector<std::string> strings;
     for (NSString *argument in arguments) {
       strings.emplace_back(argument.UTF8String);

@@ -27,6 +27,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/paging_footer.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
@@ -408,6 +409,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
             onRetry: fetchNextPage,
           ),
           firstPageErrorIndicatorBuilder: (context) => Emoticons(
+            face: KuchieFace.sad,
             title: state.error.toString(),
             button: TextButton(
               onPressed: widget.resetList,
@@ -767,14 +769,17 @@ class UpdatesScreen extends HookConsumerWidget {
       );
     }
 
-    ref.listen(updateRunningSocketProvider, (_, next) {
-      final running = next.value;
-      if (running == null) return;
-      if (lastRunningUpdates.value && !running) {
-        liveUpdate();
-      }
-      lastRunningUpdates.value = running;
-    });
+    // Local mode has no server to poll for library updates.
+    if (!local) {
+      ref.listen(updateRunningSocketProvider, (_, next) {
+        final running = next.value;
+        if (running == null) return;
+        if (lastRunningUpdates.value && !running) {
+          liveUpdate();
+        }
+        lastRunningUpdates.value = running;
+      });
+    }
     // Skip the mount run to avoid fetching page zero twice; later server-side filter changes reset all pages.
     final isFilterMount = useRef(true);
     useEffect(() {

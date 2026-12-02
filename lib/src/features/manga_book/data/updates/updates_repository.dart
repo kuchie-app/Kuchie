@@ -224,8 +224,10 @@ UpdatesRepository updatesRepository(Ref ref) => UpdatesRepository(
 
 /// One-shot fallback when [updateProgressSocketProvider] has not delivered data.
 @riverpod
-Future<UpdateProgressDto?> updateProgressSummary(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).updateProgress();
+Future<UpdateProgressDto?> updateProgressSummary(Ref ref) async =>
+    ref.watch(localLibraryActiveProvider)
+    ? null
+    : ref.watch(updatesRepositoryProvider).updateProgress();
 
 @riverpod
 Future<String?> libraryLastUpdated(Ref ref) =>
@@ -234,7 +236,11 @@ Future<String?> libraryLastUpdated(Ref ref) =>
 /// Share one progress subscription across features to avoid duplicate server subscriptions.
 @riverpod
 Stream<UpdateProgressDto?> updateProgressSocket(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).updateProgressSubscription();
+    // No server to listen to in Local mode; asking it every few seconds only
+    // failed and woke the radio.
+    ref.watch(localLibraryActiveProvider)
+    ? Stream.value(null)
+    : ref.watch(updatesRepositoryProvider).updateProgressSubscription();
 
 /// Emits running-state changes from the progress socket, ignoring count-only ticks.
 @riverpod

@@ -15,11 +15,13 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../widgets/ios/apple_glass_search.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/server_image.dart';
@@ -91,7 +93,7 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
 
     return groupsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('$e')),
+      error: (e, _) => Emoticons(face: KuchieFace.sad, title: '$e'),
       data: (all) {
         final q = query.trim().toLowerCase();
         final noObsoleteSources =
@@ -116,7 +118,7 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
             return preferences.ascending ? c : -c;
           });
         if (all.isEmpty) {
-          return Center(child: Text(l10n.migrationNoLibrarySources));
+          return Emoticons(title: l10n.migrationNoLibrarySources);
         }
         final selected =
             groups
@@ -243,33 +245,27 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
               ),
             ),
         ];
-        final empty = Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                noObsoleteSources
-                    ? l10n.migrationNoObsoleteSources
-                    : l10n.noSearchResults,
-              ),
-              TextButton(
-                onPressed: () {
-                  if (noObsoleteSources) {
-                    setObsoleteOnly(false);
-                  } else {
-                    searchController.clear();
-                    ref
-                        .read(migrationSourcePickerQueryProvider.notifier)
-                        .update('');
-                  }
-                },
-                child: Text(
-                  noObsoleteSources
-                      ? l10n.migrationShowAllSources
-                      : l10n.migrationClearSearch,
-                ),
-              ),
-            ],
+        final empty = Emoticons(
+          face: noObsoleteSources ? KuchieFace.empty : KuchieFace.noResults,
+          title: noObsoleteSources
+              ? l10n.migrationNoObsoleteSources
+              : l10n.noSearchResults,
+          button: TextButton(
+            onPressed: () {
+              if (noObsoleteSources) {
+                setObsoleteOnly(false);
+              } else {
+                searchController.clear();
+                ref
+                    .read(migrationSourcePickerQueryProvider.notifier)
+                    .update('');
+              }
+            },
+            child: Text(
+              noObsoleteSources
+                  ? l10n.migrationShowAllSources
+                  : l10n.migrationClearSearch,
+            ),
           ),
         );
         Widget row(BuildContext context, int i) {
@@ -561,7 +557,7 @@ class MigrationSourceMangaScreen extends HookConsumerWidget {
       body: library.isLoading
           ? const Center(child: CircularProgressIndicator())
           : visible.isEmpty && q.isNotEmpty
-          ? Center(child: Text(l10n.noSearchResults))
+          ? Emoticons(face: KuchieFace.noResults, title: l10n.noSearchResults)
           : ListView.builder(
               itemCount: visible.length,
               itemBuilder: (context, i) {

@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../../routes/router_config.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../offline/data/background/background_download_controller_shim.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
@@ -16,6 +18,7 @@ import '../controller/server_mirror.dart';
 import '../controller/server_mode.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
+import 'scarf_link.dart';
 import 'sync_step_list.dart';
 
 /// Opens the Suwayomi connect flow; it returns the saved choice.
@@ -51,6 +54,18 @@ const syncServerStepHost = ServerStepHost(
   prefix: _prefix,
   finishSignIn: _finishSyncSignIn,
   signedIn: _syncSignedIn,
+  stepLabel: false,
+  intro: _connectIntro,
+);
+
+String _connectIntro(BuildContext context) => localText(
+  context,
+  'Kuchie keeps your library, reading progress and downloads the same as '
+      'Suwayomi on your computer or NAS. Type its address, or let Kuchie look '
+      'for it on this Wi-Fi.',
+  'Kuchie menyamakan library, progres baca, dan unduhan dengan Suwayomi di '
+      'komputer atau NAS-mu. Ketik alamatnya, atau biarkan Kuchie mencarinya '
+      'di Wi-Fi ini.',
 );
 
 enum _Step { server, analysis, progress }
@@ -74,7 +89,6 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   int _nextRequest = 0;
   String? _activity;
   ConnectChoice _choice = ConnectChoice.merge;
-  ConnectChoice? _saved;
   ConnectAnalysis? _analysis;
 
   /// What stays on this iPhone for when the server can't be reached.
@@ -103,7 +117,6 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     await store.setConnectChoice(choice);
     if (!mounted) return;
     setState(() {
-      _saved = choice;
       _analysis = analysis;
       _step = _Step.progress;
     });
@@ -117,17 +130,24 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     await ref.read(syncStateStoreProvider).setServerUi(true);
     if (!mounted) return;
     final navigator = Navigator.of(context);
-    // The app moves to the server's screens and closes this page.
+    final router = GoRouter.maybeOf(context);
+    // The app moves to the server's screens. Sync and this flow sit above
+    // the tabs as plain routes, so they don't close with the switch: close
+    // them, then show the server's library. Before, the button did nothing
+    // while the server answered.
     ref.read(serverModeProvider.notifier).refresh();
-    if (!ref.read(serverModeProvider) && navigator.canPop()) {
-      navigator.pop(_saved);
-    }
+    navigator.popUntil((route) => route.settings is Page || route.isFirst);
+    router?.go(const LibraryRoute(categoryId: 0).location);
   }
 
   @override
   Widget build(BuildContext context) => SettingsListPage(
     title: localText(context, 'Connect Suwayomi', 'Hubungkan Suwayomi'),
     children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: _ConnectSteps(current: _step.index),
+      ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: switch (_step) {
@@ -211,6 +231,15 @@ class _AnalysisStep extends ConsumerWidget {
       loading: () => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: 16),
+          _ConnectHero(
+            working: true,
+            title: localText(
+              context,
+              'Looking at your server',
+              'Melihat server-mu',
+            ),
+          ),
           const SizedBox(height: 16),
           SyncStepList(
             steps: [
@@ -748,9 +777,23 @@ class ConnectProgress extends ConsumerWidget {
           ].join(' · '),
           _ => localText(context, 'Checking stores…', 'Memeriksa store…'),
         };
+        final working = {progress.library, progress.extensions}.any(
+          (step) => step == MirrorStep.running || step == MirrorStep.waiting,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 16),
+            _ConnectHero(
+              working: working,
+              title: working
+                  ? localText(
+                      context,
+                      'Setting things up',
+                      'Menyiapkan semuanya',
+                    )
+                  : localText(context, 'All set', 'Semua siap'),
+            ),
             const SizedBox(height: 16),
             SyncStepList(
               steps: [
@@ -844,4 +887,89 @@ class ConnectProgress extends ConsumerWidget {
       },
     );
   }
+}
+
+/// Where the reader is in connecting: the address, what to sync, then the
+/// copy. Done stages take the accent colour.
+class _ConnectSteps extends StatelessWidget {
+  const _ConnectSteps({required this.current});
+
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final labels = [
+      localText(context, 'Address', 'Alamat'),
+      localText(context, 'What to sync', 'Yang disinkron'),
+      localText(context, 'Copy', 'Salin'),
+    ];
+    return Semantics(
+      label: localText(
+        context,
+        'Step ${current + 1} of ${labels.length}: ${labels[current]}',
+        'Langkah ${current + 1} dari ${labels.length}: ${labels[current]}',
+      ),
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i <= current
+                          ? scheme.primary
+                          : scheme.outlineVariant.withValues(alpha: .5),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: i == current
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                      fontWeight: i == current ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The scarf between the iPhone and the server, with what it is doing.
+class _ConnectHero extends StatelessWidget {
+  const _ConnectHero({required this.working, required this.title});
+
+  final bool working;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      ScarfLink(working: working),
+      const SizedBox(height: 4),
+      Text(
+        title,
+        textAlign: TextAlign.center,
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    ],
+  );
 }

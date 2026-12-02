@@ -61,6 +61,8 @@ class ServerStepHost {
     required this.prefix,
     required this.finishSignIn,
     required this.signedIn,
+    this.stepLabel = true,
+    this.intro,
   });
 
   static const onboarding = ServerStepHost(
@@ -78,6 +80,12 @@ class ServerStepHost {
 
   /// Whether `finishSignIn` has completed.
   final bool Function(SharedPreferences preferences) signedIn;
+
+  /// Shows onboarding's "Step 2 of 3"; a host with its own steps hides it.
+  final bool stepLabel;
+
+  /// A line under the title saying what connecting does.
+  final String Function(BuildContext context)? intro;
 }
 
 bool _onboardingSignedIn(SharedPreferences preferences) =>
@@ -1273,21 +1281,32 @@ class ServerStep extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        Text(
-          context.l10n.onboardingServerStepLabel,
-          style: TextStyle(
-            color: cs.primary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+        if (host.stepLabel) ...[
+          Text(
+            context.l10n.onboardingServerStepLabel,
+            style: TextStyle(
+              color: cs.primary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
+          const SizedBox(height: 4),
+        ],
         Text(
           context.l10n.onboardingServerTitle,
           style: context.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
+        if (host.intro case final intro?) ...[
+          const SizedBox(height: 6),
+          Text(
+            intro(context),
+            style: context.textTheme.bodyMedium?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         TextField(
           controller: urlController,

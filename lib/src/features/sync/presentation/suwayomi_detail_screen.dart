@@ -33,7 +33,7 @@ class SuwayomiDetailScreen extends ConsumerWidget {
     final unsynced = ref.watch(unsyncedSeriesProvider).value ?? const [];
     final address = ref.watch(serverUrlProvider);
     return SettingsListPage(
-      title: localText(context, 'Suwayomi server', 'Server Suwayomi'),
+      title: localText(context, 'Suwayomi', 'Suwayomi'),
       children: [
         SettingsGroupCard(
           children: [

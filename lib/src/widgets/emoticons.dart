@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter/rendering.dart' show RenderProxyBox;
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_sizes.dart';
@@ -14,7 +13,7 @@ import 'kuchie_character_motion.dart';
 import 'kuchie_face.dart';
 import 'web_selection_area.dart';
 
-class Emoticons extends HookWidget {
+class Emoticons extends StatelessWidget {
   const Emoticons({
     super.key,
     this.title,
@@ -22,6 +21,7 @@ class Emoticons extends HookWidget {
     this.button,
     this.iconData,
     this.illustration,
+    this.face = KuchieFace.empty,
   });
   final String? title;
   final String? subTitle;
@@ -29,10 +29,13 @@ class Emoticons extends HookWidget {
   final Widget? button;
   final KuchieCharacterPhase? illustration;
 
+  /// The text face shown without [illustration] or [iconData]. Fixed per
+  /// place, so an empty screen looks the same each time it is opened.
+  final String face;
+
   @override
   Widget build(BuildContext context) {
     final phase = illustration;
-    final errorFace = useMemoized(() => KuchieFace.moods.getRandom!);
     final content = Padding(
       padding: KEdgeInsets.a8.size,
       child: Center(
@@ -47,7 +50,7 @@ class Emoticons extends HookWidget {
                   ? KuchieCharacterMotion(phase: phase)
                   : iconData != null
                   ? Icon(iconData, size: context.height * .2)
-                  : KuchieFace(errorFace),
+                  : KuchieFace(face),
             ),
             if (title.isNotBlank)
               Text(

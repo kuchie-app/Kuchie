@@ -9,6 +9,7 @@ import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../widgets/emoticons.dart';
 import '../../../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../../../../widgets/kuchie_face.dart';
 import '../../../../../account/data/account_providers.dart';
 import '../../../../controller/server_controller.dart';
 import '../../../../data/backup/backup_settings_repository.dart';
@@ -34,7 +35,10 @@ class AutomaticBackupSection extends ConsumerWidget {
 
     return automaticBackupSettings.showUiWhenData(context, (data) {
       if (data == null) {
-        return Emoticons(title: context.l10n.errorSomethingWentWrong);
+        return Emoticons(
+          face: KuchieFace.sad,
+          title: context.l10n.errorSomethingWentWrong,
+        );
       }
       final summary = autoFlags == null
           ? null

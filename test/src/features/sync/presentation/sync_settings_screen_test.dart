@@ -253,7 +253,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(
-      find.text('Coming soon. Kuchie syncs with a Suwayomi server for now.'),
+      find.text('Coming soon. Kuchie syncs with Suwayomi for now.'),
       findsOneWidget,
     );
     expect(find.byType(SyncDiagram), findsNWidgets(2));
@@ -263,7 +263,7 @@ void main() {
   testWidgets('the page shows the methods and the questions', (tester) async {
     await pumpScreen(tester);
     expect(find.text('Off'), findsOneWidget);
-    expect(find.text('Suwayomi server'), findsOneWidget);
+    expect(find.text('Suwayomi'), findsOneWidget);
     expect(find.text('Coming soon'), findsNWidgets(6));
     expect(find.text('What is Sync?'), findsOneWidget);
     await tester.tap(find.text('What is Sync?'));

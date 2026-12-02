@@ -362,8 +362,8 @@ final localMethod = SyncMethodSpec(
 
 final suwayomiMethod = SyncMethodSpec(
   kind: SyncMethodKind.suwayomi,
-  name: (en: 'Suwayomi server', id: 'Server Suwayomi'),
-  description: (en: 'Your own Suwayomi server', id: 'Server Suwayomi milikmu'),
+  name: (en: 'Suwayomi', id: 'Suwayomi'),
+  description: (en: 'Your own Suwayomi', id: 'Suwayomi milikmu'),
   pill: MethodPillIcon.server,
   glyph: HubGlyph.server,
   nodes: [

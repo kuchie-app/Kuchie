@@ -240,7 +240,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
                     children: [
                       Padding(
                         padding: EdgeInsetsDirectional.fromSTEB(
-                          backButton == null ? 16 : 68,
+                          // The glass back button carries its own inset and
+                          // ends near 72; the title starts clear of it.
+                          backButton == null ? 16 : 80,
                           4,
                           canManage ? 116 : 68,
                           4,

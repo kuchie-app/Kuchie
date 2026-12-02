@@ -174,8 +174,8 @@ Future<void> showSyncMethodPreview(
           child: Text(
             localText(
               sheet,
-              'Coming soon. Kuchie syncs with a Suwayomi server for now.',
-              'Segera hadir. Untuk sekarang Kuchie menyinkronkan lewat server Suwayomi.',
+              'Coming soon. Kuchie syncs with Suwayomi for now.',
+              'Segera hadir. Untuk sekarang Kuchie menyinkronkan lewat Suwayomi.',
             ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,

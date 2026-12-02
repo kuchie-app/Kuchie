@@ -1582,7 +1582,7 @@
   "onboardingCheckingConnection": "Checking connection…",
   "onboardingSigningIn": "Signing in…",
   "onboardingSearching": "Searching your network…",
-  "onboardingNoServerFound": "No Suwayomi server found on your network. Enter the address manually.",
+  "onboardingNoServerFound": "Suwayomi wasn't found on your network. Enter the address manually.",
   "onboardingChooseServer": "Choose a server",
   "onboardingNeedsLogin": "This server needs a login",
   "onboardingEnterAddress": "Enter your server's address, or tap Search my network.",
@@ -1593,7 +1593,7 @@
   "onboardingAuthModeBasic": "Basic auth",
   "onboardingAuthModeSimple": "Simple login",
   "onboardingAuthModeUi": "UI login",
-  "onboardingResolvedUnconfirmed": "Reached {url}, but it didn't respond as a Suwayomi server. Check the address and port.",
+  "onboardingResolvedUnconfirmed": "Reached {url}, but it didn't respond as Suwayomi. Check the address and port.",
   "@onboardingResolvedUnconfirmed": {
     "placeholders": {
       "url": {
@@ -4125,7 +4125,7 @@
   "webInterfaceVUI": "VUI",
   "webInterfaceVUIDescription": "A preview focused web frontend built with svelte",
   "webInterfaceFlutter": "Flutter WebUI",
-  "webInterfaceFlutterDescription": "Serve the Flutter interface from your Suwayomi server.",
+  "webInterfaceFlutterDescription": "Serve the Flutter interface from Suwayomi.",
   "webInterfaceCustom": "Custom",
   "webInterfaceCustomDescription": "Use a custom WebUI. Replace the content of the \"webUI\" directory in the server's root directory with the custom WebUI files.",
   "webInterfaceUnknown": "Unknown interface",

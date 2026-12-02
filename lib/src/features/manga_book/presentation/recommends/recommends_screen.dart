@@ -15,6 +15,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/cover_row_section.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../../data/recommendations/recommendation_provider.dart';
@@ -44,7 +45,10 @@ class RecommendsScreen extends ConsumerWidget {
           : detailNavigationAppBar(context, title: title),
       body: setup.when(
         loading: () => const RecommendationLoading(),
-        error: (_, _) => Emoticons(title: context.l10n.errorSomethingWentWrong),
+        error: (_, _) => Emoticons(
+          face: KuchieFace.sad,
+          title: context.l10n.errorSomethingWentWrong,
+        ),
         data: (value) {
           final providers = value?.providers ?? const [];
           if (providers.isEmpty) {

@@ -262,6 +262,8 @@ TrackerRepository trackerRepository(Ref ref) =>
 
 @riverpod
 Future<List<Fragment$TrackerDto>> trackers(Ref ref) async {
+  // Trackers live on the server; Local mode has no server to ask.
+  if (ref.watch(localLibraryActiveProvider)) return const [];
   final repo = ref.watch(trackerRepositoryProvider);
   return await repo.getTrackers() ?? [];
 }

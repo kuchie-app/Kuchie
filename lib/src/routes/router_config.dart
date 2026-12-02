@@ -98,6 +98,14 @@ final _quickOpenNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'Quick Open',
 );
 
+/// The navigator the tab shell and detail pages share. A page pushed here
+/// covers the tab bar like a root page, and go_router routes opened from it
+/// stack on top of it in order. Routes opened from a root page land under it
+/// instead: they look like a dead tap, and back later shows them at random.
+NavigatorState detailNavigator(BuildContext context) =>
+    _quickOpenNavigatorKey.currentState ??
+    Navigator.of(context, rootNavigator: true);
+
 final _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 final _browseNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'browse');
 

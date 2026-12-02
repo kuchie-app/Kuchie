@@ -22,6 +22,7 @@ import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../domain/manga/manga_model.dart';
 import 'controller/upcoming_controller.dart';
@@ -353,6 +354,7 @@ class UpcomingScreen extends HookConsumerWidget {
           child: upcoming.when(
             loading: () => const CenterKuchieShimmerIndicator(),
             error: (e, _) => Emoticons(
+              face: KuchieFace.sad,
               title: e.toString(),
               button: TextButton(
                 onPressed: () => ref.invalidate(upcomingProvider),

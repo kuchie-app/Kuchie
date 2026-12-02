@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../routes/router_config.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/power/low_power_mode.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
@@ -27,9 +28,8 @@ import 'sync_hero_card.dart';
 import 'sync_method_list.dart';
 
 void openSyncSettings(BuildContext context) => unawaited(
-  Navigator.of(
+  detailNavigator(
     context,
-    rootNavigator: true,
   ).push(MaterialPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
 );
 
@@ -301,11 +301,11 @@ Future<bool> _confirmPause(BuildContext context) => localConfirm(
   localText(
     context,
     'Your library, progress and downloads stay on this iPhone, and Kuchie '
-        "stops talking to the server. The server is kept: tap Suwayomi server "
+        "stops talking to the server. The server is kept: tap Suwayomi "
         'to turn sync on again. Series read through the server wait until '
         'then.',
     'Library, progres, dan unduhan tetap di iPhone, dan Kuchie berhenti '
-        'menghubungi server. Server tetap diingat: ketuk Server Suwayomi '
+        'menghubungi server. Server tetap diingat: ketuk Suwayomi '
         'untuk menyalakan lagi. Series yang dibaca lewat server menunggu '
         'sampai saat itu.',
   ),

@@ -58,9 +58,8 @@ void _notify(BuildContext context, String message) =>
 
 // Pages open over the tab bar: it belongs to More's own screen only.
 void _push(BuildContext context, Widget page) => unawaited(
-  Navigator.of(
+  detailNavigator(
     context,
-    rootNavigator: true,
   ).push(MaterialPageRoute<void>(builder: (_) => page)),
 );
 
