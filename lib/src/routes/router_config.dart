@@ -491,6 +491,7 @@ GoRouter routerConfig(Ref ref) {
         TypedGoRoute<LibraryUpdateErrorsRoute>(
           path: Routes.libraryUpdateErrors,
         ),
+        TypedGoRoute<UpcomingRoute>(path: Routes.upcoming),
         TypedGoRoute<GlobalSearchRoute>(
           path: Routes.globalSearch,
           routes: [

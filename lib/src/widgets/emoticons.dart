@@ -66,7 +66,7 @@ class Emoticons extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: context.textTheme.bodySmall,
                 overflow: TextOverflow.ellipsis,
-                maxLines: 2,
+                maxLines: 3,
               ),
             ?button,
           ],

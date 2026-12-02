@@ -156,31 +156,14 @@ class GlobalSearchSourceRoute extends DetailShellRouteData
       );
 }
 
-@TypedGoRoute<UpcomingRoute>(path: Routes.upcoming)
-class UpcomingRoute extends GoRouteData with $UpcomingRoute {
+// A detail page like the series page, on the navigator above the tab shell,
+// so its back button and back swipe work like theirs.
+class UpcomingRoute extends DetailShellRouteData with $UpcomingRoute {
   const UpcomingRoute();
-
-  static final $parentNavigatorKey = rootNavigatorKey;
-
-  Widget get _screen => const UpcomingScreen();
 
   @override
   Widget build(BuildContext context, GoRouterState state) =>
-      DetailNavigationShellScreen(child: _screen);
-
-  @override
-  Page<void> buildPage(BuildContext context, GoRouterState state) =>
-      context.usesDesktopShell
-      ? CustomTransitionPage<void>(
-          key: state.pageKey,
-          opaque: false,
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-          transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-              child,
-          child: _screen,
-        )
-      : detailNavigationPage(context, state, _screen);
+      const UpcomingScreen();
 }
 
 @TypedGoRoute<OnboardingRoute>(path: Routes.onboarding)

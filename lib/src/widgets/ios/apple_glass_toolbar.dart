@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import 'apple_glass_capability.dart';
+import 'hide_when_route_covered.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/toolbar';
 
@@ -452,15 +453,21 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
       (width, action) => width + action.width,
     ),
     height: 48,
-    child: UiKitView(
-      viewType: _viewType,
-      layoutDirection: widget.direction,
-      creationParams: widget.configuration,
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _created,
-      gestureRecognizers: widget.allowParentScroll
-          ? const {}
-          : {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
+    child: HideWhenRouteCovered(
+      child: UiKitView(
+        viewType: _viewType,
+        layoutDirection: widget.direction,
+        creationParams: widget.configuration,
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _created,
+        gestureRecognizers: widget.allowParentScroll
+            ? const {}
+            : {
+                Factory<OneSequenceGestureRecognizer>(
+                  EagerGestureRecognizer.new,
+                ),
+              },
+      ),
     ),
   );
 }

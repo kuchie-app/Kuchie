@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/navigation_bar_data.dart';
+import '../ios/hide_when_route_covered.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/tab_bar';
 
@@ -148,15 +149,17 @@ class _NativeTabBarState extends State<_NativeTabBar> {
     height:
         (NavigationBarTheme.of(context).height ?? 80) +
         MediaQuery.viewPaddingOf(context).bottom,
-    child: UiKitView(
-      viewType: _viewType,
-      layoutDirection: widget.direction,
-      creationParams: widget.configuration,
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _onCreated,
-      gestureRecognizers: {
-        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-      },
+    child: HideWhenRouteCovered(
+      child: UiKitView(
+        viewType: _viewType,
+        layoutDirection: widget.direction,
+        creationParams: widget.configuration,
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _onCreated,
+        gestureRecognizers: {
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
+      ),
     ),
   );
 }
