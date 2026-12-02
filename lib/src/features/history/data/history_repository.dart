@@ -132,13 +132,6 @@ class HistoryRepository {
         )
         .getData((data) => data.chapters.nodes);
   }
-
-  Future<void> clearAllHistory() async {
-    throw UnimplementedError(
-      'Clearing all history requires server-side support. '
-      'Please use individual chapter removal instead.',
-    );
-  }
 }
 
 @riverpod

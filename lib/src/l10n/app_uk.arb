@@ -710,10 +710,6 @@
     "@unknownAuthor": {
         "description": "Text to show unknown author in Manga details screen"
     },
-    "updateCompleted": "Оновлення завершено",
-    "@updateCompleted": {
-        "description": "Button text to show that extension update is completed"
-    },
     "unknownSource": "Невідоме джерело",
     "@unknownSource": {
         "description": "Text to show unknown Source in Manga details screen"
@@ -818,7 +814,6 @@
     "imageScaleTypeSmartFit": "Розумна",
     "imageScaleTypeStretch": "Розтягнута",
     "navigateToPan": "Панорамування широких зображень",
-    "readerForThisSeries": "Для цієї серії",
     "readerGroupActions": "Дії",
     "showTapZonesOverlay": "Оверлей зон дотику",
     "showTapZonesOverlaySubtitle": "Короткочасно відобразити, коли читалку відкрито",
@@ -851,7 +846,6 @@
     "showPageNumber": "Показувати номер сторінки",
     "automaticallyRefreshMetadata": "Автоматично оновлювати метадані",
     "automaticallyRefreshMetadataSubtitle": "Перевірити наявність нової обкладинки та подробиць при оновленні бібліотеки",
-    "backupAndRestore": "Резервування та відновлення",
     "backupCleanup": "Очищення резервної копії",
     "backupInterval": "Інтервал резервного копіювання",
     "backupLocation": "Місце резервної копії",
@@ -895,7 +889,6 @@
     "filterOptionDownloaded": "Завантажене",
     "filterOptionUnread": "Непрочитане",
     "filterOptionRead": "Прочитано",
-    "filterOptionStarted": "Розпочате",
     "filterOptionBookmarked": "В закладках",
     "filterOptionFinished": "Завершено",
     "filterHeaderLibrary": "Бібліотека",
@@ -1051,10 +1044,6 @@
     "duplicateSkipIt": "Пропустити",
     "duplicateSkipAll": "Пропустити все",
     "actionShowEntry": "Показати запис",
-    "offlineChaptersScreenTitle": "Завантажені розділи",
-    "offlineChaptersDownloadedSection": "Завантажене",
-    "offlineChapterRetry": "Повторити",
-    "offlineChaptersQueued": "У черзі",
     "offlineRecoveryRead": "Прочитано",
     "readerGroupWebtoonViewer": "Довга смуга",
     "readerModeChipLongStrip": "Довга смуга",

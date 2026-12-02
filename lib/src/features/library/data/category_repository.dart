@@ -174,30 +174,6 @@ class CategoryRepository {
               ),
             ),
       );
-
-  Future<List<MangaDto>?> getMangasFromCategory({
-    required int categoryId,
-    required int? defaultCategoryId,
-  }) => ferryClient
-      .query$GetCategoryMangas(
-        Options$Query$GetCategoryMangas(
-          variables: Variables$Query$GetCategoryMangas(
-            filter: Input$MangaFilterInput(
-              inLibrary: Input$BooleanFilterInput(equalTo: true),
-              or: [
-                Input$MangaFilterInput(
-                  categoryId: Input$IntFilterInput(equalTo: categoryId),
-                ),
-                if (categoryId == defaultCategoryId)
-                  Input$MangaFilterInput(
-                    categoryId: Input$IntFilterInput(isNull: true),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      )
-      .getData((data) => data.mangas.nodes);
 }
 
 @riverpod

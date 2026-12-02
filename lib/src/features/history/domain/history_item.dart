@@ -4,8 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:material_ui/material_ui.dart';
-
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import '../data/graphql/__generated__/query.graphql.dart';
@@ -25,27 +23,6 @@ extension HistoryMangaCover on Fragment$HistoryChapterDto$manga {
 extension HistoryItemExtension on HistoryItemDto {
   DateTime? get readAt => user.lastReadAt.parseTimestamp;
 
-  bool get isReadToday {
-    final readDate = readAt;
-    if (readDate == null) return false;
-    return readDate.isToday;
-  }
-
-  bool get isReadYesterday {
-    final readDate = readAt;
-    if (readDate == null) return false;
-    return readDate.isYesterday;
-  }
-
-  String readDateGroup(BuildContext context) {
-    final readDate = readAt;
-    if (readDate == null) {
-      return DateGroupKeys.recentlyRead.toLocale(context);
-    }
-
-    return readDate.dateGroupString(context);
-  }
-
   String get readDateGroupKey {
     final readDate = readAt;
     if (readDate == null) {
@@ -53,15 +30,5 @@ extension HistoryItemExtension on HistoryItemDto {
     }
 
     return readDate.dateGroupKey;
-  }
-
-  bool historyQuery([String? query]) {
-    if (query.isBlank) return true;
-    final searchQuery = query!.toLowerCase();
-
-    return manga.title.toLowerCase().contains(searchQuery) ||
-        name.toLowerCase().contains(searchQuery) ||
-        (manga.author?.toLowerCase().contains(searchQuery) ?? false) ||
-        (scanlator?.toLowerCase().contains(searchQuery) ?? false);
   }
 }

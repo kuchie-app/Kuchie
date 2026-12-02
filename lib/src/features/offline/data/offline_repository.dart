@@ -33,18 +33,6 @@ class OfflineRepository {
   final OfflineDatabase db;
   final OfflinePaths paths;
 
-  /// Null if no downloaded page exists.
-  Future<String?> localPagePath(int chapterId, int pageIndex) async {
-    final rows =
-        await (db.select(db.offlinePages)..where(
-              (t) =>
-                  t.chapterId.equals(chapterId) & t.pageIndex.equals(pageIndex),
-            ))
-            .get();
-    if (rows.isEmpty) return null;
-    return paths.absolute(rows.single.relativePath);
-  }
-
   /// Ordered absolute paths, or null unless the chapter is fully downloaded.
   Future<List<String>?> localChapterPages(int chapterId) async {
     final ch = await (db.select(
@@ -89,16 +77,6 @@ class OfflineRepository {
       // Drift emits on any chapter-table write; distinct avoids unrelated row rebuilds.
       .distinct();
 
-  Stream<int> watchChapterDownloadedPages(int chapterId) {
-    final cnt = db.offlinePages.pageIndex.count();
-    return (db.selectOnly(db.offlinePages)
-          ..addColumns([cnt])
-          ..where(db.offlinePages.chapterId.equals(chapterId)))
-        .watchSingle()
-        .map((r) => r.read(cnt) ?? 0)
-        .distinct();
-  }
-
   /// Defaults to off when the manga is not synced.
   Future<OfflineKeepRule> keepRuleFor(int mangaId) async {
     final m = await (db.select(
@@ -116,9 +94,6 @@ class OfflineRepository {
       count: m?.keepUnreadCount ?? 5,
     );
   }
-
-  Future<Set<int>> deviceDownloadedMangaIds() =>
-      db.mangaIdsWithDeviceDownloads();
 
   Stream<Set<int>> watchDeviceDownloadedMangaIds() =>
       db.watchMangaIdsWithDeviceDownloads();

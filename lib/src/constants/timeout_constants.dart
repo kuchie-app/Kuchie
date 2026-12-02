@@ -12,13 +12,9 @@ class TimeoutConstants {
   static const int autoRefreshRetryDelayMinMs = 1000;
   static const int autoRefreshRetryDelayMaxMs = 10000;
 
-  static int get requestTimeoutDefaultSeconds =>
-      requestTimeoutDefaultMs ~/ 1000;
   static int get requestTimeoutMinSeconds => requestTimeoutMinMs ~/ 1000;
   static int get requestTimeoutMaxSeconds => requestTimeoutMaxMs ~/ 1000;
 
-  static int get autoRefreshRetryDelayDefaultSeconds =>
-      autoRefreshRetryDelayDefaultMs ~/ 1000;
   static int get autoRefreshRetryDelayMinSeconds =>
       autoRefreshRetryDelayMinMs ~/ 1000;
   static int get autoRefreshRetryDelayMaxSeconds =>

@@ -759,10 +759,6 @@
     "@update": {
         "description": "Button text to update the extension"
     },
-    "updateCompleted": "Обновление завершено",
-    "@updateCompleted": {
-        "description": "Button text to show that extension update is completed"
-    },
     "updates": "Обновления",
     "@updates": {
         "description": "Screen title and Button text of Updates screen"
@@ -820,7 +816,6 @@
     "imageScaleTypeStretch": "Растянуть",
     "navigateToPan": "Панорамирование широких изображений",
     "pageLayoutSinglePage": "Одинарная страница",
-    "readerForThisSeries": "Для этой серии",
     "readerGroupActions": "Действия",
     "showTapZonesOverlay": "Наложение зон касания",
     "showTapZonesOverlaySubtitle": "Ненадолго показать при начале чтения",
@@ -853,7 +848,6 @@
     "showPageNumber": "Номер страницы",
     "automaticallyRefreshMetadata": "Обновлять метаданные",
     "automaticallyRefreshMetadataSubtitle": "При обновлении библиотеки проверять наличие новой обложки и сведений",
-    "backupAndRestore": "Резервное копирование и восстановление",
     "backupCleanup": "Очистка резервных копий",
     "backupInterval": "Интервал резервного копирования",
     "backupLocation": "Расположение резервных копий",
@@ -900,7 +894,6 @@
     "filterOptionDownloaded": "Загружено",
     "filterOptionUnread": "Не прочитано",
     "filterOptionRead": "Прочитано",
-    "filterOptionStarted": "Начато",
     "filterOptionBookmarked": "В закладках",
     "filterOptionFinished": "Законченно",
     "filterHeaderLibrary": "Библиотека",
@@ -1079,10 +1072,6 @@
     "actionShowEntry": "Показать серию",
     "duplicatedEntries": "Повторяющиеся записи",
     "checkDescription": "Описание",
-    "offlineChaptersScreenTitle": "Загруженные главы",
-    "offlineChaptersDownloadedSection": "Загружено",
-    "offlineChapterRetry": "Повторить",
-    "offlineChaptersQueued": "В очереди",
     "offlineRecoveryRead": "Прочитано",
     "smoothAutoScroll": "Плавное авто прокручивание",
     "readerGroupWebtoonViewer": "Длинные страницы",
@@ -1229,10 +1218,6 @@
                 "type": "String"
             }
         }
-    },
-    "autoWebtoonSnack": "Чтение в стиле вебтуна",
-    "@autoWebtoonSnack": {
-        "description": "Toast when Auto Webtoon Mode switches a long-strip series to the webtoon reader (SY eh_auto_webtoon_snack)"
     },
     "automaticBackup": "Автоматическая резервная копия",
     "@automaticBackup": {
@@ -1529,14 +1514,6 @@
     "filterHeaderReadStatus": "Статус чтения",
     "@filterHeaderReadStatus": {
         "description": "Section label for the unread filter chip row"
-    },
-    "filterHeaderProgress": "Прогресс",
-    "@filterHeaderProgress": {
-        "description": "Section label for the started filter chip row"
-    },
-    "filterOptionNotStarted": "Не начато",
-    "@filterOptionNotStarted": {
-        "description": "Progress filter chip: only entries with no chapters read yet"
     },
     "filterHeaderBookmarks": "Закладки",
     "@filterHeaderBookmarks": {
@@ -2037,14 +2014,6 @@
     "@readerNoPagesSubtitle": {
         "description": "Explains why a chapter can have no pages, under readerNoPages. Paid chapters that are still locked come back empty."
     },
-    "readerFeedbackToasts": "Уведомления о чтении",
-    "@readerFeedbackToasts": {
-        "description": "Switch title for the toggle that shows reader feedback toasts"
-    },
-    "readerFeedbackToastsSubtitle": "Показывать сообщения вроде «загрузка следующей главы» и «глав больше нет»",
-    "@readerFeedbackToastsSubtitle": {
-        "description": "Switch subtitle explaining the reader feedback toasts toggle"
-    },
     "readerLastPageSwipeToggle": "Свайп на последней странице",
     "@readerLastPageSwipeToggle": {
         "description": "Last page swipe"
@@ -2056,46 +2025,6 @@
     "loadingNextChapter": "Загрузка следующей главы...",
     "@loadingNextChapter": {
         "description": "Loading text shown when loading next chapter in continuous reading"
-    },
-    "loadingPreviousChapter": "Загрузка предыдущей главы...",
-    "@loadingPreviousChapter": {
-        "description": "Loading text shown when loading previous chapter in continuous reading"
-    },
-    "noMoreChaptersBehind": "Предыдущей главы нет",
-    "@noMoreChaptersBehind": {
-        "description": "Notification text shown when user tries to scroll past the first chapter"
-    },
-    "nextChapterLoaded": "Загружено: {chapterName}",
-    "@nextChapterLoaded": {
-        "description": "Success message shown when next chapter is loaded",
-        "placeholders": {
-            "chapterName": {
-                "type": "String",
-                "description": "The name of the loaded chapter"
-            }
-        }
-    },
-    "previousChapterLoaded": "Загружено: {chapterName}",
-    "@previousChapterLoaded": {
-        "description": "Success message shown when previous chapter is loaded",
-        "placeholders": {
-            "chapterName": {
-                "type": "String",
-                "description": "The name of the loaded chapter"
-            }
-        }
-    },
-    "failedToLoadNextChapter": "Не удалось загрузить следующую главу",
-    "@failedToLoadNextChapter": {
-        "description": "Error message shown when next chapter fails to load"
-    },
-    "failedToLoadPreviousChapter": "Не удалось загрузить предыдущую главу",
-    "@failedToLoadPreviousChapter": {
-        "description": "Error message shown when previous chapter fails to load"
-    },
-    "chapterCompleted": "Глава завершена",
-    "@chapterCompleted": {
-        "description": "Text shown when a chapter is completed in continuous reading"
     },
     "readerIgnoreSafeAreaToggle": "Игнорировать безопасную область",
     "@readerIgnoreSafeAreaToggle": {
@@ -2436,7 +2365,6 @@
     "readProgressBar": "Полоса прогресса чтения",
     "updateAll": "Обновить всё",
     "updatesGroupingLabel": "Группировка глав",
-    "updatesGroupingHint": "Объединять главы одной серии за один день в одну раскрываемую запись.",
     "updatesGroupingModeCollapsed": "Свёрнуто",
     "updatesGroupingModeExpanded": "Развёрнуто",
     "updatesGroupingShowMore": "+{count} ещё",
@@ -2590,45 +2518,12 @@
     "@keepOfflineAll": {
         "description": "Keep-offline rule: keep every chapter on device"
     },
-    "keepOfflineNextUnreadShort": "{count} непрочитанных",
-    "@keepOfflineNextUnreadShort": {
-        "description": "Short keep-offline status on the series page button",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "keepOfflineAllUnreadShort": "Все непрочитанные",
-    "@keepOfflineAllUnreadShort": {
-        "description": "Short keep-offline status on the series page button"
-    },
-    "keepOfflineAllShort": "Все главы",
-    "@keepOfflineAllShort": {
-        "description": "Short keep-offline status on the series page button"
-    },
-    "offlineDownloadAction": "Офлайн",
-    "@offlineDownloadAction": {
-        "description": "Series offline button label when nothing is downloaded yet"
-    },
-    "offlineOnDevice": "На устройстве",
-    "@offlineOnDevice": {
-        "description": "Series offline button label when the series has downloads on this device"
-    },
     "offlineSheetTitle": "Офлайн-чтение",
     "viewOffline": "Смотреть офлайн",
     "@viewOffline": {
         "description": "Button on loading screens that skips waiting for the server and shows the on-device library"
     },
     "offlineSheetSubtitle": "Хранить главы на этом устройстве с автопополнением по мере чтения.",
-    "offlineRemoveSeries": "Удалить загрузки",
-    "@offlineRemoveSeries": {
-        "description": "Series offline action: remove this series' downloads from the device"
-    },
-    "offlineDownloadingToast": "Загрузка на это устройство…",
-    "@offlineDownloadingToast": {
-        "description": "Snackbar shown after starting a series download"
-    },
     "markAsRead": "Отметить прочитанным",
     "settingsSectionBehavior": "Поведение",
     "@settingsSectionBehavior": {
@@ -2660,19 +2555,9 @@
             }
         }
     },
-    "manageDownloadsNothingYet": "Пока ничего не скачано",
     "offlineManualOnly": "Только вручную",
-    "manageDownloadsChangeRule": "Изменить правило",
     "manageDownloadsStopKeep": "Прекратить хранение",
     "manageDownloadsStopDelete": "Прекратить хранение и удалить файлы",
-    "manageDownloadsKeepFilesConfirm": "Прекратить автохранение серий ({count}), но оставить уже скачанные главы на этом устройстве?",
-    "@manageDownloadsKeepFilesConfirm": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
     "manageDownloadsDeleteConfirm": "Прекратить хранение серий ({count}) и удалить их скачанные главы с этого устройства? Копии на сервере останутся без изменений.",
     "@manageDownloadsDeleteConfirm": {
         "placeholders": {
@@ -2680,27 +2565,6 @@
                 "type": "int"
             }
         }
-    },
-    "manageDownloadsGrowConfirm": "Будет скачано больше глав для серий ({count}). Продолжить?",
-    "@manageDownloadsGrowConfirm": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "offlineDownloadingCount": "Загрузка: {count}",
-    "@offlineDownloadingCount": {
-        "description": "Series button label while N chapters are downloading",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "downloadsOnDeviceTab": "На устройстве",
-    "@downloadsOnDeviceTab": {
-        "description": "Downloads tab: files downloaded on this device"
     },
     "downloadsQueue": "Очередь",
     "@downloadsQueue": {
@@ -2717,10 +2581,6 @@
                 "type": "int"
             }
         }
-    },
-    "offlineNoFiles": "На это устройство пока ничего не скачано",
-    "@offlineNoFiles": {
-        "description": "Empty state for the on-device downloads tab"
     },
     "yourRating": "Ваша оценка",
     "addTag": "Добавить тег",
@@ -3034,22 +2894,6 @@
             }
         }
     },
-    "offlineChaptersActiveSection": "Загружается / в очереди",
-    "@offlineChaptersActiveSection": {
-        "description": "Section header for chapters currently downloading or queued in the offline chapter list"
-    },
-    "offlineChaptersErrorSection": "С ошибкой",
-    "@offlineChaptersErrorSection": {
-        "description": "Section header for chapters that failed to download"
-    },
-    "offlineChaptersEmpty": "На это устройство пока не сохранено ни одной главы.",
-    "@offlineChaptersEmpty": {
-        "description": "Empty state for the offline chapter drill-down screen"
-    },
-    "offlineChapterDelete": "Удалить с устройства",
-    "@offlineChapterDelete": {
-        "description": "Button / tooltip to remove an on-device chapter"
-    },
     "notificationDownloadsPausedBudget": "Достигнут лимит фоновых загрузок Android. Откройте Kuchie, чтобы повторить.",
     "accountRegistrationTitle": "Создать аккаунт",
     "accountRecoveryTitle": "Сбросить пароль",
@@ -3144,7 +2988,6 @@
     "accountCatalogueRemoveFailed": "Не удалось удалить загрузки аккаунта. Возможно, они используются.",
     "offlineRecoveryRunning": "Восстановление загрузок. Вы можете продолжать пользоваться приложением.",
     "offlineRecoveryFailed": "Восстановление загрузок остановлено. Существующие файлы сохранены. Повторите, чтобы продолжить.",
-    "offlineRecoveryUnavailable": "Сохранённые главы временно недоступны, пока восстанавливаются загрузки.",
     "offlineRecoveryCompleted": "Восстановлено изображений: {count}",
     "@offlineRecoveryCompleted": {
         "placeholders": {
@@ -3196,7 +3039,6 @@
     "@syncyomi": {
         "description": "Settings entry and screen title for the SyncYomi library sync server"
     },
-    "syncyomiSubtitle": "Синхронизировать библиотеку и прогресс чтения через сервер SyncYomi",
     "syncYomiEnabled": "Синхронизация с SyncYomi",
     "syncYomiHost": "Хост",
     "@syncYomiHost": {
@@ -3298,7 +3140,6 @@
         "description": "Message on the SyncYomi settings screen when the server has no SyncYomi settings"
     },
     "koreaderSync": "Синхронизация с KOReader",
-    "koreaderSyncSubtitle": "Синхронизировать прогресс чтения с KOReader",
     "koreaderSyncStatus": "Состояние синхронизации",
     "koreaderSyncStatusDisconnected": "Не подключено",
     "koreaderSyncConnectedAs": "Подключено как {username} к {serverAddress}",
@@ -3626,7 +3467,6 @@
     "confirmOverwriteAction": "Перезаписать",
     "confirmDeleteBothDownloadsMessage": "Это удалит скачанную главу с сервера и этого устройства, включая совпадающие копии от сканаляторов.",
     "confirmDeleteDeviceMessage": "Это удалит загрузку главы с этого устройства.",
-    "confirmDeleteSeriesDeviceMessage": "Это прекратит офлайн-хранение серии и удалит все её загрузки на устройстве.",
     "confirmServerOriginTitle": "Изменить адрес сервера",
     "confirmServerOriginMessage": "Изменение схемы, имени хоста или порта удалит сохранённые данные входа на этом устройстве. Потребуется войти снова.",
     "confirmNoSignInTitle": "Использовать вход без аутентификации",
@@ -3753,10 +3593,6 @@
     "moveSeriesToBottom": "Переместить серию вниз",
     "@moveSeriesToBottom": {
         "description": "Move all queued chapters of a series to the bottom"
-    },
-    "keepOnThisDevice": "Хранить на этом устройстве",
-    "@keepOnThisDevice": {
-        "description": "Heading for a series' offline keep rules"
     },
     "cancelDownloadsTitle": "{count, plural, =1{Отменить 1 загрузку?} other{Отменить {count} загрузок?}}",
     "@cancelDownloadsTitle": {

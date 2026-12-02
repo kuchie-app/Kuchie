@@ -48,10 +48,6 @@
     "@backup": {
         "description": "Screen title and Button text of Backup & Restore screen"
     },
-    "backupAndRestore": "காப்புப்பிரதி மற்றும் மீட்டமை",
-    "@backupAndRestore": {
-        "description": "Title for Backup and Restore section in settings"
-    },
     "backupCleanup": "காப்புப்பிரதி தூய்மைப்படுத்துதல்",
     "@backupCleanup": {
         "description": "Title for file backup cleanup edit tile"
@@ -871,10 +867,6 @@
     "@update": {
         "description": "Button text to update the extension"
     },
-    "updateCompleted": "புதுப்பிப்பு முடிந்தது",
-    "@updateCompleted": {
-        "description": "Button text to show that extension update is completed"
-    },
     "updates": "புதுப்பிப்புகள்",
     "@updates": {
         "description": "Screen title and Button text of Updates screen"
@@ -1100,7 +1092,6 @@
     "imageScaleTypeStretch": "நீட்டிக்க",
     "navigateToPan": "பரந்த படங்களை பான்",
     "pageLayoutSinglePage": "ஒற்றை பக்கம்",
-    "readerForThisSeries": "இந்த தொடருக்கு",
     "readerGroupActions": "செயல்கள்",
     "showTapZonesOverlay": "குழாய் மண்டலங்கள் மேலடுக்கைக் காட்டு",
     "showTapZonesOverlaySubtitle": "வாசகர் திறக்கப்படும்போது சுருக்கமாகக் காட்டுங்கள்",
@@ -1164,7 +1155,6 @@
     "filterOptionDownloaded": "பதிவிறக்கம்",
     "filterOptionUnread": "படிக்காதது",
     "filterOptionRead": "படிக்க",
-    "filterOptionStarted": "தொடங்கியது",
     "filterOptionBookmarked": "புக்மார்க்கு செய்யப்பட்டது",
     "filterOptionFinished": "முடிந்தது",
     "filterHeaderLibrary": "நூலகம்",
@@ -1298,10 +1288,6 @@
     "actionShowEntry": "நுழைவு காட்டு",
     "duplicatedEntries": "நகல் உள்ளீடுகள்",
     "checkDescription": "விளக்கத்தை சரிபார்க்கவும்",
-    "offlineChaptersScreenTitle": "பதிவிறக்கம் செய்யப்பட்ட அத்தியாயங்கள்",
-    "offlineChaptersDownloadedSection": "பதிவிறக்கம்",
-    "offlineChapterRetry": "மீண்டும் முயற்சிக்கவும்",
-    "offlineChaptersQueued": "வரிசையில்",
     "offlineRecoveryRead": "படிக்க",
     "smoothAutoScroll": "மென்மையான ஆட்டோ ச்க்ரோலிங்",
     "readerGroupWebtoonViewer": "நீண்ட துண்டு",

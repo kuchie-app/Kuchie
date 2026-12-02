@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart';
@@ -252,9 +253,24 @@ class ServerImage extends HookConsumerWidget {
       reloads?.add(retry);
       return () => reloads?.remove(retry);
     }, [reloads, showReloadButton]);
+    // A fixed-size thumbnail without an explicit cap decodes at its display
+    // size, not the cover's full resolution: the longer side times the pixel
+    // ratio, so BoxFit.cover still fills it sharply.
+    final box = size;
+    final derivedWidth =
+        memCacheWidth == null &&
+            memCacheHeight == null &&
+            imageBuilder == null &&
+            box != null &&
+            box.isFinite &&
+            !box.isEmpty
+        ? (math.max(box.width, box.height) *
+                  (MediaQuery.maybeDevicePixelRatioOf(context) ?? 1))
+              .ceil()
+        : null;
     // Debounce window-driven decode sizes to avoid eviction/re-decoding on every resize frame.
     final int? cacheWidth = useSettled(
-      memCacheWidth,
+      memCacheWidth ?? derivedWidth,
       const Duration(milliseconds: 250),
     );
     final int? cacheHeight = useSettled(

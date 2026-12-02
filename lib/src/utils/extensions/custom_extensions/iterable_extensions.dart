@@ -22,8 +22,6 @@ extension IterableExtensions<T> on Iterable<T>? {
     return null;
   }
 
-  String get toPath => isNotBlank ? this!.join("/") : "/";
-
   T? lastWhereOrNull(bool Function(T element) test, {T Function()? orElse}) {
     if (isNull) return null;
     try {

@@ -100,10 +100,6 @@ class LocalPreferences {
     await (await SharedPreferences.getInstance()).setString(key, value.name);
   }
 
-  Future<void> setFilterUnread(bool value) =>
-      _setBool('local.library.filterUnread', filterUnread, value);
-  Future<void> setFilterDownloaded(bool value) =>
-      _setBool('local.library.filterDownloaded', filterDownloaded, value);
   Future<void> setDownloadedBadges(bool value) =>
       _setBool('local.library.downloadedBadges', downloadedBadges, value);
   Future<void> setCategoryCounts(bool value) =>
@@ -126,14 +122,6 @@ class LocalPreferences {
       await _setEnum('local.library.sort', sort, value);
       await _setBool('local.library.sortDescending', sortDescending, false);
     }
-  }
-
-  Future<void> setLastTab(int tab) async {
-    lastTab = tab;
-    await (await SharedPreferences.getInstance()).setInt(
-      'local.general.lastTab',
-      tab,
-    );
   }
 
   Future<void> load() => _loading ??= () async {

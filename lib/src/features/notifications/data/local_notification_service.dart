@@ -158,7 +158,7 @@ class LocalNotificationService {
   static const _downloadsCompleteId = 2;
   static const _libraryErrorId = 3;
   static const _downloadErrorId = 4;
-  static const _backupId = 5;
+  // 5 was the backup result, no longer shown.
   static const _appUpdateId = 6;
   static const _extensionUpdateId = 7;
   static const _incognitoId = 8;
@@ -423,14 +423,6 @@ class LocalNotificationService {
   );
 
   Future<void> cancelDownloadStall() => _plugin.cancel(id: _downloadStallId);
-
-  Future<void> showBackupResult(String title, String body) => _showSimple(
-    id: _backupId,
-    channelId: backupChannelId,
-    channelName: 'Backup & restore',
-    title: title,
-    body: body,
-  );
 
   Future<void> showAppUpdate(String title, String body, String? url) =>
       _showSimple(

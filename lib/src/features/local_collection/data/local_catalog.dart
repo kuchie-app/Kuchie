@@ -1018,20 +1018,6 @@ class LocalCatalog {
     return [for (final row in rows) _remoteRead(row)];
   });
 
-  /// The chapter of [seriesId] last read online, if any.
-  Future<LocalRemoteRead?> lastRemoteRead(String seriesId) =>
-      _metadata.run(() async {
-        final db = await _database;
-        final row = await db
-            .customSelect(
-              'SELECT * FROM remote_history WHERE series_id = ? '
-              'ORDER BY last_read_at DESC LIMIT 1',
-              variables: [Variable.withString(seriesId)],
-            )
-            .getSingleOrNull();
-        return row == null ? null : _remoteRead(row);
-      });
-
   LocalRemoteRead _remoteRead(QueryRow row) => LocalRemoteRead(
     seriesId: row.read<String>('series_id'),
     seriesTitle: row.read<String>('series_title'),

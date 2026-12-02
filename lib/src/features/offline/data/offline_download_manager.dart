@@ -111,17 +111,6 @@ class OfflineDownloadManager {
     await store.deleteChapter(chapter.mangaId, chapter.id);
   }
 
-  Future<void> sweepInterrupted() async {
-    final stuck =
-        await (db.select(db.offlineChapters)..where(
-              (t) => t.deviceState.equalsValue(OfflineDeviceState.downloading),
-            ))
-            .get();
-    for (final c in stuck) {
-      await deleteChapter(c);
-    }
-  }
-
   // Failed replacements may purge staging only; preserve the committed copy.
   Future<void> _purge(OfflineChapter chapter) =>
       store.deleteStaging(chapter.mangaId, chapter.id);

@@ -70,13 +70,6 @@ class SpreadMapping {
     return entries[i].primaryRaw;
   }
 
-  /// Returns the furthest raw page for progress, clamping like [displayToRaw].
-  int displayToProgressRaw(int displayIndex) {
-    if (entries.isEmpty) return 0;
-    final i = displayIndex.clamp(0, entries.length - 1).toInt();
-    return entries[i].progressRaw;
-  }
-
   /// Matches either page of a pair; split pages resolve to their first half.
   int rawToDisplay(int rawIndex) {
     for (var i = 0; i < entries.length; i++) {

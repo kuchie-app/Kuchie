@@ -206,10 +206,6 @@ class HistoryRetentionDays extends _$HistoryRetentionDays
     with SharedPreferenceClientMixin<int> {
   @override
   int? build() => initialize(DBKeys.historyRetentionDays);
-
-  void updateRetentionDays(int days) {
-    update(days);
-  }
 }
 
 @riverpod
@@ -217,8 +213,4 @@ class HistoryEnabled extends _$HistoryEnabled
     with SharedPreferenceClientMixin<bool> {
   @override
   bool? build() => initialize(DBKeys.historyEnabled);
-
-  void toggleHistory() {
-    update(!(state ?? true));
-  }
 }

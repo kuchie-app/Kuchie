@@ -49,6 +49,4 @@ abstract final class ReaderModeAdapter {
     ReadingModeChip.longStrip => ReaderMode.webtoon,
     ReadingModeChip.longStripGaps => ReaderMode.continuousVertical,
   };
-
-  static bool isLegacyOrphan(ReaderMode mode) => toChip(mode) == null;
 }

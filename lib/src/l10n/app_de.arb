@@ -171,7 +171,6 @@
     "imageScaleTypeStretch": "Strecken",
     "navigateToPan": "Innerhalb breiter Seiten navigieren",
     "pageLayoutSinglePage": "Einfache Seite",
-    "readerForThisSeries": "Für diese Serie",
     "readerGroupActions": "Aktionen",
     "showTapZonesOverlay": "Zeige Klickzonen Overlay",
     "showTapZonesOverlaySubtitle": "Kurz anzeigen, wenn der Leser geöffnet wird",
@@ -203,7 +202,6 @@
     "showPageNumber": "Seitennummer anzeigen",
     "automaticallyRefreshMetadata": "Metadaten automatisch aktualisieren",
     "automaticallyRefreshMetadataSubtitle": "Auf neue Cover und Details überprüfen, wenn die Bibliothek aktualisiert wird",
-    "backupAndRestore": "Sichern und Wiederherstellen",
     "backupCleanup": "Backup Bereinigung",
     "backupInterval": "Backup Intervall",
     "backupLocation": "Backup Speicherort",
@@ -254,7 +252,6 @@
     "filterOptionDownloaded": "Heruntergeladen",
     "filterOptionUnread": "Ungelesen",
     "filterOptionRead": "Gelesen",
-    "filterOptionStarted": "Gestartet",
     "filterOptionBookmarked": "Lesezeichen",
     "filterOptionFinished": "Fertig",
     "filterHeaderLibrary": "Bibliothek",
@@ -448,7 +445,6 @@
     "unknownSource": "Unbekannte Quelle",
     "unread": "Ungelesen",
     "update": "Aktualisieren",
-    "updateCompleted": "Update abgeschlossen",
     "updates": "Aktualisierungen",
     "updatesGroupingModeDisabled": "Deaktiviert",
     "updating": "Aktualisiere",
@@ -500,10 +496,6 @@
     "actionShowEntry": "Eintrag anzeigen",
     "duplicatedEntries": "Duplikate",
     "checkDescription": "Beschreibung prüfen",
-    "offlineChaptersScreenTitle": "Heruntergeladene Kapitel",
-    "offlineChaptersDownloadedSection": "Heruntergeladen",
-    "offlineChapterRetry": "Erneut versuchen",
-    "offlineChaptersQueued": "Eingereiht",
     "offlineRecoveryRead": "Gelesen",
     "userName": "Benutzername",
     "automaticBackup": "Automatisiertes Backup",
@@ -609,7 +601,6 @@
     "updateCategoriesHint": "Ausschließen hat immer Vorrang. Tippen zum Wechseln: ✓ einschließen · – ausschließen · leer: Standard.",
     "updateCategoriesIncluded": "Eingeschlossen: {names}",
     "updateCategoriesExcluded": "Ausgeschlossen: {names}",
-    "autoWebtoonSnack": "Lesen im Webtoon-Modus",
     "automaticUpdate": "Automatische Aktualisierung",
     "centerMarginDoubleAndWide": "Doppelseiten und breite Seiten",
     "centerMarginDoublePages": "Doppelseiten",
@@ -695,8 +686,6 @@
     "filterOptionOnDevice": "Auf dem Gerät",
     "filterOptionRemote": "Nicht auf dem Gerät",
     "filterHeaderReadStatus": "Lesestatus",
-    "filterHeaderProgress": "Lesefortschritt",
-    "filterOptionNotStarted": "Nicht begonnen",
     "filterHeaderBookmarks": "Lesezeichen",
     "filterOptionNotBookmarked": "Ohne Lesezeichen",
     "filterHeaderSeries": "Serien",
@@ -806,21 +795,12 @@
     "readerOverlay": "Bedienelemente beim Öffnen anzeigen",
     "readerOverlaySubtitle": "Zeigt Titel und Schnelleinstellungen beim Öffnen eines Kapitels",
     "readerPadding": "Randabstand beim Lesen",
-    "readerFeedbackToasts": "Statusmeldungen beim Lesen",
-    "readerFeedbackToastsSubtitle": "Meldungen wie „Nächstes Kapitel wird geladen“ und „Keine weiteren Kapitel“ anzeigen",
     "readerSwipeChapterToggle": "Kapitelwechsel durch Wischen",
     "readerSwipeChapterToggleDescription": "Beim Lesen durch Wischen das Kapitel wechseln",
     "readerLastPageSwipeToggle": "Wischen auf der letzten Seite",
     "readerLastPageSwipeToggleDescription": "Nur auf der letzten Seite zum nächsten Kapitel wischen",
     "loadingNextChapter": "Nächstes Kapitel wird geladen…",
-    "loadingPreviousChapter": "Vorheriges Kapitel wird geladen…",
     "noMoreChaptersAhead": "Es gibt kein nächstes Kapitel",
-    "noMoreChaptersBehind": "Keine vorherigen Kapitel",
-    "nextChapterLoaded": "Geladen: {chapterName}",
-    "previousChapterLoaded": "Geladen: {chapterName}",
-    "failedToLoadNextChapter": "Nächstes Kapitel konnte nicht geladen werden",
-    "failedToLoadPreviousChapter": "Vorheriges Kapitel konnte nicht geladen werden",
-    "chapterCompleted": "Kapitel fertig gelesen",
     "readerIgnoreSafeAreaToggle": "Bildschirmaussparungen ignorieren",
     "readerIgnoreSafeAreaToggleDescription": "Inhalte auch im Bereich der Notch und der Gestenleiste anzeigen",
     "migrateChapters": "Lesestatus übertragen",
@@ -937,7 +917,6 @@
     "reinstalling": "Wird neu installiert",
     "readProgressBar": "Lesefortschrittsbalken",
     "updatesGroupingLabel": "Kapitelgruppierung",
-    "updatesGroupingHint": "Kapitel derselben Serie an einem Tag zu einem aufklappbaren Eintrag zusammenfassen.",
     "updatesGroupingModeCollapsed": "Eingeklappt",
     "updatesGroupingModeExpanded": "Ausgeklappt",
     "updatesGroupingShowMore": "+{count} weitere",
@@ -977,26 +956,15 @@
     "keepOfflineNextUnread": "Nächste {count} ungelesene Kapitel behalten",
     "keepOfflineAllUnread": "Alle ungelesenen Kapitel behalten",
     "keepOfflineAll": "Alle Kapitel behalten",
-    "offlineDownloadAction": "Offline",
-    "offlineOnDevice": "Auf dem Gerät",
     "offlineSheetTitle": "Offline lesen",
     "viewOffline": "Offline ansehen",
     "offlineSheetSubtitle": "Kapitel auf diesem Gerät speichern und beim Lesen automatisch nachladen.",
-    "offlineRemoveSeries": "Downloads entfernen",
-    "offlineDownloadingToast": "Wird auf dieses Gerät heruntergeladen…",
-    "manageDownloadsNothingYet": "Noch nichts heruntergeladen",
     "offlineManualOnly": "Nur manuell",
-    "manageDownloadsChangeRule": "Regel ändern",
     "manageDownloadsStopKeep": "Automatik beenden",
     "manageDownloadsStopDelete": "Automatik beenden und Dateien löschen",
-    "manageDownloadsKeepFilesConfirm": "Das automatische Behalten für {count} Serien beenden, aber die bereits heruntergeladenen Kapitel auf diesem Gerät behalten?",
     "manageDownloadsDeleteConfirm": "Das automatische Behalten für {count} Serien beenden und ihre heruntergeladenen Kapitel von diesem Gerät löschen? Die Kopien auf dem Server bleiben erhalten.",
-    "manageDownloadsGrowConfirm": "Dadurch werden weitere Kapitel für {count} Serien heruntergeladen. Fortfahren?",
-    "offlineDownloadingCount": "{count} werden heruntergeladen",
-    "downloadsOnDeviceTab": "Auf dem Gerät",
     "downloadsQueue": "Warteschlange",
     "downloadPagesProgress": "{done}/{total} Seiten",
-    "offlineNoFiles": "Noch nichts auf dieses Gerät heruntergeladen",
     "yourRating": "Deine Bewertung",
     "addTag": "Tag hinzufügen",
     "tags": "Tags",
@@ -1066,10 +1034,6 @@
     "duplicatesRemoveOfflineTooltip": "Verbinde dich wieder mit deinem Server, um Einträge zu entfernen",
     "duplicatesRemoved": "{count} aus der Bibliothek entfernt",
     "duplicatesRemovedPartial": "{removed} von {total} entfernt. Die übrigen konnten nicht entfernt werden.",
-    "offlineChaptersActiveSection": "Wird heruntergeladen / Warteschlange",
-    "offlineChaptersErrorSection": "Fehlgeschlagen",
-    "offlineChaptersEmpty": "Noch keine Kapitel auf diesem Gerät gespeichert.",
-    "offlineChapterDelete": "Vom Gerät entfernen",
     "notificationDownloadsPausedBudget": "Androids Limit für Hintergrunddownloads wurde erreicht. Öffne Kuchie, um es erneut zu versuchen.",
     "accountRegistrationTitle": "Konto erstellen",
     "accountRecoveryTitle": "Passwort zurücksetzen",
@@ -1130,7 +1094,6 @@
     "accountCatalogueRemoveFailed": "Kontodownloads konnten nicht entfernt werden. Sie werden möglicherweise gerade verwendet.",
     "offlineRecoveryRunning": "Downloads werden wiederhergestellt. Du kannst die App weiter verwenden.",
     "offlineRecoveryFailed": "Die Wiederherstellung der Downloads wurde angehalten. Vorhandene Dateien wurden behalten. Versuche es erneut, um fortzufahren.",
-    "offlineRecoveryUnavailable": "Gespeicherte Kapitel sind während der Wiederherstellung der Downloads vorübergehend nicht verfügbar.",
     "offlineRecoveryCompleted": "{count} Bilder wiederhergestellt",
     "offlineRecoveryConflicts": "Einige Kapitel haben in der ursprünglichen und der aktuellen Kopie unterschiedliche Lesefortschritte. Wähle, welchen Lesefortschritt du behalten möchtest. Beide Kopien sind gesichert.",
     "offlineRecoveryReview": "Lesefortschritt prüfen",
@@ -1556,23 +1519,6 @@
     "@offlineBackgroundSection": {
         "description": "Section header for background download settings"
     },
-    "keepOfflineNextUnreadShort": "{count} ungelesen",
-    "@keepOfflineNextUnreadShort": {
-        "description": "Short keep-offline status on the series page button",
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "keepOfflineAllUnreadShort": "Alle ungelesen",
-    "@keepOfflineAllUnreadShort": {
-        "description": "Short keep-offline status on the series page button"
-    },
-    "keepOfflineAllShort": "Alle Kapitel",
-    "@keepOfflineAllShort": {
-        "description": "Short keep-offline status on the series page button"
-    },
     "markAsRead": "Als gelesen markieren",
     "settingsSectionBehavior": "Verhalten",
     "@settingsSectionBehavior": {
@@ -1611,10 +1557,6 @@
     "moveSeriesToBottom": "Serie nach unten verschieben",
     "@moveSeriesToBottom": {
         "description": "Move all queued chapters of a series to the bottom"
-    },
-    "keepOnThisDevice": "Auf diesem Gerät behalten",
-    "@keepOnThisDevice": {
-        "description": "Heading for a series' offline keep rules"
     },
     "cancelDownloadsTitle": "{count, plural, =1{1 Download abbrechen?} other{{count} Downloads abbrechen?}}",
     "@cancelDownloadsTitle": {
@@ -1733,7 +1675,6 @@
     "@syncyomi": {
         "description": "Settings entry and screen title for the SyncYomi library sync server"
     },
-    "syncyomiSubtitle": "Synchronisiere deine Bibliothek und Lesefortschritt über einen SyncYomi-Server",
     "syncYomiEnabled": "Sync mit SyncYomi",
     "syncYomiHost": "Host",
     "@syncYomiHost": {
@@ -1835,7 +1776,6 @@
         "description": "Message on the SyncYomi settings screen when the server has no SyncYomi settings"
     },
     "koreaderSync": "KOReader Sync",
-    "koreaderSyncSubtitle": "Synchronisiere Lesefortschritt mit KOReader",
     "koreaderSyncStatus": "Sync Status",
     "koreaderSyncStatusDisconnected": "Nicht verbunden",
     "koreaderSyncConnectedAs": "Verbunden als {username} zu {serverAddress}",
@@ -2165,7 +2105,6 @@
     "confirmOverwriteAction": "Überschreiben",
     "confirmDeleteBothDownloadsMessage": "Dies löscht das heruntergeladene Kapitel vom Server und diesem Gerät, inklusive passenden Kopien für Scanlators.",
     "confirmDeleteDeviceMessage": "Dies entfernt das heruntergeladene Kapitel von diesem Gerät.",
-    "confirmDeleteSeriesDeviceMessage": "Dies stoppt das Offline-Behalten der Serie und löscht alle Downloads auf diesem Gerät.",
     "confirmServerOriginTitle": "Server-Adresse ändern",
     "confirmServerOriginMessage": "Wenn du das Schema, den Hostnamen oder Port änderst, werden die auf dem Gerät gespeicherten Zugangsdaten entfernt. Du musst dich dann erneut anmelden.",
     "confirmNoSignInTitle": "Keine Anmeldung verwenden",

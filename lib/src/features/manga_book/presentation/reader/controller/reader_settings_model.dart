@@ -467,9 +467,6 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   Map<String, dynamic>? _localMeta;
 
   // Capture notifiers before global writes rebuild this model and invalidate its ref.
-  late PinchToZoom _pinchToZoom;
-  late DoubleTapToZoom _doubleTapToZoom;
-  late DisableZoomOut _disableZoomOut;
   late DisableZoomIn _disableZoomIn;
   late PagedPinchToZoom _pagedPinchToZoom;
   late PagedDoubleTapToZoom _pagedDoubleTapToZoom;
@@ -478,10 +475,8 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   late LongStripDoubleTapToZoom _longStripDoubleTapToZoom;
   late LongStripDisableZoomOut _longStripDisableZoomOut;
   late ImageScaleTypeKey _imageScaleType;
-  late ZoomStartKey _zoomStart;
   late PageLayoutKey _pageLayout;
   late CenterMarginTypeKey _centerMarginType;
-  late LandscapeZoom _landscapeZoom;
   late NavigateToPan _navigateToPan;
   late InvertDoublePages _invertDoublePages;
   late CropBorders _cropBorders;
@@ -527,9 +522,6 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   @override
   ReaderSettingsState build(int mangaId, {String? localSeriesId}) {
     _localSeriesId = localSeriesId;
-    _pinchToZoom = ref.read(pinchToZoomProvider.notifier);
-    _doubleTapToZoom = ref.read(doubleTapToZoomProvider.notifier);
-    _disableZoomOut = ref.read(disableZoomOutProvider.notifier);
     _disableZoomIn = ref.read(disableZoomInProvider.notifier);
     _pagedPinchToZoom = ref.read(pagedPinchToZoomProvider.notifier);
     _pagedDoubleTapToZoom = ref.read(pagedDoubleTapToZoomProvider.notifier);
@@ -542,10 +534,8 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
       longStripDisableZoomOutProvider.notifier,
     );
     _imageScaleType = ref.read(imageScaleTypeKeyProvider.notifier);
-    _zoomStart = ref.read(zoomStartKeyProvider.notifier);
     _pageLayout = ref.read(pageLayoutKeyProvider.notifier);
     _centerMarginType = ref.read(centerMarginTypeKeyProvider.notifier);
-    _landscapeZoom = ref.read(landscapeZoomProvider.notifier);
     _navigateToPan = ref.read(navigateToPanProvider.notifier);
     _invertDoublePages = ref.read(invertDoublePagesProvider.notifier);
     _cropBorders = ref.read(cropBordersProvider.notifier);
@@ -739,12 +729,6 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
     );
   }
 
-  void setPinchToZoom(bool value) => _pinchToZoom.update(value);
-
-  void setDoubleTapToZoom(bool value) => _doubleTapToZoom.update(value);
-
-  void setDisableZoomOut(bool value) => _disableZoomOut.update(value);
-
   void setDisableZoomIn(bool value) => _disableZoomIn.update(value);
 
   void setPagedPinchToZoom(bool value) => _pagedPinchToZoom.update(value);
@@ -765,14 +749,10 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
 
   void setImageScaleType(ImageScaleType value) => _imageScaleType.update(value);
 
-  void setZoomStart(ZoomStart value) => _zoomStart.update(value);
-
   void setPageLayout(PageLayout value) => _pageLayout.update(value);
 
   void setCenterMarginType(CenterMarginType value) =>
       _centerMarginType.update(value);
-
-  void setLandscapeZoom(bool value) => _landscapeZoom.update(value);
 
   void setNavigateToPan(bool value) => _navigateToPan.update(value);
 

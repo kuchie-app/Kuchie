@@ -255,7 +255,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
   BackgroundCompletionLog get _log =>
       BackgroundCompletionLog(File('${_paths.baseDir}/.bg_completion.log'));
 
-
   Future<void> _recoverIdentityTransition() async {
     final state = CatchupStateStore(_ref.read(sharedPreferencesProvider));
     if (!_suppressRestarts && state.identityChanging) {
@@ -353,7 +352,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     if (cb != null) _gateway.removeCallback(cb);
     unawaited(_connSub?.cancel());
   }
-
 
   /// Merges pending work or starts the worker; honors Wi-Fi-only.
   /// [force] bypasses park backoff for user actions or proof the server answered.
@@ -581,7 +579,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     return [...queued, ...downloading];
   }
 
-
   /// Call after writing queued state to drift; the queue is read from drift, not [chapterIds].
   Future<void> onEnqueued(List<int> chapterIds) =>
       requestStart(userInitiated: true);
@@ -800,7 +797,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     }
   }
 
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!_isAndroid()) return;
@@ -862,7 +858,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
           ),
     );
   });
-
 
   bool _eventCurrent(Map data) {
     final controls = CatchupStateStore(_ref.read(sharedPreferencesProvider));
@@ -1279,7 +1274,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
     await ensureServiceRunning();
   }
 
-
   Future<String?> _writeWorkOrder() async {
     final ownership = BackgroundDownloadLock(
       File('${_paths.baseDir}/.bg_lock'),
@@ -1450,7 +1444,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
         await _gateway.remove(kWorkOrderKey);
       });
 
-
   // Treat empty/none connectivity as metered so Wi-Fi-only never starts offline.
   Future<bool> _isMetered() async {
     final result = await _connectivity();
@@ -1506,43 +1499,6 @@ class BackgroundDownloadController with WidgetsBindingObserver {
       _retrySooner();
       await ensureServiceRunning();
     }());
-  }
-
-
-
-  TokenBroker mainSideBroker({
-    required Future<RefreshAttempt> Function(String refreshToken) refreshFn,
-  }) {
-    final original = _snapshotAuth();
-    return TokenBroker(
-      expectedIdentity: original,
-      read: () async {
-        final raw = await _gateway.read(kTokenRecordKey);
-        if (raw != null) {
-          return BackgroundTokenRecord.fromJson(
-            jsonDecode(raw) as Map<String, Object?>,
-          );
-        }
-        return _snapshotAuth();
-      },
-      write: (r) => withWorkOrderAdmission(_paths.baseDir, () async {
-        if (_ref.read(authCredentialsStoreProvider.notifier).identityChanging ||
-            !_snapshotAuth().sameIdentity(original)) {
-          return;
-        }
-        final raw = await _gateway.read(kTokenRecordKey);
-        if (_ref.read(authCredentialsStoreProvider.notifier).identityChanging ||
-            !_snapshotAuth().sameIdentity(original) ||
-            raw == null ||
-            !BackgroundTokenRecord.fromJson(
-              jsonDecode(raw) as Map<String, Object?>,
-            ).sameIdentity(original)) {
-          return;
-        }
-        await _gateway.write(kTokenRecordKey, jsonEncode(r.toJson()));
-      }),
-      refreshFn: refreshFn,
-    );
   }
 }
 

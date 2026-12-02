@@ -113,31 +113,6 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       );
     }
   }
-
-  /// The series' new chapters were opened: they are seen now, as in Mihon.
-  Future<void> markSeen(String seriesId) async {
-    final registry = ref.read(localChapterRegistryProvider);
-    final chapterIds = <String>{
-      for (final item in state.items)
-        if (registry[item.id] case final chapter?
-            when chapter.seriesId == seriesId)
-          chapter.chapterId,
-    };
-    if (chapterIds.isEmpty) return;
-    final known = await _baseline.read(seriesId) ?? const <String>{};
-    await _baseline.write(seriesId, {...known, ...chapterIds});
-    final mangaId = localLibraryId(seriesId);
-    state = (
-      items: [
-        for (final item in state.items)
-          if (item.mangaId != mangaId) item,
-      ],
-      progress: state.progress,
-      running: state.running,
-      checkedAt: state.checkedAt,
-      failed: state.failed,
-    );
-  }
 }
 
 final localUpdatesProvider =

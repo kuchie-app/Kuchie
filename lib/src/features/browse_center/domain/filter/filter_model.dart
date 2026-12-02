@@ -44,12 +44,6 @@ extension TriStateExtension on TriState {
         Enum$TriState.EXCLUDE => false,
         Enum$TriState.$unknown => throw UnimplementedError(),
       };
-
-  static TriState fromBool(bool? value) => switch (value) {
-        true => TriState.INCLUDE,
-        false => TriState.EXCLUDE,
-        null => TriState.IGNORE,
-      };
 }
 
 extension SortStateExtension on SortState {
