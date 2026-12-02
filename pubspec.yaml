@@ -2,7 +2,7 @@ name: kuchie
 description: An iOS manga and webtoon reader with local and Suwayomi server collections.
 
 publish_to: "none"
-version: 2.1.0+7
+version: 2.2.0+8
 
 environment:
   sdk: ">=3.9.0 <4.0.0"

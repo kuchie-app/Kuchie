@@ -2,7 +2,7 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [2.2.0] - 2026-12-02
 
 Local and Server now share the same screens, and chapters from the server can be kept on this iPhone.
 
