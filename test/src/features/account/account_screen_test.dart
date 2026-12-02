@@ -216,18 +216,26 @@ void main() {
     expect(actions.signOuts, 1);
   });
 
-  testWidgets('More shows the host row without accounts, sign-out with them', (
-    tester,
-  ) async {
-    await pump(tester, more: true, capability: AccountCapability.unsupported);
-    expect(find.widgetWithIcon(ListTile, FluentIcons.server_24_regular), findsOneWidget);
-    expect(find.widgetWithIcon(ListTile, FluentIcons.person_24_regular), findsNothing);
-    expect(find.text('Sign out'), findsNothing);
-    await pump(tester, more: true, capability: AccountCapability.unknown);
-    expect(
-      find.widgetWithIcon(ListTile, FluentIcons.person_24_regular),
-      findsOneWidget,
-    );
-    expect(find.text('Sign out'), findsOneWidget);
-  });
+  testWidgets(
+    'More leaves the connection to Sync, shows accounts with sign-out',
+    (tester) async {
+      await pump(tester, more: true, capability: AccountCapability.unsupported);
+      // The server connection is in Sync → Suwayomi server, not in More.
+      expect(
+        find.widgetWithIcon(ListTile, FluentIcons.server_24_regular),
+        findsNothing,
+      );
+      expect(
+        find.widgetWithIcon(ListTile, FluentIcons.person_24_regular),
+        findsNothing,
+      );
+      expect(find.text('Sign out'), findsNothing);
+      await pump(tester, more: true, capability: AccountCapability.unknown);
+      expect(
+        find.widgetWithIcon(ListTile, FluentIcons.person_24_regular),
+        findsOneWidget,
+      );
+      expect(find.text('Sign out'), findsOneWidget);
+    },
+  );
 }

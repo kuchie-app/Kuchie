@@ -83,6 +83,9 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
       if (kind.byDefault) kind,
   };
 
+  /// Where downloads from the server's screens go; the server by default.
+  DownloadsTarget _downloads = DownloadsTarget.server;
+
   @override
   void initState() {
     super.initState();
@@ -96,6 +99,7 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     for (final kind in KeepOnIphone.values) {
       await store.setKeeps(kind, _keep.contains(kind));
     }
+    await ref.read(downloadsTargetProvider.notifier).set(_downloads);
     await store.setConnectChoice(choice);
     if (!mounted) return;
     setState(() {
@@ -133,6 +137,8 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
             keep: _keep,
             onKeep: (kind, keep) =>
                 setState(() => keep ? _keep.add(kind) : _keep.remove(kind)),
+            downloads: _downloads,
+            onDownloads: (target) => setState(() => _downloads = target),
             onChoice: (choice) => setState(() => _choice = choice),
             onSave: _save,
             onSignInAgain: () => setState(() => _step = _Step.server),
@@ -181,6 +187,8 @@ class _AnalysisStep extends ConsumerWidget {
     required this.choice,
     required this.keep,
     required this.onKeep,
+    required this.downloads,
+    required this.onDownloads,
     required this.onChoice,
     required this.onSave,
     required this.onSignInAgain,
@@ -189,6 +197,8 @@ class _AnalysisStep extends ConsumerWidget {
   final ConnectChoice choice;
   final Set<KeepOnIphone> keep;
   final void Function(KeepOnIphone kind, bool keep) onKeep;
+  final DownloadsTarget downloads;
+  final ValueChanged<DownloadsTarget> onDownloads;
   final ValueChanged<ConnectChoice> onChoice;
   final void Function(ConnectChoice choice, ConnectAnalysis analysis) onSave;
   final VoidCallback onSignInAgain;
@@ -271,6 +281,8 @@ class _AnalysisStep extends ConsumerWidget {
         choice: choice,
         keep: keep,
         onKeep: onKeep,
+        downloads: downloads,
+        onDownloads: onDownloads,
         onChoice: onChoice,
         onSave: (choice) => onSave(choice, analysis),
       ),
@@ -288,6 +300,8 @@ class ConnectReport extends StatelessWidget {
     required this.onSave,
     this.keep = const {},
     this.onKeep,
+    this.downloads = DownloadsTarget.server,
+    this.onDownloads,
   });
 
   final ConnectAnalysis analysis;
@@ -296,6 +310,10 @@ class ConnectReport extends StatelessWidget {
   /// What stays on this iPhone; null [onKeep] hides the choice.
   final Set<KeepOnIphone> keep;
   final void Function(KeepOnIphone kind, bool keep)? onKeep;
+
+  /// Where downloads go; null [onDownloads] hides the choice.
+  final DownloadsTarget downloads;
+  final ValueChanged<DownloadsTarget>? onDownloads;
   final ValueChanged<ConnectChoice> onChoice;
   final ValueChanged<ConnectChoice> onSave;
 
@@ -360,6 +378,10 @@ class ConnectReport extends StatelessWidget {
         if (onKeep case final onKeep?) ...[
           const SizedBox(height: 16),
           _KeepOnIphone(analysis: a, keep: keep, onKeep: onKeep),
+        ],
+        if (onDownloads case final onDownloads?) ...[
+          const SizedBox(height: 16),
+          DownloadsTargetChoice(value: downloads, onChanged: onDownloads),
         ],
         if (implied == null) ...[
           const SizedBox(height: 16),
@@ -532,14 +554,6 @@ class _KeepOnIphone extends StatelessWidget {
           'Library, kategori, progres, riwayat, dan bookmark.',
         ),
       ),
-      KeepOnIphone.downloads => (
-        localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
-        localText(
-          context,
-          "A copy of the server's downloads here. Uses storage.",
-          'Salinan unduhan server di iPhone. Memakai ruang penyimpanan.',
-        ),
-      ),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -570,6 +584,99 @@ class _KeepOnIphone extends StatelessWidget {
                 subtitle: Text(copy(kind).$2),
               ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Where chapters downloaded from the server's screens are kept: on the
+/// server, on this iPhone, or both. Shown when connecting and in Sync.
+class DownloadsTargetChoice extends StatelessWidget {
+  const DownloadsTargetChoice({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.showTitle = true,
+  });
+
+  final DownloadsTarget value;
+  final ValueChanged<DownloadsTarget> onChanged;
+
+  /// Off where the page title already says it.
+  final bool showTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    (String, String) copy(DownloadsTarget target) => switch (target) {
+      DownloadsTarget.server => (
+        localText(context, 'Server', 'Server'),
+        localText(
+          context,
+          'Downloads stay on the server and need it to open.',
+          'Unduhan disimpan di server dan butuh server untuk dibuka.',
+        ),
+      ),
+      DownloadsTarget.iphone => (
+        localText(context, 'This iPhone', 'iPhone ini'),
+        localText(
+          context,
+          'Saved here only, readable without the server. Uses storage.',
+          'Hanya disimpan di iPhone, bisa dibaca tanpa server. Memakai ruang penyimpanan.',
+        ),
+      ),
+      DownloadsTarget.both => (
+        localText(context, 'Both', 'Keduanya'),
+        localText(
+          context,
+          "On the server with a copy here, including the server's own downloads. Uses storage.",
+          'Di server dengan salinan di iPhone, termasuk unduhan server yang sudah ada. Memakai ruang penyimpanan.',
+        ),
+      ),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showTitle) ...[
+          Text(
+            localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+        ],
+        Text(
+          showTitle
+              ? localText(
+                  context,
+                  'Where chapters you download are kept. You can change this later in Sync.',
+                  'Tempat chapter yang Anda unduh disimpan. Bisa diubah nanti di Sync.',
+                )
+              : localText(
+                  context,
+                  'Where chapters you download from the server\'s screens are kept.',
+                  'Tempat chapter yang Anda unduh dari layar server disimpan.',
+                ),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        RadioGroup<DownloadsTarget>(
+          groupValue: value,
+          onChanged: (target) {
+            if (target != null) onChanged(target);
+          },
+          child: SettingsGroupCard(
+            children: [
+              for (final target in DownloadsTarget.values)
+                RadioListTile<DownloadsTarget>(
+                  value: target,
+                  title: Text(copy(target).$1),
+                  subtitle: Text(copy(target).$2),
+                ),
+            ],
+          ),
         ),
       ],
     );

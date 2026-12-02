@@ -24,6 +24,7 @@ import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_repository.dart';
 import '../../../offline/data/offline_runtime_storage.dart';
 import '../../../offline/presentation/offline_action_confirmations.dart';
+import '../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
 import '../../data/downloads/downloads_repository.dart';
 import '../../data/manga_book/manga_book_repository.dart';
@@ -328,18 +329,27 @@ Future<void> queueServerDownload({
     await refresh(false);
     return;
   }
-  final result = await AsyncValue.guard(
-    () => ref
-        .read(downloadsRepositoryProvider)
-        .addChaptersBatchToDownloadQueue(chapterIds),
+  // On the server, this iPhone or both, as chosen in Sync.
+  if (!context.mounted) return;
+  await downloadWhereChosen(
+    context,
+    ref,
+    chapterIds,
+    onServer: () async {
+      final result = await AsyncValue.guard(
+        () => ref
+            .read(downloadsRepositoryProvider)
+            .addChaptersBatchToDownloadQueue(chapterIds),
+      );
+      if (context.mounted) {
+        if (result.hasError) {
+          result.showToastOnError(ref.read(toastProvider));
+        } else {
+          ref.read(toastProvider)?.show(context.l10n.queued);
+        }
+      }
+    },
   );
-  if (context.mounted) {
-    if (result.hasError) {
-      result.showToastOnError(ref.read(toastProvider));
-    } else {
-      ref.read(toastProvider)?.show(context.l10n.queued);
-    }
-  }
   await refresh(false);
 }
 

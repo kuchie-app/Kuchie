@@ -166,7 +166,9 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
       });
     });
     // Save to iPhone takes a chapter the sync server has from there.
-    services.downloads.serverPages = ref.read(serverChapterPagesProvider);
+    services.downloads.serverPages = ref.read(
+      currentServerChapterPagesProvider,
+    );
     // Lists read kept covers from memory; repaint once they are known.
     unawaited(
       services.catalog.loadKeptCovers().then((_) {

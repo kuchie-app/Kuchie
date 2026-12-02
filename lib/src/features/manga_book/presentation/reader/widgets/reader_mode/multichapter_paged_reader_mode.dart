@@ -713,6 +713,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
           higher: to?.chapterNumber,
           lower: from?.chapterNumber,
         ),
+        loadingNext: t.isEnd && to != null && loadingNext.value,
       );
     }
 
@@ -880,6 +881,7 @@ class _PagedChapterTransition extends StatelessWidget {
     required this.gapCount,
     this.nextChapterName,
     this.note,
+    this.loadingNext = false,
   });
 
   final String chapterName;
@@ -887,6 +889,7 @@ class _PagedChapterTransition extends StatelessWidget {
   final int gapCount;
   final String? nextChapterName;
   final String? note;
+  final bool loadingNext;
 
   @override
   Widget build(BuildContext context) {
@@ -898,6 +901,7 @@ class _PagedChapterTransition extends StatelessWidget {
           nextChapterName: nextChapterName,
           note: note,
           gapCount: gapCount,
+          loadingNext: loadingNext,
         ),
       ),
     );

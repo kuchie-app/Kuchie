@@ -13,6 +13,7 @@ import '../controller/sync_controller.dart';
 import '../controller/unsynced_series.dart';
 import '../data/sync_state_store.dart';
 import 'extension_suggestions.dart';
+import 'suwayomi_connect_flow.dart';
 import 'sync_status_icon.dart';
 
 void _push(BuildContext context, Widget screen) => unawaited(
@@ -76,6 +77,7 @@ class SuwayomiDetailScreen extends ConsumerWidget {
         const SizedBox(height: 8),
         SettingsGroupCard(
           children: [
+            const _DownloadsTargetRow(),
             SettingsGroupRow(
               icon: Icons.tune_rounded,
               title: localText(context, 'Advanced', 'Lanjutan'),
@@ -111,6 +113,53 @@ class SuwayomiDetailScreen extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Where downloads go, in a word.
+String downloadsTargetLabel(BuildContext context, DownloadsTarget target) =>
+    switch (target) {
+      DownloadsTarget.server => localText(context, 'Server', 'Server'),
+      DownloadsTarget.iphone => localText(context, 'This iPhone', 'iPhone ini'),
+      DownloadsTarget.both => localText(
+        context,
+        'Server and this iPhone',
+        'Server dan iPhone ini',
+      ),
+    };
+
+/// Shows where downloads go and opens [DownloadsTargetScreen].
+class _DownloadsTargetRow extends ConsumerWidget {
+  const _DownloadsTargetRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingsGroupRow(
+    icon: Icons.download_rounded,
+    title: localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
+    subtitle: downloadsTargetLabel(context, ref.watch(downloadsTargetProvider)),
+    trailing: const Icon(Icons.chevron_right_rounded),
+    onTap: () => _push(context, const DownloadsTargetScreen()),
+  );
+}
+
+/// Sync → Suwayomi → Downloaded chapters: where downloads are kept.
+class DownloadsTargetScreen extends ConsumerWidget {
+  const DownloadsTargetScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingsListPage(
+    title: localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DownloadsTargetChoice(
+          value: ref.watch(downloadsTargetProvider),
+          onChanged: (target) =>
+              ref.read(downloadsTargetProvider.notifier).set(target),
+          showTitle: false,
+        ),
+      ),
+    ],
+  );
 }
 
 /// Sync → Suwayomi → Advanced: what to sync, and the connection.

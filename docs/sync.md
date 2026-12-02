@@ -58,9 +58,14 @@ Kuchie compares each side with what both agreed on after the last sync, so a cha
 
 ## Downloads
 
-One chapter, one place:
+**Downloaded chapters** decides where **Download** keeps a chapter while sync is on. It is asked when connecting and can be changed in Sync → Suwayomi server → Downloaded chapters:
 
-- While sync is on, **Download** saves a chapter **on the server**. Its disk is usually larger, and other apps on the server can read it too.
+- **Server** (the default): on the server only. Its disk is usually larger, and other apps on the server can read it too.
+- **This iPhone**: in the Local library only, readable without the server.
+- **Both**: on the server with a copy on the iPhone; the server's existing downloads are copied to the iPhone too.
+
+Whatever the choice:
+
 - **Save to iPhone** (in a chapter's menu or the selection bar) keeps a copy on the iPhone, for a flight or a trip. It takes the pages from the server: its download when there is one, otherwise the server fetches them from the source. A phone mark next to the chapter shows the copy; **Remove from iPhone** deletes only that copy. The copy opens in the Local library away from home or with sync off.
 - Chapters show where they are: on the server, or on the iPhone and the server.
 

@@ -106,6 +106,8 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
     final scene = overview.scene(librarySize: librarySize);
     final previewing = overview.preview != null;
     final controller = ref.read(syncControllerProvider.notifier);
+    final downloads = ref.watch(downloadsTargetProvider);
+    final suwayomi = !previewing && overview.method == SyncMethod.suwayomi;
     return SettingsListPage(
       title: localText(context, 'Sync', 'Sinkronisasi'),
       actions: [
@@ -131,6 +133,19 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                 ? DateTime.now().subtract(const Duration(days: 9))
                 : scene.figures.lastSuccessAt,
             celebrate: _celebrate,
+            downloadsAt: suwayomi
+                ? switch (downloads) {
+                    DownloadsTarget.server => (
+                      en: 'on the server',
+                      id: 'di server',
+                    ),
+                    DownloadsTarget.iphone => (
+                      en: 'on this iPhone',
+                      id: 'di iPhone ini',
+                    ),
+                    DownloadsTarget.both => (en: 'on both', id: 'di keduanya'),
+                  }
+                : null,
             cta: !previewing && overview.paused ? SyncCta.resume : null,
             // The preview plays what the action would do.
             onPrimary: previewing
@@ -148,7 +163,8 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                   },
           ),
         ),
-        if (!previewing && overview.method == SyncMethod.suwayomi)
+        // Downloads kept on this iPhone by choice aren't offered to move.
+        if (suwayomi && downloads == DownloadsTarget.server)
           const MoveToServerCard(),
         SettingsGroupHeading(label: localText(context, 'Method', 'Metode')),
         SyncMethodList(

@@ -176,7 +176,9 @@ class MoreScreen extends ConsumerWidget {
                 if (!compactIOS && !context.usesDesktopShell) ...[
                   KuchieLogo(size: context.height * .2),
                 ],
-                accountSection(),
+                // The server connection lives in Sync; only a signed-in
+                // account on a multi-user server shows here.
+                if (showAccount) accountSection(),
                 if (compactIOS)
                   const Divider(height: 16)
                 else

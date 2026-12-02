@@ -1023,11 +1023,22 @@ class ServerStep extends HookConsumerWidget {
 
       final client = ref.read(onboardingHttpClientProvider)();
       try {
-        final result = await resolveServer(
+        Future<ResolvedServer> resolve() => resolveServer(
           input,
           client: client,
           extraHeaders: ref.read(customHttpHeadersProvider).value,
         );
+        // A local address may fail only because iOS is still asking for
+        // Local Network permission: keep trying until it's answered.
+        final result = localNetworkBlockedHint(input) == null
+            ? await resolve()
+            : await retryWhileLocalNetworkPrompt(
+                resolve,
+                succeeded: (r) => r.outcome != ResolveOutcome.notReached,
+                keepWaiting: () =>
+                    context.mounted && state.value == _TestState.testing,
+              );
+        if (!context.mounted) return;
         switch (result.outcome) {
           case ResolveOutcome.notReached:
             if (localNetworkBlockedHint(input) case final hint?
@@ -1099,11 +1110,23 @@ class ServerStep extends HookConsumerWidget {
       errorDetail.value = null;
 
       List<DiscoveredServer> found;
-      try {
-        found = await ref.read(lanServerScanProvider)();
-      } catch (_) {
-        found = const [];
+      Future<List<DiscoveredServer>> scan() async {
+        try {
+          return await ref.read(lanServerScanProvider)();
+        } catch (_) {
+          return const [];
+        }
       }
+
+      // The first scan may run while iOS asks for Local Network permission.
+      found = Platform.isIOS
+          ? await retryWhileLocalNetworkPrompt(
+              scan,
+              succeeded: (servers) => servers.isNotEmpty,
+              keepWaiting: () =>
+                  context.mounted && state.value == _TestState.searching,
+            )
+          : await scan();
       if (!context.mounted) return;
       if (found.isEmpty) {
         errorDetail.value = Platform.isIOS

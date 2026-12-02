@@ -21,6 +21,7 @@ import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_download_queue.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../offline/data/offline_download_providers.dart';
+import '../../sync/presentation/save_to_iphone_actions.dart';
 import '../data/downloads/downloads_repository.dart';
 import '../data/manga_book/manga_book_repository.dart';
 import '../domain/chapter/chapter_model.dart';
@@ -75,6 +76,13 @@ class DownloadStatusIcon extends HookConsumerWidget {
         if (isRemove || isError) {
           await repo.removeChapterFromDownloadQueue(chapter.id);
           if (!current()) return;
+        }
+        if (isAdd && downloadsTargetOf(ref).onIphone) {
+          // This iPhone or Both, as chosen in Sync.
+          if (ref.context.mounted) {
+            await saveChaptersToIphone(ref.context, ref, [chapter]);
+          }
+          if (!downloadsTargetOf(ref).onServer) return;
         }
         if (isAdd || isError) {
           await repo.addChaptersBatchToDownloadQueue([chapter.id]);

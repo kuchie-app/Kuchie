@@ -57,4 +57,47 @@ void main() {
     expect(find.text('Current:'), findsNothing);
     expect(find.text("There's no next chapter"), findsOneWidget);
   });
+
+  testWidgets('while the next chapter loads it shows a spinner', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const InfinityContinuousChapterSeparator(
+        chapterName: 'Chapter 931',
+        nextChapterName: 'Chapter 932',
+        isChapterStart: false,
+        loadingNext: true,
+      ),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Loading next chapter...'), findsOneWidget);
+    expect(find.text('Chapter 932'), findsOneWidget);
+  });
+
+  testWidgets('the slim transition also shows the spinner', (tester) async {
+    await pump(
+      tester,
+      const InfinityContinuousChapterSeparator(
+        chapterName: 'Chapter 931',
+        nextChapterName: 'Chapter 932',
+        isChapterStart: false,
+        alwaysShow: false,
+        loadingNext: true,
+      ),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('without a load there is no spinner', (tester) async {
+    await pump(
+      tester,
+      const InfinityContinuousChapterSeparator(
+        chapterName: 'Chapter 931',
+        nextChapterName: 'Chapter 932',
+        isChapterStart: false,
+      ),
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
 }

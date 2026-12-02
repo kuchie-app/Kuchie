@@ -214,3 +214,30 @@ bool _isPrivateV4(String ip) {
   if (a == null || b == null) return false;
   return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
 }
+
+/// iOS asks for Local Network permission on an app's first connection to a
+/// local address, and connections fail while that prompt is up. Runs
+/// [attempt] again until it [succeeded], [patience] runs out or
+/// [keepWaiting] says to stop, so allowing access goes on to connect
+/// instead of failing.
+Future<T> retryWhileLocalNetworkPrompt<T>(
+  Future<T> Function() attempt, {
+  required bool Function(T result) succeeded,
+  Duration patience = const Duration(seconds: 20),
+  Duration interval = const Duration(seconds: 2),
+  bool Function()? keepWaiting,
+  Future<void> Function(Duration)? wait,
+  DateTime Function()? now,
+}) async {
+  final clock = now ?? DateTime.now;
+  final until = clock().add(patience);
+  while (true) {
+    final result = await attempt();
+    if (succeeded(result) ||
+        !(keepWaiting?.call() ?? true) ||
+        !clock().add(interval).isBefore(until)) {
+      return result;
+    }
+    await (wait ?? Future<void>.delayed)(interval);
+  }
+}

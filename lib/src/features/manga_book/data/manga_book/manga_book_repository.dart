@@ -323,6 +323,19 @@ class MangaBookRepository {
       )
       .getData((data) => data.fetchMangaAndChapters?.chapters);
 
+  /// The stored server chapters with these ids, in no particular order.
+  Future<List<ChapterDto>?> getChaptersByIds(List<int> ids) async => client
+      .query$GetChapterPage(
+        Options$Query$GetChapterPage(
+          variables: Variables$Query$GetChapterPage(
+            filter: Input$ChapterFilterInput(
+              id: Input$IntFilterInput($in: ids),
+            ),
+          ),
+        ),
+      )
+      .getData((data) => data.chapters.nodes);
+
   /// Reads stored server chapters without contacting the source.
   Future<List<ChapterDto>?> getStoredChapterList(int mangaId) async => client
       .query$GetChapterPage(

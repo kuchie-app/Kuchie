@@ -302,6 +302,17 @@ const _library = (en: 'Library', id: 'Library');
 const _progress = (en: 'Progress', id: 'Progres');
 const _downloads = (en: 'Downloads', id: 'Unduhan');
 
+/// [legend] with the Downloads item noting where downloads are kept.
+List<LegendItem> legendWithDownloadsAt(
+  List<LegendItem> legend,
+  SyncCopy where,
+) => [
+  for (final item in legend)
+    item.label == _downloads
+        ? LegendItem(item.label, synced: item.synced, note: where)
+        : item,
+];
+
 final localMethod = SyncMethodSpec(
   kind: SyncMethodKind.local,
   name: (en: 'Local', id: 'Lokal'),

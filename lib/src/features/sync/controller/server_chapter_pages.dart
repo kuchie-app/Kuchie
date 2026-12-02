@@ -131,6 +131,25 @@ class SuwayomiChapterPages implements ServerChapterPages {
   }
 }
 
+/// Asks whichever [SuwayomiChapterPages] is current on every call. The
+/// Local download queue outlives reconnects and sign-ins, which rebuild the
+/// client; a kept instance would still use the old address or token.
+class CurrentServerChapterPages implements ServerChapterPages {
+  const CurrentServerChapterPages(this._current);
+
+  final ServerChapterPages Function() _current;
+
+  @override
+  Future<List<LocalSourcePage>?> pages(String seriesId, String chapterId) =>
+      _current().pages(seriesId, chapterId);
+}
+
+/// The page source the Local download queue keeps: always the current one.
+final currentServerChapterPagesProvider = Provider<ServerChapterPages>(
+  (ref) =>
+      CurrentServerChapterPages(() => ref.read(serverChapterPagesProvider)),
+);
+
 final serverChapterPagesProvider = Provider<SuwayomiChapterPages>(
   (ref) => SuwayomiChapterPages(
     engine: ref.watch(syncEngineProvider),

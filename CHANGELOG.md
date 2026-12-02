@@ -2,6 +2,38 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+Local and Server now share the same screens, and chapters from the server can be kept on this iPhone.
+
+### One set of screens
+- The Local library uses the same screens as Server mode: Library, Updates, History, the series page, the reader, Browse, extensions, extension stores and migration.
+- Library search filters in place with a link to global search, and empty categories stay visible with a count of 0 (can be turned off in Library settings).
+- Browse: search in the top bar filters Sources, Extensions and Migrate.
+- The series page shows each chapter's download progress and no longer shows a title bar when scrolling.
+- Settings pages open without the tab bar; it shows on More only.
+- The server connection lives in one place, Sync → Suwayomi server: More and Settings no longer list Connection separately. A signed-in account on a multi-user server still shows at the top of More.
+
+### Save to iPhone
+- While sync is on, a chapter's menu and the selection bar offer **Save to iPhone**: a copy in the Local library, taken from the server, for reading away from home or with sync off. A phone mark on the chapter shows it; **Remove from iPhone** deletes only that copy.
+- **Downloaded chapters**: when connecting, choose where Download keeps chapters: on the server (the default), on this iPhone, or both. Change it later in Sync → Suwayomi server → Downloaded chapters. It replaces 2.1's "Downloaded chapters" checkbox, which now reads as Both.
+
+### First run
+- Onboarding no longer asks Local or Server: it opens on Appearance, then the Local library. A Suwayomi server can be connected later in More → Sync.
+
+### Reader
+- At the end of a chapter with another one after it, a spinner and "Loading next chapter..." show while it loads, in the long strip and in paged modes, instead of a blank space the pages suddenly fill.
+- In the long strip, touching the page to stop scrolling, or just after it stops, no longer opens the reader's controls; only a tap on still pages does.
+
+### Look
+- Buttons, Resume, the reader's seek bar, the chapter grid, badges and selected items use the theme's main color instead of a two-color gradient or the second accent.
+
+### Fixes
+- Connecting to a server on your home network no longer fails when iOS asks for Local Network access: Kuchie waits for the answer (up to 20 seconds) and then connects. Search my network waits the same way.
+- Extensions whose search filters failed (minified ones) search again.
+- Shinigami moves to its new API.
+- Save to iPhone and "Keep on this iPhone" downloads take their pages from the current connection, also after reconnecting or signing in again.
+
 ## [2.1.0] - 2026-11-29
 
 Connected to a Suwayomi server, Kuchie works as Kuchie 1.2.1's Server collection did again; without one, as its Local collection.

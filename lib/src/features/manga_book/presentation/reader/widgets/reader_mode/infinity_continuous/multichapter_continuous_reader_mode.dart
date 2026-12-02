@@ -1222,6 +1222,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         note: pair != null && pair.first == null
             ? context.l10n.noMoreChaptersAhead
             : null,
+        loadingNext: pair?.first != null && loadingNext.value,
       );
       final clearance = isHorizontal
           ? Gap(reverse ? safeInsets.left : safeInsets.right)

@@ -15,7 +15,6 @@ import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
-import '../../../account/data/account_providers.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
@@ -25,8 +24,6 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showAccount = ref.watch(showAccountEntryProvider);
-    final account = ref.watch(currentAccountProvider);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
@@ -124,12 +121,7 @@ class SettingsScreen extends ConsumerWidget {
                 SettingsGroupHeading(label: context.l10n.settingsGroupSuwayomi),
                 SettingsGroupCard(
                   children: [
-                    SettingsGroupRow(
-                      icon: FluentIcons.server_24_regular,
-                      title: context.l10n.connection,
-                      subtitle: showAccount ? account?.username : null,
-                      onTap: () => const ConnectionRoute().push(context),
-                    ),
+                    // The connection is in Sync → Suwayomi server.
                     SettingsGroupRow(
                       icon: FluentIcons.cloud_sync_24_regular,
                       title: context.l10n.sync,

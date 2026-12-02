@@ -174,7 +174,7 @@ class ServerMirror {
 
   /// Saves the server's downloaded chapters here too, when chosen.
   Future<void> _mirrorDownloads({bool force = false}) async {
-    if (!_store.keeps(KeepOnIphone.downloads)) return;
+    if (_store.downloadsTarget != DownloadsTarget.both) return;
     final last = _downloadsAt;
     if (!force &&
         last != null &&

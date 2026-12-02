@@ -17,9 +17,10 @@ const kReaderLongPressDelay = Duration(milliseconds: 650);
 /// How long after scrolling stops a touch still counts as stopping it.
 const _settleWindow = Duration(milliseconds: 300);
 
-/// Tap and long press for a scrolling reader page. A long press only counts
-/// when the finger lands on still content and the content stays still: a
-/// touch that stops a fling, or a hold during a slow scroll, is ignored.
+/// Tap and long press for a scrolling reader page. Both only count when the
+/// finger lands on still content and the content stays still: a touch that
+/// stops a fling, lands just after scrolling stopped, or rides a slow scroll
+/// is ignored, so scrolling never opens the reader's controls by itself.
 class ReaderHoldGestureDetector extends StatefulWidget {
   const ReaderHoldGestureDetector({
     super.key,
@@ -89,8 +90,16 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
     if (_pointersDown > 0) _pointersDown--;
   }
 
+  /// The touch belonged to scrolling, not to a tap or a hold.
+  bool get _touchWasScroll => _touchStoppedMotion || _scrolledDuringTouch;
+
+  void _onTap() {
+    if (_touchWasScroll) return;
+    widget.onTap?.call();
+  }
+
   void _onLongPressStart(LongPressStartDetails details) {
-    if (_touchStoppedMotion || _scrolledDuringTouch) return;
+    if (_touchWasScroll) return;
     widget.onLongPressStart?.call(details);
   }
 
@@ -111,7 +120,7 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
               TapGestureRecognizer:
                   GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                     () => TapGestureRecognizer(debugOwner: this),
-                    (recognizer) => recognizer.onTap = onTap,
+                    (recognizer) => recognizer.onTap = _onTap,
                   ),
             if (widget.onLongPressStart != null)
               LongPressGestureRecognizer:

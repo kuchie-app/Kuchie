@@ -10,6 +10,7 @@ import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/sync/controller/save_to_iphone.dart';
+import 'package:kuchie/src/features/sync/controller/server_chapter_pages.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_identity.dart';
 import 'package:kuchie/src/features/sync/data/sync_journal.dart';
 import 'package:kuchie/src/features/sync/domain/sync_change.dart';
@@ -52,6 +53,20 @@ ChapterDto _chapter(int id, String url, {int mangaId = 7}) =>
     );
 
 void main() {
+  test('the kept page source asks the client current at each call', () async {
+    final first = _ServerPages();
+    final second = _ServerPages();
+    var current = first;
+    final pages = CurrentServerChapterPages(() => current);
+
+    await pages.pages('s', 'a');
+    current = second; // A reconnect rebuilt the client.
+    await pages.pages('s', 'b');
+
+    expect(first.asked, [('s', 'a')]);
+    expect(second.asked, [('s', 'b')]);
+  });
+
   late Directory workspace;
   late LocalCollectionServices services;
   late ProviderContainer container;
@@ -70,7 +85,10 @@ void main() {
     server = _ServerPages();
     services.downloads.serverPages = server;
     container = ProviderContainer(
-      overrides: localCollectionOverrides(services),
+      overrides: [
+        ...localCollectionOverrides(services),
+        currentServerChapterPagesProvider.overrideWithValue(server),
+      ],
     );
     await services.catalog.setInLibrary(
       seriesId: 's',

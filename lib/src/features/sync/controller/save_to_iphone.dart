@@ -93,7 +93,7 @@ class SaveToIphone {
 /// no page list takes the server's. The Local screens attach it on their
 /// own; the Server screens need it before saving here.
 void attachServerPages(Ref ref, LocalDownloadQueue queue) =>
-    queue.serverPages ??= ref.read(serverChapterPagesProvider);
+    queue.serverPages = ref.read(currentServerChapterPagesProvider);
 
 final saveToIphoneProvider = Provider<SaveToIphone>(SaveToIphone.new);
 

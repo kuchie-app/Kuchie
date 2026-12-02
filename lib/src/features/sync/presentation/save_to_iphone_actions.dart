@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/misc/toast/toast.dart';
 import '../../local_collection/presentation/local_ui.dart';
+import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../controller/save_to_iphone.dart';
+import '../data/sync_state_store.dart';
 
 const saveToIphoneIcon = FluentIcons.phone_arrow_right_24_regular;
 const onIphoneIcon = FluentIcons.phone_checkmark_20_regular;
@@ -15,6 +17,58 @@ String saveToIphoneLabel(BuildContext context) =>
 
 String removeFromIphoneLabel(BuildContext context) =>
     localText(context, 'Remove from iPhone', 'Hapus dari iPhone');
+
+/// Where a download from the server's screens goes: the reader's choice in
+/// Sync while saving here is possible, the server otherwise.
+DownloadsTarget downloadsTargetOf(WidgetRef ref) =>
+    ref.read(saveToIphoneAvailableProvider)
+    ? ref.read(downloadsTargetProvider)
+    : DownloadsTarget.server;
+
+/// Downloads [chapterIds] where the reader chose: [onServer] queues them on
+/// the server, and This iPhone or Both save them here as well.
+Future<void> downloadWhereChosen(
+  BuildContext context,
+  WidgetRef ref,
+  List<int> chapterIds, {
+  required Future<void> Function() onServer,
+}) async {
+  final target = downloadsTargetOf(ref);
+  if (target.onServer) await onServer();
+  if (!target.onIphone || !context.mounted) return;
+  await saveChapterIdsToIphone(context, ref, chapterIds);
+}
+
+/// [saveChaptersToIphone] for server chapter ids.
+Future<void> saveChapterIdsToIphone(
+  BuildContext context,
+  WidgetRef ref,
+  List<int> chapterIds,
+) async {
+  if (chapterIds.isEmpty) return;
+  List<ChapterDto>? chapters;
+  try {
+    chapters = await ref
+        .read(mangaBookRepositoryProvider)
+        .getChaptersByIds(chapterIds);
+  } catch (_) {
+    chapters = null;
+  }
+  if (!context.mounted) return;
+  if (chapters == null || chapters.isEmpty) {
+    ref
+        .read(toastProvider)
+        ?.showError(
+          localText(
+            context,
+            "Couldn't save to this iPhone. Try again.",
+            'Gagal menyimpan di iPhone ini. Coba lagi.',
+          ),
+        );
+    return;
+  }
+  await saveChaptersToIphone(context, ref, chapters);
+}
 
 /// Queues [chapters] for saving on this iPhone and says what happened.
 Future<void> saveChaptersToIphone(
