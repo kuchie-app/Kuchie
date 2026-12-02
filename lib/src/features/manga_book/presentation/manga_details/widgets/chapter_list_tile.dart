@@ -23,6 +23,7 @@ import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/web_route_link.dart';
 import '../../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter/chapter_resume.dart';
 import '../../../domain/downloads/downloads_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
@@ -555,7 +556,12 @@ class ChapterRowView extends StatelessWidget {
     final parts = <InlineSpan>[
       if (date case final date? when date.isNotEmpty)
         TextSpan(text: date, style: dim),
-      if (!isRead && lastPageRead != 0)
+      if (chapterResumePage(
+            isRead: isRead,
+            lastPageRead: lastPageRead,
+            pageCount: pageCount,
+          ) !=
+          null)
         TextSpan(
           text: pageCount > 0
               ? context.l10n.pageOfTotal(lastPageRead + 1, pageCount)

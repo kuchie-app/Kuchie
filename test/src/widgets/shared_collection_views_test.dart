@@ -44,19 +44,24 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('a read chapter row hides the resume page', (tester) async {
-    await _pump(
-      tester,
-      ChapterRowView(
-        title: 'Chapter 8',
-        date: '1d',
-        lastPageRead: 5,
-        isRead: true,
-        isBookmarked: false,
-        isSelected: false,
-        onTap: () {},
-      ),
+  testWidgets('a read chapter row shows the page of a re-read only', (
+    tester,
+  ) async {
+    Widget row(int page) => ChapterRowView(
+      title: 'Chapter 8',
+      date: '1d',
+      lastPageRead: page,
+      pageCount: 10,
+      isRead: true,
+      isBookmarked: false,
+      isSelected: false,
+      onTap: () {},
     );
+    // Part-way through a re-read: the page shows next to the date.
+    await _pump(tester, row(5));
+    expect(find.textContaining('6', findRichText: true), findsOneWidget);
+    // Finished again: just the date, as any read chapter.
+    await _pump(tester, row(9));
     expect(find.text('1d', findRichText: true), findsOneWidget);
   });
 

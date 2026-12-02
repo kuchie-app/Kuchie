@@ -223,12 +223,8 @@ class ReaderScreen extends HookConsumerWidget {
         }),
       );
 
-      if ((chapterValue.user.isRead).ifNull() ||
-          (chapterValue.user.lastPageRead).getValueOnNullOrNegative() >=
-              index) {
-        return;
-      }
-
+      // Every page move counts, back as well as forward and in read
+      // chapters: progress follows the latest page.
       if (progressQueue.syncing) return;
       progressGeneration.value = progressQueue.generation;
       latestPage.value = index;

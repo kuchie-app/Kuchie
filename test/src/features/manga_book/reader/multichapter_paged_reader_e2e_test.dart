@@ -410,6 +410,40 @@ void main() {
     expect(repo.putChapterCalls.where((c) => c.chapterId == 1), isEmpty);
   });
 
+  testWidgets('re-reading a read chapter records the latest page', (
+    tester,
+  ) async {
+    final repo = await pumpSingleChapter(
+      tester,
+      pageCount: 5,
+      lastPageRead: 0,
+      isRead: true,
+    );
+    expect(find.text('1 / 5'), findsOneWidget);
+    await tester.timedDrag(
+      find.byType(PagedReaderViewport),
+      const Offset(-400, 0),
+      const Duration(milliseconds: 80),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 5'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(
+      repo.putChapterCalls.any(
+        (c) =>
+            c.chapterId == 1 &&
+            c.patch.lastPageRead == 1 &&
+            // The chapter stays read; only the page is tracked.
+            c.patch.isRead == null,
+      ),
+      isTrue,
+      reason: '${repo.putChapterCalls.map((c) => c.patch.lastPageRead)}',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets(
     'auto-advance pauses behind another screen and resumes on return',
     (tester) async {

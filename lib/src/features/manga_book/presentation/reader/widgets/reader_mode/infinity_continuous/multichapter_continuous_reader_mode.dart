@@ -274,14 +274,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         .read(readerProgressQueuesProvider)
         .putIfAbsent(id, ReaderProgressQueue.new);
 
-    bool shouldWriteProgress(_LoadedChapter lc, int rel) {
-      if (lc.chapter.user.isRead.ifNull()) return false;
-      final pageCount = lc.pages.pages.length;
-      final completed = pageCount > 0 && rel >= pageCount - 1;
-      return completed ||
-          rel > lc.chapter.user.lastPageRead.getValueOnNullOrNegative();
-    }
-
     Future<void> writeVisibleProgress(
       int chapterId,
       int rel,
@@ -297,7 +289,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       if (chapterId != currentVisibleChapter.value.id) return;
       if (completedChapterIds.value.contains(chapterId)) return;
       final lc = loadedById(chapterId);
-      if (lc == null || !shouldWriteProgress(lc, rel)) return;
+      // Every page move counts, back as well as forward and in read chapters:
+      // progress follows the latest page.
+      if (lc == null) return;
       final pageCount = lc.pages.pages.length;
       final completed = rel >= (pageCount - 1) && pageCount > 0;
       final progressResult = await recordReadingProgress(
@@ -444,7 +438,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         if (incognitoForFlush || offlineDbForFlush == null) return;
         // A teardown racing completion must preserve the completed state rather than write unread.
         final lc = loadedById(p.chapterId);
-        if (lc == null || !shouldWriteProgress(lc, p.rel)) return;
+        if (lc == null) return;
         final pageCount = lc.pages.pages.length;
         final isCompletion = pageCount > 0 && p.rel >= pageCount - 1;
         final chapterIds = isCompletion

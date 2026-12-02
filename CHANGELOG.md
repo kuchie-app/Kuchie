@@ -22,6 +22,7 @@ Local and Server now share the same screens, and chapters from the server can be
 - Onboarding no longer asks Local or Server: it opens on Appearance, then the Local library. A Suwayomi server can be connected later in More → Sync.
 
 ### Reader
+- Reading progress follows the latest page, back as well as forward. A read chapter opened again keeps its read look but tracks the page of the re-read: the chapter list shows "Page X" and opening it continues there. Finished again, it starts from the beginning next time.
 - At the end of a chapter with another one after it, a spinner and "Loading next chapter..." show while it loads, in the long strip and in paged modes, instead of a blank space the pages suddenly fill.
 - In the long strip, touching the page to stop scrolling, or just after it stops, no longer opens the reader's controls; only a tap on still pages does.
 
