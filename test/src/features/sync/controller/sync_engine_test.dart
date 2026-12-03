@@ -17,6 +17,7 @@ import 'package:kuchie/src/features/sync/domain/sync_records.dart';
 import 'package:kuchie/src/features/sync/domain/sync_status.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 // Design section 8, scenarios 1–6 and 12–14, against an in-memory server.
 
@@ -846,62 +847,90 @@ void main() {
     });
   });
 
-  group('built-in Shinigami syncs as the server extension', () {
+  // Kuchie 2.1 and earlier read Shinigami itself, under ids of their own.
+  test('old Shinigami series keep their sync state', () async {
+    const package = 'eu.kanade.tachiyomi.extension.id.shinigami';
     const uuid = 'bd6e8536-6af4-4bf1-b159-8b79284799d0';
-    const chapterUuid = '42577280-3648-4317-a758-2404e06e35da';
-    final shinigamiOrigin = Uri.parse('https://api.shngm.io');
-    String shinigamiId(String mangaId) => localSeriesIdFor(
-      origin: shinigamiOrigin,
-      sourceId: builtInShinigamiPackage,
-      mangaId: mangaId,
+    const read = '42577280-3648-4317-a758-2404e06e35da';
+    const half = '5f0c8a52-1b1a-4f5e-9f34-4b8cf2d7a001';
+    sources['3411809758861089969'] = SyncLocalSource(
+      id: '$package:3411809758861089969',
+      catalogOrigin: Uri.parse('https://raw.githubusercontent.com'),
+      name: 'Shinigami',
     );
+    final manga = server.addManga(uuid, sourceId: '3411809758861089969')
+      ..categories.add(server.addCategory('Manhwa'));
+    server.addChapter(manga, read).state = ChapterState(
+      read: true,
+      bookmarked: true,
+      readAt: DateTime.utc(2026, 10, 1),
+    );
+    server.addChapter(manga, half).state = ChapterState(
+      page: 7,
+      readAt: DateTime.utc(2026, 10, 2),
+    );
+    await engine().sync();
+    final id = (await libraryHere()).single;
+    final oldId = localSeriesIdFor(
+      origin: Uri.parse('https://api.shinigami.io'),
+      sourceId: package,
+      mangaId: uuid,
+    );
+    await catalog.close();
 
-    setUp(() {
-      sources[shinigamiSuwayomiSourceId] = SyncLocalSource(
-        id: builtInShinigamiPackage,
-        catalogOrigin: shinigamiOrigin,
-        name: 'Shinigami',
-        locatorFor: (url) => 'feed:$url',
-      );
-    });
+    // The same library as the old version stored it.
+    final path = p.join(workspace.path, 'catalog', 'catalog.sqlite');
+    Map<String, Object> dump(Database db) => {
+      for (final row in db.select(
+        "SELECT name FROM sqlite_master WHERE type = 'table' "
+        "AND name NOT LIKE 'sqlite_%'",
+      ))
+        '${row['name']}': db
+            .select('SELECT * FROM ${row['name']}')
+            .map((row) => '${row.values}')
+            .toSet(),
+    };
+    final db = sqlite3.open(path);
+    // Not kept: reader settings come from the server again.
+    db.execute("DELETE FROM sync_base WHERE kind = 'reader_meta'");
+    final before = dump(db);
+    db.execute('PRAGMA foreign_keys = OFF');
+    for (final table in before.keys) {
+      for (final column in db.select('PRAGMA table_info($table)')) {
+        if (column['type'] != 'TEXT') continue;
+        for (final (now, then) in [
+          (id, oldId),
+          ('"$package:3411809758861089969"', '"$package"'),
+          for (final url in [uuid, read, half]) (kuchieLocatorId(url), url),
+        ]) {
+          final name = column['name'];
+          db.execute('UPDATE $table SET $name = replace($name, ?, ?)', [
+            now,
+            then,
+          ]);
+        }
+      }
+    }
+    expect(dump(db), isNot(before));
+    db
+      ..execute('PRAGMA user_version = 8')
+      ..close();
 
-    test('a server series opens with the built-in adapter', () async {
-      final manga = server.addManga(uuid, sourceId: shinigamiSuwayomiSourceId);
-      server.addChapter(manga, chapterUuid).state = ChapterState(
-        read: false,
-        page: 7,
-        readAt: DateTime.utc(2026, 10, 1),
-      );
-      await engine().sync();
-      final id = shinigamiId(uuid);
-      expect(await libraryHere(), {id});
-      final series = (await catalog.syncSeries()).single;
-      expect(series.source?.sourceId, builtInShinigamiPackage);
-      expect(series.source?.mangaId, uuid);
-      expect(series.source?.locator, 'feed:$uuid');
-      // The adapter's chapter id is the API's, which the server stores.
-      expect((await catalog.syncChapterStates(id))[chapterUuid]?.page, 7);
-    });
+    catalog = LocalCatalog(Directory(p.join(workspace.path, 'catalog')));
+    expect(await libraryHere(), {id});
+    final moved = sqlite3.open(path);
+    expect(
+      dump(moved),
+      before,
+      reason: 'every row is as the normal extension would have stored it',
+    );
+    moved.close();
 
-    test('a series here goes to the server', () async {
-      await catalog.setInLibrary(
-        seriesId: shinigamiId(uuid),
-        title: 'Shinigami series',
-        inLibrary: true,
-        source: const LocalSeriesSource(
-          sourceId: builtInShinigamiPackage,
-          mangaId: uuid,
-          locator: 'feed:$uuid',
-        ),
-      );
-      await engine().sync();
-      final created = server.mangas.values.single;
-      expect(
-        (created.sourceId, created.url),
-        (shinigamiSuwayomiSourceId, uuid),
-      );
-      expect(created.inLibrary, isTrue);
-    });
+    server.writes.clear();
+    final report = await engine().sync(manual: true);
+    expect(report.pushed, 0);
+    expect(server.writes, isEmpty);
+    expect(await libraryHere(), {id});
   });
 }
 

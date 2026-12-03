@@ -1,11 +1,8 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_providers.dart';
-import 'package:kuchie/src/features/local_collection/data/local_collection_services.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../../helpers/local_collection_fakes.dart';
@@ -46,14 +43,7 @@ void main() {
 
   test('screens receive injected services and mocked sources', () async {
     final sources = MockLocalSources();
-    const reference = LocalSeriesSource(
-      sourceId: 'shinigami',
-      mangaId: '42',
-      locator: 'https://example.test/42',
-    );
-    when(
-      () => sources.legacySeriesReference('shinigami', '42'),
-    ).thenReturn(reference);
+    when(sources.extensions).thenAnswer((_) async => const []);
     final injected = fakeLocalCollectionServices(workspace, sources: sources);
     final container = ProviderContainer(
       overrides: localCollectionOverrides(injected),
@@ -64,17 +54,8 @@ void main() {
       localCollectionServicesProvider.future,
     );
     expect(services, same(injected));
-    final id = base64Url
-        .encode(
-          utf8.encode(jsonEncode(['https://example.test', 'shinigami', '42'])),
-        )
-        .replaceAll('=', '');
-    final resolved = localSeriesReference(
-      services.sources,
-      LocalSeries(id: id, title: 'Series', chapters: const []),
-    );
-    expect(resolved, same(reference));
-    verify(() => sources.legacySeriesReference('shinigami', '42')).called(1);
+    expect(await services.sources.extensions(), isEmpty);
+    verify(sources.extensions).called(1);
     await services.catalog.close();
   });
 }

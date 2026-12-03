@@ -80,33 +80,36 @@ void main() {
     expect(meta.tags, ['Isekai', 'Favorite']);
   });
 
-  test('upgrading adds empty sync tables and reaches schema 8', () async {
-    final journal = SyncJournal(catalog);
-    expect(await journal.pending(), isEmpty);
-    expect(await journal.links('suwayomi'), isEmpty);
-    expect(await journal.transfers(), isEmpty);
-    await catalog.close();
+  test(
+    'upgrading adds empty sync tables and reaches the newest schema',
+    () async {
+      final journal = SyncJournal(catalog);
+      expect(await journal.pending(), isEmpty);
+      expect(await journal.links('suwayomi'), isEmpty);
+      expect(await journal.transfers(), isEmpty);
+      await catalog.close();
 
-    final db = sqlite3.open(p.join(root.path, 'catalog.sqlite'));
-    addTearDown(db.close);
-    expect(db.select('PRAGMA user_version').single.values.single, 8);
-    expect(
-      db
-          .select(
-            "SELECT name FROM sqlite_master WHERE name LIKE 'sync_%' ORDER BY name",
-          )
-          .map((row) => row['name']),
-      [
-        'sync_base',
-        'sync_changes',
-        'sync_changes_key',
-        'sync_links',
-        'sync_links_remote',
-        'sync_transfers',
-      ],
-    );
-    catalog = LocalCatalog(root);
-  });
+      final db = sqlite3.open(p.join(root.path, 'catalog.sqlite'));
+      addTearDown(db.close);
+      expect(db.select('PRAGMA user_version').single.values.single, 9);
+      expect(
+        db
+            .select(
+              "SELECT name FROM sqlite_master WHERE name LIKE 'sync_%' ORDER BY name",
+            )
+            .map((row) => row['name']),
+        [
+          'sync_base',
+          'sync_changes',
+          'sync_changes_key',
+          'sync_links',
+          'sync_links_remote',
+          'sync_transfers',
+        ],
+      );
+      catalog = LocalCatalog(root);
+    },
+  );
 
   test('the upgrade writes nothing to the outbox, even with sync on', () async {
     catalog.journalEnabled = true;
