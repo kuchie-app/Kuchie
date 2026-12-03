@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kuchie/src/features/local_collection/presentation/local_ui.dart';
+import 'package:kuchie/src/utils/device_name.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {

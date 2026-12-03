@@ -167,6 +167,10 @@ class DetailNavigationShellScreen extends ConsumerWidget {
     final shell = ref.read(navigationShellStateProvider).shell;
     final selectedIndex = shell?.currentIndex ?? 0;
     void goToBranch(int index) {
+      // Back to the tab shell first. Pages pushed as plain routes (Sync,
+      // Local settings) are not GoRouter's, so a branch change alone left them
+      // on top of the new tab, also under a GoRouter page opened from them.
+      detailNavigator(context).popUntil((route) => route.isFirst);
       if (shell != null) {
         shell.goBranch(index, initialLocation: index == selectedIndex);
         return;

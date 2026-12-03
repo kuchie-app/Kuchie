@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../routes/router_config.dart';
+import '../../utils/device_name.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/compact_switch.dart';
@@ -77,7 +78,7 @@ class SecuritySettingsScreen extends ConsumerWidget {
         SnackBar(
           content: Text(
             result == AppAuthResult.unavailable
-                ? l10n.appLockUnavailable
+                ? deviceText(l10n.appLockUnavailable)
                 : l10n.appLockNotVerified,
           ),
         ),

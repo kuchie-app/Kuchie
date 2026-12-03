@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/legacy.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
+import '../../../utils/device_name.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import 'local_catalog.dart';
@@ -597,7 +598,9 @@ String extensionUninstallMessage(BuildContext context, String serverText) =>
       context,
       listen: false,
     ).read(localLibraryActiveProvider)
-    ? (Localizations.localeOf(context).languageCode == 'id'
-          ? 'Ekstensi dan sumbernya akan dihapus dari iPhone ini.'
-          : 'This removes the extension and its sources from this iPhone.')
+    ? deviceText(
+        Localizations.localeOf(context).languageCode == 'id'
+            ? 'Ekstensi dan sumbernya akan dihapus dari iPhone ini.'
+            : 'This removes the extension and its sources from this iPhone.',
+      )
     : serverText;

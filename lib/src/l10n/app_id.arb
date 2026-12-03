@@ -653,6 +653,8 @@
     "themeModeSystem": "Sistem",
     "today": "Hari Ini",
     "upcoming": "Yang akan datang",
+    "upcomingEmpty": "Akan muncul setelah pustaka Anda punya cukup riwayat chapter untuk diperkirakan.",
+    "upcomingEmptyTitle": "Belum ada rilis yang diperkirakan",
     "unifiedSearchLibrarySection": "Pustaka",
     "uninstall": "Lepas",
     "uninstalling": "Menghapus pemasangan",

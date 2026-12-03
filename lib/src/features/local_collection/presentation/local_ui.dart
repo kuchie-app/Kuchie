@@ -1,10 +1,9 @@
 import 'dart:async' show TimeoutException;
 import 'dart:io' show HttpException, SocketException;
-import 'dart:ui' show PlatformDispatcher;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/device_name.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../data/local_mihon_runtime.dart';
 import '../data/local_sources.dart';
@@ -15,26 +14,8 @@ String localText(BuildContext context, String english, String indonesian) {
   final text = Localizations.localeOf(context).languageCode == 'id'
       ? indonesian
       : english;
-  return kuchieDeviceName == 'iPhone'
-      ? text
-      : text.replaceAll('iPhone', kuchieDeviceName);
+  return deviceText(text);
 }
-
-/// "iPad" on an iPad, else "iPhone". Measured on the whole screen, so an iPad
-/// in Split View or Slide Over still counts as one.
-final String kuchieDeviceName = deviceNameForScreen(
-  defaultTargetPlatform == TargetPlatform.iOS
-      ? switch (PlatformDispatcher.instance.displays.firstOrNull) {
-          final display? => display.size / display.devicePixelRatio,
-          null => null,
-        }
-      : null,
-);
-
-/// The largest iPhone is about 440 points on its short side, the smallest
-/// iPad 744.
-String deviceNameForScreen(Size? screen) =>
-    screen != null && screen.shortestSide >= 600 ? 'iPad' : 'iPhone';
 
 Future<String?> localInput(
   BuildContext context,

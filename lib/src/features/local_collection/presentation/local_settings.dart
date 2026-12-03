@@ -11,6 +11,7 @@ import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../global_providers/package_info.dart';
 import '../../../routes/router_config.dart';
+import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
@@ -512,7 +513,7 @@ class _LocalAdvancedSettings extends ConsumerWidget {
       switch (mode) {
         LocalUserAgent.desktopChrome => context.l10n.userAgentDesktopChrome,
         LocalUserAgent.desktopFirefox => context.l10n.userAgentDesktopFirefox,
-        LocalUserAgent.device => context.l10n.userAgentDevice,
+        LocalUserAgent.device => deviceText(context.l10n.userAgentDevice),
         LocalUserAgent.desktopSafari => context.l10n.userAgentDesktopSafari,
         LocalUserAgent.custom => context.l10n.userAgentCustom,
       };

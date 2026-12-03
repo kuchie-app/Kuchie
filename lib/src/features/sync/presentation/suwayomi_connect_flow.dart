@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
+import '../../../utils/device_name.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../offline/data/background/background_download_controller_shim.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
@@ -501,7 +502,7 @@ class _Numbers extends StatelessWidget {
     );
     return SettingsGroupCard(
       children: [
-        row('iPhone', '${a.localCount}'),
+        row(kuchieDeviceName, '${a.localCount}'),
         row(localText(context, 'Server', 'Server'), '${a.remoteCount}'),
         row(localText(context, 'Matched', 'Cocok'), '${a.matched}'),
         row(

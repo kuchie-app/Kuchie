@@ -43,6 +43,7 @@ import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/sign_in_action.dart';
 import '../../local_collection/data/local_collection_platform.dart';
+import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/data/server_connection/server_port.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
@@ -521,9 +522,11 @@ class _ThemeStep extends ConsumerWidget {
         Text(
           // iOS keeps the library on the device; a server is optional.
           supportsLocalCollection
-              ? (Localizations.localeOf(context).languageCode == 'id'
-                    ? 'Library Anda tersimpan di iPhone ini.'
-                    : 'Your library lives on this iPhone.')
+              ? localText(
+                  context,
+                  'Your library lives on this iPhone.',
+                  'Library Anda tersimpan di iPhone ini.',
+                )
               : context.l10n.onboardingWelcomeSubtitle,
           style: TextStyle(color: cs.onSurfaceVariant),
         ),
