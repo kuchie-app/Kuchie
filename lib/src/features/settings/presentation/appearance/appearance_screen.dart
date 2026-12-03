@@ -23,8 +23,6 @@ import 'widgets/download_island/download_island_settings_tile.dart';
 import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
 import 'widgets/liquid_glass/liquid_glass_tile.dart';
-import 'widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
-import 'widgets/show_recommendations/show_recommendations_tile.dart';
 
 class AppearanceScreen extends ConsumerWidget {
   const AppearanceScreen({super.key});
@@ -33,7 +31,6 @@ class AppearanceScreen extends ConsumerWidget {
   Widget build(context, ref) {
     final themeMode = ref.watch(appThemeModeProvider);
     final theme = ref.watch(appThemeKeyProvider);
-    final showRecommendations = ref.watch(showRecommendationsProvider);
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.appearance);
     final scaffold = Scaffold(
@@ -93,24 +90,6 @@ class AppearanceScreen extends ConsumerWidget {
                       id: 'mangaGridSize',
                       child: GridCoverWidthSlider(),
                     ),
-                  ],
-                ),
-                SettingsGroupHeading(label: context.l10n.seriesPage),
-                SettingsGroupCard(
-                  children: [
-                    const SettingsHighlightTarget(
-                      id: 'mangaThumbnailBackdrop',
-                      child: MangaThumbnailBackdropTile(),
-                    ),
-                    const SettingsHighlightTarget(
-                      id: 'showRecommendations',
-                      child: ShowRecommendationsTile(),
-                    ),
-                    if (showRecommendations.ifNull(true))
-                      const SettingsHighlightTarget(
-                        id: 'recommendsInOverflow',
-                        child: RecommendsInOverflowTile(),
-                      ),
                   ],
                 ),
               ],

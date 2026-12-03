@@ -39,6 +39,7 @@ import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../../widgets/webui_switch_tile.dart';
 import 'data/library_settings_repository.dart';
 import 'widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
+import 'widgets/series_page/series_page_settings.dart';
 import 'widgets/show_update_progress_banner/show_update_progress_banner.dart';
 import 'widgets/skip_updating_entries_popup.dart';
 import 'widgets/update_categories_dialog.dart';
@@ -190,12 +191,16 @@ class LibrarySettingsScreen extends ConsumerWidget {
                               title: Text(
                                 context.l10n.perCategorySortAndFilters,
                               ),
-                              value: ref.watch(
-                                libraryPerCategorySettingsProvider,
-                              ) ?? false,
-                              onChanged: ref.read(
-                                libraryPerCategorySettingsProvider.notifier,
-                              ).update,
+                              value:
+                                  ref.watch(
+                                    libraryPerCategorySettingsProvider,
+                                  ) ??
+                                  false,
+                              onChanged: ref
+                                  .read(
+                                    libraryPerCategorySettingsProvider.notifier,
+                                  )
+                                  .update,
                             ),
                           ),
                         ],
@@ -273,7 +278,9 @@ class LibrarySettingsScreen extends ConsumerWidget {
                             id: 'automaticallyRefreshMetadata',
                             child: SettingsPropTile(
                               title: context.l10n.automaticallyRefreshMetadata,
-                              trailing: const Icon(FluentIcons.image_24_regular),
+                              trailing: const Icon(
+                                FluentIcons.image_24_regular,
+                              ),
                               subtitle:
                                   personalState ==
                                       PersonalSettingsState.unavailable
@@ -323,6 +330,7 @@ class LibrarySettingsScreen extends ConsumerWidget {
                           const ShowUpdateProgressBannerTile(),
                         ],
                       ),
+                      const SeriesPageSettings(),
                       SettingsGroupHeading(
                         label: context.l10n.settingsSectionBehavior,
                       ),

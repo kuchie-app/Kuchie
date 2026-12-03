@@ -1,149 +1,68 @@
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/app_theme.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/app_color_scheme.dart';
 import '../../../../../../utils/theme/theme_tokens.dart';
 import 'app_theme_providers.dart';
 
-/// [title] labels the scroll-arrow row shown when the theme cards overflow.
-class ThemeSelector extends HookConsumerWidget {
+/// A row of theme cards the reader swipes through; the last visible card is
+/// cut in half to show that the row scrolls. [title] goes above the cards.
+class ThemeSelector extends ConsumerWidget {
   const ThemeSelector({super.key, this.title});
 
   final Widget? title;
 
   static const _cardsHeight = 132.0;
-  static const _arrowSize = 34.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight;
-    final controller = useScrollController();
-    final rebuild = useState(0);
-    useEffect(() {
-      void onScroll() => rebuild.value++;
-      controller.addListener(onScroll);
-      return () => controller.removeListener(onScroll);
-    }, [controller]);
-
-    final position = controller.hasClients ? controller.position : null;
-    final maxExtent = position?.maxScrollExtent ?? 0;
-    final offset = position?.pixels ?? 0;
-    final canScroll = maxExtent > 0;
-    final cs = Theme.of(context).colorScheme;
-
-    void scrollBy(double direction) {
-      final position = controller.position;
-      final target =
-          position.pixels + direction * position.viewportDimension * 0.8;
-      final clamped = target.clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      );
-      if (context.reduceMotion) {
-        controller.jumpTo(clamped);
-        return;
-      }
-      controller.animateTo(
-        clamped,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    }
-
-    Widget arrow({
-      required IconData icon,
-      required String tooltip,
-      required bool enabled,
-      required VoidCallback onPressed,
-    }) => Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: IconButton.outlined(
-        onPressed: enabled ? onPressed : null,
-        tooltip: tooltip,
-        icon: Icon(icon, size: 20),
-        style: IconButton.styleFrom(
-          minimumSize: const Size.square(_arrowSize),
-          maximumSize: const Size.square(_arrowSize),
-          padding: EdgeInsets.zero,
-          foregroundColor: cs.onSurface,
-          backgroundColor: cs.surfaceContainer,
-          side: BorderSide(color: cs.outlineVariant),
-          shape: const CircleBorder(),
-        ),
+    final cards = SizedBox(
+      height: _cardsHeight,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // A half-visible card signals that the row scrolls.
+          const slot = 104.0;
+          const inset = 10.0;
+          final width = constraints.maxWidth - inset;
+          final whole = (width / slot - 0.5).floor().clamp(1, 100);
+          final cardWidth = width / (whole + 0.5) - 12;
+          return ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: inset),
+            children: [
+              // Enum indices are persisted; keep display order independent.
+              for (final theme in [
+                ...AppTheme.values.where((t) => t != AppTheme.custom),
+                AppTheme.custom,
+              ])
+                _ThemeCard(
+                  theme: theme,
+                  width: cardWidth,
+                  selected: theme == selected,
+                  onTap: () =>
+                      ref.read(appThemeKeyProvider.notifier).update(theme),
+                ),
+            ],
+          );
+        },
       ),
     );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (title != null || canScroll)
-          Row(
-            children: [
-              if (title != null) Expanded(child: title!) else const Spacer(),
-              if (canScroll) ...[
-                arrow(
-                  icon: FluentIcons.chevron_left_24_regular,
-                  tooltip: context.l10n.back,
-                  enabled: offset > 0,
-                  onPressed: () => scrollBy(-1),
-                ),
-                const SizedBox(width: 8),
-                arrow(
-                  icon: FluentIcons.chevron_right_24_regular,
-                  tooltip: context.l10n.next,
-                  enabled: offset < maxExtent,
-                  onPressed: () => scrollBy(1),
-                ),
-              ],
-              const SizedBox(width: 16),
-            ],
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 0, 16, 12),
+            child: title,
           ),
-        NotificationListener<ScrollMetricsNotification>(
-          onNotification: (_) {
-            rebuild.value++;
-            return false;
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            child: SizedBox(
-              height: _cardsHeight,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // A half-visible card signals that the row scrolls.
-                  const slot = 104.0;
-                  final whole = (constraints.maxWidth / slot - 0.5)
-                      .floor()
-                      .clamp(1, 100);
-                  final cardWidth = constraints.maxWidth / (whole + 0.5) - 12;
-                  return ListView(
-                    controller: controller,
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      // Enum indices are persisted; keep display order independent.
-                      for (final theme in [
-                        ...AppTheme.values.where((t) => t != AppTheme.custom),
-                        AppTheme.custom,
-                      ])
-                        _ThemeCard(
-                          theme: theme,
-                          width: cardWidth,
-                          selected: theme == selected,
-                          onTap: () => ref
-                              .read(appThemeKeyProvider.notifier)
-                              .update(theme),
-                        ),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
+        Padding(
+          padding: EdgeInsets.only(top: title == null ? 12 : 0, bottom: 16),
+          child: cards,
         ),
       ],
     );
@@ -201,7 +120,11 @@ class _ThemeCard extends StatelessWidget {
                   _dot(accent2),
                   const Spacer(),
                   if (selected)
-                    Icon(FluentIcons.checkmark_circle_24_filled, size: 18, color: accent),
+                    Icon(
+                      FluentIcons.checkmark_circle_24_filled,
+                      size: 18,
+                      color: accent,
+                    ),
                 ],
               ),
               const SizedBox(height: 10),

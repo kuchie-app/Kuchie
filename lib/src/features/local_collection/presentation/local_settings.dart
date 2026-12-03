@@ -28,6 +28,7 @@ import '../../browse_center/presentation/source/controller/source_controller.dar
 import '../../security/security_settings_screen.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
+import '../../settings/presentation/library/widgets/series_page/series_page_settings.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../storage/data/app_storage.dart';
 import '../../sync/controller/sync_engine_provider.dart';
@@ -240,6 +241,7 @@ class _LocalLibrarySettings extends StatelessWidget {
             ],
           ),
         ),
+        const SeriesPageSettings(),
       ],
     );
   }

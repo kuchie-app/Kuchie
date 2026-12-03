@@ -169,37 +169,35 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
         const AppearanceSettingsRoute(highlight: 'mangaGridSize').push(c),
     visible: (_, _) => true,
   ),
+];
+
+List<SettingsSearchEntry> get librarySettingsSearchEntries => [
   SettingsSearchEntry(
     id: 'mangaThumbnailBackdrop',
     title: (l) => l.mangaThumbnailBackdrop,
-    breadcrumb: (l) => '${l.appearance} › ${l.seriesPage}',
-    open: (c) => const AppearanceSettingsRoute(
-      highlight: 'mangaThumbnailBackdrop',
-    ).push(c),
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'mangaThumbnailBackdrop').push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'showRecommendations',
     title: (l) => l.showRecommendations,
     subtitle: (l) => l.showRecommendationsSubtitle,
-    breadcrumb: (l) => '${l.appearance} › ${l.seriesPage}',
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
     open: (c) =>
-        const AppearanceSettingsRoute(highlight: 'showRecommendations').push(c),
+        const LibrarySettingsRoute(highlight: 'showRecommendations').push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'recommendsInOverflow',
     title: (l) => l.recommendsInOverflow,
     subtitle: (l) => l.recommendsInOverflowSubtitle,
-    breadcrumb: (l) => '${l.appearance} › ${l.seriesPage}',
-    open: (c) => const AppearanceSettingsRoute(
-      highlight: 'recommendsInOverflow',
-    ).push(c),
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'recommendsInOverflow').push(c),
     visible: (ref, _) => ref.watch(showRecommendationsProvider).ifNull(true),
   ),
-];
-
-List<SettingsSearchEntry> get librarySettingsSearchEntries => [
   SettingsSearchEntry(
     id: 'removeMangaFromCategories',
     title: (l) => l.removeMangaFromCategories,

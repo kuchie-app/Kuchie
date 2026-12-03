@@ -109,6 +109,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/kuchie/character/
+    - assets/kuchie/island/
     - assets/kuchie/splash/
     - assets/licenses/
     - assets/fonts/inter/OFL.txt
