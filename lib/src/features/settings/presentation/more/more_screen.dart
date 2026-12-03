@@ -19,6 +19,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/kuchie_logo.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../account/data/account_providers.dart';
@@ -27,6 +28,7 @@ import '../../../auth/data/auth_session_status.dart';
 import '../../../auth/data/auth_state.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
 import '../../../local_collection/presentation/local_settings.dart';
+import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
@@ -141,7 +143,8 @@ class MoreScreen extends ConsumerWidget {
       appBar: topBar
           ? null
           : AppBar(
-              centerTitle: compactIOS ? true : null,
+              // A large title on the left, like the other tabs.
+              centerTitle: compactIOS ? false : null,
               title: context.usesDesktopShell
                   ? Align(
                       alignment: Alignment.centerLeft,
@@ -150,7 +153,11 @@ class MoreScreen extends ConsumerWidget {
                         child: search,
                       ),
                     )
-                  : Text(context.l10n.more),
+                  : ApplePageTitle(
+                      context.l10n.more,
+                      cloud:
+                          compactIOS && !ref.watch(serverUnreachableProvider),
+                    ),
               bottom: persistentBox
                   ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)
                   : null,

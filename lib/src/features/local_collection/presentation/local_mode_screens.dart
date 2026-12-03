@@ -13,7 +13,9 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/in_app_web_view.dart';
+import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../widgets/ios/apple_page_title.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../security/security_settings_screen.dart';
@@ -51,7 +53,11 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(centerTitle: true, title: Text(context.l10n.more)),
+    // A large title on the left, like the other tabs.
+    appBar: AppBar(
+      centerTitle: supportsAppleGlass(context) ? false : null,
+      title: ApplePageTitle(context.l10n.more),
+    ),
     body: switch (ref.watch(localCollectionServicesProvider)) {
       AsyncData(value: final services) => _more(services),
       AsyncError() => Center(

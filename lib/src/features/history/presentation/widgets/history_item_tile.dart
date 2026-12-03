@@ -215,12 +215,8 @@ class _DesktopTile extends HookConsumerWidget {
                               await refreshHistory(ref);
                             },
                           ),
-                          child: ServerImage(
-                            imageUrl: item.manga.displayCoverUrl,
-                            fallbackImageUrl: item.manga.thumbnailUrl,
-                            coverVersion: item.manga.coverVersion,
-                            fallbackCoverVersion:
-                                item.manga.thumbnailUrlLastFetched,
+                          child: HistoryCover(
+                            item: item,
                             size: const Size(48, 68),
                           ),
                         ),
@@ -390,6 +386,43 @@ class _ProgressLine extends StatelessWidget {
   }
 }
 
+/// A History row's cover: in Local mode the cover kept on this device (the
+/// server's address points nowhere there), else the server's.
+class HistoryCover extends ConsumerWidget {
+  const HistoryCover({super.key, required this.item, required this.size});
+
+  final HistoryItemDto item;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final localCover = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localHistoryIndexProvider).value?.covers[item.mangaId]
+        : null;
+    if (localCover == null) {
+      return ServerImage(
+        imageUrl: item.manga.displayCoverUrl,
+        fallbackImageUrl: item.manga.thumbnailUrl,
+        coverVersion: item.manga.coverVersion,
+        fallbackCoverVersion: item.manga.thumbnailUrlLastFetched,
+        size: size,
+      );
+    }
+    return Image(
+      image: ResizeImage.resizeIfNeeded(
+        (size.width * MediaQuery.devicePixelRatioOf(context)).round(),
+        null,
+        localCover,
+      ),
+      width: size.width,
+      height: size.height,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) =>
+          SizedBox.fromSize(size: size, child: const Icon(Icons.book_outlined)),
+    );
+  }
+}
+
 class _PhoneTile extends ConsumerWidget {
   const _PhoneTile({required this.item, this.onTap});
 
@@ -402,31 +435,9 @@ class _PhoneTile extends ConsumerWidget {
     final local = ref.watch(localLibraryActiveProvider)
         ? ref.watch(localHistoryIndexProvider).value
         : null;
-    final localCover = local?.covers[item.mangaId];
     final localSeries = local?.entryFor(item)?.book.id;
     return HistoryRowView(
-      cover: (size) => localCover != null
-          ? Image(
-              image: ResizeImage.resizeIfNeeded(
-                (size.width * MediaQuery.devicePixelRatioOf(context)).round(),
-                null,
-                localCover,
-              ),
-              width: size.width,
-              height: size.height,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => SizedBox.fromSize(
-                size: size,
-                child: const Icon(Icons.book_outlined),
-              ),
-            )
-          : ServerImage(
-              imageUrl: item.manga.displayCoverUrl,
-              fallbackImageUrl: item.manga.thumbnailUrl,
-              coverVersion: item.manga.coverVersion,
-              fallbackCoverVersion: item.manga.thumbnailUrlLastFetched,
-              size: size,
-            ),
+      cover: (size) => HistoryCover(item: item, size: size),
       seriesTitle: item.manga.title,
       chapterTitle: item.name,
       readAt: item.readAt,

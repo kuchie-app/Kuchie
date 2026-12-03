@@ -240,8 +240,8 @@ class ExtensionStoreScreen extends ConsumerWidget {
                     children: [
                       Padding(
                         padding: EdgeInsetsDirectional.fromSTEB(
-                          // The glass back button carries its own inset and
-                          // ends near 72; the title starts clear of it.
+                          // Where an AppBar puts its title after the glass
+                          // leading slot.
                           backButton == null ? 16 : 80,
                           4,
                           canManage ? 116 : 68,
@@ -256,9 +256,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
                               namesRoute: true,
                               child: Text(
                                 l10n.extensionStores,
-                                style: context.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style:
+                                    AppBarTheme.of(context).titleTextStyle ??
+                                    context.textTheme.titleLarge,
                               ),
                             ),
                           ),
@@ -270,7 +270,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
                   // Paint native controls after the Flutter content so it stays
                   // in the base layer rather than the platform-view overlay.
                   if (backButton != null)
-                    PositionedDirectional(start: 12, top: 4, child: backButton),
+                    // The button carries the bar inset itself, like an
+                    // AppBar's leading slot on every other detail page.
+                    PositionedDirectional(start: 0, top: 4, child: backButton),
                   PositionedDirectional(
                     end: 12,
                     top: 4,

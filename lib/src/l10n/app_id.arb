@@ -795,7 +795,7 @@
     "noOfChapters": "{count, plural, other{{count} bab}}",
     "noMoreChaptersAhead": "Tak ada bab selanjutnya",
     "webInterfaceFlutter": "Antarmuka web Flutter",
-    "webInterfaceFlutterDescription": "Gunakan antarmuka web Flutter di server Suwayomi Anda.",
+    "webInterfaceFlutterDescription": "Sajikan antarmuka Flutter dari Suwayomi.",
     "serverInstalledNewWebUI": "Server Anda telah memperbarui antarmuka web",
     "couldNotUpdateServerWebUI": "Antarmuka web server gagal diperbarui",
     "serverWebUIVersionAvailable": "Versi antarmuka web {version} ({channel}) tersedia",
