@@ -2,9 +2,8 @@
 # Runs Kuchie on an iOS Simulator with the Local extension runtime attached.
 #
 # The embedded OpenJDK runtime only has an iPhone slice, so on the Simulator
-# every Keiyoushi APK extension fails and only the built-in Shinigami adapter
-# installs. This starts (or reuses) the same bridge on Mac loopback and passes
-# its port and token to the Debug app.
+# every Keiyoushi APK extension fails to install. This starts (or reuses) the
+# same bridge on Mac loopback and passes its port and token to the Debug app.
 #
 # Usage: tool/qa/run_simulator_local.sh [simulator-udid] [extra flutter args]
 set -eu

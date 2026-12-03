@@ -56,7 +56,7 @@ class ConnectAnalysis {
       match.onlyLocal.where((entry) => entry.$2.sendable).length;
 
   /// Only on this iPhone and can't go to the server: imports, Kuchie repo
-  /// and built-in sources, or extensions the server lacks.
+  /// sources, or extensions the server lacks.
   int get unsendable => onlyLocal - sendable;
 
   /// Only on the server, and this iPhone has the extension to read them.

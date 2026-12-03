@@ -31,7 +31,7 @@ Your iPhone stays the source of truth. Kuchie works fully without the server; wh
 
 Turn any of these off in **Sync → Suwayomi server → Advanced**.
 
-Some series stay on the iPhone only, because the server has no source for them: file imports and Kuchie repository sources. **Sync → Suwayomi server → Needs attention** lists them with the reason. Kuchie's built-in Shinigami source syncs with the server's Shinigami extension.
+Some series stay on the iPhone only, because the server has no source for them: file imports and Kuchie repository sources. **Sync → Suwayomi server → Needs attention** lists them with the reason. A series read through an extension syncs with the same extension on the server.
 
 ### Needs server
 
