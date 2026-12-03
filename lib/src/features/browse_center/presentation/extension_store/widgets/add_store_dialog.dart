@@ -17,6 +17,7 @@ import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../data/extension_store_repository/extension_store_repository.dart';
+import '../../extension/controller/extension_controller.dart';
 
 /// Duplicate URLs use exact string equality, as required by the server.
 class AddStoreDialog extends HookConsumerWidget {
@@ -47,6 +48,7 @@ class AddStoreDialog extends HookConsumerWidget {
         if (context.mounted) {
           // ignore: unused_result
           unawaited(ref.refresh(extensionStoreListProvider.future));
+          ref.invalidate(extensionProvider);
           Navigator.pop(context);
         }
       } catch (e) {

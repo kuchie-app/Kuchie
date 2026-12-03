@@ -80,7 +80,7 @@ void main() {
     expect(meta.tags, ['Isekai', 'Favorite']);
   });
 
-  test('upgrading adds empty sync tables and reaches schema 7', () async {
+  test('upgrading adds empty sync tables and reaches schema 8', () async {
     final journal = SyncJournal(catalog);
     expect(await journal.pending(), isEmpty);
     expect(await journal.links('suwayomi'), isEmpty);
@@ -89,7 +89,7 @@ void main() {
 
     final db = sqlite3.open(p.join(root.path, 'catalog.sqlite'));
     addTearDown(db.close);
-    expect(db.select('PRAGMA user_version').single.values.single, 7);
+    expect(db.select('PRAGMA user_version').single.values.single, 8);
     expect(
       db
           .select(

@@ -60,6 +60,19 @@ void main() {
     // Part-way through a re-read: the page shows next to the date.
     await _pump(tester, row(5));
     expect(find.textContaining('6', findRichText: true), findsOneWidget);
+    // In the same dimmed color as the date.
+    final colors = <Color?>{};
+    tester
+        .widget<RichText>(find.textContaining('6', findRichText: true))
+        .text
+        .visitChildren((span) {
+          if (span is TextSpan &&
+              (span.text == '1d' || span.text!.contains('6'))) {
+            colors.add(span.style?.color);
+          }
+          return true;
+        });
+    expect(colors, hasLength(1));
     // Finished again: just the date, as any read chapter.
     await _pump(tester, row(9));
     expect(find.text('1d', findRichText: true), findsOneWidget);

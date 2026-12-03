@@ -32,8 +32,9 @@ extension IntExtensions on int? {
 
   String toDaysAgoFromSeconds(BuildContext context) {
     if (isNull) return "";
-    return DateTime.fromMillisecondsSinceEpoch(this! * 1000)
-        .convertToDaysAgo(context);
+    return DateTime.fromMillisecondsSinceEpoch(
+      this! * 1000,
+    ).convertToDaysAgo(context);
   }
 
   String toShortTimeFromSeconds(BuildContext context) {
@@ -43,8 +44,9 @@ extension IntExtensions on int? {
     ).format(context);
   }
 
+  /// Empty without a date; sources that give none report 0.
   String toDaysAgo(BuildContext context) {
-    if (isNull) return "";
+    if (isNull || this == 0) return "";
     return DateTime.fromMillisecondsSinceEpoch(this!).convertToDaysAgo(context);
   }
 
@@ -56,8 +58,9 @@ extension IntExtensions on int? {
 
   bool isSameDayAs(int? anotherDate) {
     if (isNull || anotherDate.isNull) return false;
-    return DateTime.fromMillisecondsSinceEpoch(this! * 1000)
-        .isSameDay(DateTime.fromMillisecondsSinceEpoch(anotherDate! * 1000));
+    return DateTime.fromMillisecondsSinceEpoch(
+      this! * 1000,
+    ).isSameDay(DateTime.fromMillisecondsSinceEpoch(anotherDate! * 1000));
   }
 
   String? compact({
@@ -75,8 +78,9 @@ extension IntExtensions on int? {
     } else if (this == 0) {
       result = returnNullOnZero ? null : toString();
     } else if (this! > shortenAfter) {
-      result = NumberFormat.compact(locale: const Locale('en', 'IN').toString())
-          .format(this);
+      result = NumberFormat.compact(
+        locale: const Locale('en', 'IN').toString(),
+      ).format(this);
     } else {
       result = padLeft(width: width, padding: padding);
     }

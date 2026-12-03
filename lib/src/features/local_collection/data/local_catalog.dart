@@ -192,6 +192,7 @@ class LocalRemoteRead {
     required this.progress,
     required this.lastReadAt,
     this.source,
+    this.pageCount,
   });
 
   final String seriesId;
@@ -200,6 +201,9 @@ class LocalRemoteRead {
   final String chapterId;
   final String chapterTitle;
   final int progress;
+
+  /// Null for reads from before it was kept, and those sync brought here.
+  final int? pageCount;
   final DateTime lastReadAt;
 }
 
@@ -944,21 +948,23 @@ class LocalCatalog {
     required String chapterId,
     required String chapterTitle,
     required int progress,
+    int? pageCount,
   }) => _metadata.run(() async {
     final db = await _database;
     await db.transaction(() async {
       await db.customStatement(
         '''
       INSERT INTO remote_history
-        (series_id, series_title, source, chapter_id, chapter_title, progress, last_read_at)
+        (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
       -- Reads within one millisecond still order newest first in History.
-      VALUES (?, ?, ?, ?, ?, ?,
+      VALUES (?, ?, ?, ?, ?, ?, ?,
         MAX(?, COALESCE((SELECT MAX(last_read_at) FROM remote_history), 0) + 1))
       ON CONFLICT(series_id, chapter_id) DO UPDATE SET
         series_title = excluded.series_title,
         source = COALESCE(excluded.source, remote_history.source),
         chapter_title = excluded.chapter_title,
         progress = excluded.progress,
+        page_count = COALESCE(excluded.page_count, remote_history.page_count),
         last_read_at = excluded.last_read_at
       ''',
         [
@@ -968,6 +974,7 @@ class LocalCatalog {
           chapterId,
           _nonEmptyName(chapterTitle, 'chapterTitle'),
           progress < 0 ? 0 : progress,
+          pageCount,
           DateTime.now().millisecondsSinceEpoch,
         ],
       );
@@ -1025,10 +1032,27 @@ class LocalCatalog {
     chapterId: row.read<String>('chapter_id'),
     chapterTitle: row.read<String>('chapter_title'),
     progress: row.read<int>('progress'),
+    pageCount: row.readNullable<int>('page_count'),
     lastReadAt: DateTime.fromMillisecondsSinceEpoch(
       row.read<int>('last_read_at'),
     ),
   );
+
+  /// The chapters of [seriesId] read online, by chapter id.
+  Future<Map<String, LocalRemoteRead>> remoteReads(String seriesId) =>
+      _metadata.run(() async {
+        final db = await _database;
+        final rows = await db
+            .customSelect(
+              'SELECT * FROM remote_history WHERE series_id = ?',
+              variables: [Variable.withString(seriesId)],
+            )
+            .get();
+        return {
+          for (final row in rows)
+            row.read<String>('chapter_id'): _remoteRead(row),
+        };
+      });
 
   Future<int> remoteProgress(
     String seriesId,
@@ -2203,7 +2227,7 @@ class _CatalogDatabase extends GeneratedDatabase {
   _CatalogDatabase(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -2262,6 +2286,11 @@ class _CatalogDatabase extends GeneratedDatabase {
         if (from < 5) await _createSeriesMeta();
         if (from < 6) await _createChapterMarks();
         if (from < 7) await _createSyncTables();
+        if (from >= 4 && from < 8) {
+          await customStatement(
+            'ALTER TABLE remote_history ADD COLUMN page_count INTEGER',
+          );
+        }
       });
     },
     beforeOpen: (_) async {
@@ -2351,6 +2380,7 @@ class _CatalogDatabase extends GeneratedDatabase {
         chapter_id TEXT NOT NULL,
         chapter_title TEXT NOT NULL,
         progress INTEGER NOT NULL DEFAULT 0,
+        page_count INTEGER,
         last_read_at INTEGER NOT NULL,
         PRIMARY KEY (series_id, chapter_id)
       )

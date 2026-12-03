@@ -220,6 +220,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
     if (series == null) return const [];
     final services = await _services;
     final marks = await services.catalog.chapterMarks(series.id);
+    final online = await services.catalog.remoteReads(series.id);
     final saved = {for (final chapter in series.chapters) chapter.id: chapter};
     final source = await _source(services, series, fresh: fresh);
     List<LocalSourceChapter>? listed = fresh ? null : _chapters[series.id];
@@ -249,6 +250,21 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }) {
       final kept = saved[chapterId];
       final mark = marks[chapterId];
+      // A chapter both saved and read online keeps the later read, as sync does.
+      var read = online[chapterId];
+      final keptReadAt = kept?.lastReadAt;
+      if (read != null &&
+          keptReadAt != null &&
+          !read.lastReadAt.isAfter(keptReadAt)) {
+        read = null;
+      }
+      final pageCount = kept?.pages.length ?? read?.pageCount ?? 0;
+      // Without a page count a finished chapter looks part-way through a
+      // re-read; getChapter still resumes at its page.
+      final page = pageCount == 0 && (mark?.read ?? false)
+          ? 0
+          : read?.progress ?? kept?.progress ?? 0;
+      final lastReadAt = read?.lastReadAt ?? keptReadAt;
       final id = _registry.register((
         seriesId: series.id,
         chapterId: chapterId,
@@ -268,12 +284,12 @@ class LocalMangaBookRepository extends MangaBookRepository {
             'isBookmarked': mark?.bookmarked ?? kept?.bookmarked ?? false,
             'isDownloaded': kept != null,
             'isRead': mark?.read ?? false,
-            'lastPageRead': kept?.progress ?? 0,
-            'lastReadAt': '${kept?.lastReadAt?.millisecondsSinceEpoch ?? 0}',
+            'lastPageRead': page,
+            'lastReadAt': '${lastReadAt?.millisecondsSinceEpoch ?? 0}',
           },
           'mangaId': mangaId,
           'name': title,
-          'pageCount': kept?.pages.length ?? 0,
+          'pageCount': pageCount,
           'realUrl': null,
           'scanlator': null,
           'sourceOrder': rows.length + 1,
@@ -515,6 +531,11 @@ class LocalMangaBookRepository extends MangaBookRepository {
                   _registry[localChapterNumber(series, chapter)]?.title ??
                   chapter,
               progress: page,
+              pageCount: _previews[localChapterNumber(series, chapter)]
+                  ?.pages
+                  .chapter
+                  .pages
+                  .length,
             );
           }
         }

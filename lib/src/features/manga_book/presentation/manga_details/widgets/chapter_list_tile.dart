@@ -138,9 +138,7 @@ class ChapterListTile extends HookConsumerWidget {
           ? context.l10n.chapterNumber(chapter.formattedChapterNumber)
           : chapter.name,
       date: int.tryParse(chapter.uploadDate).toDaysAgo(context),
-      scanlator: chapter.scanlator.isNotBlank
-          ? chapter.scanlator!
-          : context.l10n.unknownScanlator,
+      scanlator: chapter.scanlator.isNotBlank ? chapter.scanlator : null,
       isRead: read,
       isBookmarked: bookmarked,
       lastPageRead: chapter.user.lastPageRead.getValueOnNullOrNegative(),
@@ -158,9 +156,7 @@ class ChapterListTile extends HookConsumerWidget {
       onLongPress: () => toggleSelect(chapter),
       onLongPressAt: onLongPressAt,
       onSecondaryTap: () => toggleSelect(chapter),
-      deviceMark: manga.isLocalSource
-          ? null
-          : IphoneCopyMark(chapter: chapter),
+      deviceMark: manga.isLocalSource ? null : IphoneCopyMark(chapter: chapter),
       // Server series download on the server only.
       trailing: manga.isLocalSource
           ? null
@@ -566,7 +562,7 @@ class ChapterRowView extends StatelessWidget {
           text: pageCount > 0
               ? context.l10n.pageOfTotal(lastPageRead + 1, pageCount)
               : context.l10n.page(lastPageRead + 1),
-          style: TextStyle(color: context.theme.colorScheme.onSurfaceVariant),
+          style: dim,
         ),
       if (scanlator case final scanlator? when scanlator.isNotEmpty)
         TextSpan(text: scanlator, style: dim),
@@ -593,9 +589,7 @@ class ChapterRowView extends StatelessWidget {
               if (leading == null && isBookmarked) ...[
                 Icon(
                   FluentIcons.bookmark_24_filled,
-                  color: isRead
-                      ? readColor
-                      : context.theme.colorScheme.primary,
+                  color: isRead ? readColor : context.theme.colorScheme.primary,
                   size: 18,
                 ),
                 const Gap(4),

@@ -34,9 +34,14 @@ class Chapter extends _$Chapter {
     final db = ref.watch(offlineReadDatabaseProvider);
     // Watch before await so endpoint/header changes rebuild with the new repository.
     final repository = ref.watch(mangaBookRepositoryProvider);
+    final queue = ref.read(readerProgressQueuesProvider)[chapterId];
     // Downloaded chapters must open from the catalog when the server is unreachable.
     return chapterMetaWithOfflineFallback(
-      fetch: () => repository.getChapter(chapterId: chapterId),
+      fetch: () async {
+        // Reopened right after closing: read the page just saved, not the old one.
+        await queue?.idle;
+        return repository.getChapter(chapterId: chapterId);
+      },
       // Only read the native-only DB when offline is available (never on web).
       db: db,
       offlineEnabled: ref.watch(offlineActiveProvider),

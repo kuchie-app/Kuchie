@@ -80,10 +80,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
     );
     // Resume the chapter read most recently (by read time, not by number)
     // at its page; once that one is finished, the next chapter after it.
-    final firstUnreadChapter = resumeChapter(
-      ref.watch(chapterListProvider).value,
-      fallback: firstUnread,
-    );
+    final chapters = ref.watch(chapterListProvider).value;
+    final firstUnreadChapter = resumeChapter(chapters, fallback: firstUnread);
+    // The chapters know of a read before the series itself is fetched again.
+    final started =
+        manga.value?.user.lastReadChapter?.hasReadingProgress == true ||
+        (chapters?.any((chapter) => chapter.hasReadingProgress) ?? false);
+    final resumeLabel = started ? context.l10n.resume : context.l10n.start;
 
     final infoExpansion = useMemoized(SeriesInfoExpansion.new, [mangaId]);
     useEffect(() => infoExpansion.dispose, [infoExpansion]);
@@ -484,11 +487,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
               endDrawerEnableOpenDragGesture: false,
               floatingActionButton: showResumeFab
                   ? BrandFab(
-                      label: Text(
-                        data?.user.lastReadChapter?.hasReadingProgress == true
-                            ? context.l10n.resume
-                            : context.l10n.start,
-                      ),
+                      label: Text(resumeLabel),
                       icon: const Icon(FluentIcons.play_24_regular),
                       onPressed: openNextChapter,
                     )
@@ -537,14 +536,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                                 !selecting &&
                                                 firstUnreadChapter != null
                                             ? (
-                                                label:
-                                                    data
-                                                            .user
-                                                            .lastReadChapter
-                                                            ?.hasReadingProgress ==
-                                                        true
-                                                    ? context.l10n.resume
-                                                    : context.l10n.start,
+                                                label: resumeLabel,
                                                 chapter:
                                                     firstUnreadChapter.name,
                                                 open: openNextChapter,

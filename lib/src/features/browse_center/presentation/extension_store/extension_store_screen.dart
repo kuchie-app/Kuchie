@@ -32,6 +32,7 @@ import '../../../account/data/account_providers.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/extension_store_repository/extension_store_repository.dart';
 import '../../domain/extension_store/extension_store_model.dart';
+import '../extension/controller/extension_controller.dart';
 import 'widgets/add_store_dialog.dart';
 
 final kStoreHelpUrl = AppUrls.serverExtensions.url;
@@ -67,6 +68,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
       if (!context.mounted) return;
       // ignore: unused_result
       unawaited(ref.refresh(extensionStoreListProvider.future));
+      ref.invalidate(extensionProvider);
     }, ref.read(toastProvider));
 
     final topBar = showsMergedTopBar(context);
