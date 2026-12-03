@@ -10,7 +10,6 @@ enum LocalLibrarySort { alphabetical, lastRead, unread, totalChapters }
 enum LocalLibraryDisplay { grid, list }
 
 /// Which tab Kuchie opens on.
-enum LocalDefaultTab { lastOpened, library, updates, browse, history, more }
 
 /// Library and download settings for the Local collection.
 class LocalPreferences {
@@ -57,10 +56,6 @@ class LocalPreferences {
 
   /// Shows the number of titles on each category tab.
   final categoryCounts = ValueNotifier<bool>(true);
-  final defaultTab = ValueNotifier<LocalDefaultTab>(LocalDefaultTab.lastOpened);
-
-  /// The tab open when Kuchie last closed, for [LocalDefaultTab.lastOpened].
-  int lastTab = 0;
 
   /// Everything the library page reads, to rebuild it on any change.
   late final Listenable library = Listenable.merge([
@@ -106,8 +101,6 @@ class LocalPreferences {
       _setBool('local.library.categoryCounts', categoryCounts, value);
   Future<void> setDisplay(LocalLibraryDisplay value) =>
       _setEnum('local.library.display', display, value);
-  Future<void> setDefaultTab(LocalDefaultTab value) =>
-      _setEnum('local.general.defaultTab', defaultTab, value);
 
   /// Picks [value]; picking the current order again flips its direction.
   Future<void> setSort(LocalLibrarySort value) async {
@@ -152,12 +145,6 @@ class LocalPreferences {
         prefs.getBool('local.library.downloadedBadges') ?? true;
     categoryCounts.value =
         prefs.getBool('local.library.categoryCounts') ?? true;
-    defaultTab.value = _enum(
-      LocalDefaultTab.values,
-      prefs.getString('local.general.defaultTab'),
-      LocalDefaultTab.lastOpened,
-    );
-    lastTab = prefs.getInt('local.general.lastTab') ?? 0;
   }();
 
   Future<void> setUnreadBadges(bool value) async {

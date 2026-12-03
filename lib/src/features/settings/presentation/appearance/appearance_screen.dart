@@ -16,7 +16,6 @@ import '../../../app_icon/presentation/app_icon_settings_tile.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
-import 'widgets/app_language/app_language_tile.dart';
 import 'widgets/app_theme_selector/app_theme_providers.dart';
 import 'widgets/app_theme_selector/app_theme_selector.dart';
 import 'widgets/download_island/download_island_preference.dart';
@@ -90,10 +89,6 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'downloadIsland',
                         child: DownloadIslandSettingsTile(),
                       ),
-                    const SettingsHighlightTarget(
-                      id: 'appLanguage',
-                      child: AppLanguageTile(),
-                    ),
                     const SettingsHighlightTarget(
                       id: 'mangaGridSize',
                       child: GridCoverWidthSlider(),

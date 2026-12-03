@@ -2010,6 +2010,7 @@ class LocalCatalog {
             .getSingleOrNull();
         if (row != null) {
           await db.transaction(() async {
+            await _keepReadingState(db, seriesId, chapterId);
             await db.customStatement(
               'DELETE FROM chapters WHERE series_id = ? AND id = ?',
               [seriesId, chapterId],
@@ -2469,6 +2470,50 @@ List<String> _decodeTags(String value) {
   } on FormatException {
     return const [];
   }
+}
+
+/// Moves a saved chapter's page, read time and bookmark to where online reads
+/// keep theirs, so they outlive its files, and keeps its title in the library:
+/// one that was only downloaded shows there too. Imported files can't be read
+/// again, so nothing of them stays.
+Future<void> _keepReadingState(
+  _CatalogDatabase db,
+  String seriesId,
+  String chapterId,
+) async {
+  await db.customStatement(
+    'UPDATE series SET in_library = 1 '
+    'WHERE id = ? AND in_library IS NULL AND source IS NOT NULL',
+    [seriesId],
+  );
+  await db.customStatement(
+    '''
+    INSERT INTO remote_history
+      (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
+    SELECT series.id, series.title, series.source, chapters.id, chapters.title,
+      chapters.progress, json_array_length(chapters.page_names), chapters.last_read_at
+    FROM chapters JOIN series ON series.id = chapters.series_id
+    WHERE chapters.series_id = ? AND chapters.id = ? AND chapters.ready = 1
+      AND chapters.last_read_at IS NOT NULL AND series.source IS NOT NULL
+    ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+      progress = excluded.progress,
+      page_count = excluded.page_count,
+      last_read_at = excluded.last_read_at
+    WHERE excluded.last_read_at > remote_history.last_read_at
+    ''',
+    [seriesId, chapterId],
+  );
+  await db.customStatement(
+    '''
+    INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
+    SELECT chapters.series_id, chapters.id, 0, 1
+    FROM chapters JOIN series ON series.id = chapters.series_id
+    WHERE chapters.series_id = ? AND chapters.id = ? AND chapters.ready = 1
+      AND chapters.bookmarked = 1 AND series.source IS NOT NULL
+    ON CONFLICT(series_id, chapter_id) DO UPDATE SET bookmarked = 1
+    ''',
+    [seriesId, chapterId],
+  );
 }
 
 Future<void> _removeEmptySeries(_CatalogDatabase db) => db.customStatement('''

@@ -58,6 +58,13 @@ export 'settings_search_row.dart';
 /// Visibility gates must match tile mounting; register entries and highlight targets together.
 List<SettingsSearchEntry> get generalSettingsSearchEntries => [
   SettingsSearchEntry(
+    id: 'appLanguage',
+    title: (l) => l.appLanguage,
+    breadcrumb: (l) => l.general,
+    open: (c) => const GeneralSettingsRoute(highlight: 'appLanguage').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'quickSearch',
     title: (l) => l.quickSearch,
     breadcrumb: (l) => l.general,
@@ -123,14 +130,6 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'downloadIsland').push(c),
     visible: (_, _) => DownloadIslandPreference.isIOS,
-  ),
-  SettingsSearchEntry(
-    id: 'appLanguage',
-    title: (l) => l.appLanguage,
-    breadcrumb: (l) => '${l.appearance} › ${l.display}',
-    open: (c) =>
-        const AppearanceSettingsRoute(highlight: 'appLanguage').push(c),
-    visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'appThemeMode',

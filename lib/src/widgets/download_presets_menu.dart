@@ -27,10 +27,12 @@ class DownloadPresetsMenu extends StatelessWidget {
     super.key,
     required this.onSelected,
     this.enabled = true,
+    this.tooltip,
   });
 
   final ValueChanged<DownloadPreset>? onSelected;
   final bool enabled;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -38,9 +40,11 @@ class DownloadPresetsMenu extends StatelessWidget {
     return AppleGlassPopupButton<DownloadPreset>(
       enabled: canDownload,
       icon: const Icon(FluentIcons.cloud_arrow_down_24_regular),
-      tooltip: canDownload
-          ? context.l10n.downloadToServer
-          : context.l10n.accountPermissionDenied,
+      tooltip:
+          tooltip ??
+          (canDownload
+              ? context.l10n.downloadToServer
+              : context.l10n.accountPermissionDenied),
       onSelected: onSelected,
       itemBuilder: (context) => [
         for (final preset in DownloadPreset.values)

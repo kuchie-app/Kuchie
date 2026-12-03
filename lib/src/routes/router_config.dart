@@ -78,6 +78,7 @@ import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
 import '../widgets/desktop/desktop_page_frame.dart';
 import '../widgets/shell/detail_navigation_shell_screen.dart';
+import '../widgets/shell/nav_tabs_preference.dart';
 import '../widgets/shell/navigation_shell_screen.dart';
 import 'reader_swipe_back_route.dart';
 
@@ -259,7 +260,9 @@ GoRouter routerConfig(Ref ref) {
       ],
     ],
     debugLogDiagnostics: kDebugMode,
-    initialLocation: const LibraryRoute(categoryId: 0).location,
+    initialLocation: serverCollectionLocation(
+      ref.read(startTabProvider.notifier).opening.name,
+    ),
     navigatorKey: rootNavigatorKey,
     redirect: (context, state) {
       final complete = ref.read(onboardingCompleteProvider) ?? false;

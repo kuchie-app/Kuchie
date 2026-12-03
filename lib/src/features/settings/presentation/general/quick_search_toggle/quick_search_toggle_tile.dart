@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -27,6 +28,7 @@ class QuickSearchToggleTile extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CompactSwitchListTile(
+      secondary: const Icon(FluentIcons.keyboard_24_regular),
       controlAffinity: ListTileControlAffinity.trailing,
       title: Text(context.l10n.quickSearch),
       onChanged: ref.read(quickSearchToggleProvider.notifier).update,

@@ -153,6 +153,15 @@ class NavigationShellScreen extends HookConsumerWidget {
       return null;
     }, const []);
 
+    useEffect(() {
+      // For Default tab › Last opened tab.
+      final tab = AppTab.values.firstWhere(
+        (tab) => tab.branch == child.currentIndex,
+      );
+      ref.read(startTabProvider.notifier).remember(tab);
+      return null;
+    }, [child.currentIndex]);
+
     final compact = context.windowSizeClass < WindowSizeClass.medium;
     final glass = supportsAppleGlass(context);
     // Phones follow Settings › Customize tabs; wide screens show every

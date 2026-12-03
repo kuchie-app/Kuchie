@@ -27,13 +27,10 @@ import '../../browse_center/presentation/extension/controller/extension_controll
 import '../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
-import '../../settings/presentation/appearance/widgets/app_language/app_language_tile.dart';
-import '../../settings/presentation/customize_tabs/customize_tabs_screen.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
-import '../../settings/presentation/general/widgets/force_portrait_tile.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../storage/data/app_storage.dart';
 import '../../sync/controller/sync_engine_provider.dart';
-import '../../sync/presentation/move_to_server_sheet.dart';
 import '../data/local_backups.dart';
 import '../data/local_browse_preferences.dart';
 import '../data/local_catalog.dart';
@@ -62,11 +59,6 @@ void _notify(BuildContext context, String message) =>
 void _push(BuildContext context, Widget page) => unawaited(
   detailNavigator(context).push(MaterialPageRoute<void>(builder: (_) => page)),
 );
-
-void openLocalGeneralSettings(
-  BuildContext context,
-  LocalCollectionServices services,
-) => _push(context, _LocalGeneralSettings(services: services));
 
 void openLocalLibrarySettings(
   BuildContext context, {
@@ -111,9 +103,6 @@ void openLocalBrowseSettings(
   BuildContext context,
   LocalCollectionServices services,
 ) => _push(context, _LocalBrowseSettings(services: services));
-
-void openLocalStorage(BuildContext context, LocalCollectionServices services) =>
-    _push(context, _LocalStorageSettings(services: services));
 
 class _LocalLibrarySettings extends StatelessWidget {
   const _LocalLibrarySettings({required this.onEditCategories});
@@ -357,104 +346,6 @@ void openLocalAdvancedSettings(
 void openLocalAbout(BuildContext context) =>
     _push(context, const _LocalAbout());
 
-String _defaultTabLabel(BuildContext context, LocalDefaultTab tab) =>
-    switch (tab) {
-      LocalDefaultTab.lastOpened => localText(
-        context,
-        'Last opened tab',
-        'Tab terakhir dibuka',
-      ),
-      LocalDefaultTab.library => context.l10n.library,
-      LocalDefaultTab.updates => context.l10n.updates,
-      LocalDefaultTab.browse => context.l10n.browse,
-      LocalDefaultTab.history => context.l10n.history,
-      LocalDefaultTab.more => context.l10n.more,
-    };
-
-Future<void> _chooseDefaultTab(BuildContext context) async {
-  final preferences = LocalPreferences.instance;
-  await preferences.load();
-  if (!context.mounted) return;
-  final chosen = await showAppBottomSheet<LocalDefaultTab>(
-    context: context,
-    builder: (sheet) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetHeader(title: localText(sheet, 'Default tab', 'Tab awal')),
-        for (final tab in LocalDefaultTab.values)
-          ListTile(
-            title: Text(_defaultTabLabel(sheet, tab)),
-            trailing: preferences.defaultTab.value == tab
-                ? const Icon(FluentIcons.checkmark_24_regular)
-                : null,
-            onTap: () => Navigator.pop(sheet, tab),
-          ),
-        SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-      ],
-    ),
-  );
-  if (chosen != null) await preferences.setDefaultTab(chosen);
-}
-
-/// Like Tachimanga's General page: language, then Storage and Advanced.
-class _LocalGeneralSettings extends StatelessWidget {
-  const _LocalGeneralSettings({required this.services});
-
-  final LocalCollectionServices services;
-
-  @override
-  Widget build(BuildContext context) => SettingsListPage(
-    title: context.l10n.general,
-    children: [
-      SettingsGroupCard(
-        children: [
-          const AppLanguageTile(),
-          SettingsGroupRow(
-            icon: FluentIcons.apps_list_24_regular,
-            title: context.l10n.customizeTabs,
-            subtitle: context.l10n.customizeTabsSubtitle,
-            trailing: _chevron,
-            onTap: () => openCustomizeTabs(context, local: true),
-          ),
-          ValueListenableBuilder<LocalDefaultTab>(
-            valueListenable: LocalPreferences.instance.defaultTab,
-            builder: (context, tab, _) => SettingsGroupRow(
-              icon: FluentIcons.home_24_regular,
-              title: localText(context, 'Default tab', 'Tab awal'),
-              subtitle: _defaultTabLabel(context, tab),
-              trailing: _chevron,
-              onTap: () => _chooseDefaultTab(context),
-            ),
-          ),
-          const ForcePortraitTile(),
-          SettingsGroupRow(
-            icon: FluentIcons.storage_24_regular,
-            title: localText(context, 'Storage', 'Penyimpanan'),
-            subtitle: localText(
-              context,
-              'View & manage storage',
-              'Lihat & kelola penyimpanan',
-            ),
-            trailing: _chevron,
-            onTap: () => openLocalStorage(context, services),
-          ),
-          SettingsGroupRow(
-            icon: FluentIcons.code_24_regular,
-            title: context.l10n.advanced,
-            subtitle: localText(
-              context,
-              'Clear cache, cookies, and export logs.',
-              'Hapus cache, cookie, dan ekspor log.',
-            ),
-            trailing: _chevron,
-            onTap: () => openLocalAdvancedSettings(context, services),
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
 class _LocalBrowseSettings extends StatelessWidget {
   const _LocalBrowseSettings({required this.services});
 
@@ -632,24 +523,10 @@ class _LocalAdvancedSettings extends ConsumerWidget {
 
   Future<void> _clearCache(BuildContext context) async {
     final message = context.l10n.cacheCleared;
-    PaintingBinding.instance.imageCache
-      ..clear()
-      ..clearLiveImages();
-    await services.sources.clearCache();
-    // Pages read online are kept in per-chapter temporary folders.
-    try {
-      await for (final entry in Directory.systemTemp.list()) {
-        if (entry is Directory &&
-            entry.path
-                .split(Platform.pathSeparator)
-                .last
-                .startsWith('kuchie-preview-')) {
-          await entry.delete(recursive: true);
-        }
-      }
-    } on FileSystemException {
-      // An open reader may still hold its folder.
-    }
+    await clearAppCache(
+      ProviderScope.containerOf(context, listen: false),
+      services,
+    );
     if (context.mounted) _notify(context, message);
   }
 
@@ -862,349 +739,6 @@ class _LocalAboutState extends ConsumerState<_LocalAbout> {
               ),
             ),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-/// What Kuchie keeps on this iPhone, measured for Storage.
-typedef _StorageUsage = ({
-  List<({LocalSeries book, int bytes})> titles,
-  int cache,
-  int covers,
-});
-
-Future<int> _folderSize(Directory folder) async {
-  var total = 0;
-  try {
-    if (!await folder.exists()) return 0;
-    await for (final entry in folder.list(
-      recursive: true,
-      followLinks: false,
-    )) {
-      if (entry is File) {
-        try {
-          total += await entry.length();
-        } on FileSystemException {
-          // Removed while measuring.
-        }
-      }
-    }
-  } on FileSystemException {
-    // An unreadable folder counts as empty.
-  }
-  return total;
-}
-
-Future<int> _pagesSize(LocalSeries book) async {
-  var total = 0;
-  for (final chapter in book.chapters) {
-    for (final page in chapter.pages) {
-      try {
-        total += await page.length();
-      } on FileSystemException {
-        // A missing page counts as nothing.
-      }
-    }
-  }
-  return total;
-}
-
-String _formatBytes(int bytes) {
-  const units = ['B', 'KB', 'MB', 'GB'];
-  var value = bytes.toDouble();
-  var unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return '${value.toStringAsFixed(unit == 0 || value >= 100 ? 0 : 1)} '
-      '${units[unit]}';
-}
-
-class _LocalStorageSettings extends StatefulWidget {
-  const _LocalStorageSettings({required this.services});
-
-  final LocalCollectionServices services;
-
-  @override
-  State<_LocalStorageSettings> createState() => _LocalStorageSettingsState();
-}
-
-class _LocalStorageSettingsState extends State<_LocalStorageSettings> {
-  late Future<_StorageUsage> _usage = _measure();
-
-  Future<_StorageUsage> _measure() async {
-    final services = widget.services;
-    final books = [
-      for (final book in await services.catalog.list())
-        if (book.chapters.isNotEmpty) book,
-    ];
-    final titles = [
-      for (final book in books) (book: book, bytes: await _pagesSize(book)),
-    ]..sort((a, b) => b.bytes.compareTo(a.bytes));
-    return (
-      titles: titles,
-      cache: await _folderSize(services.sources.cacheDirectory),
-      covers: await _folderSize(services.catalog.sourceCoverDirectory),
-    );
-  }
-
-  void _reload() => setState(() => _usage = _measure());
-
-  Future<void> _deleteTitle(LocalSeries book) async {
-    if (!await localConfirm(
-          context,
-          localText(context, 'Delete all downloads?', 'Hapus semua unduhan?'),
-          localText(
-            context,
-            '${book.chapters.length} chapters of ${book.title} will be '
-                'removed from this iPhone.',
-            '${book.chapters.length} chapter ${book.title} akan dihapus dari '
-                'iPhone ini.',
-          ),
-        ) ||
-        !mounted) {
-      return;
-    }
-    try {
-      for (final chapter in book.chapters) {
-        await widget.services.catalog.removeChapter(book.id, chapter.id);
-      }
-    } catch (error) {
-      if (mounted) localFailure(context, error);
-    }
-    if (mounted) _reload();
-  }
-
-  Future<void> _clearCache() async {
-    PaintingBinding.instance.imageCache
-      ..clear()
-      ..clearLiveImages();
-    await widget.services.sources.clearCache();
-    if (!mounted) return;
-    _notify(context, context.l10n.cacheCleared);
-    _reload();
-  }
-
-  Future<void> _clearCovers() async {
-    if (!await localConfirm(
-          context,
-          localText(context, 'Clear saved covers?', 'Hapus cover tersimpan?'),
-          localText(
-            context,
-            'History and the library show the source link or the first '
-                'saved page until a cover is saved again.',
-            'Riwayat dan perpustakaan memakai tautan sumber atau halaman '
-                'pertama sampai cover disimpan lagi.',
-          ),
-        ) ||
-        !mounted) {
-      return;
-    }
-    await widget.services.catalog.clearSourceCovers();
-    PaintingBinding.instance.imageCache.clear();
-    if (mounted) _reload();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return SettingsListPage(
-      title: localText(context, 'Storage', 'Penyimpanan'),
-      children: [
-        FutureBuilder<_StorageUsage>(
-          future: _usage,
-          builder: (context, snapshot) {
-            final usage = snapshot.data;
-            if (usage == null) {
-              return const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            final downloads = usage.titles.fold<int>(
-              0,
-              (sum, title) => sum + title.bytes,
-            );
-            final chapters = usage.titles.fold<int>(
-              0,
-              (sum, title) => sum + title.book.chapters.length,
-            );
-            final total = downloads + usage.cache + usage.covers;
-            final theme = Theme.of(context);
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SettingsGroupCard(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _formatBytes(total),
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          Text(
-                            localText(
-                              context,
-                              'Used by Kuchie on this iPhone',
-                              'Dipakai Kuchie di iPhone ini',
-                            ),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: SizedBox(
-                              height: 8,
-                              child: Row(
-                                children: [
-                                  for (final (bytes, color) in [
-                                    (downloads, theme.colorScheme.primary),
-                                    (usage.cache, theme.colorScheme.tertiary),
-                                    (usage.covers, theme.colorScheme.secondary),
-                                  ])
-                                    if (bytes > 0)
-                                      Expanded(
-                                        flex: (bytes * 1000 ~/ total).clamp(
-                                          1,
-                                          1000,
-                                        ),
-                                        child: ColoredBox(color: color),
-                                      ),
-                                  if (total == 0)
-                                    Expanded(
-                                      child: ColoredBox(
-                                        color: theme
-                                            .colorScheme
-                                            .surfaceContainerHighest,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SettingsGroupRow(
-                      icon: FluentIcons.arrow_download_24_regular,
-                      title: l10n.downloads,
-                      subtitle: localText(
-                        context,
-                        '${usage.titles.length} titles · $chapters chapters',
-                        '${usage.titles.length} judul · $chapters chapter',
-                      ),
-                      trailing: Text(_formatBytes(downloads)),
-                      onTap: () {},
-                    ),
-                    SettingsGroupRow(
-                      icon: FluentIcons.broom_24_regular,
-                      title: l10n.clearCache,
-                      subtitle: localText(
-                        context,
-                        'Extension data that is downloaded again when needed',
-                        'Data ekstensi yang diunduh lagi saat diperlukan',
-                      ),
-                      trailing: Text(_formatBytes(usage.cache)),
-                      onTap: _clearCache,
-                    ),
-                    SettingsGroupRow(
-                      icon: FluentIcons.image_multiple_24_regular,
-                      title: localText(
-                        context,
-                        'Saved covers',
-                        'Cover tersimpan',
-                      ),
-                      subtitle: localText(
-                        context,
-                        'Covers kept for History and the library',
-                        'Cover untuk Riwayat dan perpustakaan',
-                      ),
-                      trailing: Text(_formatBytes(usage.covers)),
-                      onTap: _clearCovers,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SettingsGroupCard(
-                  children: [
-                    _DeleteDataRow(
-                      services: widget.services,
-                      onDeleted: _reload,
-                    ),
-                  ],
-                ),
-                if (usage.titles.isNotEmpty &&
-                    ProviderScope.containerOf(
-                      context,
-                      listen: false,
-                    ).read(syncEngineProvider).enabled) ...[
-                  const SizedBox(height: 8),
-                  SettingsGroupCard(
-                    children: [
-                      SettingsGroupRow(
-                        icon: FluentIcons.cloud_arrow_up_24_regular,
-                        title: localText(
-                          context,
-                          'Move to server',
-                          'Pindahkan ke server',
-                        ),
-                        subtitle: localText(
-                          context,
-                          'The server keeps them; this iPhone gets its space back.',
-                          'Server menyimpannya; ruang iPhone kembali lega.',
-                        ),
-                        onTap: () async {
-                          if (await showMoveToServerSheet(context) && mounted) {
-                            _reload();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-                if (usage.titles.isNotEmpty) ...[
-                  SettingsGroupHeading(
-                    label: localText(
-                      context,
-                      'Downloads by title',
-                      'Unduhan per judul',
-                    ),
-                  ),
-                  SettingsGroupCard(
-                    children: [
-                      for (final (:book, :bytes) in usage.titles)
-                        SettingsGroupRow(
-                          icon: FluentIcons.book_24_regular,
-                          title: book.title,
-                          subtitle: localText(
-                            context,
-                            '${book.chapters.length} chapters',
-                            '${book.chapters.length} chapter',
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 8,
-                            children: [
-                              Text(_formatBytes(bytes)),
-                              const Icon(FluentIcons.delete_24_regular),
-                            ],
-                          ),
-                          onTap: () => _deleteTitle(book),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            );
-          },
         ),
       ],
     );
@@ -1729,7 +1263,7 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
                         '${localizations.formatMediumDate(backup.createdAt)} '
                         '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(backup.createdAt))}',
                     subtitle:
-                        '${backup.automatic ? localText(context, 'Automatic backup', 'Cadangan otomatis') : localText(context, 'Backup', 'Cadangan')} · ${_formatBytes(backup.bytes)}',
+                        '${backup.automatic ? localText(context, 'Automatic backup', 'Cadangan otomatis') : localText(context, 'Backup', 'Cadangan')} · ${formatStorage(backup.bytes)}',
                     trailing: const Icon(
                       FluentIcons.more_horizontal_24_regular,
                     ),
@@ -1843,8 +1377,12 @@ class _LocalSourceSettingsList extends StatelessWidget {
 
 /// Delete data: offered while sync is off, as there's no server to keep a
 /// copy or to tell.
-class _DeleteDataRow extends StatelessWidget {
-  const _DeleteDataRow({required this.services, required this.onDeleted});
+class LocalDeleteDataRow extends StatelessWidget {
+  const LocalDeleteDataRow({
+    super.key,
+    required this.services,
+    required this.onDeleted,
+  });
 
   final LocalCollectionServices services;
   final VoidCallback onDeleted;
