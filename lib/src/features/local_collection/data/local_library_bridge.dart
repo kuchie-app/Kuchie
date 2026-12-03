@@ -413,7 +413,7 @@ Map<String, dynamic> localMangaJson(
           'value': jsonEncode(tags),
         },
     ],
-    'realUrl': null,
+    'realUrl': source?.webUrl?.toString(),
     'source': source == null
         ? null
         : {

@@ -387,6 +387,23 @@ class _Pair {
   LocalSeriesSource? get source => local?.source ?? newSource;
 }
 
+LocalSeriesSource _serverOnlySource(
+  RemoteSeries series, [
+  LocalSeriesSource? current,
+]) {
+  final source = LocalSeriesSource(
+    sourceId: serverOnlySourceId,
+    mangaId: series.id,
+    locator: serverOnlyLocator(series.sourceId, series.url),
+    cover: current?.cover,
+    genres: current?.genres ?? const [],
+    sourceName: series.sourceName,
+    webUrl: Uri.tryParse(series.webUrl ?? ''),
+  );
+  // As the catalog reads it back, so an unchanged series compares equal.
+  return LocalSeriesSource.fromJson(source.toJson()) ?? source;
+}
+
 class _ChapterPush {
   const _ChapterPush(this.pair, this.chapter, this.key);
 
@@ -545,11 +562,7 @@ class _Cycle {
             remoteId: series.id,
             local: localById[serverOnlySeriesId(series.id)],
             remote: series,
-            newSource: LocalSeriesSource(
-              sourceId: serverOnlySourceId,
-              mangaId: series.id,
-              locator: serverOnlyLocator(series.sourceId, series.url),
-            ),
+            newSource: _serverOnlySource(series),
           ),
         );
         continue;
@@ -1044,9 +1057,27 @@ class _Cycle {
     }
     engine._checkCancelled();
 
+    // "Needs server" series follow the name and site the server gives.
+    final renamed = [
+      for (final pair in pairs.values)
+        if ((pair.local, pair.remote) case (final local?, final remote?)
+            when isServerOnlySeriesId(pair.localId) &&
+                local.inLibrary &&
+                !seriesWrites.any((write) => write.id == pair.localId))
+          if (_serverOnlySource(remote, local.source) case final source
+              when source.sourceName != local.source?.sourceName ||
+                  source.webUrl != local.source?.webUrl)
+            LocalSyncSeriesWrite(
+              id: pair.localId,
+              title: pair.title,
+              inLibrary: true,
+              source: source,
+            ),
+    ];
+
     // 5. Apply here, in one transaction.
     final write = LocalSyncWrite(
-      series: seriesWrites,
+      series: [...seriesWrites, ...renamed],
       categories: newCategories,
       memberships: memberships,
       chapters: chapterWrites,

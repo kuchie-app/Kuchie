@@ -51,6 +51,7 @@ class LocalSeriesSource {
     this.cover,
     this.genres = const [],
     this.sourceName,
+    this.webUrl,
   });
 
   final String sourceId;
@@ -59,6 +60,9 @@ class LocalSeriesSource {
   final Uri? cover;
   final List<String> genres;
   final String? sourceName;
+
+  /// The series' page on its source's site, where no extension here knows it.
+  final Uri? webUrl;
 
   static LocalSeriesSource? fromJson(Object? data) => switch (data) {
     {
@@ -79,6 +83,7 @@ class LocalSeriesSource {
         cover: _safeCover((data as Map)['cover']),
         genres: _safeGenres(data['genres']),
         sourceName: _safeFormatText(data['sourceName']),
+        webUrl: _safeCover(data['webUrl']),
       ),
     _ => null,
   };
@@ -90,6 +95,7 @@ class LocalSeriesSource {
     if (includeCover && cover != null) 'cover': cover.toString(),
     if (genres.isNotEmpty) 'genres': _safeGenres(genres),
     'sourceName': ?_safeFormatText(sourceName),
+    'webUrl': ?webUrl?.toString(),
   };
 
   static String? _safeFormatText(Object? value) =>

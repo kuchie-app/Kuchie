@@ -40,6 +40,8 @@ class _Manga {
   final Set<String> categories;
   final chapters = <_Chapter>[];
   final meta = <String, String>{};
+  String? sourceName;
+  String? webUrl;
   String get title => 'Title $url';
 }
 
@@ -95,6 +97,8 @@ class _FakeServer implements SyncBackend {
     sourceId: manga.sourceId,
     url: manga.url,
     title: manga.title,
+    sourceName: manga.sourceName,
+    webUrl: manga.webUrl,
     inLibrary: manga.inLibrary,
     inLibraryAt: manga.inLibraryAt,
     categoryIds: {...manga.categories},
@@ -784,6 +788,23 @@ void main() {
       );
       await engine().sync();
       expect(server.chapter('/n/2').state.page, 5);
+    });
+
+    test('carry the name and page of their extension', () async {
+      final manga = server.addManga('/n', sourceId: '9');
+      // As Kuchie stored them before it kept either.
+      await engine().sync();
+      expect((await catalog.syncSeries()).single.source?.sourceName, isNull);
+
+      manga
+        ..sourceName = 'Some Source (EN)'
+        ..webUrl = 'https://source.example/n';
+      await engine().sync();
+      final source = (await catalog.syncSeries()).single.source!;
+      expect(source.sourceName, 'Some Source (EN)');
+      expect('${source.webUrl}', 'https://source.example/n');
+      expect(source.sourceId, serverOnlySourceId);
+      expect(server.writes, isEmpty);
     });
 
     test('become the real series once the extension is here', () async {

@@ -20,6 +20,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/source_page_url.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
@@ -30,6 +31,7 @@ import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/server_image.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
 import '../../../domain/manga/manga_model.dart';
@@ -38,6 +40,7 @@ import '../controller/manga_details_controller.dart';
 import '../controller/next_update_controller.dart';
 import '../manga_notes_screen.dart';
 import '../server_web_url.dart';
+import '../source_site_url.dart';
 import 'chapter_context_menu.dart';
 import 'chapter_download_presets_button.dart';
 import 'edit_manga_category_dialog.dart';
@@ -127,13 +130,29 @@ class MangaDescription extends HookConsumerWidget {
   final AsyncCallback editLibraryCategories;
   final AsyncCallback addMangaToLibrary;
 
-  static void openWebView(BuildContext context, WidgetRef ref, MangaDto manga) {
-    final url = manga.realUrl.isNotBlank
-        ? manga.realUrl
-        : serverMangaWebUrl(ref, manga.id);
-    if (url != null) {
-      openInAppWebView(context, url, toast: ref.read(toastProvider));
-    }
+  /// Opens the series on its source's site. The server's own page is only for
+  /// series without a site, like Suwayomi's Local source.
+  static Future<void> openWebView(
+    BuildContext context,
+    WidgetRef ref,
+    MangaDto manga,
+  ) async {
+    final homeUrl = manga.realUrl.isBlank
+        ? await sourceHomeUrl(ref, manga.source?.id)
+        : null;
+    if (!context.mounted) return;
+    final url =
+        sourcePageUrl(
+          realUrl: manga.realUrl,
+          url: manga.url,
+          homeUrl: homeUrl,
+        ) ??
+        homeUrl ??
+        // Local ids mean nothing to a server.
+        (ref.read(localLibraryActiveProvider)
+            ? null
+            : serverMangaWebUrl(ref, manga.id));
+    await openInAppWebView(context, url ?? '', toast: ref.read(toastProvider));
   }
 
   /// With no source realUrl, opens the server WebUI directly; otherwise offers both.
@@ -336,6 +355,10 @@ class MangaDescription extends HookConsumerWidget {
     final lightHero =
         compactGlass && showBackdrop && manga.displayCoverUrl.isNotBlank;
 
+    final sourceId = manga.source?.id;
+    final openSource = sourceId.isBlank
+        ? null
+        : () => openSeriesSource(context, ref, manga);
     final compactCoverHeader = Padding(
       padding: EdgeInsets.only(
         top: MediaQuery.paddingOf(context).top + 8,
@@ -351,6 +374,7 @@ class MangaDescription extends HookConsumerWidget {
           belowStatus: soonWidget,
           // Long titles stop at two lines; a tap still copies all of it.
           titleMaxLines: 2,
+          onSourcePressed: openSource,
         ),
       ),
     );
@@ -361,6 +385,7 @@ class MangaDescription extends HookConsumerWidget {
         if (!showBackdrop)
           SeriesHeader(
             manga: manga,
+            onSourcePressed: openSource,
             belowStatus: soonWidget,
             onLibraryPressed: toggleLibrary,
           )
@@ -445,6 +470,7 @@ class MangaDescription extends HookConsumerWidget {
               if (twoColumn)
                 SeriesHeader(
                   manga: manga,
+                  onSourcePressed: openSource,
                   belowStatus: soonWidget,
                   onLibraryPressed: toggleLibrary,
                 )
@@ -550,7 +576,7 @@ class MangaDescription extends HookConsumerWidget {
                                 case 'migrate':
                                   await onMigrate();
                                 case 'web':
-                                  openWebView(context, ref, manga);
+                                  await openWebView(context, ref, manga);
                               }
                             },
                             itemBuilder: (context) => [
@@ -642,7 +668,9 @@ class _ServerPersonalSection extends ConsumerWidget {
             mangaId: manga.id,
             seriesTitle: manga.title,
             initialNotes: notes,
-            existingMetas: {for (final meta in manga.meta) meta.key: meta.value},
+            existingMetas: {
+              for (final meta in manga.meta) meta.key: meta.value,
+            },
           ),
         ),
       ),

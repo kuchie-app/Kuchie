@@ -3,6 +3,7 @@ import 'package:graphql/client.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/scalars.dart' show MultipartFile;
+import '../../../../utils/source_page_url.dart';
 import '../../domain/sync_records.dart';
 import '../sync_backend.dart';
 import 'graphql/__generated__/sync.graphql.dart';
@@ -549,6 +550,14 @@ RemoteSeries _series(Fragment$SyncMangaDto manga) => RemoteSeries(
   url: manga.url,
   title: manga.title,
   thumbnailUrl: manga.thumbnailUrl,
+  sourceName: manga.source?.displayName,
+  webUrl:
+      sourcePageUrl(
+        realUrl: manga.realUrl,
+        url: manga.url,
+        homeUrl: manga.source?.homeUrl,
+      ) ??
+      manga.source?.homeUrl,
   inLibrary: manga.user.inLibrary,
   inLibraryAt: suwayomiTime(manga.user.inLibraryAt),
   categoryIds: {

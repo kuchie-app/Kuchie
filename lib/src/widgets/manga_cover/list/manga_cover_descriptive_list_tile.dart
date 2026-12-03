@@ -46,6 +46,7 @@ class MangaCoverDescriptiveListTile extends StatefulWidget {
     this.linkLocation,
   });
   final String? linkLocation;
+
   /// Null for on-device series, which pass the overrides below instead.
   final MangaDto? manga;
   final String? titleOverride;
@@ -129,8 +130,7 @@ class _MangaCoverDescriptiveListTileState
             ? MangaStatus.unknown
             : MangaStatus.fromJson(manga.status.name));
     final sourceId = manga?.source?.id;
-    final sourceName =
-        widget.sourceNameOverride ?? manga?.source?.displayName;
+    final sourceName = widget.sourceNameOverride ?? manga?.source?.displayName;
     final sourceLocation = sourceId.isNotBlank
         ? SourceTypeRoute(
             sourceId: sourceId!,
@@ -170,7 +170,8 @@ class _MangaCoverDescriptiveListTileState
                 SizedBox(
                   width: kDescriptiveCoverWidth * widget.scale,
                   height: mangaCoverBoxHeight(
-                  kDescriptiveCoverWidth * widget.scale),
+                    kDescriptiveCoverWidth * widget.scale,
+                  ),
                   child: MangaCoverGridTile(
                     manga: manga,
                     titleOverride: widget.titleOverride,
@@ -216,12 +217,12 @@ class _MangaCoverDescriptiveListTileState
                         ),
                         Gap(8),
                         InkWell(
-                          onTap: widget.onTitleClicked != null &&
-                              author.isNotBlank
+                          onTap:
+                              widget.onTitleClicked != null && author.isNotBlank
                               ? () => copyWithFeedback(context, author!)
                               : null,
-                          onLongPress: widget.onTitleClicked != null &&
-                              author.isNotBlank
+                          onLongPress:
+                              widget.onTitleClicked != null && author.isNotBlank
                               ? () => widget.onTitleClicked!(author)
                               : null,
                           child: Text(
@@ -252,15 +253,18 @@ class _MangaCoverDescriptiveListTileState
                                 enabled: widget.linkLocation == null,
                                 builder: (context, openSourceInNewTab) =>
                                     InkWell(
-                                      onTap: sourceLocation != null
-                                          ? () => WebRouteLink.handleTap(
-                                              openSourceInNewTab,
-                                              () => SourceTypeRoute(
-                                                sourceId: sourceId!,
-                                                sourceType: SourceType.POPULAR,
-                                              ).go(context),
-                                            )
-                                          : widget.onSourcePressed,
+                                      onTap:
+                                          widget.onSourcePressed ??
+                                          (sourceLocation != null
+                                              ? () => WebRouteLink.handleTap(
+                                                  openSourceInNewTab,
+                                                  () => SourceTypeRoute(
+                                                    sourceId: sourceId!,
+                                                    sourceType:
+                                                        SourceType.POPULAR,
+                                                  ).go(context),
+                                                )
+                                              : null),
                                       child: Text(
                                         sourceName,
                                         style: context.textTheme.bodySmall,

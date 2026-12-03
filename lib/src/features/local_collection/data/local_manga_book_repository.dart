@@ -164,7 +164,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
         3 => 'LICENSED',
         _ => 'UNKNOWN',
       }
-      ..['realUrl'] = manga?.webUrl?.toString()
+      ..['realUrl'] = manga?.webUrl?.toString() ?? json['realUrl']
       ..['thumbnailUrl'] =
           localSeriesCoverUrl(series, services.catalog.keptCover) ??
           // Opened from Browse: the listing's cover, which may be http.

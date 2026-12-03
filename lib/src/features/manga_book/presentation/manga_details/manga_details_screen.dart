@@ -21,6 +21,7 @@ import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/platform/platform_runtime.dart';
+import '../../../../utils/source_page_url.dart';
 import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
@@ -30,9 +31,11 @@ import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_popover.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/server_unreachable_banner.dart';
@@ -195,9 +198,12 @@ class MangaDetailsScreen extends HookConsumerWidget {
     void openInBrowser(String url) =>
         launchUrlInWeb(context, url, ref.read(toastProvider));
 
-    Future<void> shareSeries(BuildContext context, MangaDto manga) async {
-      final url = manga.realUrl;
-      if (url == null || !contentSharingAllowed(context)) return;
+    Future<void> shareSeries(
+      BuildContext context,
+      MangaDto manga,
+      String url,
+    ) async {
+      if (!contentSharingAllowed(context)) return;
       if (kIsWeb || isDesktopPlatform) {
         await Clipboard.setData(ClipboardData(text: url));
         if (context.mounted) {
@@ -270,6 +276,11 @@ class MangaDetailsScreen extends HookConsumerWidget {
     useEffect(() => refreshLibraryAfterExit, const []);
 
     final topBar = showsMergedTopBar(context);
+    // Only series whose own link is unknown need their source's site.
+    final sourceId = manga.value?.source?.id;
+    final homeUrl = manga.value?.realUrl.isBlank == true && sourceId.isNotBlank
+        ? ref.watch(sourceProvider(sourceId!)).value?.homeUrl
+        : null;
     final page = PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) refreshLibraryAfterExit();
@@ -279,6 +290,11 @@ class MangaDetailsScreen extends HookConsumerWidget {
         (data) {
           // Medium windows suppress the page AppBar, so the shell slot must carry its controls.
           final inLibrary = data?.user.inLibrary.ifNull() ?? false;
+          final siteUrl = sourcePageUrl(
+            realUrl: data?.realUrl,
+            url: data?.url,
+            homeUrl: homeUrl,
+          );
           final coverBehindBar =
               compactGlass &&
               !offline &&
@@ -339,11 +355,11 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.tag_24_regular,
                 onPressed: openEditCategories,
               ),
-            if (twoColumn && data?.realUrl != null)
+            if (twoColumn && siteUrl != null)
               IconButton(
                 tooltip: context.l10n.share,
                 icon: const Icon(FluentIcons.share_24_regular),
-                onPressed: () => shareSeries(context, data!),
+                onPressed: () => shareSeries(context, data!, siteUrl),
               ),
             if (!twoColumn && !compactGlass)
               AppleGlassToolbarButton(
@@ -398,13 +414,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
                       onSelected: () =>
                           startSeriesMigration(context, mangaId, data),
                     ),
-                  if (data?.realUrl != null)
+                  if (siteUrl != null)
                     AppleGlassToolbarMenuItem(
                       id: 'share',
                       title: context.l10n.share,
                       symbol: 'square.and.arrow.up',
                       fallbackIcon: FluentIcons.share_24_regular,
-                      onSelected: () => shareSeries(context, data!),
+                      onSelected: () => shareSeries(context, data!, siteUrl),
                     ),
                   if (data != null)
                     AppleGlassToolbarMenuItem(
@@ -422,21 +438,22 @@ class MangaDetailsScreen extends HookConsumerWidget {
                     fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
                     onSelected: () => refresh(true),
                   ),
-                  if (data?.realUrl != null)
+                  if (siteUrl != null)
                     AppleGlassToolbarMenuItem(
                       id: 'open-source',
                       title: context.l10n.openSourceInBrowser,
                       symbol: 'safari',
                       fallbackIcon: FluentIcons.open_24_regular,
-                      onSelected: () => openInBrowser(data!.realUrl!),
+                      onSelected: () => openInBrowser(siteUrl),
                     ),
-                  AppleGlassToolbarMenuItem(
-                    id: 'open-server',
-                    title: context.l10n.openOnServer,
-                    symbol: 'server.rack',
-                    fallbackIcon: FluentIcons.server_24_regular,
-                    onSelected: openOnServer,
-                  ),
+                  if (!ref.watch(localLibraryActiveProvider))
+                    AppleGlassToolbarMenuItem(
+                      id: 'open-server',
+                      title: context.l10n.openOnServer,
+                      symbol: 'server.rack',
+                      fallbackIcon: FluentIcons.server_24_regular,
+                      onSelected: openOnServer,
+                    ),
                 ],
               ),
           ];

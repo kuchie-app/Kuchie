@@ -66,6 +66,9 @@ class MangaWithId extends _$MangaWithId {
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
+    // Opened from the Library: its copy fills the page while the server
+    // answers, like Local mode.
+    if (_knownManga() case final known?) state = AsyncData(known);
     // Capture before await; the provider may be disposed while fetching.
     final sync = ref.read(offlineSyncProvider);
     // Ordered against push acks: captured before the fetch goes out.
@@ -117,6 +120,19 @@ class MangaWithId extends _$MangaWithId {
       );
     }
     return manga;
+  }
+
+  MangaDto? _knownManga() {
+    if (state.value != null || !ref.read(libraryMangaListProvider.exists)) {
+      return null;
+    }
+    // Data only: a list still reloading may be another server's.
+    return switch (ref.read(libraryMangaListProvider)) {
+      AsyncData(:final value?) => value.firstWhereOrNull(
+        (manga) => manga.id == mangaId,
+      ),
+      _ => null,
+    };
   }
 
   Future<void> refresh() async {
@@ -209,15 +225,33 @@ class MangaChapterList extends _$MangaChapterList {
         }),
       );
     }
-    if (revalidateFromSource && fromServer) {
+    if (fromServer && !didSourceFetch && (result?.isNotEmpty ?? false)) {
       // refresh() keeps the stored list visible and swaps in the scrape when it lands.
       unawaited(
         Future.microtask(() async {
-          if (current()) await refresh();
+          final incomplete = await _lacksDetails();
+          if (current() && (incomplete || revalidateFromSource)) {
+            await refresh(incomplete);
+          }
         }),
       );
     }
     return result;
+  }
+
+  /// Whether the open series page shows a series the server never fetched the
+  /// details of, or one whose site link only those details hold.
+  Future<bool> _lacksDetails() async {
+    final provider = mangaWithIdProvider(mangaId: mangaId);
+    if (!ref.mounted || !ref.read(provider.exists)) return false;
+    try {
+      final manga = await ref.read(provider.future);
+      if (manga == null || manga.isLocalSource) return false;
+      return !manga.initialized ||
+          (manga.realUrl.isBlank && !manga.url.startsWith(RegExp('/|https?:')));
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> refresh([bool onlineFetch = false]) async {

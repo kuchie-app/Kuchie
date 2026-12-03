@@ -12,6 +12,8 @@ class RemoteSeries {
     required this.title,
     required this.inLibrary,
     this.thumbnailUrl,
+    this.sourceName,
+    this.webUrl,
     this.inLibraryAt,
     this.categoryIds = const {},
     this.meta = const {},
@@ -26,6 +28,10 @@ class RemoteSeries {
   final String url;
   final String title;
   final String? thumbnailUrl;
+
+  /// What the backend calls the source, and the series' page on its site.
+  final String? sourceName;
+  final String? webUrl;
   final bool inLibrary;
 
   /// When it was last added to the library, if the backend knows.

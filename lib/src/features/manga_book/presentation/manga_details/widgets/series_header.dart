@@ -12,7 +12,6 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
-import '../../../../browse_center/domain/source/source_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../controller/manga_details_controller.dart';
 import 'manga_rating_bar.dart';
@@ -64,11 +63,15 @@ class SeriesHeader extends ConsumerWidget {
     super.key,
     required this.manga,
     required this.onLibraryPressed,
+    this.onSourcePressed,
     this.belowStatus,
   });
 
   final MangaDto manga;
   final VoidCallback onLibraryPressed;
+
+  /// Opens the source by tapping its name.
+  final VoidCallback? onSourcePressed;
   final Widget? belowStatus;
 
   @override
@@ -223,12 +226,7 @@ class SeriesHeader extends ConsumerWidget {
                                     if (manga.source?.displayName != null) ...[
                                       const Text(' • '),
                                       InkWell(
-                                        onTap: manga.source!.id.isNotBlank
-                                            ? () => SourceTypeRoute(
-                                                sourceId: manga.source!.id,
-                                                sourceType: SourceType.POPULAR,
-                                              ).go(context)
-                                            : null,
+                                        onTap: onSourcePressed,
                                         child: Text(
                                           manga.source!.displayName,
                                           style: context.textTheme.bodySmall,
@@ -280,11 +278,7 @@ class SeriesHeader extends ConsumerWidget {
   }
 }
 
-double _pillWidth(
-  BuildContext context,
-  String label, {
-  required bool filled,
-}) {
+double _pillWidth(BuildContext context, String label, {required bool filled}) {
   final painter = TextPainter(
     text: TextSpan(
       text: label,

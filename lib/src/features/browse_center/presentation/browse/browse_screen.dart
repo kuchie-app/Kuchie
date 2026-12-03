@@ -13,7 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
-import '../../../../widgets/count_pill.dart';
+import '../../../../widgets/count_badge.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/desktop/desktop_view_switch.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
@@ -71,13 +71,21 @@ class BrowseScreen extends HookConsumerWidget {
       return null;
     }, [tabController.index]);
     useListenable(tabController);
+    // The bar's buttons change as soon as a swipe passes halfway: the index
+    // itself waits until the page has settled.
+    final tabIndex = useListenableSelector(
+      tabController.animation,
+      () => tabController.indexIsChanging
+          ? tabController.index
+          : tabController.animation!.value.round(),
+    );
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
 
     final topBar = showsMergedTopBar(context);
     final desktop = context.usesDesktopShell;
-    final search = _BrowseDesktopSearch(tabIndex: tabController.index);
+    final search = _BrowseDesktopSearch(tabIndex: tabIndex);
     // Phones search Browse from the title row: one query filters Sources,
     // Extensions and Migrate alike, and stays while switching tabs.
     final searching = useState(
@@ -105,11 +113,11 @@ class BrowseScreen extends HookConsumerWidget {
           onPressed: () => searching.value = true,
           fallbackIcon: FluentIcons.search_24_regular,
         ),
-      if (tabController.index == 0) ...[
-        if (desktop) BrowseFilterButton(tabIndex: tabController.index),
+      if (tabIndex == 0) ...[
+        if (desktop) BrowseFilterButton(tabIndex: tabIndex),
       ],
-      if (tabController.index == 1) ...[
-        if (desktop) BrowseFilterButton(tabIndex: tabController.index),
+      if (tabIndex == 1) ...[
+        if (desktop) BrowseFilterButton(tabIndex: tabIndex),
         AppleGlassToolbarButton(
           id: 'extension-stores',
           symbol: 'puzzlepiece.extension',
@@ -119,11 +127,11 @@ class BrowseScreen extends HookConsumerWidget {
         ),
         const InstallExtensionFile(),
       ],
-      if (tabController.index != 2 && !desktop)
+      if (tabIndex != 2 && !desktop)
         AppleGlassToolbar(
           joined: true,
           actions: [
-            if (tabController.index == 0)
+            if (tabIndex == 0)
               AppleGlassToolbarAction(
                 id: 'filter-sources',
                 symbol: 'line.3.horizontal.decrease',
@@ -137,7 +145,7 @@ class BrowseScreen extends HookConsumerWidget {
               label: context.l10n.languages,
               onPressed: () => showDialog(
                 context: context,
-                builder: (context) => tabController.index == 0
+                builder: (context) => tabIndex == 0
                     ? const SourceLanguageFilter()
                     : const ExtensionLanguageFilterDialog(),
                 animationStyle: context.motionStyle,
@@ -173,10 +181,13 @@ class BrowseScreen extends HookConsumerWidget {
         ? AppleGlassSegments(
             labels: [
               context.l10n.sources,
-              extensionUpdates > 0
-                  ? '${context.l10n.extensions} ($extensionUpdates)'
-                  : context.l10n.extensions,
+              context.l10n.extensions,
               context.l10n.migrate,
+            ],
+            counts: [
+              null,
+              extensionUpdates > 0 ? extensionUpdates : null,
+              null,
             ],
             selectedIndex: tabController.index,
             onSelected: tabController.animateTo,
@@ -235,7 +246,7 @@ class BrowseScreen extends HookConsumerWidget {
             content: desktopSearchSlotContent(
               search: search,
               actions: actions,
-              spacedActionCount: tabController.index != 2 ? 1 : 0,
+              spacedActionCount: tabIndex != 2 ? 1 : 0,
             ),
             minWidth: searchTopBarSlotMinWidth(actions.length),
             child: scaffold,
@@ -259,7 +270,7 @@ class _ExtensionsTabLabel extends ConsumerWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        if (count > 0) ...[const SizedBox(width: 4), CountPill(count: count)],
+        if (count > 0) ...[const SizedBox(width: 6), CountBadge(count: count)],
       ],
     );
   }

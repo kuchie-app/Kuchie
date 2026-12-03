@@ -15,11 +15,13 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/launch_url_in_web.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/platform/platform_runtime.dart';
+import '../../../../../../utils/source_page_url.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../../widgets/server_image.dart';
+import '../../../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import '../../../../../security/app_security.dart';
 import '../../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../../../../domain/chapter/chapter_model.dart';
@@ -65,7 +67,18 @@ class ReaderTopBar extends HookConsumerWidget {
     final connected =
         koSyncOnline(ref) &&
         ref.watch(koSyncStatusProvider).value?.isLoggedIn == true;
-    final link = chapter.realUrl.isNotBlank ? chapter.realUrl : chapter.url;
+    final sourceId = manga.source?.id;
+    final homeUrl = chapter.realUrl.isBlank && sourceId.isNotBlank
+        ? ref.watch(sourceProvider(sourceId!)).value?.homeUrl
+        : null;
+    // A chapter known only by an id leads to its series.
+    final link =
+        sourcePageUrl(
+          realUrl: chapter.realUrl,
+          url: chapter.url,
+          homeUrl: homeUrl,
+        ) ??
+        sourcePageUrl(realUrl: manga.realUrl, url: manga.url, homeUrl: homeUrl);
     final serverMangaUrl = serverMangaWebUrl(ref, manga.id);
     final serverWebView = serverMangaUrl == null
         ? null
@@ -86,7 +99,7 @@ class ReaderTopBar extends HookConsumerWidget {
       seriesTitle: manga.title,
       chapterTitle: chapter.name,
       sourceUrl: chapter.realUrl.isNotBlank ? chapter.realUrl : null,
-      webLink: link.isNotBlank ? link : null,
+      webLink: link,
       serverWebViewUrl: serverWebView,
       onBack: onBack,
       floating: floating,

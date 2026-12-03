@@ -10,6 +10,11 @@ fragment SyncMangaDto on MangaType {
   url
   title
   thumbnailUrl
+  realUrl
+  source {
+    displayName
+    homeUrl
+  }
   user {
     inLibrary
     inLibraryAt
