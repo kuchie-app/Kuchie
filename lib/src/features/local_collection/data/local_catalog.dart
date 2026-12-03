@@ -17,6 +17,7 @@ import '../../sync/domain/sync_change.dart';
 import '../../sync/domain/sync_records.dart'
     show ChapterState, SeriesMeta, categoryKey;
 import 'local_cover_thumbnail.dart';
+import 'shinigami_id_migration.dart';
 
 const _maxPages = 4000;
 const _maxPageBytes = 64 * 1024 * 1024;
@@ -441,6 +442,11 @@ class LocalCatalog {
     );
     try {
       await _recover(database);
+      for (final MapEntry(key: old, value: id)
+          in database.movedSeries.entries) {
+        final cover = sourceCoverFile(old);
+        if (await cover.exists()) await cover.rename(sourceCoverFile(id).path);
+      }
       return database;
     } catch (_) {
       await database.close();
@@ -2233,8 +2239,11 @@ class _MetadataBackup {
 class _CatalogDatabase extends GeneratedDatabase {
   _CatalogDatabase(super.executor);
 
+  /// Series whose id an upgrade changed, old → new; their covers follow.
+  Map<String, String> movedSeries = const {};
+
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -2298,6 +2307,7 @@ class _CatalogDatabase extends GeneratedDatabase {
             'ALTER TABLE remote_history ADD COLUMN page_count INTEGER',
           );
         }
+        if (from < 9) movedSeries = await moveOldShinigamiSeries(this);
       });
     },
     beforeOpen: (_) async {

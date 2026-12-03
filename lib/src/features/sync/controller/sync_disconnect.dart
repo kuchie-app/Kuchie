@@ -69,7 +69,7 @@ class SyncDisconnect {
       for (var i = 0; i < batch.length; i++) {
         final link = batch[i];
         for (final chapter in chapters[i]) {
-          final id = localChapterIdFor(link.localKey, chapter.url);
+          final id = kuchieLocatorId(chapter.url);
           if (!chapter.downloaded || saved.contains((link.localKey, id))) {
             continue;
           }

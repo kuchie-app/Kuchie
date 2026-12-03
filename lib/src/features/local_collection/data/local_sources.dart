@@ -16,7 +16,6 @@ import 'local_network_settings.dart';
 import 'local_source_filters.dart';
 
 part 'local_mihon_store.dart';
-part 'local_shinigami_source.dart';
 
 /// A repository, package or download that breaks a transport or integrity
 /// rule: plain HTTP, a foreign origin, a missing or wrong checksum, or a
@@ -58,14 +57,12 @@ class LocalSourceRepository {
     this.url,
     this.name,
     List<LocalSourcePackage> packages, {
-    this.hasNativeAdapters = false,
     this.signingKey,
   }) : packages = List.unmodifiable(packages);
 
   final Uri url;
   final String name;
   final List<LocalSourcePackage> packages;
-  final bool hasNativeAdapters;
 
   /// SHA-256 of the certificate a Mihon store signs its APKs with.
   final String? signingKey;
@@ -85,10 +82,8 @@ class LocalSourcePackage {
     this.isNsfw = false,
     this.signingKey,
     this.sourceIds = const {},
-    bool native = false,
     bool mihon = false,
-  }) : _native = native,
-       _mihon = mihon;
+  }) : _mihon = mihon;
 
   final String id;
 
@@ -106,7 +101,6 @@ class LocalSourcePackage {
   final Uri catalogOrigin;
   final Uri? icon;
   final bool isNsfw;
-  final bool _native;
   final bool _mihon;
 }
 
@@ -135,12 +129,10 @@ class LocalExtension {
   Uri get catalogOrigin => Uri.parse(_manifest.catalog.origin);
   List<Uri> get mediaOrigins =>
       _manifest.mediaOrigins.map(Uri.parse).toList(growable: false);
-  Uri? get icon => _manifest.nativeIcon;
-  Uri? get homepage => _runtimeSource?.homepage ?? _manifest.nativeHomepage;
-  bool get supportsLatest =>
-      _runtimeSource?.supportsLatest ?? _manifest.isShinigami;
-  bool get chaptersNewestFirst =>
-      _manifest.isShinigami || _runtimeSource != null;
+  Uri? get icon => _manifest.icon;
+  Uri? get homepage => _runtimeSource?.homepage;
+  bool get supportsLatest => _runtimeSource?.supportsLatest ?? false;
+  bool get chaptersNewestFirst => _runtimeSource != null;
   bool get isNsfw => _manifest.isNsfw;
 
   /// APK sources can offer their own settings (Mihon's source preferences).
@@ -155,13 +147,10 @@ class LocalSourceManga {
     required this.title,
     required this.description,
     required this.cover,
-    this.coverFallback,
     this.author = '',
     this.artist = '',
     this.status = 0,
     this.genres = const [],
-    this.alternativeTitle = '',
-    this.webUrl,
     required Uri feed,
     required String sourceId,
     required String sourceVersion,
@@ -175,13 +164,10 @@ class LocalSourceManga {
   final String title;
   final String description;
   final Uri? cover;
-  final Uri? coverFallback;
   final String author;
   final String artist;
   final int status;
   final List<String> genres;
-  final String alternativeTitle;
-  final Uri? webUrl;
   final Uri _feed;
   final String _sourceId;
   final String _sourceVersion;
@@ -249,6 +235,7 @@ class LocalSources {
   static const _maxPackages = 1000;
   static const _maxInstalled = 512;
   static const _maxCacheEntries = 24;
+  static const _extensionFormats = {'kuchie.extension.v1', 'kuchie.mihon.v1'};
   static final _digestPattern = RegExp(r'^[a-f0-9]{64}$');
   static final _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$');
   static final _mihonId = RegExp(r'^-?[0-9]{1,20}$');
@@ -260,7 +247,6 @@ class LocalSources {
   final bool _ownsClient;
   final bool _allowInsecureLoopback;
   Future<void> _writes = Future.value();
-  Future<void>? _legacyUpgrade;
   ({String file, Uint8List bytes})? _cachedApk;
   File get _state => File('${_directory.path}/sources.json');
 
@@ -270,26 +256,11 @@ class LocalSources {
   }
 
   Future<List<LocalSourceRepository>> repositories() async {
-    var state = await _readState();
-    final keiyoushi = state.repositories[_keiyoushiIndex.toString()];
-    if (keiyoushi is Map && keiyoushi['format'] == 'kuchie.keiyoushi.v1') {
-      await (_legacyUpgrade ??= _upgradeKeiyoushi());
-      state = await _readState();
-    }
+    final state = await _readState();
     return [
       for (final entry in state.repositories.entries)
         _parseRepository(Uri.parse(entry.key), _object(entry.value)),
     ];
-  }
-
-  Future<void> _upgradeKeiyoushi() async {
-    try {
-      await refreshRepository(_keiyoushiIndex);
-    } on Exception {
-      // Keep the installed Shinigami adapter available while offline.
-    } on StateError {
-      // The repository can be removed while the index is downloading.
-    }
   }
 
   Future<List<LocalExtension>> extensions() async {
@@ -558,7 +529,6 @@ class LocalSources {
         'signingKey': _mihonSigningKey(document['signingKey']),
         'extensions': _mihonV2Packages(
           _withoutNotices(_list(_object(list), 'extensions', 20000), name),
-          keiyoushi: url == _keiyoushiIndex,
         ),
       },
     );
@@ -576,12 +546,6 @@ class LocalSources {
     String? trustSigner,
   }) async {
     _requirePackage(await _readState(), package);
-    if (package._native) {
-      return _installManifest(
-        _ShinigamiSource.manifest(package.version, icon: package.icon),
-        package: package,
-      );
-    }
     if (package._mihon) {
       return _installMihon(package, trustSigner: trustSigner);
     }
@@ -652,7 +616,7 @@ class LocalSources {
       language: package.language,
       catalog: package.repository,
       mediaOrigins: const {},
-      nativeIcon: package.icon,
+      icon: package.icon,
       isNsfw: package.isNsfw,
       apkFingerprint: fingerprint,
       runtimeSources: sources,
@@ -945,15 +909,6 @@ class LocalSources {
       onFreshness?.call(false);
       return (items: items, hasMore: pageResult.hasMore);
     }
-    if (manifest.isShinigami) {
-      final url = _ShinigamiSource.browseUrl(query.trim(), latest, page);
-      return _feed(
-        source,
-        url,
-        (data) => _ShinigamiSource.browse(source, data),
-        onFreshness: onFreshness,
-      );
-    }
     if (page != 1) return (items: <LocalSourceManga>[], hasMore: false);
     final feed = manifest.catalog;
     final keyword = query.trim().toLowerCase();
@@ -1050,15 +1005,13 @@ class LocalSources {
         'The saved manga locator does not match its source.',
       );
     }
-    final feed = switch ((runtime, source._manifest.isShinigami)) {
-      (true, _) => source._manifest.catalog,
-      (_, true) => _shinigamiChapterFeed(reference.mangaId),
-      _ => _sourceLink(
-        source._manifest,
-        source._manifest.catalog,
-        reference.locator,
-      ),
-    };
+    final feed = runtime
+        ? source._manifest.catalog
+        : _sourceLink(
+            source._manifest,
+            source._manifest.catalog,
+            reference.locator,
+          );
     return (
       extension: source,
       manga: LocalSourceManga._(
@@ -1075,24 +1028,6 @@ class LocalSources {
     );
   }
 
-  LocalSeriesSource? legacySeriesReference(String sourceId, String mangaId) {
-    if (sourceId != _ShinigamiSource.id || !_idPattern.hasMatch(mangaId)) {
-      return null;
-    }
-    return LocalSeriesSource(
-      sourceId: sourceId,
-      mangaId: mangaId,
-      locator: _shinigamiChapterFeed(mangaId).toString(),
-    );
-  }
-
-  Uri _shinigamiChapterFeed(String mangaId) {
-    if (!_idPattern.hasMatch(mangaId)) {
-      throw const FormatException('Invalid Shinigami manga ID.');
-    }
-    return _ShinigamiSource.chapterListUrl(mangaId);
-  }
-
   Future<LocalSourceManga> mangaDetails(
     String id,
     LocalSourceManga manga,
@@ -1100,13 +1035,6 @@ class LocalSources {
     final original = manga._runtimeManga;
     final source = await _enabled(id);
     _checkSelection(source, manga._sourceId, manga._sourceVersion);
-    if (source._manifest.isShinigami) {
-      return _feed(
-        source,
-        _ShinigamiSource.detailsUrl(manga.id),
-        (data) => _ShinigamiSource.details(source, manga, data),
-      );
-    }
     if (original == null) return manga;
     final details = await _runtime.details(
       await _installedApk(source),
@@ -1176,29 +1104,6 @@ class LocalSources {
         );
       }
       return items;
-    }
-    if (source._manifest.isShinigami) {
-      // The API returns at most 500 chapters at once; follow its cursor.
-      final chapters = <LocalSourceChapter>[];
-      final seen = <String>{};
-      var url = manga._feed;
-      for (var pages = 0; pages < 20; pages++) {
-        final page = await _feed(
-          source,
-          url,
-          (data) => (
-            items: _ShinigamiSource.chapters(source, data),
-            next: _ShinigamiSource.nextCursor(data),
-          ),
-        );
-        for (final chapter in page.items) {
-          if (seen.add(chapter.id)) chapters.add(chapter);
-        }
-        final next = page.next;
-        if (next == null) break;
-        url = _ShinigamiSource.chapterListUrl(manga.id, cursor: next);
-      }
-      return chapters;
     }
     return _feed(source, manga._feed, (data) {
       final seen = <String>{};
@@ -1279,17 +1184,6 @@ class LocalSources {
     LocalExtension source,
     LocalSourceChapter chapter,
   ) async {
-    if (source._manifest.isShinigami) {
-      return _feed(
-        source,
-        chapter._feed,
-        (data) => _ShinigamiSource.pages(
-          data,
-          (path) =>
-              _sourceLink(source._manifest, chapter._feed, path, media: true),
-        ),
-      );
-    }
     final data = _decode(await _download(chapter._feed, _maxFeedBytes));
     final pages = _list(data, 'pages', 1000);
     if (pages.isEmpty) throw const FormatException('The chapter has no pages.');
@@ -1360,7 +1254,6 @@ class LocalSources {
           package.url == requested.url &&
           package.sha256 == requested.sha256 &&
           package.catalogOrigin == requested.catalogOrigin &&
-          package._native == requested._native &&
           package._mihon == requested._mihon &&
           package.signingKey == requested.signingKey &&
           package.icon == requested.icon &&
@@ -1373,47 +1266,17 @@ class LocalSources {
     if (url == _keiyoushiIndex && data['format'] == 'kuchie.keiyoushi.v2') {
       // Saved before stores carried their key; Keiyoushi publishes this one.
       const key = keiyoushiSigningKey;
-      return LocalSourceRepository._(
-        url,
-        'Keiyoushi',
-        [
-          for (final entry in _list(data, 'extensions', 20000))
-            _parseMihonPackage(url, _object(entry), signingKey: key),
-        ],
-        hasNativeAdapters: true,
-        signingKey: key,
-      );
+      return LocalSourceRepository._(url, 'Keiyoushi', [
+        for (final entry in _list(data, 'extensions', 20000))
+          ?_parseMihonPackage(url, _object(entry), signingKey: key),
+      ], signingKey: key);
     }
     if (data['format'] == 'kuchie.mihon-store.v1') {
       final key = _mihonSigningKey(data['signingKey']);
-      return LocalSourceRepository._(
-        url,
-        _string(data, 'name', max: 160),
-        [
-          for (final entry in _list(data, 'extensions', 20000))
-            _parseMihonPackage(url, _object(entry), signingKey: key),
-        ],
-        hasNativeAdapters: url == _keiyoushiIndex,
-        signingKey: key,
-      );
-    }
-    if (url == _keiyoushiIndex && data['format'] == 'kuchie.keiyoushi.v1') {
-      final entry = data['shinigami'];
-      return LocalSourceRepository._(url, 'Keiyoushi', [
-        if (entry != null)
-          LocalSourcePackage._(
-            id: _ShinigamiSource.id,
-            name: 'Shinigami',
-            version: _version(_object(entry)),
-            language: 'id',
-            url: url,
-            sha256: null,
-            repository: url,
-            catalogOrigin: _ShinigamiSource.origin,
-            icon: _ShinigamiSource.icon,
-            native: true,
-          ),
-      ], hasNativeAdapters: true);
+      return LocalSourceRepository._(url, _string(data, 'name', max: 160), [
+        for (final entry in _list(data, 'extensions', 20000))
+          ?_parseMihonPackage(url, _object(entry), signingKey: key),
+      ], signingKey: key);
     }
     if (data['format'] != 'kuchie.repository.v1') {
       throw const FormatException(
@@ -1460,17 +1323,18 @@ class LocalSources {
     );
   }
 
-  LocalSourcePackage _parseMihonPackage(
+  LocalSourcePackage? _parseMihonPackage(
     Uri index,
     Map<String, Object?> data, {
     required String signingKey,
   }) {
+    // Kuchie 2.1 and earlier saved an entry it read itself without an APK;
+    // refreshing the store lists it again.
+    if (data['apk'] == null) return null;
     final id = _id(data, 'id');
     final rawApk = data['apk'];
-    final builtIn =
-        rawApk == null && index == _keiyoushiIndex && id == _ShinigamiSource.id;
     final uri = rawApk is String ? _artifactUri(rawApk) : null;
-    if (!builtIn && (uri == null || !_mihonPackagePattern.hasMatch(id))) {
+    if (uri == null || !_mihonPackagePattern.hasMatch(id)) {
       throw const FormatException('Invalid extension store package.');
     }
     final rawIcon = data['icon'];
@@ -1479,21 +1343,14 @@ class LocalSources {
       name: _string(data, 'name', max: 160),
       version: _version(data),
       language: _string(data, 'language', max: 32),
-      url: uri ?? index,
+      url: uri,
       sha256: null,
       repository: index,
-      catalogOrigin: builtIn
-          ? _ShinigamiSource.origin
-          : Uri.parse(index.origin),
-      icon: rawIcon is String
-          ? _secureArtifactUri(rawIcon)
-          : builtIn
-          ? _ShinigamiSource.icon
-          : null,
-      native: builtIn,
-      mihon: !builtIn,
+      catalogOrigin: Uri.parse(index.origin),
+      icon: rawIcon is String ? _secureArtifactUri(rawIcon) : null,
+      mihon: true,
       isNsfw: data['nsfw'] == true,
-      signingKey: builtIn ? null : signingKey,
+      signingKey: signingKey,
       sourceIds: {
         if (data['sources'] case final List<Object?> ids)
           for (final id in ids.take(256))
@@ -1536,11 +1393,6 @@ class LocalSources {
     final manifest = _object(data['manifest']);
     final _Manifest parsed;
     parsed = switch (manifest['format']) {
-      'kuchie.native-shinigami.v1' when repository == _keiyoushiIndex =>
-        _ShinigamiSource.manifest(
-          _version(manifest),
-          icon: _ShinigamiSource.icon,
-        ),
       'kuchie.mihon.v1' when repository != null => _parseRuntimeManifest(
         manifest,
       ),
@@ -1578,7 +1430,7 @@ class LocalSources {
           ? _url(_string(manifest, 'catalog'))
           : _keiyoushiIndex,
       mediaOrigins: const {},
-      nativeIcon: rawIcon is String ? _secureArtifactUri(rawIcon) : null,
+      icon: rawIcon is String ? _secureArtifactUri(rawIcon) : null,
       isNsfw: manifest['nsfw'] == true,
       apkFingerprint: fingerprint,
       runtimeSources: sources,
@@ -1714,7 +1566,7 @@ class LocalSources {
       }
       final announced = response.contentLength;
       if (response.statusCode != HttpStatus.ok) {
-        throw _SourceHttpException(response.statusCode, url);
+        throw HttpException('HTTP ${response.statusCode}', uri: url);
       }
       if (announced != null && announced > maxBytes) {
         throw const FormatException('The extension response is too large.');
@@ -1756,13 +1608,6 @@ class LocalSources {
     } on http.ClientException {
       return readCache();
     } on TimeoutException {
-      return readCache();
-    } on _SourceHttpException catch (error) {
-      if (!source._manifest.isShinigami ||
-          !error.canUseCachedResponse ||
-          !await cache.exists()) {
-        rethrow;
-      }
       return readCache();
     }
     final data = parse(_decode(bytes));
@@ -1819,7 +1664,13 @@ class LocalSources {
     final data = _decode(await file.readAsBytes());
     return _SourceState(
       _object(data['repositories']),
-      _object(data['extensions']),
+      // An extension installed as something this Kuchie no longer reads
+      // counts as not installed; its store offers it again.
+      _object(data['extensions'])..removeWhere(
+        (_, extension) => !_extensionFormats.contains(
+          _object(_object(extension)['manifest'])['format'],
+        ),
+      ),
       data['preferences'] == null ? {} : _object(data['preferences']),
       data['trusted'] == null ? {} : _object(data['trusted']),
     );
@@ -1866,9 +1717,7 @@ class _Manifest {
     required this.language,
     required this.catalog,
     required this.mediaOrigins,
-    this.isShinigami = false,
-    this.nativeIcon,
-    this.nativeHomepage,
+    this.icon,
     this.isNsfw = false,
     this.apkFingerprint,
     this.runtimeSources = const [],
@@ -1880,9 +1729,7 @@ class _Manifest {
   final String language;
   final Uri catalog;
   final Set<String> mediaOrigins;
-  final bool isShinigami;
-  final Uri? nativeIcon;
-  final Uri? nativeHomepage;
+  final Uri? icon;
   final bool isNsfw;
   final String? apkFingerprint;
   final List<MihonRuntimeSource> runtimeSources;
@@ -1890,8 +1737,6 @@ class _Manifest {
   Map<String, Object?> toJson() => {
     'format': apkFingerprint != null
         ? 'kuchie.mihon.v1'
-        : isShinigami
-        ? 'kuchie.native-shinigami.v1'
         : 'kuchie.extension.v1',
     'id': id,
     'name': name,
@@ -1901,7 +1746,7 @@ class _Manifest {
     'mediaOrigins': mediaOrigins.toList()..sort(),
     if (apkFingerprint != null) ...{
       'apkFingerprint': apkFingerprint,
-      'icon': nativeIcon?.toString(),
+      'icon': icon?.toString(),
       'nsfw': isNsfw,
       'runtimeSources': [
         for (final source in runtimeSources)
@@ -1915,18 +1760,6 @@ class _Manifest {
       ],
     },
   };
-}
-
-class _SourceHttpException extends HttpException {
-  _SourceHttpException(this.statusCode, Uri url)
-    : super('HTTP $statusCode', uri: url);
-
-  final int statusCode;
-
-  bool get canUseCachedResponse =>
-      statusCode == HttpStatus.forbidden ||
-      statusCode == HttpStatus.tooManyRequests ||
-      statusCode >= HttpStatus.internalServerError;
 }
 
 /// Which redirects a download may follow.

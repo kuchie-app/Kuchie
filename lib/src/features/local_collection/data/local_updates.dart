@@ -76,9 +76,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
     if (source == null || source.catalogOrigin.toString() != identity.origin) {
       return null;
     }
-    final reference =
-        book.source ??
-        sources.legacySeriesReference(identity.sourceId, identity.mangaId);
+    final reference = book.source;
 
     final LocalSourceManga? manga;
     if (reference != null && reference.mangaId == identity.mangaId) {

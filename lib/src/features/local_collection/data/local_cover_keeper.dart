@@ -15,7 +15,7 @@ Future<bool> keepLocalSourceCover(
   LocalSourceManga manga, {
   bool replace = true,
 }) async {
-  final url = manga.cover ?? manga.coverFallback;
+  final url = manga.cover;
   if (url == null) return false;
   final catalog = services.catalog;
   try {
@@ -70,7 +70,7 @@ Future<int> fillMissingLocalCovers(
   Future<void> worker() async {
     while (next < series.length && !(stopped?.call() ?? false)) {
       final book = series[next++];
-      final reference = localSeriesReference(services.sources, book);
+      final reference = localSeriesReference(book);
       if (reference == null) continue;
       try {
         final found = await services.sources.resolveSeries(
@@ -78,7 +78,7 @@ Future<int> fillMissingLocalCovers(
           book.title,
         );
         var manga = found.manga;
-        if (manga.cover == null && manga.coverFallback == null) {
+        if (manga.cover == null) {
           manga = await services.sources.mangaDetails(
             found.extension.id,
             manga,

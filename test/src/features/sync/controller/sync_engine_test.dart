@@ -776,13 +776,13 @@ void main() {
       expect(series.source?.sourceId, serverOnlySourceId);
       expect(series.title, 'Title /n');
       final states = await catalog.syncChapterStates(id);
-      expect(states[localChapterIdFor(id, '/n/1')]?.read, isTrue);
+      expect(states[kuchieLocatorId('/n/1')]?.read, isTrue);
 
       // Read here through the server: it goes back like any read.
       clock = clock.add(const Duration(minutes: 1));
       await catalog.recordRemoteRead(
         series: LocalSeries(id: id, title: series.title, chapters: const []),
-        chapterId: localChapterIdFor(id, '/n/2'),
+        chapterId: kuchieLocatorId('/n/2'),
         chapterTitle: 'Chapter /n/2',
         progress: 5,
       );

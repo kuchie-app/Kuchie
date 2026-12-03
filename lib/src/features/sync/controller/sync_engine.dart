@@ -27,17 +27,12 @@ class SyncLocalSource {
     required this.id,
     required this.catalogOrigin,
     required this.name,
-    this.locatorFor,
   });
 
-  /// `<package>:<source id>`, or the built-in Shinigami adapter's id.
+  /// `<package>:<source id>`.
   final String id;
   final Uri catalogOrigin;
   final String name;
-
-  /// The Local locator for a server manga URL; the URL itself when null,
-  /// as for Mihon extensions.
-  final String Function(String url)? locatorFor;
 }
 
 /// What one cycle did.
@@ -567,7 +562,7 @@ class _Cycle {
         );
         continue;
       }
-      final mangaId = localMangaIdFor(series.sourceId, series.url);
+      final mangaId = kuchieLocatorId(series.url);
       final localId = localSeriesIdFor(
         origin: source.catalogOrigin,
         sourceId: source.id,
@@ -587,7 +582,7 @@ class _Cycle {
           newSource: LocalSeriesSource(
             sourceId: source.id,
             mangaId: mangaId,
-            locator: source.locatorFor?.call(series.url) ?? series.url,
+            locator: series.url,
             sourceName: source.name,
           ),
         ),
@@ -786,7 +781,7 @@ class _Cycle {
         final localStates = await catalog.syncChapterStates(pair.localId);
         for (final chapter in pair.chapters) {
           _seen(chapter.state.readAt);
-          final chapterId = localChapterIdFor(pair.localId, chapter.url);
+          final chapterId = kuchieLocatorId(chapter.url);
           final key = chapterStateKey(pair.localId, chapterId);
           final base = switch (chapterBases[key]) {
             final json? => ChapterState.fromJson(json),

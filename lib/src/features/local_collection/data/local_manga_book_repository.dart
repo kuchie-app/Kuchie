@@ -97,7 +97,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
           null => null,
         };
     if (!fresh && known != null) return known;
-    final reference = localSeriesReference(services.sources, series);
+    final reference = localSeriesReference(series);
     if (reference == null) return null;
     try {
       final found = await services.sources.resolveSeries(
@@ -164,11 +164,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
         3 => 'LICENSED',
         _ => 'UNKNOWN',
       }
-      ..['realUrl'] = manga?.webUrl?.toString() ?? json['realUrl']
       ..['thumbnailUrl'] =
           localSeriesCoverUrl(series, services.catalog.keptCover) ??
           // Opened from Browse: the listing's cover, which may be http.
-          (manga?.cover ?? manga?.coverFallback)?.toString();
+          manga?.cover?.toString();
     (json['user'] as Map<String, dynamic>)['inLibrary'] = series.inLibrary;
     // Per-series preferences, after rating and tags.
     final meta = json['meta'] as List<dynamic>;

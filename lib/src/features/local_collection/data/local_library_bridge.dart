@@ -510,7 +510,7 @@ Future<void> markLocalSeriesRead(
   required bool read,
 }) async {
   final ids = {for (final chapter in series.chapters) chapter.id};
-  final reference = localSeriesReference(services.sources, series);
+  final reference = localSeriesReference(series);
   if (reference != null) {
     try {
       final selection = await services.sources.resolveSeries(

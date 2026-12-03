@@ -287,7 +287,7 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
       return (closed: MangaRoute(mangaId: mangaId).push<void>(context));
     }
     // Read online only: open it from its source.
-    final reference = localSeriesReference(services.sources, book);
+    final reference = localSeriesReference(book);
     if (reference != null) {
       try {
         final found = await services.sources.resolveSeries(

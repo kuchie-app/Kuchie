@@ -74,7 +74,7 @@ Future<void> enqueueLocalChapterRef(
   final series = await services.catalog.find(ref.seriesId);
   if (series == null) throw StateError('The series is no longer here.');
   if (series.chapters.any((chapter) => chapter.id == ref.chapterId)) return;
-  final reference = localSeriesReference(services.sources, series);
+  final reference = localSeriesReference(series);
   if (reference == null) throw StateError('The source is unavailable.');
   final selection = await services.sources.resolveSeries(
     reference,
@@ -101,7 +101,7 @@ Future<int> enqueueLocalSeriesDownloads(
   LocalCollectionServices services,
   LocalSeries series,
 ) async {
-  final reference = localSeriesReference(services.sources, series);
+  final reference = localSeriesReference(series);
   if (reference == null) throw StateError('The source is unavailable.');
   final selection = await services.sources.resolveSeries(
     reference,

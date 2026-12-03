@@ -56,7 +56,7 @@ class SaveToIphone {
     attachServerPages(_ref, services.downloads);
     var queued = 0;
     for (final chapter in chapters) {
-      final id = localChapterIdFor(linked.seriesId, chapter.url);
+      final id = kuchieLocatorId(chapter.url);
       if (linked.saved.contains(id)) continue;
       await services.downloads.enqueue(
         LocalDownloadRequest(
@@ -79,7 +79,7 @@ class SaveToIphone {
     if (linked == null) return;
     final services = await _ref.read(localCollectionServicesProvider.future);
     for (final chapter in chapters) {
-      final id = localChapterIdFor(linked.seriesId, chapter.url);
+      final id = kuchieLocatorId(chapter.url);
       await services.downloads.remove(linked.seriesId, id);
       if (linked.saved.contains(id)) {
         await services.catalog.removeChapter(linked.seriesId, id);
@@ -124,7 +124,7 @@ final iphoneCopyProvider = Provider.autoDispose
       if (!ref.watch(saveToIphoneAvailableProvider)) return none;
       final linked = ref.watch(iphoneSeriesProvider(key.$1)).value;
       if (linked == null) return none;
-      final id = localChapterIdFor(linked.seriesId, key.$2);
+      final id = kuchieLocatorId(key.$2);
       if (linked.saved.contains(id)) {
         return (state: IphoneCopy.saved, progress: null);
       }

@@ -108,8 +108,6 @@ ExtensionSuggestions compareExtensions({
       storeIndexUrl: listed[ref.package]?.storeIndexUrl,
     );
   }
-  // Shinigami included: Keiyoushi lists it for Kuchie's built-in adapter,
-  // which reads the same ids as the server's extension.
   final onlyOnServer = [
     for (final extension in server)
       if (extension.installed && !here.contains(extension.package)) extension,
@@ -155,12 +153,6 @@ Map<String, StorePackageRef> storePackagesBySource(
           name: package.name,
           language: package.language,
         ),
-  // Built-in Shinigami serves the Mihon extension's source id.
-  shinigamiSuwayomiSourceId: (
-    package: builtInShinigamiPackage,
-    name: 'Shinigami',
-    language: 'id',
-  ),
 };
 
 /// What "Install from the server" did.

@@ -295,7 +295,7 @@ Map<String, dynamic> localSourceMangaJson(
     extension: extension,
     manga: manga,
   );
-  final cover = manga.cover ?? manga.coverFallback;
+  final cover = manga.cover;
   if (cover != null && manga.coverHeaders.isNotEmpty) {
     localImageHeaders['$cover'] = manga.coverHeaders;
   }

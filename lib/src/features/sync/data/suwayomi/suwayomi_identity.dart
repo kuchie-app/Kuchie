@@ -6,8 +6,6 @@ import 'dart:typed_data';
 
 import 'package:pointycastle/digests/sha256.dart';
 
-import '../../../local_collection/data/local_collection_services.dart';
-
 /// The id Kuchie gives a Mihon manga or chapter: the SHA-256 of its URL, as
 /// `LocalSources` derives it from a runtime locator's stable part. A server
 /// URL is already that stable part.
@@ -17,7 +15,7 @@ String kuchieLocatorId(String url) => SHA256Digest()
     .join();
 
 /// A Mihon source on this iPhone is `<package>:<source id>`; the source id
-/// is the one Suwayomi uses. Built-in and Kuchie repo sources have no colon.
+/// is the one Suwayomi uses. Kuchie repo sources have no colon.
 ({String package, String sourceId})? parseLocalSource(String id) {
   final colon = id.lastIndexOf(':');
   if (colon <= 0 || colon == id.length - 1) return null;
@@ -40,27 +38,14 @@ String stableLocator(String locator) {
   return memo > 0 ? url.substring(0, memo) : url;
 }
 
-/// The built-in Shinigami adapter, which shares its package name with the
-/// Mihon extension. Its local source id has no Suwayomi source id in it.
-const builtInShinigamiPackage = 'eu.kanade.tachiyomi.extension.id.shinigami';
-
-/// Suwayomi's source id for Shinigami. The server's Mihon extension stores
-/// the API's manga and chapter ids as URLs, the same ids the built-in
-/// adapter uses, so its series sync like any other.
-const shinigamiSuwayomiSourceId = '3411809758861089969';
-
 /// The Suwayomi source id a Local source reads, or null for imports and
 /// Kuchie repo sources, which the server has no source for.
 String? suwayomiSourceIdOf(String localSourceId) =>
-    localSourceId == builtInShinigamiPackage
-    ? shinigamiSuwayomiSourceId
-    : parseLocalSource(localSourceId)?.sourceId;
+    parseLocalSource(localSourceId)?.sourceId;
 
 /// The extension package of a Local source the server can read, or null.
 String? suwayomiPackageOf(String localSourceId) =>
-    localSourceId == builtInShinigamiPackage
-    ? builtInShinigamiPackage
-    : parseLocalSource(localSourceId)?.package;
+    parseLocalSource(localSourceId)?.package;
 
 /// Where a Local series is on Suwayomi: the source id and manga URL to
 /// match, or null when the server has no source for it.
@@ -69,26 +54,11 @@ String? suwayomiPackageOf(String localSourceId) =>
   required String mangaId,
   required String locator,
 }) {
-  if (sourceId == builtInShinigamiPackage) {
-    return (sourceId: shinigamiSuwayomiSourceId, url: mangaId);
-  }
   final parsed = parseLocalSource(sourceId);
   return parsed == null
       ? null
       : (sourceId: parsed.sourceId, url: stableLocator(locator));
 }
-
-/// Kuchie's manga id for server manga [url] of source [suwayomiSourceId].
-String localMangaIdFor(String suwayomiSourceId, String url) =>
-    suwayomiSourceId == shinigamiSuwayomiSourceId ? url : kuchieLocatorId(url);
-
-/// Kuchie's chapter id for server chapter [url] of Local series [seriesId].
-/// Built-in Shinigami series keep the API's chapter id; every other series,
-/// "Needs server" ones included, the URL's SHA-256.
-String localChapterIdFor(String seriesId, String url) =>
-    parseLocalSourceSeriesId(seriesId)?.sourceId == builtInShinigamiPackage
-    ? url
-    : kuchieLocatorId(url);
 
 /// A series in the Local library, as matching needs it.
 class LocalSeriesRef {
