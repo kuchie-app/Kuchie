@@ -2,6 +2,8 @@
 // between them, the data that moves while it syncs, and what it syncs.
 // Plain data; sync_scene.dart turns a method and a status into a scene.
 
+import '../../../../utils/device_name.dart';
+
 /// Text in English and Indonesian; the widget picks one with `localText`.
 typedef SyncCopy = ({String en, String id});
 
@@ -16,7 +18,8 @@ enum SyncMethodKind {
   drive,
 }
 
-enum NodeKind { phone, tablet, mac, android, ereader, hub, ghost, source }
+/// [phone] and [pad] are the device in hand; [tablet] is another one.
+enum NodeKind { phone, pad, tablet, mac, android, ereader, hub, ghost, source }
 
 /// The icon inside the centre node.
 enum HubGlyph { server, cloud, syncyomi, kosync, media, drive }
@@ -73,6 +76,7 @@ enum MethodPillIcon { phone, server, cloud }
 /// at their edge.
 const nodeHalfSize = {
   NodeKind.phone: (24.0, 43.0),
+  NodeKind.pad: (32.0, 43.0),
   NodeKind.tablet: (33.0, 23.0),
   NodeKind.mac: (33.0, 27.0),
   NodeKind.android: (22.0, 41.0),
@@ -264,13 +268,13 @@ const _sourceNode = DiagramNode(
   y: 40,
   label: (en: 'Source', id: 'Source'),
 );
-const _phoneNode = DiagramNode(
+final _phoneNode = DiagramNode(
   id: 'phone',
-  kind: NodeKind.phone,
+  kind: kuchieOnTablet ? NodeKind.pad : NodeKind.phone,
   x: .14,
   y: 150,
-  label: (en: 'iPhone', id: 'iPhone'),
-  sub: (en: '42 series', id: '42 series'),
+  label: const (en: 'iPhone', id: 'iPhone'),
+  sub: const (en: '42 series', id: '42 series'),
 );
 
 DiagramNode _hub(String label, SyncCopy sub) => DiagramNode(
@@ -291,6 +295,11 @@ DiagramNode _r2(NodeKind kind, SyncCopy label, SyncCopy sub) =>
 const _iPad = (en: 'iPad', id: 'iPad');
 const _mac = (en: 'Mac', id: 'Mac');
 const _kuchie = (en: 'Kuchie', id: 'Kuchie');
+
+/// The second Kuchie device: an iPad next to an iPhone, a phone next to an iPad.
+final _otherDevice = kuchieOnTablet
+    ? _r1(NodeKind.android, (en: 'Phone', id: 'Ponsel'), _kuchie)
+    : _r1(NodeKind.tablet, _iPad, _kuchie);
 
 const _fanLinks = [
   DiagramLink('phone', 'hub', LinkRole.sync),
@@ -370,7 +379,7 @@ final suwayomiMethod = SyncMethodSpec(
     _sourceNode,
     _phoneNode,
     _hub('Server', (en: '130 series', id: '130 series')),
-    _r1(NodeKind.tablet, _iPad, _kuchie),
+    _otherDevice,
     _r2(NodeKind.mac, _mac, (en: 'Suwayomi WebUI', id: 'WebUI Suwayomi')),
   ],
   links: const [
@@ -441,7 +450,7 @@ final icloudMethod = SyncMethodSpec(
     _sourceNode,
     _phoneNode,
     _hub('iCloud', (en: 'your account', id: 'akunmu')),
-    _r1(NodeKind.tablet, _iPad, _kuchie),
+    _otherDevice,
     _r2(NodeKind.mac, _mac, _kuchie),
   ],
   links: const [
@@ -751,7 +760,7 @@ final driveMethod = SyncMethodSpec(
     _sourceNode,
     _phoneNode,
     _hub('Google Drive', (en: 'sync file', id: 'file sync')),
-    _r1(NodeKind.tablet, _iPad, _kuchie),
+    _otherDevice,
     _r2(NodeKind.mac, _mac, _kuchie),
   ],
   links: const [..._fanLinks, DiagramLink('source', 'phone', LinkRole.source)],

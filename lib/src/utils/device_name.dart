@@ -20,6 +20,9 @@ final String kuchieDeviceName = deviceNameForScreen(
       : null,
 );
 
+/// Whether pictures of the device in hand should show an iPad.
+final bool kuchieOnTablet = kuchieDeviceName == 'iPad';
+
 /// The largest iPhone is about 440 points on its short side, the smallest
 /// iPad (mini) 744.
 String deviceNameForScreen(Size? screen) =>

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/device_name.dart';
 import '../../../utils/motion/reduce_motion.dart';
 
 /// The iPhone and the server tied by Kuchie's bookmark scarf. While
@@ -113,7 +114,7 @@ class _ScarfPainter extends CustomPainter {
     final cy = size.height / 2;
     final phone = Rect.fromCenter(
       center: Offset(size.width * .16, cy),
-      width: 40,
+      width: kuchieOnTablet ? 52 : 40,
       height: 68,
     );
     final server = Rect.fromCenter(
@@ -228,8 +229,10 @@ class _ScarfPainter extends CustomPainter {
           ..color = ink.withValues(alpha: .75)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2,
-      )
-      ..drawLine(
+      );
+    // Only an iPhone has the Dynamic Island.
+    if (!kuchieOnTablet) {
+      canvas.drawLine(
         Offset(rect.center.dx - 6, rect.top + 6),
         Offset(rect.center.dx + 6, rect.top + 6),
         Paint()
@@ -237,6 +240,7 @@ class _ScarfPainter extends CustomPainter {
           ..strokeWidth = 2
           ..strokeCap = StrokeCap.round,
       );
+    }
     if (done <= 0) return;
     // The tick draws itself as the scarf settles.
     final c = rect.center;

@@ -224,6 +224,23 @@ void main() {
     expect(waiting.hubSub!.en, 'Unreachable');
   });
 
+  test('an empty library reads 0 series', () {
+    const empty = SyncFigures(librarySize: 0);
+    final local = screensFor(
+      sceneFor(localMethod, SyncStatusKind.local, figures: empty),
+      0,
+      0,
+    );
+    expect(local.screen('phone').text, '0');
+    expect(local.phoneSub.en, '0 series');
+    final synced = screensFor(
+      sceneFor(suwayomiMethod, SyncStatusKind.synced, figures: empty),
+      0,
+      0,
+    );
+    expect(synced.screen('r1'), const NodeScreen('0/0', 1));
+  });
+
   test('periodic methods show the bundle or file arriving at the centre', () {
     final drive = sceneFor(driveMethod, SyncStatusKind.syncing);
     expect(screensFor(drive, 0, .5).hubSub!.en, 'Uploading file');

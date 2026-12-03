@@ -559,11 +559,11 @@ class SceneScreens {
 
 /// Screens at [t] seconds into [scene], with [counter] steps of its counter.
 SceneScreens screensFor(SyncScene scene, int counter, double t) {
-  final total = math.max(1, scene.figures.librarySize);
+  final total = scene.figures.librarySize;
   final status = scene.status, method = scene.method.kind;
   NodeScreen pair(int n) {
     final clamped = n.clamp(0, total);
-    return NodeScreen('$clamped/$total', clamped / total);
+    return NodeScreen('$clamped/$total', total == 0 ? 1 : clamped / total);
   }
 
   int lag(int d, int k) => (d - k).clamp(0, total);

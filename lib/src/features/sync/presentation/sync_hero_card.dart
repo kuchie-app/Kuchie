@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../local_collection/presentation/local_ui.dart';
@@ -239,7 +240,10 @@ class _MethodPill extends StatelessWidget {
         if (icon != null) ...[
           Icon(
             switch (icon!) {
-              MethodPillIcon.phone => Icons.smartphone_rounded,
+              MethodPillIcon.phone =>
+                kuchieOnTablet
+                    ? Icons.tablet_mac_rounded
+                    : Icons.smartphone_rounded,
               MethodPillIcon.server => Icons.dns_outlined,
               MethodPillIcon.cloud => Icons.cloud_outlined,
             },
