@@ -94,6 +94,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     _coverRepaint?.cancel();
     _pendingRefresh?.cancel();
     _bound?.downloads.completed.removeListener(_refresh);
+    _bound?.downloads.onSaved = null;
     super.dispose();
   }
 
@@ -104,6 +105,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
   void _bind(LocalCollectionServices services) {
     if (identical(_bound, services)) return;
     _bound?.downloads.completed.removeListener(_refresh);
+    _bound?.downloads.onSaved = null;
     _bound = services;
     // The Library screens, shared with Server mode, open series here.
     final actions = ref.read(localLibraryActionsProvider);
@@ -176,6 +178,18 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
       }),
     );
     services.downloads.completed.addListener(_refresh);
+    // A finished chapter ticks off at once on an open series page.
+    services.downloads.onSaved = (request) {
+      final chapters = mangaChapterListProvider(
+        mangaId: localLibraryId(request.seriesId),
+      );
+      if (!mounted || !ref.read(chapters.exists)) return;
+      ref
+          .read(chapters.notifier)
+          .markDownloaded(
+            localChapterNumber(request.seriesId, request.chapterId),
+          );
+    };
     unawaited(_warmUpRuntime(services));
     unawaited(_seedSourceLanguages(services));
     // Scheduled backups run when Kuchie opens, as iOS gives no timer.

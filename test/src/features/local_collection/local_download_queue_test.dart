@@ -105,6 +105,50 @@ void main() {
     expect((await catalog.list()).single.chapters.single.pages, hasLength(1));
   });
 
+  test('reports each chapter as saved before it leaves the queue', () async {
+    final root = await Directory.systemTemp.createTemp('kuchie-queue-saved');
+    addTearDown(() => root.delete(recursive: true));
+    final catalog = LocalCatalog(Directory('${root.path}/catalog'));
+    addTearDown(catalog.close);
+    final saved = <String>[];
+    late final LocalDownloadQueue queue;
+    queue = LocalDownloadQueue(
+      catalog,
+      File('${root.path}/queue.json'),
+      clientFactory: () => MockClient(
+        (_) async => http.Response.bytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0l8AAAAASUVORK5CYII=',
+          ),
+          200,
+          headers: {'content-type': 'image/png'},
+        ),
+      ),
+    );
+    queue.onSaved = (request) {
+      // Still listed, so its row never falls back to "not saved".
+      expect(
+        queue.value.map((item) => item.request.chapterId),
+        contains(request.chapterId),
+      );
+      saved.add(request.chapterId);
+    };
+    for (final chapter in ['one', 'two']) {
+      await queue.enqueue(
+        LocalDownloadRequest(
+          seriesId: 'qa:series',
+          title: 'QA Manga',
+          chapterId: chapter,
+          chapterTitle: chapter,
+          pages: [Uri.parse('https://example.com/$chapter.png')],
+        ),
+      );
+    }
+    await queue.idle;
+    expect(saved, ['one', 'two']);
+    expect(queue.value, isEmpty);
+  });
+
   LocalDownloadRequest runtimeRequest(int index) => LocalDownloadRequest(
     seriesId: 'source:manga',
     title: 'Manga',

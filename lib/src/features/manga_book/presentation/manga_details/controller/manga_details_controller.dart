@@ -29,6 +29,7 @@ import '../../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../../domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../upcoming/controller/upcoming_controller.dart';
@@ -252,6 +253,19 @@ class MangaChapterList extends _$MangaChapterList {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Shows a chapter as saved the moment its download finishes, before the
+  /// list reloads; a batch of downloads otherwise ticks off all at once.
+  void markDownloaded(int chapterId) {
+    final chapters = state.value;
+    if (chapters == null) return;
+    state = AsyncData([
+      for (final chapter in chapters)
+        chapter.id == chapterId && !chapter.user.isDownloaded
+            ? chapter.copyWith(user: chapter.user.copyWith(isDownloaded: true))
+            : chapter,
+    ]);
   }
 
   Future<void> refresh([bool onlineFetch = false]) async {

@@ -97,8 +97,9 @@ class DownloadStatusIcon extends HookConsumerWidget {
     }
   }
 
-  /// A queued chapter in Local mode: a ring that fills as pages arrive,
-  /// retry after a failure, resume while paused. Tapping a ring cancels.
+  /// A queued chapter in Local mode: a clock while it waits, a ring that
+  /// fills as pages arrive, retry after a failure, resume while paused.
+  /// Tapping the clock or ring cancels.
   Widget _localQueued(BuildContext context, WidgetRef ref, LocalDownload item) {
     Future<LocalDownloadQueue> queue() async =>
         (await ref.read(localCollectionServicesProvider.future)).downloads;
@@ -117,16 +118,21 @@ class DownloadStatusIcon extends HookConsumerWidget {
             (await queue()).resume(request.seriesId, request.chapterId),
         icon: Icon(FluentIcons.pause_circle_24_regular, color: color),
       ),
+      // Waiting for a free slot, told apart from one already downloading,
+      // as Server mode's queue does.
+      LocalDownloadState.queued => IconButton(
+        tooltip: context.l10n.cancel,
+        onPressed: () async =>
+            (await queue()).remove(request.seriesId, request.chapterId),
+        icon: Icon(FluentIcons.clock_24_regular, color: color),
+      ),
       _ => IconButton(
         tooltip: context.l10n.cancel,
         onPressed: () async =>
             (await queue()).remove(request.seriesId, request.chapterId),
         icon: MiniCircularProgressIndicator(
           // Spins until the page count is known, then fills.
-          value:
-              item.state == LocalDownloadState.downloading &&
-                  item.pageCount > 0 &&
-                  item.done > 0
+          value: item.pageCount > 0 && item.done > 0
               ? item.done / item.pageCount
               : null,
           color: color,
