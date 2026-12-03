@@ -32,6 +32,7 @@ class SourceMangaListView extends ConsumerWidget {
     required this.selectedIds,
     required this.selecting,
     required this.onToggleSelection,
+    required this.onOpen,
     this.source,
     this.topPadding = 0,
     this.sourceType = SourceType.POPULAR,
@@ -42,6 +43,9 @@ class SourceMangaListView extends ConsumerWidget {
   final Set<int> selectedIds;
   final bool selecting;
   final void Function(int mangaId) onToggleSelection;
+
+  /// Opens the series page; the list shows library changes made there.
+  final void Function(MangaDto manga) onOpen;
   final double topPadding;
 
   @override
@@ -142,9 +146,8 @@ class SourceMangaListView extends ConsumerWidget {
             selected: selectedIds.contains(item.id),
             linkLocation: MangaRoute(mangaId: item.id).location,
             onLongPress: () => onToggleSelection(item.id),
-            onPressed: () => selecting
-                ? onToggleSelection(item.id)
-                : MangaRoute(mangaId: item.id).push(context),
+            onPressed: () =>
+                selecting ? onToggleSelection(item.id) : onOpen(item),
           ),
         ),
       ),

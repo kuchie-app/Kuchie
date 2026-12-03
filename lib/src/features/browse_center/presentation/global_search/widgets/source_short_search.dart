@@ -15,6 +15,7 @@ import '../../../../../widgets/cover_row_section.dart';
 import '../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
+import '../../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../domain/source/source_model.dart';
 import '../controller/source_quick_search_controller.dart';
 
@@ -37,9 +38,10 @@ class SourceShortSearch extends ConsumerWidget {
       Widget? child,
     }) => CoverRowSection(
       title: source.displayName,
-      onSeeAll: () =>
-          GlobalSearchSourceRoute(sourceId: source.id, query: query)
-              .push(context),
+      onSeeAll: () => GlobalSearchSourceRoute(
+        sourceId: source.id,
+        query: query,
+      ).push(context),
       padding: const EdgeInsets.symmetric(horizontal: 16),
       height: mangaCoverBoxHeight(kShortSearchCoverWidth),
       itemCount: itemCount,
@@ -61,13 +63,7 @@ class SourceShortSearch extends ConsumerWidget {
                 return SizedBox(
                   width: kShortSearchCoverWidth,
                   height: mangaCoverBoxHeight(kShortSearchCoverWidth),
-                  child: MangaCoverGridTile(
-                    manga: manga,
-                    showDarkOverlay: manga.user.inLibrary.ifNull(),
-                    linkLocation: MangaRoute(mangaId: manga.id).location,
-                    onPressed: () =>
-                        MangaRoute(mangaId: manga.id).push(context),
-                  ),
+                  child: _ShortSearchCover(manga: manga),
                 );
               },
             ),
@@ -112,4 +108,41 @@ class SourceShortSearch extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A result cover whose library mark follows changes made on its series page.
+class _ShortSearchCover extends ConsumerStatefulWidget {
+  const _ShortSearchCover({required this.manga});
+
+  final MangaDto manga;
+
+  @override
+  ConsumerState<_ShortSearchCover> createState() => _ShortSearchCoverState();
+}
+
+class _ShortSearchCoverState extends ConsumerState<_ShortSearchCover> {
+  bool? _inLibrary;
+
+  @override
+  void didUpdateWidget(_ShortSearchCover old) {
+    super.didUpdateWidget(old);
+    if (old.manga.id != widget.manga.id) _inLibrary = null;
+  }
+
+  Future<void> _open() async {
+    final id = widget.manga.id;
+    await MangaRoute(mangaId: id).push<void>(context);
+    final details = mangaWithIdProvider(mangaId: id);
+    if (!mounted || !ref.read(details.exists)) return;
+    final inLibrary = ref.read(details).value?.user.inLibrary;
+    if (inLibrary != null) setState(() => _inLibrary = inLibrary);
+  }
+
+  @override
+  Widget build(BuildContext context) => MangaCoverGridTile(
+    manga: widget.manga,
+    showDarkOverlay: _inLibrary ?? widget.manga.user.inLibrary.ifNull(),
+    linkLocation: MangaRoute(mangaId: widget.manga.id).location,
+    onPressed: _open,
+  );
 }

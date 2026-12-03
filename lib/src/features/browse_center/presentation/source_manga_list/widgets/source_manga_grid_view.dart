@@ -39,6 +39,7 @@ class SourceMangaGridView extends ConsumerWidget {
     required this.selecting,
     required this.onToggleSelection,
     required this.onAddToLibrary,
+    required this.onOpen,
     this.addEnabled = true,
     this.source,
     this.topPadding = 0,
@@ -51,6 +52,9 @@ class SourceMangaGridView extends ConsumerWidget {
   final bool selecting;
   final void Function(int mangaId) onToggleSelection;
   final void Function(MangaDto manga) onAddToLibrary;
+
+  /// Opens the series page; the list shows library changes made there.
+  final void Function(MangaDto manga) onOpen;
   final bool addEnabled;
   final double topPadding;
 
@@ -127,7 +131,7 @@ class SourceMangaGridView extends ConsumerWidget {
                       (context.usesDesktopShell &&
                           AppUtils.isMultiSelectPressed())
                   ? onToggleSelection(item.id)
-                  : MangaRoute(mangaId: item.id).push(context),
+                  : onOpen(item),
             );
             if (!context.usesDesktopShell) {
               return tile;

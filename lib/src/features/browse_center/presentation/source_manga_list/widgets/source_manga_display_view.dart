@@ -25,6 +25,7 @@ import '../../../../library/presentation/library/controller/library_manga_list.d
 import '../../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
+import '../../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/add_to_library_category.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/duplicate_manga_dialog.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/migrate_duplicate.dart';
@@ -190,7 +191,9 @@ class SourceMangaDisplayView extends HookConsumerWidget {
               break; // migrate added the candidate + removed the source
             case BulkDupAction.openStop:
               final target = toOpen;
-              if (target != null) unawaited(MangaRoute(mangaId: target.id).push(context));
+              if (target != null) {
+                unawaited(MangaRoute(mangaId: target.id).push(context));
+              }
               stop = true;
             case BulkDupAction.cancelStop:
               stop = true;
@@ -254,6 +257,20 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       }
     }
 
+    // Adding or removing on the series page changes this list's marks too.
+    Future<void> openManga(MangaDto manga) async {
+      await MangaRoute(mangaId: manga.id).push<void>(context);
+      final details = mangaWithIdProvider(mangaId: manga.id);
+      if (!context.mounted || !container.read(details.exists)) return;
+      final inLibrary = container.read(details).value?.user.inLibrary;
+      if (inLibrary == null) return;
+      controller.mapItems(
+        (m) => m.id == manga.id && m.user.inLibrary != inLibrary
+            ? m.copyWith(user: m.user.copyWith(inLibrary: inLibrary))
+            : m,
+      );
+    }
+
     final display = switch (displayMode) {
       DisplayMode.grid => SourceMangaGridView(
         sourceId: sourceId,
@@ -263,6 +280,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         selectedIds: selection.value,
         selecting: selecting,
         onToggleSelection: toggleSelection,
+        onOpen: openManga,
         onAddToLibrary: addSingleToLibrary,
         addEnabled: !addBusy.value,
         topPadding: topPadding,
@@ -274,6 +292,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         selectedIds: selection.value,
         selecting: selecting,
         onToggleSelection: toggleSelection,
+        onOpen: openManga,
         topPadding: topPadding,
       ),
       // Map saved comfortableGrid values to the source picker's supported grid.
@@ -286,6 +305,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         selectedIds: selection.value,
         selecting: selecting,
         onToggleSelection: toggleSelection,
+        onOpen: openManga,
         onAddToLibrary: addSingleToLibrary,
         addEnabled: !addBusy.value,
         topPadding: topPadding,
