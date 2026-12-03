@@ -808,7 +808,7 @@
   "liquidGlassUnsupported": "Butuh iOS 26 atau lebih baru",
     "appLockReason": "Buka Kuchie",
     "appLockLocked": "Kuchie terkunci",
-    "appLockUnlock": "Buka kunci",
+    "appLockUnlock": "Ketuk untuk membuka Kuchie",
     "securityAndPrivacy": "Keamanan dan privasi",
     "appLock": "Kunci app",
     "appLockSubtitle": "Minta Face ID, Touch ID, atau kode sandi untuk membuka Kuchie",

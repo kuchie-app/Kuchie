@@ -4445,7 +4445,7 @@
   },
   "appLockReason": "Unlock Kuchie",
   "appLockLocked": "Kuchie is locked",
-  "appLockUnlock": "Unlock",
+  "appLockUnlock": "Tap to unlock Kuchie",
   "securityAndPrivacy": "Security and privacy",
   "appLock": "App lock",
   "appLockSubtitle": "Require Face ID, Touch ID or your passcode to open Kuchie",

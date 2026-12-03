@@ -226,7 +226,9 @@ class _AppSecurityGateState extends State<AppSecurityGate>
           _obscured = false;
           if (lock) _locked = true;
         });
-        if (_locked && !_authenticating) unawaited(_unlock());
+        // Only when Kuchie comes back: closing the Face ID prompt resumes the
+        // app too, and asked again right after Cancel.
+        if (_locked && since != null && !_authenticating) unawaited(_unlock());
       case AppLifecycleState.detached:
         break;
     }
@@ -268,29 +270,41 @@ class _LockScreen extends StatelessWidget {
   final VoidCallback? onUnlock;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const KuchieLogo(size: 96),
-            const SizedBox(height: 24),
-            Text(
-              context.l10n.appLockLocked,
-              style: Theme.of(context).textTheme.titleMedium,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      // The whole screen unlocks, so the line needs no button around it.
+      body: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onUnlock,
+          child: SafeArea(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const KuchieLogo(size: 96),
+                  const SizedBox(height: 24),
+                  Text(
+                    context.l10n.appLockLocked,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    context.l10n.appLockUnlock,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onUnlock,
-              icon: const Icon(Icons.lock_open_rounded),
-              label: Text(context.l10n.appLockUnlock),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _PrivacyCover extends StatelessWidget {

@@ -55,6 +55,12 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       failed: 0,
     );
     final registry = ref.read(localChapterRegistryProvider);
+    // A connected server lists its own updates; asking every source for a
+    // large library would go on for minutes behind its screens.
+    var stopped = false;
+    final mode = ref.listen(localLibraryActiveProvider, (_, local) {
+      if (!local) stopped = true;
+    });
     try {
       final services = await ref.read(localCollectionServicesProvider.future);
       final library = await services.catalog.list();
@@ -91,6 +97,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
               in (await services.catalog.chapterMarks(seriesId)).entries)
             if (value.read) key,
         },
+        stopped: () => stopped,
       );
       final all = <ChapterWithMangaDto>[
         for (final update in result.items)
@@ -100,7 +107,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         items: List.unmodifiable(all),
         progress: null,
         running: false,
-        checkedAt: DateTime.now(),
+        // Cut short: the next look checks again.
+        checkedAt: stopped ? null : DateTime.now(),
         failed: result.failed,
       );
     } catch (_) {
@@ -111,6 +119,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         checkedAt: null,
         failed: state.failed + 1,
       );
+    } finally {
+      mode.close();
     }
   }
 }

@@ -705,9 +705,16 @@ class UpdatesScreen extends HookConsumerWidget {
     }, []);
     // Local mode checks when Updates opens, unless a recent check stands,
     // and shows chapters as each source answers.
+    final shownLocal = useRef(local);
     useEffect(() {
       if (local) {
         Future.microtask(() => ref.read(localUpdatesProvider.notifier).check());
+      }
+      // A server connected, or went out of reach: this screen stays open
+      // through the switch, still listing the other mode's chapters.
+      if (shownLocal.value != local) {
+        shownLocal.value = local;
+        resetList();
       }
       return null;
     }, [local]);

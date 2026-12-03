@@ -49,7 +49,7 @@ class PreferencesUpdateBaseline implements LocalUpdateBaseline {
 /// With a [baseline], a title's first check only records its chapters; later
 /// checks report chapters added since, unless they are saved or read
 /// ([readChapters]). Without one, every chapter newer than the newest saved
-/// chapter counts.
+/// chapter counts. Once [stopped] answers true no further title is checked.
 Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   LocalSources sources,
   List<LocalSeries> library, {
@@ -57,6 +57,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   Future<Set<String>> Function(String seriesId)? readChapters,
   void Function(int checked, int total)? onProgress,
   void Function(LocalMangaUpdate update)? onUpdate,
+  bool Function()? stopped,
 }) async {
   final books = library.where((book) => book.inLibrary).toList();
   if (books.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
@@ -155,7 +156,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
 
   final freed = StreamController<void>.broadcast();
   Future<void> worker() async {
-    while (waiting.isNotEmpty) {
+    while (waiting.isNotEmpty && !(stopped?.call() ?? false)) {
       final book = take();
       if (book == null) {
         // Every waiting title's source is busy; wait for a slot.
