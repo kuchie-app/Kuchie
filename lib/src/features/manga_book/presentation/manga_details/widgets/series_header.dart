@@ -13,7 +13,7 @@ import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../domain/manga/manga_model.dart';
-import '../controller/manga_details_controller.dart';
+import '../controller/resume_chapter.dart';
 import 'manga_rating_bar.dart';
 
 class SeriesAppBarTitle extends StatelessWidget {
@@ -79,7 +79,7 @@ class SeriesHeader extends ConsumerWidget {
     final desktop = context.windowSizeClass >= WindowSizeClass.expanded;
     final coverWidth = desktop ? 180.0 : 140.0;
     final next = desktop
-        ? ref.watch(firstUnreadInFilteredChapterListProvider(mangaId: manga.id))
+        ? ref.watch(resumeChapterProvider(manga.id))
         : null;
     final status = MangaStatus.fromJson(manga.status.name);
     final inLibrary = manga.user.inLibrary.ifNull();

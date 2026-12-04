@@ -47,6 +47,7 @@ import '../../domain/chapter/chapter_model.dart';
 import '../../domain/manga/manga_model.dart';
 import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
 import 'controller/manga_details_controller.dart';
+import 'controller/resume_chapter.dart';
 import 'manga_notes_screen.dart';
 import 'server_web_url.dart';
 import 'widgets/big_screen_manga_details.dart';
@@ -79,13 +80,8 @@ class MangaDetailsScreen extends HookConsumerWidget {
     final manga = ref.watch(mangaProvider);
     final filteredChapterList = ref.watch(chapterListFilteredProvider);
     final chapterListEntries = ref.watch(chapterListEntriesProvider);
-    final firstUnread = ref.watch(
-      firstUnreadInFilteredChapterListProvider(mangaId: mangaId),
-    );
-    // Resume the chapter read most recently (by read time, not by number)
-    // at its page; once that one is finished, the next chapter after it.
     final chapters = ref.watch(chapterListProvider).value;
-    final firstUnreadChapter = resumeChapter(chapters, fallback: firstUnread);
+    final firstUnreadChapter = ref.watch(resumeChapterProvider(mangaId));
     // The chapters know of a read before the series itself is fetched again.
     final started =
         manga.value?.user.lastReadChapter?.hasReadingProgress == true ||
@@ -779,32 +775,4 @@ class MultiSelectPopupButton extends StatelessWidget {
       popUpAnimationStyle: context.motionStyle,
     );
   }
-}
-
-/// The chapter Resume opens: the one with the latest read time while it is
-/// unfinished, else the first unread chapter after it in reading order, else
-/// [fallback] (the first unread chapter of the filtered list).
-ChapterDto? resumeChapter(List<ChapterDto>? chapters, {ChapterDto? fallback}) {
-  if (chapters == null || chapters.isEmpty) return fallback;
-  ChapterDto? latest;
-  var latestAt = 0;
-  for (final chapter in chapters) {
-    final at = int.tryParse(chapter.user.lastReadAt) ?? 0;
-    if (at > latestAt) {
-      latestAt = at;
-      latest = chapter;
-    }
-  }
-  if (latest == null) return fallback;
-  if (!latest.user.isRead) return latest;
-  final ordered = [...chapters]
-    ..sort((a, b) => a.sourceOrder.compareTo(b.sourceOrder));
-  return ordered
-          .where(
-            (chapter) =>
-                chapter.sourceOrder > latest!.sourceOrder &&
-                !chapter.user.isRead,
-          )
-          .firstOrNull ??
-      fallback;
 }

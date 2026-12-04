@@ -23,6 +23,7 @@ import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../controller/chapter_list_entry.dart';
 import '../controller/manga_details_controller.dart';
+import '../controller/resume_chapter.dart';
 import 'add_to_library_category.dart';
 import 'chapter_check_status.dart';
 import 'chapter_context_menu.dart';
@@ -106,7 +107,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
             ? 1
             : 0);
     final currentId = ref
-        .watch(firstUnreadInFilteredChapterListProvider(mangaId: mangaId))
+        .watch(resumeChapterProvider(mangaId))
         ?.id;
 
     // Clear the range anchor with selection so a later shift-click cannot reuse a stale row.

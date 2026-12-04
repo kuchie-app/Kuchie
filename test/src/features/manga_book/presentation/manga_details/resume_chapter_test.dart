@@ -3,7 +3,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
-import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_details_screen.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/resume_chapter.dart';
 
 ChapterDto _chapter(
   int order, {
@@ -57,5 +57,15 @@ void main() {
   test('nothing read yet falls back to the first unread chapter', () {
     final first = _chapter(1);
     expect(resumeChapter([first, _chapter(2)], fallback: first)?.id, 1);
+  });
+
+  test('the newest chapter finished stays the one to resume', () {
+    final first = _chapter(1);
+    final chapters = [
+      first,
+      _chapter(2),
+      _chapter(3, read: true, readAt: 3000),
+    ];
+    expect(resumeChapter(chapters, fallback: first)?.id, 3);
   });
 }
