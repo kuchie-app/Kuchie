@@ -17,6 +17,10 @@ import 'reader_toolbar_prefs.dart';
 
 const kReaderToolbarSeekBarIcon = FluentIcons.options_24_regular;
 
+/// On the badges that make the seek bar longer or shorter.
+const kReaderToolbarResizeIcon =
+    FluentIcons.arrow_bidirectional_left_right_20_regular;
+
 /// The toolbar as the reader draws it over a page: Liquid Glass where the app
 /// uses that, the full-width bar elsewhere. With [onChanged] its buttons can be
 /// dragged anywhere on it and removed, and its empty slots filled.
@@ -96,10 +100,21 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
     }
   }
 
+  /// How far the finger that resizes the seek bar sits from the middle of the
+  /// end slot it holds; the badges are on the bar's corners, not its slots.
+  double _resizeGrip = 0;
+
+  void _startResize(Offset global, {required bool fromStart}) {
+    final (:start, :length) = widget.layout.seekBar!;
+    final end = fromStart ? start : start + length - 1;
+    final middle = _edge + widget.layout.leftOf(end, _width) + _size / 2;
+    _resizeGrip = _toBoard(global).dx - middle;
+  }
+
   void _resize(Offset global, {required bool fromStart}) {
     final (:start, :length) = widget.layout.seekBar!;
     final row = ReaderToolbarLayout.rowOf(start) * kReaderToolbarColumns;
-    final finger = _toBoard(global);
+    final finger = _toBoard(global) - Offset(_resizeGrip, 0);
     final slot = row + _columnAt(finger);
     final last = start + length - 1;
     final first = fromStart
@@ -271,26 +286,6 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
           child: _RemoveBadge(onTap: () => widget.onChanged!(next)),
         );
 
-    Widget handle({required bool fromStart}) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      excludeFromSemantics: true,
-      onHorizontalDragUpdate: (details) =>
-          _resize(details.globalPosition, fromStart: fromStart),
-      onHorizontalDragEnd: (_) => _drop(),
-      onHorizontalDragCancel: _drop,
-      // At the very edge, clear of the page numbers.
-      child: Align(
-        alignment: Alignment(fromStart ? -.8 : .8, 0),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: glass ? OnImage.text : context.theme.colorScheme.onSurface,
-            shape: const StadiumBorder(),
-          ),
-          child: const SizedBox(width: 3, height: 18),
-        ),
-      ),
-    );
-
     final buttons = layout.buttons.entries.toList();
     // The held button is drawn over the others.
     final held = buttons.where((entry) => entry.value == _dragged).toList();
@@ -300,6 +295,30 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
     final lastRow = layout.rowIsEmpty(1) ? 0 : 1;
     final span = layout.seekBar == null ? null : layout.seekBarSpan(_width);
     final seekSlot = layout.seekBar?.start ?? 0;
+
+    // A round badge at each lower corner of the seek bar, like the remove
+    // badge above it: drag it sideways to make the bar longer or shorter.
+    Widget resizer(({double left, double width}) span, {required bool start}) =>
+        AnimatedPositioned(
+          key: ValueKey(('resize', start)),
+          duration: slide,
+          curve: Curves.easeOutCubic,
+          left: _edge + span.left + (start ? -10 : span.width - 22),
+          top: _topOf(seekSlot) + _size - 22,
+          width: 32,
+          height: 32,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onHorizontalDragDown: (details) =>
+                _startResize(details.globalPosition, fromStart: start),
+            onHorizontalDragUpdate: (details) =>
+                _resize(details.globalPosition, fromStart: start),
+            onHorizontalDragEnd: (_) => _drop(),
+            onHorizontalDragCancel: _drop,
+            child: const _Badge(icon: kReaderToolbarResizeIcon, size: 16),
+          ),
+        );
 
     return Stack(
       key: _board,
@@ -366,7 +385,7 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
                     ),
                   ),
                 ),
-                if (editable) ...[
+                if (editable)
                   Positioned.fill(
                     child: Semantics(
                       container: true,
@@ -375,26 +394,16 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
                       child: draggable(_seekBar, const SizedBox.expand()),
                     ),
                   ),
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 24,
-                    child: handle(fromStart: true),
-                  ),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 24,
-                    child: handle(fromStart: false),
-                  ),
-                ],
               ],
             ),
           ),
         for (final MapEntry(key: slot, value: button) in buttons)
           place(slot, button),
+        // Kept while the bar itself is resized, so the drag goes on.
+        if (editable && span != null && _dragged == null) ...[
+          resizer(span, start: true),
+          resizer(span, start: false),
+        ],
         if (editable && _draft == null) ...[
           if (span != null)
             badge(
@@ -553,14 +562,28 @@ class _RemoveBadge extends StatelessWidget {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: const Center(
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: ReaderOverlayColors.toolbarPreviewBadge,
-            shape: CircleBorder(),
-          ),
-          child: Icon(Icons.remove_rounded, size: 20, color: OnImage.text),
-        ),
+      child: const _Badge(icon: Icons.remove_rounded),
+    ),
+  );
+}
+
+/// A small dark circle on a corner of the board's items.
+class _Badge extends StatelessWidget {
+  const _Badge({required this.icon, this.size = 20});
+
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: DecoratedBox(
+      decoration: const ShapeDecoration(
+        color: ReaderOverlayColors.toolbarPreviewBadge,
+        shape: CircleBorder(),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all((20 - size) / 2),
+        child: Icon(icon, size: size, color: OnImage.text),
       ),
     ),
   );
