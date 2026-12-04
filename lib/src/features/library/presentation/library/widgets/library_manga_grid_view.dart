@@ -114,7 +114,11 @@ class LibraryMangaSliver extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final displayMode = ref.watch(libraryDisplayModeProvider);
+    // Unset (a fresh install) is the library's default, Compact grid, the
+    // same one the Display mode setting shows as chosen.
+    final displayMode =
+        ref.watch(libraryDisplayModeProvider) ??
+        DBKeys.libraryDisplayMode.initial;
     // Local mode draws this iPhone's covers rather than the server's.
     final local = ref.watch(localLibraryActiveProvider)
         ? ref.watch(localLibraryCoversProvider)
@@ -290,7 +294,7 @@ class LibraryMangaSliver extends ConsumerWidget {
     }
 
     final sliver = switch (displayMode) {
-      DisplayMode.list || null => listSliver(
+      DisplayMode.list => listSliver(
         extent: 96 * rowScale,
         builder: (context, index) => scaled(
           MangaCoverListTile(
@@ -343,7 +347,7 @@ class LibraryMangaSliver extends ConsumerWidget {
       DisplayMode.coverOnly => grid(showTitle: false),
     };
     final rowBleed = switch (displayMode) {
-      DisplayMode.list || null => kListTilePadding,
+      DisplayMode.list => kListTilePadding,
       DisplayMode.descriptiveList =>
         kListTilePadding + kMangaCoverCardInset / 2,
       _ => null,
