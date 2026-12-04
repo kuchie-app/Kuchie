@@ -49,7 +49,6 @@ import '../../settings/data/server_connection/server_url.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
 import '../../settings/presentation/connection/custom_headers_section.dart';
 import '../../settings/widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
-import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../data/onboarding_complete.dart';
 import '../data/server_discovery.dart';
 import '../data/server_resolver.dart';
@@ -1322,7 +1321,6 @@ class ServerStep extends HookConsumerWidget {
           decoration: InputDecoration(
             labelText: context.l10n.serverUrl,
             hintText: 'http://192.168.0.10:4567',
-            helperText: context.l10n.onboardingServerPortHint,
             border: const OutlineInputBorder(),
             prefixIcon: const Icon(FluentIcons.server_24_regular),
           ),
@@ -1332,6 +1330,52 @@ class ServerStep extends HookConsumerWidget {
             serverAccountCapability.value = AccountCapability.unknown;
             resetToIdle();
           },
+        ),
+        if (!isWeb)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: busy ? null : searchNetwork,
+              icon: state.value == _TestState.searching
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(FluentIcons.search_24_regular, size: 18),
+              label: Text(
+                state.value == _TestState.searching
+                    ? context.l10n.onboardingSearching
+                    : context.l10n.onboardingSearchNetwork,
+              ),
+            ),
+          ),
+        Text(
+          context.l10n.onboardingServerPortHint,
+          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        // Proxy access headers must be set before probing.
+        const CustomHeadersSection(compact: true),
+        const SizedBox(height: 12),
+        // Secondary like Back, so the gradient Next stays the one main action.
+        BrandGlassButton(
+          onPressed: busy ? null : testConnection,
+          icon: state.value == _TestState.testing
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: cs.primary,
+                  ),
+                )
+              : const Icon(FluentIcons.wifi_1_24_regular),
+          label: Text(
+            state.value == _TestState.testing
+                ? context.l10n.onboardingCheckingConnection
+                : context.l10n.onboardingTestConnection,
+          ),
         ),
         const SizedBox(height: 12),
         if (testStatus.isNotEmpty)
@@ -1455,48 +1499,20 @@ class ServerStep extends HookConsumerWidget {
             ),
           ),
         ],
-        const SizedBox(height: 16),
-        SettingsGroupCard(
-          inset: 0,
-          children: [
-            if (!isWeb)
-              ListTile(
-                enabled: !busy,
-                leading: state.value == _TestState.searching
-                    ? const _RowSpinner()
-                    : const Icon(FluentIcons.search_24_regular),
-                title: Text(
-                  state.value == _TestState.searching
-                      ? context.l10n.onboardingSearching
-                      : context.l10n.onboardingSearchNetwork,
-                ),
-                onTap: searchNetwork,
-              ),
-            ListTile(
-              enabled: !busy,
-              leading: state.value == _TestState.testing
-                  ? const _RowSpinner()
-                  : const Icon(FluentIcons.wifi_1_24_regular),
-              title: Text(
-                state.value == _TestState.testing
-                    ? context.l10n.onboardingCheckingConnection
-                    : context.l10n.onboardingTestConnection,
-              ),
-              onTap: testConnection,
-            ),
-            // Proxy access headers must be set before probing.
-            const CustomHeadersSection(compact: true),
-            ListTile(
-              leading: const Icon(FluentIcons.book_question_mark_24_regular),
-              title: Text(context.l10n.onboardingNoServerLink),
-              trailing: const Icon(FluentIcons.open_20_regular),
-              onTap: () => launchUrlInWeb(
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () {
+              launchUrlInWeb(
                 context,
                 AppUrls.serverHelp.url,
                 ref.read(toastProvider),
-              ),
-            ),
-          ],
+              );
+            },
+            icon: const Icon(FluentIcons.open_24_regular, size: 18),
+            label: Text(context.l10n.onboardingNoServerLink),
+          ),
         ),
       ],
     );
@@ -1610,20 +1626,6 @@ List<Widget> _buildTestStatus(
           ),
       ];
   }
-}
-
-/// The size of the icon it stands in for.
-class _RowSpinner extends StatelessWidget {
-  const _RowSpinner();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.all(2),
-    child: SizedBox.square(
-      dimension: 20,
-      child: CircularProgressIndicator(strokeWidth: 2),
-    ),
-  );
 }
 
 class _StatusRow extends StatelessWidget {

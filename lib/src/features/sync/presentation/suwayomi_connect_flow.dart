@@ -162,7 +162,7 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: _ConnectSteps(current: _step.index),
             ),
             Expanded(
@@ -193,12 +193,6 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   );
 
   Widget _serverStep(BuildContext context) => _StepPage(
-    action: (
-      label: _activity ?? localText(context, 'Continue', 'Lanjut'),
-      onPressed: _activity == null
-          ? () => setState(() => _nextRequest++)
-          : null,
-    ),
     children: [
       ServerStep(
         host: syncServerStepHost,
@@ -214,6 +208,14 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
             _step = _Step.analysis;
           });
         },
+      ),
+      const SizedBox(height: 16),
+      FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: _activity == null
+            ? () => setState(() => _nextRequest++)
+            : null,
+        child: Text(_activity ?? localText(context, 'Continue', 'Lanjut')),
       ),
     ],
   );
@@ -271,7 +273,7 @@ class _StepTitle extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
         Text(
           title,
           style: theme.textTheme.headlineSmall?.copyWith(
@@ -926,8 +928,8 @@ class _Numbers extends StatelessWidget {
           row(
             localText(
               context,
-              'Extension not on this iPhone yet',
-              'Extension belum ada di iPhone',
+              'Readable only through the server',
+              'Hanya bisa dibaca lewat server',
             ),
             a.notReadableHere,
           ),
