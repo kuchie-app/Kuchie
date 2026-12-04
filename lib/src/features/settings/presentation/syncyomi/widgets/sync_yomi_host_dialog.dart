@@ -23,6 +23,9 @@ class SyncYomiHostDialog extends HookConsumerWidget {
         controller: controller,
         autofocus: true,
         keyboardType: TextInputType.url,
+        // iOS autocorrect splits words like githubusercontent with spaces.
+        autocorrect: false,
+        enableSuggestions: false,
         decoration: InputDecoration(
           hintText: context.l10n.syncYomiHostHint,
           border: const OutlineInputBorder(),
