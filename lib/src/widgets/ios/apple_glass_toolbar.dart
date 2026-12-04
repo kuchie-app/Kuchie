@@ -240,6 +240,7 @@ class AppleGlassToolbarButton extends StatelessWidget {
     this.accessibilityValue,
     this.width = 48,
     this.dark,
+    this.shade,
     this.menu = const [],
     this.allowParentScroll = false,
   }) : assert(fallbackIcon != null || fallback != null);
@@ -256,12 +257,16 @@ class AppleGlassToolbarButton extends StatelessWidget {
   final String? accessibilityValue;
   final double width;
   final bool? dark;
+
+  /// Keeps the glass this colour whatever lies behind it.
+  final Color? shade;
   final List<AppleGlassToolbarMenuItem> menu;
   final bool allowParentScroll;
 
   @override
   Widget build(BuildContext context) => AppleGlassToolbar(
     dark: dark,
+    shade: shade,
     allowParentScroll: allowParentScroll,
     actions: [
       AppleGlassToolbarAction(
@@ -305,6 +310,7 @@ class AppleGlassToolbar extends StatelessWidget {
     required this.actions,
     this.fallback,
     this.dark,
+    this.shade,
     this.joined = false,
     this.allowParentScroll = false,
   });
@@ -312,6 +318,7 @@ class AppleGlassToolbar extends StatelessWidget {
   final List<AppleGlassToolbarAction> actions;
   final Widget? fallback;
   final bool? dark;
+  final Color? shade;
   final bool joined;
   final bool allowParentScroll;
 
@@ -340,6 +347,7 @@ class AppleGlassToolbar extends StatelessWidget {
       child: _NativeGlassToolbar(
         actions: actions,
         dark: dark ?? (Theme.of(context).brightness == Brightness.dark),
+        shade: shade,
         joined: joined,
         allowParentScroll: allowParentScroll,
         direction: Directionality.of(context),
@@ -352,6 +360,7 @@ class _NativeGlassToolbar extends StatefulWidget {
   const _NativeGlassToolbar({
     required this.actions,
     required this.dark,
+    required this.shade,
     required this.joined,
     required this.allowParentScroll,
     required this.direction,
@@ -359,12 +368,14 @@ class _NativeGlassToolbar extends StatefulWidget {
 
   final List<AppleGlassToolbarAction> actions;
   final bool dark;
+  final Color? shade;
   final bool joined;
   final bool allowParentScroll;
   final TextDirection direction;
 
   Map<String, Object?> get configuration => {
     'dark': dark,
+    if (shade != null) 'shade': shade!.toARGB32(),
     'joined': joined,
     'rtl': direction == TextDirection.rtl,
     'actions': [
@@ -430,6 +441,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
   void didUpdateWidget(_NativeGlassToolbar previous) {
     super.didUpdateWidget(previous);
     if (previous.dark != widget.dark ||
+        previous.shade != widget.shade ||
         previous.joined != widget.joined ||
         previous.direction != widget.direction ||
         previous.actions.length != widget.actions.length ||

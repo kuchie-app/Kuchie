@@ -27,6 +27,7 @@ class AppleGlassReaderSlider extends StatelessWidget {
     required this.reversed,
     required this.onChanged,
     required this.fallback,
+    this.shade,
   });
 
   final int currentIndex;
@@ -34,6 +35,9 @@ class AppleGlassReaderSlider extends StatelessWidget {
   final bool reversed;
   final ValueChanged<int> onChanged;
   final Widget fallback;
+
+  /// Keeps the glass this colour whatever lies behind it.
+  final Color? shade;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +53,7 @@ class AppleGlassReaderSlider extends StatelessWidget {
       reversed: reversed,
       locale: Localizations.localeOf(context).toLanguageTag(),
       onChanged: onChanged,
+      shade: shade,
     );
   }
 }
@@ -60,12 +65,14 @@ class _NativeReaderSlider extends StatefulWidget {
     required this.reversed,
     required this.locale,
     required this.onChanged,
+    required this.shade,
   });
 
   final int index;
   final int count;
   final bool reversed;
   final String locale;
+  final Color? shade;
   final ValueChanged<int> onChanged;
 
   @override
@@ -81,6 +88,7 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
     'reversed': widget.reversed,
     'locale': widget.locale,
     'pageLabel': context.l10n.page(0).replaceFirst('0', '%@'),
+    if (widget.shade != null) 'shade': widget.shade!.toARGB32(),
     'tint': _trackColor(Theme.of(context).colorScheme).toARGB32(),
   };
 

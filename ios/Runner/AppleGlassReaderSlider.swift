@@ -82,6 +82,12 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     }
     first.textAlignment = .right
     last.textAlignment = .left
+    if let shade = UIColor.kuchieARGB(configuration["shade"]) {
+      let glass = UIGlassEffect(style: .regular)
+      glass.tintColor = shade
+      surface.effect = glass
+      for label in labels { label.textColor = .white }
+    }
     slider.sliderStyle = .default
     slider.minimumValue = 0
     slider.isContinuous = true

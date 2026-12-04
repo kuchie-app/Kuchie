@@ -133,6 +133,9 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     stack.semanticContentAttribute =
       configuration["rtl"] as? Bool == true ? .forceRightToLeft : .forceLeftToRight
 
+    // Glass that keeps this colour whatever lies behind it.
+    let shade = UIColor.kuchieARGB(configuration["shade"])
+
     if ids != actionIDs {
       for view in stack.arrangedSubviews { view.removeFromSuperview() }
       widths = []
@@ -165,7 +168,12 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       }
       let width = (action["width"] as? NSNumber)?.doubleValue ?? 48
       widths[index].constant = max(44, width - 4)
-      var style: UIButton.Configuration = joined ? .plain() : .glass()
+      var style: UIButton.Configuration =
+        joined ? .plain() : shade == nil ? .glass() : .prominentGlass()
+      if let shade {
+        style.baseBackgroundColor = shade
+        style.baseForegroundColor = .white
+      }
       style.cornerStyle = .capsule
       style.image = UIImage(systemName: symbol)
       let title = action["title"] as? String

@@ -353,32 +353,26 @@ class ReaderBottomControls extends ConsumerWidget {
     final style =
         ref.watch(readerToolbarStyleKeyProvider) ??
         DBKeys.readerToolbarStyle.initial;
-    final buttons = switch (style) {
+    final layout = switch (style) {
       ReaderToolbarStyle.custom => ref.watch(customReaderToolbarProvider),
       ReaderToolbarStyle.classic => classicReaderToolbar(
         floating: floating,
         paged: paged,
         doublePages: doublePages,
       ),
-      ReaderToolbarStyle.compact => const [
-        ReaderToolbarButton.bookmark,
-        ReaderToolbarButton.settings,
-      ],
+      ReaderToolbarStyle.compact => ReaderToolbarLayout.compact,
     };
-    final row = [
-      for (final button in buttons)
-        if (!button.besideSeekBar) actionFor(button),
-    ];
-    final compact = style == ReaderToolbarStyle.compact && useBottomSeekBar;
+    var (start, end) = (layout.start, layout.end);
     // Previous sits on the side where the bar starts.
-    final (leading, trailing) = reverseSeekBar
-        ? (ReaderToolbarButton.nextChapter, ReaderToolbarButton.previousChapter)
-        : (
-            ReaderToolbarButton.previousChapter,
-            ReaderToolbarButton.nextChapter,
-          );
-    AppleGlassToolbarAction? beside(ReaderToolbarButton button) =>
-        buttons.contains(button) ? actionFor(button) : null;
+    if (reverseSeekBar &&
+        (start?.changesChapter ?? false) &&
+        (end?.changesChapter ?? false)) {
+      (start, end) = (end, start);
+    }
+    // A seek bar at the side has chapter buttons of its own; the others still
+    // need a place.
+    bool keep(ReaderToolbarButton? button) =>
+        !useBottomSeekBar && button != null && !button.changesChapter;
 
     return ReaderBottomDock(
       currentIndex: currentIndex,
@@ -387,9 +381,13 @@ class ReaderBottomControls extends ConsumerWidget {
       floating: floating,
       reverseSeekBar: reverseSeekBar,
       onChanged: onChanged,
-      leading: compact ? row.first : beside(leading),
-      trailing: compact ? row.last : beside(trailing),
-      actions: compact ? const [] : row,
+      leading: start == null ? null : actionFor(start),
+      trailing: end == null ? null : actionFor(end),
+      actions: [
+        if (keep(start)) actionFor(start!),
+        for (final button in layout.row) actionFor(button),
+        if (keep(end)) actionFor(end!),
+      ],
     );
   }
 }
@@ -510,17 +508,20 @@ class ReaderBottomDock extends ConsumerWidget {
                 padding:
                     KEdgeInsets.h16.size +
                     EdgeInsets.only(bottom: systemBottomInset),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    for (final action in actions)
-                      IconButton(
-                        icon: Icon(action.fallbackIcon),
-                        tooltip: action.label,
-                        color: action.color,
-                        onPressed: action.onPressed,
-                      ),
-                  ],
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceEvenly,
+                    children: [
+                      for (final action in actions)
+                        IconButton(
+                          icon: Icon(action.fallbackIcon),
+                          tooltip: action.label,
+                          color: action.color,
+                          onPressed: action.onPressed,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -543,29 +544,24 @@ class ReaderBottomDock extends ConsumerWidget {
   }
 }
 
-/// The first and last buttons at the edges, under the thumbs, and the others
-/// joined in one capsule between them.
+/// A button each, from edge to edge.
 class _FloatingActionRow extends StatelessWidget {
   const _FloatingActionRow({required this.actions});
 
   final List<AppleGlassToolbarAction> actions;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: actions.length == 1
-        ? MainAxisAlignment.end
-        : MainAxisAlignment.spaceBetween,
-    children: [
-      if (actions.length > 1)
-        AppleGlassToolbar(dark: true, actions: [actions.first]),
-      if (actions.length > 2)
-        AppleGlassToolbar(
-          dark: true,
-          joined: true,
-          actions: actions.sublist(1, actions.length - 1),
-        ),
-      AppleGlassToolbar(dark: true, actions: [actions.last]),
-    ],
+  Widget build(BuildContext context) => SizedBox(
+    width: double.infinity,
+    child: Wrap(
+      alignment: actions.length == 1
+          ? WrapAlignment.end
+          : WrapAlignment.spaceBetween,
+      children: [
+        for (final action in actions)
+          AppleGlassToolbar(dark: true, actions: [action]),
+      ],
+    ),
   );
 }
 

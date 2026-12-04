@@ -1,4 +1,5 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -41,8 +42,7 @@ enum ReaderToolbarButton {
   /// The SF Symbol shown on Liquid Glass.
   final String symbol;
 
-  /// Sits beside the seek bar instead of in the row above it.
-  bool get besideSeekBar =>
+  bool get changesChapter =>
       this == ReaderToolbarButton.previousChapter ||
       this == ReaderToolbarButton.nextChapter;
 
@@ -71,24 +71,145 @@ enum ReaderToolbarButton {
   }
 }
 
-/// Buttons that fit in one row on the narrowest phone, Settings included.
+/// Buttons that fit in one row on the narrowest phone.
 const kReaderToolbarCapacity = 6;
 
-const kDefaultReaderToolbar = [
-  ReaderToolbarButton.bookmark,
-  ReaderToolbarButton.previousChapter,
-  ReaderToolbarButton.nextChapter,
-  ReaderToolbarButton.settings,
-];
+enum ReaderToolbarPlace { row, start, end }
 
-/// Reads saved names: unknown and repeated ones are dropped, and Settings is
-/// always there, last, so the reader can never lose its way back to it.
-List<ReaderToolbarButton> readerToolbarFromNames(List<String>? names) {
-  if (names == null || names.isEmpty) return kDefaultReaderToolbar;
-  final byName = ReaderToolbarButton.values.asNameMap();
-  final buttons = {for (final name in names) ?byName[name]}
-    ..remove(ReaderToolbarButton.settings);
-  return [...buttons, ReaderToolbarButton.settings];
+/// Which buttons the toolbar has, and where: in a row of their own, or at an
+/// end of the seek bar.
+@immutable
+class ReaderToolbarLayout {
+  const ReaderToolbarLayout(this.row, {this.start, this.end});
+
+  /// Unknown and repeated names are dropped. Settings is always there, so the
+  /// reader can never lose its way back to it.
+  factory ReaderToolbarLayout.fromNames(List<String>? names) {
+    if (names == null || names.isEmpty) return standard;
+    final byName = ReaderToolbarButton.values.asNameMap();
+    final seen = <ReaderToolbarButton>{};
+    final row = <ReaderToolbarButton>[];
+    ReaderToolbarButton? start;
+    ReaderToolbarButton? end;
+    for (final name in names) {
+      final [id, ...place] = name.split(_at);
+      final button = byName[id];
+      if (button == null || !seen.add(button)) continue;
+      // Saved without a place, a chapter button sits at its own end.
+      final at = place.firstOrNull ?? _ownPlace(button).name;
+      if (at == ReaderToolbarPlace.start.name) {
+        start = button;
+      } else if (at == ReaderToolbarPlace.end.name) {
+        end = button;
+      } else {
+        row.add(button);
+      }
+    }
+    if (seen.add(ReaderToolbarButton.settings)) {
+      row.add(ReaderToolbarButton.settings);
+    }
+    return ReaderToolbarLayout(row, start: start, end: end);
+  }
+
+  static const standard = ReaderToolbarLayout(
+    [ReaderToolbarButton.bookmark, ReaderToolbarButton.settings],
+    start: ReaderToolbarButton.previousChapter,
+    end: ReaderToolbarButton.nextChapter,
+  );
+
+  static const compact = ReaderToolbarLayout(
+    [],
+    start: ReaderToolbarButton.bookmark,
+    end: ReaderToolbarButton.settings,
+  );
+
+  static const _at = '@';
+
+  static ReaderToolbarPlace _ownPlace(ReaderToolbarButton button) =>
+      switch (button) {
+        ReaderToolbarButton.previousChapter => ReaderToolbarPlace.start,
+        ReaderToolbarButton.nextChapter => ReaderToolbarPlace.end,
+        _ => ReaderToolbarPlace.row,
+      };
+
+  final List<ReaderToolbarButton> row;
+  final ReaderToolbarButton? start;
+  final ReaderToolbarButton? end;
+
+  List<String> get names => [
+    if (start case final button?)
+      '${button.name}$_at${ReaderToolbarPlace.start.name}',
+    for (final button in row)
+      '${button.name}$_at${ReaderToolbarPlace.row.name}',
+    if (end case final button?)
+      '${button.name}$_at${ReaderToolbarPlace.end.name}',
+  ];
+
+  bool contains(ReaderToolbarButton button) =>
+      row.contains(button) || start == button || end == button;
+
+  bool get full =>
+      row.length >= kReaderToolbarCapacity && start != null && end != null;
+
+  ReaderToolbarLayout remove(ReaderToolbarButton button) => ReaderToolbarLayout(
+    [...row]..remove(button),
+    start: start == button ? null : start,
+    end: end == button ? null : end,
+  );
+
+  /// Chapter buttons go to their own end of the seek bar while it is free,
+  /// everything else to the row while that has room.
+  ReaderToolbarLayout add(ReaderToolbarButton button) {
+    if (full || contains(button)) return this;
+    final own = _ownPlace(button);
+    final toEnd = end == null && own == ReaderToolbarPlace.end;
+    final toStart = start == null && own == ReaderToolbarPlace.start;
+    if (!toEnd && !toStart && row.length < kReaderToolbarCapacity) {
+      return ReaderToolbarLayout([...row, button], start: start, end: end);
+    }
+    return toEnd || start != null
+        ? ReaderToolbarLayout(row, start: start, end: button)
+        : ReaderToolbarLayout(row, start: button, end: end);
+  }
+
+  /// Puts [button], which is on the toolbar, somewhere else on it. Where there
+  /// is no room it changes places with the button there.
+  ReaderToolbarLayout move(
+    ReaderToolbarButton button,
+    ReaderToolbarPlace place, [
+    int index = 0,
+  ]) {
+    final slots = [start, end, ...row];
+    final from = slots.indexOf(button);
+    final to = switch (place) {
+      ReaderToolbarPlace.start => 0,
+      ReaderToolbarPlace.end => 1,
+      ReaderToolbarPlace.row => 2 + index,
+    };
+    final insert =
+        place == ReaderToolbarPlace.row &&
+        (from >= 2 || row.length < kReaderToolbarCapacity);
+    if (insert) {
+      from >= 2 ? slots.removeAt(from) : slots[from] = null;
+      slots.insert(to.clamp(2, slots.length), button);
+    } else {
+      final target = to.clamp(0, slots.length - 1);
+      slots[from] = slots[target];
+      slots[target] = button;
+    }
+    return ReaderToolbarLayout(
+      [...slots.skip(2).nonNulls],
+      start: slots[0],
+      end: slots[1],
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReaderToolbarLayout && listEquals(other.names, names);
+
+  @override
+  int get hashCode => Object.hashAll(names);
 }
 
 @riverpod
@@ -107,30 +228,31 @@ class ReaderToolbarButtonNames extends _$ReaderToolbarButtonNames
   @override
   List<String>? build() => initialize(DBKeys.readerToolbarButtons);
 
-  void save(List<ReaderToolbarButton> buttons) =>
-      update([for (final button in buttons) button.name]);
+  void save(ReaderToolbarLayout layout) => update(layout.names);
 }
 
 /// The reader's own toolbar, used by the Custom style.
 @riverpod
-List<ReaderToolbarButton> customReaderToolbar(Ref ref) =>
-    readerToolbarFromNames(ref.watch(readerToolbarButtonNamesProvider));
+ReaderToolbarLayout customReaderToolbar(Ref ref) =>
+    ReaderToolbarLayout.fromNames(ref.watch(readerToolbarButtonNamesProvider));
 
-/// The Classic row. The full-width bar on devices without Liquid Glass has
+/// The Classic toolbar. The full-width bar on devices without Liquid Glass has
 /// no other place for the quick actions, so it carries them too.
-List<ReaderToolbarButton> classicReaderToolbar({
+ReaderToolbarLayout classicReaderToolbar({
   required bool floating,
   required bool paged,
   required bool doublePages,
 }) => floating
-    ? kDefaultReaderToolbar
-    : [
-        ReaderToolbarButton.previousChapter,
-        ReaderToolbarButton.nextChapter,
-        ReaderToolbarButton.chapters,
-        ReaderToolbarButton.readingMode,
-        ReaderToolbarButton.cropBorders,
-        if (paged) ReaderToolbarButton.pageLayout,
-        if (doublePages) ReaderToolbarButton.offsetPages,
-        ReaderToolbarButton.settings,
-      ];
+    ? ReaderToolbarLayout.standard
+    : ReaderToolbarLayout(
+        [
+          ReaderToolbarButton.chapters,
+          ReaderToolbarButton.readingMode,
+          ReaderToolbarButton.cropBorders,
+          if (paged) ReaderToolbarButton.pageLayout,
+          if (doublePages) ReaderToolbarButton.offsetPages,
+          ReaderToolbarButton.settings,
+        ],
+        start: ReaderToolbarButton.previousChapter,
+        end: ReaderToolbarButton.nextChapter,
+      );
