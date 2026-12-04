@@ -50,18 +50,26 @@ class ImagesRepository {
         .getData((data) => data.setSettings.settings),
   );
 
-  Future<void> clearCachedImages() => permissions.run(
+  Future<void> clearCachedImages() => _clear(
+    Input$ClearCachedImagesInput(cachedPages: true, cachedThumbnails: true),
+  );
+
+  /// Also the covers the server keeps for its library, so it asks their
+  /// sources again.
+  Future<void> clearCovers() => _clear(
+    Input$ClearCachedImagesInput(
+      cachedThumbnails: true,
+      downloadedThumbnails: true,
+    ),
+  );
+
+  Future<void> _clear(Input$ClearCachedImagesInput input) => permissions.run(
     Enum$UserPermission.MANAGE_SETTINGS,
     () => client
         .mutate$ClearCachedImages(
           Options$Mutation$ClearCachedImages(
             fetchPolicy: FetchPolicy.noCache,
-            variables: Variables$Mutation$ClearCachedImages(
-              input: Input$ClearCachedImagesInput(
-                cachedPages: true,
-                cachedThumbnails: true,
-              ),
-            ),
+            variables: Variables$Mutation$ClearCachedImages(input: input),
           ),
         )
         .getData((data) => data),

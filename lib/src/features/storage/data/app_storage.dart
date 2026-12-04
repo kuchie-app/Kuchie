@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../utils/discard_folder.dart';
 import '../../../widgets/cover_cache/cover_cache.dart';
 import '../../local_collection/data/local_collection_services.dart';
 
@@ -171,16 +172,12 @@ Future<void> clearAppCache(
   PaintingBinding.instance.imageCache
     ..clear()
     ..clearLiveImages();
-  await services.sources.clearCache();
-  await container.read(serverPageCacheManagerProvider).emptyCache();
-  await container.read(coverCacheManagerProvider).emptyCache();
-  for (final folder in _readerCacheFolders(Directory.systemTemp)) {
-    try {
-      await folder.delete(recursive: true);
-    } on FileSystemException {
-      // An open reader may still write there.
-    }
-  }
+  await Future.wait([
+    services.sources.clearCache(),
+    container.read(serverPageCacheManagerProvider).emptyCache(),
+    container.read(coverCacheManagerProvider).emptyCache(),
+    _readerCacheFolders(Directory.systemTemp).map(discardFolder).wait,
+  ]);
 }
 
 /// [bytes] as text people compare at a glance.

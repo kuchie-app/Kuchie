@@ -16,6 +16,7 @@ class LocalPreferences {
   static const _backgroundDownloadsKey = 'local.downloads.background';
   static const _skipNotStartedKey = 'local.updates.skipNotStarted';
   static const _skipUnreadKey = 'local.updates.skipUnread';
+  static const _refreshMetadataKey = 'local.updates.refreshMetadata';
   static const _excludedCategoriesKey = 'local.updates.excludedCategories';
   static const _categoryOrderKey = 'local.categories.order';
   static const _hiddenCategoriesKey = 'local.categories.hidden';
@@ -41,6 +42,9 @@ class LocalPreferences {
   /// Update checks leave out titles that still have chapters to read.
   final skipUpdatingUnread = ValueNotifier<bool>(false);
 
+  /// Update checks also ask for each title's cover and details.
+  final refreshMetadata = ValueNotifier<bool>(false);
+
   /// Categories whose titles update checks leave out. A title in any other
   /// category, or in none, is still checked.
   final updateExcludedCategories = ValueNotifier<Set<String>>(const {});
@@ -57,6 +61,7 @@ class LocalPreferences {
   late final Listenable updates = Listenable.merge([
     skipUpdatingNotStarted,
     skipUpdatingUnread,
+    refreshMetadata,
     updateExcludedCategories,
   ]);
 
@@ -70,6 +75,7 @@ class LocalPreferences {
     backgroundDownloads.value = prefs.getBool(_backgroundDownloadsKey) ?? true;
     skipUpdatingNotStarted.value = prefs.getBool(_skipNotStartedKey) ?? false;
     skipUpdatingUnread.value = prefs.getBool(_skipUnreadKey) ?? false;
+    refreshMetadata.value = prefs.getBool(_refreshMetadataKey) ?? false;
     updateExcludedCategories.value = Set.unmodifiable(
       prefs.getStringList(_excludedCategoriesKey) ?? const <String>[],
     );
@@ -147,6 +153,9 @@ class LocalPreferences {
 
   Future<void> setSkipUpdatingUnread(bool value) =>
       _setBool(_skipUnreadKey, skipUpdatingUnread, value);
+
+  Future<void> setRefreshMetadata(bool value) =>
+      _setBool(_refreshMetadataKey, refreshMetadata, value);
 
   Future<void> setUpdateExcludedCategories(Set<String> names) async {
     await load();

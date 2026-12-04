@@ -191,6 +191,7 @@ class ServerImage extends HookConsumerWidget {
     this.fallbackImageUrl,
     this.coverVersion,
     this.fallbackCoverVersion,
+    this.beforeRefresh = false,
   });
 
   final String? localFilePath;
@@ -202,6 +203,9 @@ class ServerImage extends HookConsumerWidget {
 
   /// Version for [fallbackImageUrl]; the primary [coverVersion] is null for custom covers.
   final String? fallbackCoverVersion;
+
+  /// Shows the cover kept from before the last Refresh library covers.
+  final bool beforeRefresh;
   final Size? size;
   final BoxFit? fit;
   final bool appendApiToUrl;
@@ -405,13 +409,16 @@ class ServerImage extends HookConsumerWidget {
       appendApiToUrl: appendApiToUrl,
     );
 
+    final refreshes =
+        ref.watch(coverRefreshesProvider) - (beforeRefresh ? 1 : 0);
+
     // External covers cache under their own URL and carry no server credentials.
     final serverCacheKey = accountImageCacheKey(
       baseApi,
       authType: authType,
       store: ref.read(authCredentialsStoreProvider.notifier),
       credentials: credentials,
-      coverVersion: coverVersion,
+      coverVersion: refreshedCoverVersion(imageUrl, coverVersion, refreshes),
     );
     final cacheKey = external ? baseApi : serverCacheKey;
 
@@ -527,6 +534,26 @@ class ServerImage extends HookConsumerWidget {
 
     Widget errorWidget(BuildContext context, String error, stackTrace) {
       failed.value = true;
+      // Its source is gone: the cover from before the refresh stays.
+      if (refreshes > 0 &&
+          !beforeRefresh &&
+          !external &&
+          imageUrl.contains('/thumbnail')) {
+        return AppUtils.wrapOn(
+          wrapper,
+          ServerImage(
+            imageUrl: imageUrl,
+            size: size,
+            fit: fit,
+            memCacheWidth: cacheWidth,
+            memCacheHeight: cacheHeight,
+            fallbackImageUrl: fallbackImageUrl,
+            coverVersion: coverVersion,
+            fallbackCoverVersion: fallbackCoverVersion,
+            beforeRefresh: true,
+          ),
+        );
+      }
       // Covers warmed before versioned keys existed sit under the unversioned
       // key, so a failed versioned fetch draws that entry instead of an error.
       if (coverVersion != null && !external) {
@@ -538,6 +565,7 @@ class ServerImage extends HookConsumerWidget {
             fit: fit,
             memCacheWidth: cacheWidth,
             memCacheHeight: cacheHeight,
+            beforeRefresh: beforeRefresh,
           ),
         );
       }
@@ -803,7 +831,11 @@ serverImageRequest(
     authType: authType,
     store: ref.read(authCredentialsStoreProvider.notifier),
     credentials: creds,
-    coverVersion: coverVersion,
+    coverVersion: refreshedCoverVersion(
+      imageUrl,
+      coverVersion,
+      ref.read(coverRefreshesProvider),
+    ),
   );
   return (
     fetchUrl: fetchUrl,

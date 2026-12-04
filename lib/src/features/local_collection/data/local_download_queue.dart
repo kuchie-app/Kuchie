@@ -215,19 +215,12 @@ class LocalDownloadQueue extends ValueNotifier<List<LocalDownload>> {
     _start();
   }
 
-  /// Removes every chapter from the queue.
+  /// Removes every chapter from the queue. A running download stops in its
+  /// own time: the catalog refuses a chapter that has left the queue.
   Future<void> clear() async {
-    final items = [...value];
     value = const [];
     _closeActive();
-    await idle;
     await _persist();
-    for (final item in items) {
-      await _catalog.purgePartialRemoteChapter(
-        item.request.seriesId,
-        item.request.chapterId,
-      );
-    }
   }
 
   Future<void> remove(String seriesId, String chapterId) async {

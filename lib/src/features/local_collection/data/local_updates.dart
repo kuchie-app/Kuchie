@@ -59,6 +59,12 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   void Function(LocalMangaUpdate update)? onUpdate,
   bool Function()? stopped,
   Future<bool> Function(LocalSeries book)? skip,
+  void Function(
+    LocalSeries book,
+    LocalExtension source,
+    LocalSourceManga manga,
+  )?
+  onAnswered,
 }) async {
   final books = library.where((book) => book.inLibrary).toList();
   if (books.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
@@ -68,7 +74,6 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   };
   final legacyCatalogs = <String, Future<List<LocalSourceManga>>>{};
   final updates = <LocalMangaUpdate>[];
-  var failed = 0;
 
   Future<LocalMangaUpdate?> loadBook(LocalSeries book) async {
     // Settled before any request, so a left-out title costs no traffic.
@@ -94,6 +99,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
     }
     if (manga == null) return null;
     final chapters = await sources.chapters(source.id, manga);
+    onAnswered?.call(book, source, manga);
     final saved = book.chapters.map((chapter) => chapter.id).toSet();
     final ids = [for (final chapter in chapters) chapter.id];
     final latestFirst = source.chaptersNewestFirst
@@ -131,14 +137,38 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
           );
   }
 
-  // A pool rather than fixed batches, so one slow title holds up only its
-  // own slot. Each source answers at most [perSource] titles at once, as
-  // sites rate-limit; different sources run side by side.
+  final failed = await askLocalSources(
+    books,
+    (book) async {
+      final update = await loadBook(book);
+      if (update != null) {
+        updates.add(update);
+        onUpdate?.call(update);
+      }
+    },
+    onProgress: onProgress,
+    stopped: stopped,
+  );
+  return (items: updates, failed: failed);
+}
+
+/// Runs [ask] for every title; returns how many failed.
+///
+/// A pool rather than fixed batches, so one slow title holds up only its own
+/// slot. Each source answers at most two titles at once, as sites rate-limit;
+/// different sources run side by side.
+Future<int> askLocalSources(
+  List<LocalSeries> books,
+  Future<void> Function(LocalSeries book) ask, {
+  int perSource = 2,
+  void Function(int checked, int total)? onProgress,
+  bool Function()? stopped,
+}) async {
   const total = 8;
-  const perSource = 2;
   final busy = <String, int>{};
   final waiting = [...books];
   var checked = 0;
+  var failed = 0;
 
   String sourceOf(LocalSeries book) =>
       parseLocalSourceSeriesId(book.id)?.sourceId ?? '';
@@ -165,11 +195,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
         continue;
       }
       try {
-        final update = await loadBook(book);
-        if (update != null) {
-          updates.add(update);
-          onUpdate?.call(update);
-        }
+        await ask(book);
       } on Object {
         failed++;
       } finally {
@@ -183,5 +209,5 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
 
   await Future.wait([for (var i = 0; i < total; i++) worker()]);
   await freed.close();
-  return (items: updates, failed: failed);
+  return failed;
 }

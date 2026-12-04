@@ -37,6 +37,7 @@ import '../../settings/presentation/library/widgets/behavior/library_behavior_se
 import '../../settings/presentation/library/widgets/default_category_tile.dart';
 import '../../settings/presentation/library/widgets/library_display/library_display_settings.dart';
 import '../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
+import '../../settings/presentation/library/widgets/refresh_library_covers_tile.dart';
 import '../../settings/presentation/library/widgets/series_page/series_page_settings.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../settings/widgets/webui_switch_tile.dart';
@@ -62,9 +63,10 @@ const _chevron = Icon(FluentIcons.chevron_right_24_regular);
 /// Settings confirmations use snack bars, like the rest of the Local
 /// collection.
 void _notify(BuildContext context, String message) =>
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(toastProvider)?.show(message);
 
 // Pages open over the tab bar: it belongs to More's own screen only.
 void _push(BuildContext context, Widget page) => unawaited(
@@ -171,6 +173,22 @@ class _LocalLibrarySettings extends ConsumerWidget {
               _LocalExcludedCategoriesRow(preferences: preferences),
               const RefreshChaptersFromSourceTile(
                 icon: FluentIcons.arrow_clockwise_24_regular,
+              ),
+              CompactSwitchListTile(
+                controlAffinity: ListTileControlAffinity.trailing,
+                secondary: Icon(
+                  FluentIcons.document_search_24_regular,
+                  color: context.theme.colorScheme.onSurfaceVariant,
+                ),
+                title: Text(context.l10n.automaticallyRefreshMetadata),
+                subtitle: Text(
+                  context.l10n.automaticallyRefreshMetadataSubtitle,
+                ),
+                value: preferences.refreshMetadata.value,
+                onChanged: preferences.setRefreshMetadata,
+              ),
+              const RefreshLibraryCoversTile(
+                icon: FluentIcons.image_arrow_counterclockwise_24_regular,
               ),
             ],
           ),

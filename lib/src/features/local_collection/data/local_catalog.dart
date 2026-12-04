@@ -13,6 +13,8 @@ import 'package:path/path.dart' as p;
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../utils/discard_folder.dart';
+import '../../../utils/versioned_file_image.dart';
 import '../../sync/domain/sync_change.dart';
 import '../../sync/domain/sync_records.dart'
     show ChapterState, SeriesMeta, categoryKey;
@@ -405,19 +407,14 @@ class LocalCatalog {
   }
 
   Future<void> clearSourceCovers() async {
-    try {
-      _keptCovers?.clear();
-      if (await _sourceCovers.exists()) {
-        await _sourceCovers.delete(recursive: true);
-      }
-    } on FileSystemException {
-      // A cover written meanwhile is harmless.
-    }
+    _keptCovers?.clear();
+    await discardFolder(_sourceCovers);
   }
 
-  Future<void> saveSourceCover(String seriesId, Uint8List bytes) async {
+  /// True once the cover is kept; anything but an image leaves the old one.
+  Future<bool> saveSourceCover(String seriesId, Uint8List bytes) async {
     // A site's error or Cloudflare page is no cover.
-    if (bytes.length > _maxCoverBytes || !looksLikeImage(bytes)) return;
+    if (bytes.length > _maxCoverBytes || !looksLikeImage(bytes)) return false;
     final target = sourceCoverFile(seriesId);
     await target.parent.create(recursive: true);
     final partial = File('${target.path}.partial');
@@ -426,7 +423,9 @@ class LocalCatalog {
     // Lists draw covers small; keep no more than they need.
     await shrinkCoverFile(target);
     (_keptCovers ??= {}).add(p.basename(target.path));
+    VersionedFileImage.replaced(target);
     _keptCoverAdded.add(null);
+    return true;
   }
 
   Future<_CatalogDatabase> _open() async {
@@ -577,6 +576,38 @@ class LocalCatalog {
   Future<LocalSeries?> find(String id) => _metadata.run<LocalSeries?>(
     () async => (await _list(await _database, seriesId: id)).singleOrNull,
   );
+
+  /// Keeps what the source now says about a series: its cover link and
+  /// genres. Not a change to sync, as every device reads its own sources.
+  Future<void> setSourceDetails(
+    String seriesId, {
+    required Uri? cover,
+    required List<String> genres,
+  }) => _metadata.run(() async {
+    final db = await _database;
+    final row = await db
+        .customSelect(
+          'SELECT source FROM series WHERE id = ?',
+          variables: [Variable.withString(seriesId)],
+        )
+        .getSingleOrNull();
+    final source = _decodeSeriesSource(row?.readNullable<String>('source'));
+    if (source == null) return;
+    await db.customStatement('UPDATE series SET source = ? WHERE id = ?', [
+      _encodeSeriesSource(
+        LocalSeriesSource(
+          sourceId: source.sourceId,
+          mangaId: source.mangaId,
+          locator: source.locator,
+          cover: cover,
+          genres: genres,
+          sourceName: source.sourceName,
+          webUrl: source.webUrl,
+        ),
+      ),
+      seriesId,
+    ]);
+  });
 
   Future<void> setInLibrary({
     required String seriesId,
@@ -1972,12 +2003,8 @@ class LocalCatalog {
           );
         });
         Future<void> empty(Directory folder) async {
-          try {
-            if (await folder.exists()) await folder.delete(recursive: true);
-            await folder.create(recursive: true);
-          } on FileSystemException {
-            // A file in use goes on the next erase.
-          }
+          await discardFolder(folder);
+          await folder.create(recursive: true);
         }
 
         if (downloads) {
@@ -2026,10 +2053,9 @@ class LocalCatalog {
           final stored = Directory(
             p.join(_pages.path, row.read<String>('storage')),
           );
-          if (await stored.exists()) await stored.delete(recursive: true);
+          await discardFolder(stored);
         }
-        final partial = Directory(p.join(_downloads.path, id));
-        if (await partial.exists()) await partial.delete(recursive: true);
+        await discardFolder(Directory(p.join(_downloads.path, id)));
       }),
     );
   }

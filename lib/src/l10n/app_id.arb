@@ -362,6 +362,13 @@
     "@automaticUpdate": {
         "description": "Popup title and Settings text to update Automatic Global Update interval"
     },
+    "refreshLibraryCovers": "Perbarui sampul pustaka",
+    "refreshLibraryCoversSubtitle": "Ambil ulang sampul dari sumber.",
+    "refreshLibraryCoversServerMessage": "Sampul yang disimpan server akan dihapus lalu diambil ulang. Sampul yang sumbernya tidak tersedia tidak bisa dikembalikan.",
+    "refreshLibraryCoversStarted": "Sampul sedang diperbarui",
+    "refreshLibraryCoversProgress": "{done} dari {total} judul · Ketuk untuk berhenti",
+    "refreshLibraryCoversDone": "{count, plural, other{{count} sampul diperbarui}}",
+    "refreshLibraryCoversFailed": "{count} gagal diambil",
     "automaticallyRefreshMetadata": "Otomatis perbarui metadata",
     "@automaticallyRefreshMetadata": {
         "description": "Settings text to update Automatically refresh metadata"

@@ -31,6 +31,7 @@ const List<String> _preReorgIds = [
   'persistentSearchBar',
   'automaticUpdate',
   'automaticallyRefreshMetadata',
+  'refreshLibraryCovers',
   'skipUpdatingEntries',
   'updateCategories',
   'duplicatedEntries',

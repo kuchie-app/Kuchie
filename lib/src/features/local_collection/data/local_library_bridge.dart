@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
 import '../../../utils/device_name.dart';
+import '../../../utils/versioned_file_image.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import 'local_catalog.dart';
@@ -314,7 +315,9 @@ ImageProvider? localSeriesCover(
   File? Function(String seriesId)? keptCover,
 ) {
   if (book.customCover case final custom?) return FileImage(custom);
-  if (keptCover?.call(book.id) case final kept?) return FileImage(kept);
+  if (keptCover?.call(book.id) case final kept?) {
+    return VersionedFileImage(kept);
+  }
   if (book.source?.cover case final remote?) {
     return NetworkImage(remote.toString());
   }

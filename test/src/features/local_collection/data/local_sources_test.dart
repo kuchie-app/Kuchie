@@ -208,6 +208,18 @@ void main() {
     },
   );
 
+  test('clear removes every extension and store', () async {
+    final index = await sources.addRepository(Uri.parse('$host/index.json'));
+    await sources.install(index.packages.single);
+    await sources.clear();
+    expect(await sources.extensions(), isEmpty);
+    expect(await sources.repositories(), isEmpty);
+    // A fresh start installs again.
+    final again = await sources.addRepository(Uri.parse('$host/index.json'));
+    await sources.install(again.packages.single);
+    expect(await sources.extensions(), hasLength(1));
+  });
+
   test('a skipped title makes no request in an update check', () async {
     final index = await sources.addRepository(Uri.parse('$host/index.json'));
     final source = await sources.install(index.packages.single);

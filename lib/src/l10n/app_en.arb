@@ -1412,6 +1412,25 @@
   "showVerticalSeekbarInLandscape": "Show vertical seekbar in landscape",
   "refreshChaptersFromSource": "Automatic refresh",
   "refreshChaptersFromSourceSubtitle": "Check for new chapters when opening a title.",
+  "refreshLibraryCovers": "Refresh library covers",
+  "refreshLibraryCoversSubtitle": "Fetch covers again from source.",
+  "refreshLibraryCoversServerMessage": "This clears the covers the server keeps, so they are fetched again. Covers whose source is unavailable cannot be restored.",
+  "refreshLibraryCoversStarted": "Covers are being refreshed",
+  "refreshLibraryCoversProgress": "{done} of {total} titles · Tap to stop",
+  "@refreshLibraryCoversProgress": {
+    "placeholders": {
+      "done": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "refreshLibraryCoversDone": "{count, plural, =1{1 cover refreshed} other{{count} covers refreshed}}",
+  "@refreshLibraryCoversDone": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "refreshLibraryCoversFailed": "{count} couldn't be fetched",
+  "@refreshLibraryCoversFailed": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "automaticallyRefreshMetadata": "Automatically refresh metadata",
   "automaticallyRefreshMetadataSubtitle": "Check for new cover and details when updating library",
   "backup": "Backup and restore",

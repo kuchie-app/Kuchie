@@ -7,6 +7,7 @@ import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/updates/updates_filter.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
+import 'local_cover_keeper.dart';
 import 'local_library_bridge.dart';
 import 'local_preferences.dart';
 import 'local_updates.dart';
@@ -48,8 +49,10 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         DateTime.now().difference(checked) < localUpdatesFresh) {
       return;
     }
+    // The last list stays up until the sources answer.
+    final previous = state.items;
     state = (
-      items: const [],
+      items: previous,
       progress: null,
       running: true,
       checkedAt: state.checkedAt,
@@ -62,6 +65,9 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     final mode = ref.listen(localLibraryActiveProvider, (_, local) {
       if (!local) stopped = true;
     });
+    // Delete data starts this over; its titles must not come back.
+    var discarded = false;
+    ref.onDispose(() => stopped = discarded = true);
     try {
       final services = await ref.read(localCollectionServicesProvider.future);
       final preferences = LocalPreferences.instance;
@@ -84,23 +90,33 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
           book.id: localSeriesCoverUrl(book, services.catalog.keptCover),
       };
       final items = <ChapterWithMangaDto>[];
+      final details = <LocalSeries, Future<void> Function()>{};
       final result = await loadLocalUpdates(
         services.sources,
         library,
         baseline: _baseline,
-        onProgress: (checked, total) => state = (
-          items: state.items,
-          progress: (checked, total),
-          running: true,
-          checkedAt: state.checkedAt,
-          failed: state.failed,
-        ),
+        onProgress: (checked, total) {
+          if (discarded) return;
+          state = (
+            items: state.items,
+            progress: (checked, total),
+            running: true,
+            checkedAt: state.checkedAt,
+            failed: state.failed,
+          );
+        },
         onUpdate: (update) {
+          if (discarded) return;
           items.addAll(
             localUpdateRows(update, registry, covers[update.seriesId]),
           );
+          final fresh = {for (final item in items) item.mangaId};
           state = (
-            items: List.unmodifiable(items),
+            items: List.unmodifiable([
+              ...items,
+              for (final item in previous)
+                if (!fresh.contains(item.mangaId)) item,
+            ]),
             progress: state.progress,
             running: true,
             checkedAt: state.checkedAt,
@@ -109,6 +125,9 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         },
         readChapters: readChapters,
         stopped: () => stopped,
+        onAnswered: (book, source, manga) =>
+            details[book] = () =>
+                refreshLocalDetails(services, book, source, manga),
         skip: !skipNotStarted && !skipUnread
             ? null
             : (book) async {
@@ -121,6 +140,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
                 return known != null && known.any((id) => !read.contains(id));
               },
       );
+      if (discarded) return;
       final all = <ChapterWithMangaDto>[
         for (final update in result.items)
           ...localUpdateRows(update, registry, covers[update.seriesId]),
@@ -133,7 +153,11 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         checkedAt: stopped ? null : DateTime.now(),
         failed: result.failed,
       );
+      if (preferences.refreshMetadata.value && !stopped) {
+        unawaited(_refreshMetadata(details));
+      }
     } catch (_) {
+      if (discarded) return;
       state = (
         items: state.items,
         progress: null,
@@ -144,6 +168,23 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     } finally {
       mode.close();
     }
+  }
+
+  /// Covers and genres follow once the new chapters are listed, so the check
+  /// is no slower for them.
+  Future<void> _refreshMetadata(
+    Map<LocalSeries, Future<void> Function()> details,
+  ) async {
+    await askLocalSources(
+      details.keys.toList(),
+      (book) => details[book]!(),
+      // The next check asks again.
+      stopped: () =>
+          !ref.mounted ||
+          state.running ||
+          !ref.read(localLibraryActiveProvider),
+    );
+    if (ref.mounted) ref.invalidate(localLibraryIndexProvider);
   }
 }
 

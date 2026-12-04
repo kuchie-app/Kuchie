@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:pub_semver/pub_semver.dart';
 
+import '../../../utils/discard_folder.dart';
 import '../../browse_center/domain/filter/filter_model.dart';
 import 'apk_signature.dart';
 import 'local_catalog.dart';
@@ -276,14 +277,20 @@ class LocalSources {
   /// The extension cache folder, for Storage.
   Directory get cacheDirectory => Directory('${_directory.path}/cache');
 
-  Future<void> clearCache() => _serial(() async {
-    final cache = Directory('${_directory.path}/cache');
-    try {
-      if (await cache.exists()) await cache.delete(recursive: true);
-    } on FileSystemException {
-      // The next write recreates entries; a leftover file is harmless.
-    }
-  });
+  Future<void> clearCache() => _serial(() => discardFolder(cacheDirectory));
+
+  /// Removes every extension with its settings, and every store.
+  Future<void> clear() async {
+    await _change<void>((state) {
+      state.extensions.clear();
+      state.preferences.clear();
+      state.repositories.clear();
+    });
+    await _serial(() async {
+      _cachedApk = null;
+      await discardFolder(Directory('${_directory.path}/mihon'));
+    });
+  }
 
   /// Clears the cookies the extension runtime holds for every source.
   Future<void> clearRuntimeCookies() => _runtime.clearCookies();

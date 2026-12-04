@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/discard_folder.dart';
 import 'local_catalog.dart';
 import 'local_collection_services.dart';
 import 'local_download_queue.dart';
@@ -36,6 +38,7 @@ Future<LocalCollectionServices> localCollectionServices(Ref ref) async {
     allowInsecureLoopback: kDebugMode,
   );
   await services.downloads.load();
+  unawaited(clearDiscardedFolders());
   // A reopened collection attaches its own queue in place of this one.
   ref
       .read(activeLocalDownloadQueueProvider.notifier)

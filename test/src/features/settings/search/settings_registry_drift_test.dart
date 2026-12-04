@@ -371,6 +371,7 @@ void main() {
                 ),
               ),
             ),
+            clearCachedImagesSupportProvider.overrideWith((ref) async => true),
           ],
         ),
         const LibrarySettingsScreen(),

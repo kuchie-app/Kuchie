@@ -15,6 +15,7 @@ import '../../constants/enum.dart';
 import '../../features/auth/data/auth_credentials_store.dart';
 import '../../features/settings/data/server_connection/server_port.dart';
 import '../../features/settings/data/server_connection/server_url.dart';
+import '../../global_providers/global_providers.dart';
 import 'cover_cache_manager_stub.dart'
     if (dart.library.io) 'cover_cache_manager_io.dart';
 
@@ -76,6 +77,31 @@ final serverPageCacheManagerProvider = Provider<CacheManager>(
       ? ref.watch(coverCacheManagerProvider)
       : createServerPageCacheManager(),
 );
+
+/// How often Refresh library covers ran on the server. Each run gives the
+/// server's covers a new cache key, so they download again while the old ones
+/// stay up.
+class CoverRefreshes extends Notifier<int> {
+  static const _key = 'coverRefreshes';
+
+  @override
+  int build() => ref.watch(sharedPreferencesProvider).getInt(_key) ?? 0;
+
+  Future<void> add() async {
+    state++;
+    await ref.read(sharedPreferencesProvider).setInt(_key, state);
+  }
+}
+
+final coverRefreshesProvider = NotifierProvider<CoverRefreshes, int>(
+  CoverRefreshes.new,
+);
+
+/// [version] after [refreshes] runs of Refresh library covers.
+String? refreshedCoverVersion(String path, String? version, int refreshes) =>
+    refreshes > 0 && path.contains('/thumbnail')
+    ? '${version ?? ''}.$refreshes'
+    : version;
 
 bool isCoverImagePath(String path) =>
     path.contains('/thumbnail') || path.contains('/extension/icon/');

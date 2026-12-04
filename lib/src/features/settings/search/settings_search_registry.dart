@@ -326,6 +326,17 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
     visible: (ref, _) => _serverReachable(ref),
   ),
   SettingsSearchEntry(
+    id: 'refreshLibraryCovers',
+    title: (l) => l.refreshLibraryCovers,
+    subtitle: (l) => l.refreshLibraryCoversSubtitle,
+    breadcrumb: (l) => '${l.library} › ${l.globalUpdate}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'refreshLibraryCovers').push(c),
+    visible: (ref, _) =>
+        _serverReachable(ref) &&
+        (ref.watch(clearCachedImagesSupportProvider).value ?? false),
+  ),
+  SettingsSearchEntry(
     id: 'skipUpdatingEntries',
     title: (l) => l.skipUpdatingEntries,
     breadcrumb: (l) => '${l.library} › ${l.globalUpdate}',

@@ -33,11 +33,13 @@ import '../../domain/settings/settings.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../../widgets/webui_switch_tile.dart';
+import '../server/widget/images/data/images_repository.dart';
 import 'data/library_settings_repository.dart';
 import 'widgets/behavior/library_behavior_settings.dart';
 import 'widgets/default_category_tile.dart';
 import 'widgets/library_display/library_display_settings.dart';
 import 'widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
+import 'widgets/refresh_library_covers_tile.dart';
 import 'widgets/series_page/series_page_settings.dart';
 import 'widgets/show_update_progress_banner/show_update_progress_banner.dart';
 import 'widgets/skip_updating_entries_popup.dart';
@@ -109,16 +111,9 @@ class LibrarySettingsScreen extends ConsumerWidget {
                     padding: settingsPagePadding(context),
                     children: [
                       SettingsGroupHeading(
-                        label: context.l10n.display,
+                        label: context.l10n.categories,
                         first: true,
                       ),
-                      SettingsGroupCard(
-                        children: libraryDisplayTiles(
-                          ref.watch(libraryDisplayModeProvider) ??
-                              DBKeys.libraryDisplayMode.initial,
-                        ),
-                      ),
-                      SettingsGroupHeading(label: context.l10n.categories),
                       SettingsGroupCard(
                         children: [
                           SettingsHighlightTarget(
@@ -156,6 +151,13 @@ class LibrarySettingsScreen extends ConsumerWidget {
                             ),
                           ),
                         ],
+                      ),
+                      SettingsGroupHeading(label: context.l10n.display),
+                      SettingsGroupCard(
+                        children: libraryDisplayTiles(
+                          ref.watch(libraryDisplayModeProvider) ??
+                              DBKeys.libraryDisplayMode.initial,
+                        ),
                       ),
                       SettingsGroupHeading(label: context.l10n.globalUpdate),
                       SettingsGroupCard(
@@ -266,6 +268,12 @@ class LibrarySettingsScreen extends ConsumerWidget {
                               ),
                             ),
                           ),
+                          // Older servers can't clear the covers they keep.
+                          if (ref
+                                  .watch(clearCachedImagesSupportProvider)
+                                  .value ??
+                              false)
+                            const RefreshLibraryCoversTile(),
                           SettingsHighlightTarget(
                             id: 'skipUpdatingEntries',
                             child: ListTile(
