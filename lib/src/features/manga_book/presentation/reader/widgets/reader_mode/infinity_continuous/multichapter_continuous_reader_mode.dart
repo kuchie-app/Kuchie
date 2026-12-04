@@ -1065,7 +1065,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                 height: crossAxisExtent,
                 child: Center(child: SingleChildScrollView(child: suggestions)),
               )
-            : suggestions,
+            // Beside the notch in landscape; pages may run under it, covers
+            // and their titles may not.
+            : SafeArea(top: false, bottom: false, child: suggestions),
       );
     }
 

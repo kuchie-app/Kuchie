@@ -61,8 +61,10 @@ Future<void> _open(
   ReaderMode mode, {
   bool enabled = true,
   List<MangaDto>? similar,
+  List<String> elsewhere = const ['From elsewhere'],
+  Size size = const Size(390, 844),
 }) async {
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({
@@ -121,8 +123,9 @@ Future<void> _open(
           ),
         ),
         mangaRecommendationsProvider(1).overrideWithValue(
-          const AsyncData([
-            Recommendation(title: 'From elsewhere', category: ''),
+          AsyncData([
+            for (final title in elsewhere)
+              Recommendation(title: title, category: ''),
           ]),
         ),
       ],
@@ -175,6 +178,34 @@ void main() {
     await _open(tester, ReaderMode.webtoon, similar: const []);
     expect(find.text('More like this'), findsOneWidget);
     expect(find.text('From elsewhere'), findsOneWidget);
+  });
+
+  testWidgets('a title in both lists comes last in the second', (tester) async {
+    await _open(
+      tester,
+      ReaderMode.webtoon,
+      elsewhere: const ['From This Source!', 'From elsewhere'],
+    );
+    expect(
+      tester.getTopLeft(find.text('From elsewhere')).dx,
+      lessThan(tester.getTopLeft(find.text('From This Source!')).dx),
+    );
+  });
+
+  testWidgets('landscape: the strip keeps its covers out of the notch', (
+    tester,
+  ) async {
+    const notch = FakeViewPadding(left: 62, right: 62);
+    tester.view
+      ..padding = notch
+      ..viewPadding = notch;
+    await _open(tester, ReaderMode.webtoon, size: const Size(874, 402));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+    await _settle(tester);
+    expect(
+      tester.getTopLeft(find.text('From this source')).dx,
+      greaterThanOrEqualTo(62),
+    );
   });
 
   testWidgets('paged: one more page suggests, and a tap on it only opens it', (

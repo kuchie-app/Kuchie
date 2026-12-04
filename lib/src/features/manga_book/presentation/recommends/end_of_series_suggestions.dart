@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../library/domain/duplicate_matcher.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../data/recommendations/recommendation_provider.dart';
@@ -66,6 +68,17 @@ class EndOfSeriesSuggestions extends HookConsumerWidget {
       shown.putIfAbsent(rec.sourceUrl ?? rec.title, () => rec);
     }
     final source = manga.source?.displayName;
+    // Titles the first list already has come last in the second.
+    final inSource = {
+      for (final entry in similar.value?.mangas ?? const <MangaDto>[])
+        normalizeTitle(entry.title),
+    };
+    bool repeated(Recommendation rec) =>
+        inSource.contains(normalizeTitle(rec.title));
+    final others = [
+      ...shown.values.whereNot(repeated),
+      ...shown.values.where(repeated),
+    ];
 
     final lists = <Widget>[
       if (similar.isLoading || similar.value?.mangas.isNotEmpty == true)
@@ -97,7 +110,7 @@ class EndOfSeriesSuggestions extends HookConsumerWidget {
             );
           },
         ),
-      if (elsewhere.isLoading || shown.isNotEmpty)
+      if (elsewhere.isLoading || others.isNotEmpty)
         _SuggestionList(
           title: context.l10n.similarElsewhere,
           foreground: foreground,
@@ -112,11 +125,9 @@ class EndOfSeriesSuggestions extends HookConsumerWidget {
               ).location,
             ),
           ),
-          count: shown.isEmpty ? null : shown.length,
-          itemBuilder: (context, index, width) => RecommendationCard(
-            rec: shown.values.elementAt(index),
-            width: width,
-          ),
+          count: others.isEmpty ? null : others.length,
+          itemBuilder: (context, index, width) =>
+              RecommendationCard(rec: others[index], width: width),
         ),
     ];
     if (lists.isEmpty) return const SizedBox.shrink();
