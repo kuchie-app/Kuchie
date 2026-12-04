@@ -870,9 +870,10 @@ class _ReaderChapterSheet extends StatelessWidget {
       final chapter = chapters[index];
       final isCurrent = chapter.id == currentChapterId;
       final lastPageRead = chapter.user.lastPageRead.getValueOnNullOrNegative();
-      final scanlator = chapter.scanlator.isNotBlank
-          ? chapter.scanlator!
-          : context.l10n.unknownScanlator;
+      final details = [
+        if (chapter.scanlator.isNotBlank) chapter.scanlator!,
+        if (lastPageRead > 0) context.l10n.page(lastPageRead + 1),
+      ];
       final trailing = IconButtonTheme(
         data: IconButtonThemeData(
           style: ButtonStyle(
@@ -882,19 +883,11 @@ class _ReaderChapterSheet extends StatelessWidget {
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
         ),
-        child: SizedBox(
-          width: 80,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              DownloadStatusIcon(
-                updateData: refreshChapters,
-                chapter: chapter,
-                mangaId: mangaId,
-                isDownloaded: chapter.user.isDownloaded.ifNull(),
-              ),
-            ],
-          ),
+        child: DownloadStatusIcon(
+          updateData: refreshChapters,
+          chapter: chapter,
+          mangaId: mangaId,
+          isDownloaded: chapter.user.isDownloaded.ifNull(),
         ),
       );
       void openChapter() {
@@ -915,10 +908,7 @@ class _ReaderChapterSheet extends StatelessWidget {
 
       return ReaderChapterPickerRow(
         title: chapter.name,
-        subtitle: [
-          scanlator,
-          if (lastPageRead > 0) context.l10n.page(lastPageRead + 1),
-        ].join(' • '),
+        subtitle: details.isEmpty ? null : details.join(' • '),
         current: isCurrent,
         complete: chapter.user.isRead.ifNull(),
         floating: floating,
@@ -1004,7 +994,8 @@ class ReaderChapterPickerRow extends StatelessWidget {
                   button: true,
                   child: InkWell(
                     onTap: onSelected,
-                    child: Padding(
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
                       padding: const EdgeInsetsDirectional.fromSTEB(
                         16,
                         8,
