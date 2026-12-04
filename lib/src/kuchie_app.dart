@@ -35,6 +35,7 @@ import 'features/sync/controller/sync_scheduler.dart';
 import 'global_providers/global_providers.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'routes/router_config.dart';
+import 'utils/date_format/app_date_format.dart';
 import 'utils/extensions/custom_extensions.dart';
 import 'utils/launch_url_in_web.dart';
 import 'utils/misc/toast/toast.dart';
@@ -172,40 +173,42 @@ class KuchieApp extends HookConsumerWidget {
                   ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
                   : const ScrollbarThemeData(),
               child: ReduceMotionScope(
-                child: DesktopWindowScaffold(
-                  child: AppSecurityGate(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        DownloadLiveActivityHost(
-                          enabled: !sessionChanging,
-                          serverEnabled: serverEnabled,
-                        ),
-                        const LocalDownloadLifecycleHost(),
-                        Offstage(
-                          offstage: sessionChanging,
-                          child: TickerMode(
+                child: AppDateFormatScope(
+                  child: DesktopWindowScaffold(
+                    child: AppSecurityGate(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          DownloadLiveActivityHost(
                             enabled: !sessionChanging,
-                            child: ReauthBannerHost(
-                              enabled: serverEnabled,
-                              child: kIsWeb
-                                  ? _WebTitleBridge(
-                                      routes: routes,
-                                      child: _IncognitoNotificationBridge(
+                            serverEnabled: serverEnabled,
+                          ),
+                          const LocalDownloadLifecycleHost(),
+                          Offstage(
+                            offstage: sessionChanging,
+                            child: TickerMode(
+                              enabled: !sessionChanging,
+                              child: ReauthBannerHost(
+                                enabled: serverEnabled,
+                                child: kIsWeb
+                                    ? _WebTitleBridge(
+                                        routes: routes,
+                                        child: _IncognitoNotificationBridge(
+                                          child: toastWrapped,
+                                        ),
+                                      )
+                                    : _IncognitoNotificationBridge(
                                         child: toastWrapped,
                                       ),
-                                    )
-                                  : _IncognitoNotificationBridge(
-                                      child: toastWrapped,
-                                    ),
+                              ),
                             ),
                           ),
-                        ),
-                        if (sessionChanging)
-                          const Scaffold(
-                            body: Center(child: CircularProgressIndicator()),
-                          ),
-                      ],
+                          if (sessionChanging)
+                            const Scaffold(
+                              body: Center(child: CircularProgressIndicator()),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

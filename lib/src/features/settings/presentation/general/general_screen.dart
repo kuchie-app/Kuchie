@@ -31,7 +31,6 @@ import '../appearance/widgets/app_language/app_language_tile.dart';
 import '../customize_tabs/customize_tabs_screen.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import 'quick_search_toggle/quick_search_toggle_tile.dart';
-import 'widgets/force_portrait_tile.dart';
 
 /// Opens General over the current tab, where Local mode has no route for it.
 void openGeneralSettings(BuildContext context) => unawaited(
@@ -153,13 +152,6 @@ class GeneralScreen extends ConsumerWidget {
                   const SizedBox(height: 16),
                   SettingsGroupCard(
                     children: [
-                      if (canForcePortrait(
-                        MediaQuery.sizeOf(context).shortestSide,
-                      ))
-                        const SettingsHighlightTarget(
-                          id: 'lockToPortrait',
-                          child: ForcePortraitTile(),
-                        ),
                       const SettingsHighlightTarget(
                         id: 'persistentSearchBar',
                         child: PersistentSearchBarTile(),

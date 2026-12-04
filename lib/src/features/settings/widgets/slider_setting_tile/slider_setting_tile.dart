@@ -18,6 +18,7 @@ class SliderSettingTile<T> extends StatelessWidget {
     required this.min,
     required this.max,
     required this.getSliderLabel,
+    this.divisions,
   });
   final String title;
   final IconData? icon;
@@ -27,6 +28,9 @@ class SliderSettingTile<T> extends StatelessWidget {
   final double defaultValue;
   final double max;
   final String Function(double) getSliderLabel;
+
+  /// Whole steps, for counts; null slides freely.
+  final int? divisions;
   @override
   Widget build(BuildContext context) {
     final label = getSliderLabel(value);
@@ -47,6 +51,7 @@ class SliderSettingTile<T> extends StatelessWidget {
               value: value,
               min: min,
               max: max,
+              divisions: divisions,
               onChanged: (value) => onChanged(value),
             ),
           ),

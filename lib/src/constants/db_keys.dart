@@ -155,6 +155,10 @@ enum DBKeys<T> {
   localDownloadProtectionWindow(false),
   // Applies only to phones.
   forcePortrait(false),
+  // '' follows the app language's own date; else an intl pattern.
+  dateFormat(''),
+  // Today / Yesterday / N days ago before switching to the date.
+  relativeTimestamps(true),
   dismissedUpdateVersion(''),
   lastSeenServerVersion(''),
   webUIVersion(null),

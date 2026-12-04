@@ -34,6 +34,7 @@ import 'widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.
 import 'widgets/reader_mode_tile/reader_mode_tile.dart';
 import 'widgets/reader_mouse_scroll_speed_slider/reader_mouse_scroll_speed_slider.dart';
 import 'widgets/reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
+import 'widgets/reader_orientation/reader_orientation_tile.dart';
 import 'widgets/reader_padding_slider/reader_padding_slider.dart';
 import 'widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import 'widgets/reader_pinch_to_zoom/reader_pinch_to_zoom.dart';
@@ -80,6 +81,10 @@ class ReaderSettingsScreen extends ConsumerWidget {
                     SettingsHighlightTarget(
                       id: 'readerMode',
                       child: ReaderModeTile(),
+                    ),
+                    SettingsHighlightTarget(
+                      id: 'readerRotation',
+                      child: ReaderOrientationTile(),
                     ),
                     SettingsHighlightTarget(
                       id: 'showTapZonesOverlay',

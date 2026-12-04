@@ -52,17 +52,16 @@ extension DateTimeExtensions on DateTime {
     int? second,
     int? millisecond,
     int? microsecond,
-  }) =>
-      DateTime(
-        year ?? this.year,
-        month ?? this.month,
-        day ?? this.day,
-        hour ?? this.hour,
-        minute ?? this.minute,
-        second ?? this.second,
-        millisecond ?? this.millisecond,
-        microsecond ?? this.microsecond,
-      );
+  }) => DateTime(
+    year ?? this.year,
+    month ?? this.month,
+    day ?? this.day,
+    hour ?? this.hour,
+    minute ?? this.minute,
+    second ?? this.second,
+    millisecond ?? this.millisecond,
+    microsecond ?? this.microsecond,
+  );
 
   DateTime get startOfDay => DateTime(year, month, day);
 
@@ -71,7 +70,11 @@ extension DateTimeExtensions on DateTime {
 
   static DateTime max(DateTime a, DateTime b) => a.compareTo(b) > 0 ? a : b;
 
+  /// Recent days as words, then the date, as set in Appearance.
   String convertToDaysAgo(BuildContext context) {
+    final format = context.appDateFormat;
+    final locale = context.currentLocale.toLanguageTag();
+    if (!format.relative) return format.format(this, locale);
     final daysAgo = _calendarDaysAgo(this);
 
     if (daysAgo <= 0) {
@@ -81,13 +84,19 @@ extension DateTimeExtensions on DateTime {
     } else if (daysAgo < 10) {
       return context.l10n.daysAgo(daysAgo);
     } else {
-      return DateFormat.yMMMd(context.currentLocale.toLanguageTag())
-          .format(this);
+      return format.format(this, locale);
     }
   }
 
-  /// Relative time in minutes/hours, then days.
+  /// Relative time in minutes/hours, then days; without relative dates, the
+  /// date and the clock time.
   String convertToTimeAgo(BuildContext context) {
+    final format = context.appDateFormat;
+    final locale = context.currentLocale.toLanguageTag();
+    if (!format.relative) {
+      final time = TimeOfDay.fromDateTime(this).format(context);
+      return '${format.format(this, locale)} $time';
+    }
     final diff = DateTime.now().difference(this);
     if (diff.inMinutes < 1) {
       return context.l10n.justNow;
@@ -102,8 +111,7 @@ extension DateTimeExtensions on DateTime {
     } else if (daysAgo < 10) {
       return context.l10n.daysAgo(daysAgo);
     } else {
-      return DateFormat.yMMMd(context.currentLocale.toLanguageTag())
-          .format(this);
+      return format.format(this, locale);
     }
   }
 

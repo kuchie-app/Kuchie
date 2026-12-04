@@ -307,14 +307,13 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
 
-      // Lock to portrait exists only on phone-sized screens.
+      // Phone-sized: Lock to portrait (Appearance) exists only there.
       tester.view.physicalSize = const Size(400, 10000);
       await pumpAndCheck(
         await _container(),
         const GeneralScreen(),
         generalSettingsSearchEntries,
       );
-      tester.view.physicalSize = const Size(800, 10000);
 
       final originalPlatform = debugDefaultTargetPlatformOverride;
       try {
@@ -341,6 +340,7 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = originalPlatform;
       }
+      tester.view.physicalSize = const Size(800, 10000);
 
       final dummyLink = HttpLink('http://localhost/');
       final dummyClient = GraphQLClient(link: dummyLink, cache: GraphQLCache());

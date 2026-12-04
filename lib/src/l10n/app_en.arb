@@ -2132,6 +2132,24 @@
   "lockToPortrait": "Lock to portrait",
   "manga": "Manga",
   "mangaGridSize": "Manga grid size",
+  "coverGrid": "Cover grid",
+  "@coverGrid": {
+    "description": "Appearance heading over cover size and items per row"
+  },
+  "itemsPerRowPortrait": "Items per row (portrait)",
+  "itemsPerRowLandscape": "Items per row (landscape)",
+  "itemsPerRowAuto": "Auto",
+  "@itemsPerRowAuto": {
+    "description": "Items per row slider at 0: fit by cover size"
+  },
+  "dates": "Dates",
+  "@dates": {
+    "description": "Appearance heading over the date settings"
+  },
+  "dateFormat": "Date format",
+  "dateFormatDefault": "Language default",
+  "relativeTimestamps": "Relative dates",
+  "relativeTimestampsSubtitle": "Today, Yesterday and 3 days ago for recent dates",
   "mangaThumbnailBackdrop": "Manga thumbnail as background",
   "mangaSortAlphabetical": "Alphabetical",
   "mangaSortDateAdded": "Date added",
@@ -2210,6 +2228,7 @@
   "noDownloads": "No downloads",
   "noMangaFound": "No manga found",
   "noOfChapters": "{count} chapters",
+  "loadingChapters": "Loading chapters…",
   "notInYourLibrary": "Not in your library",
   "@notInYourLibrary": {
     "description": "Downloads queue group for queued chapters of series outside the current account's library"

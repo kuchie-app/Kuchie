@@ -72,14 +72,6 @@ List<SettingsSearchEntry> get generalSettingsSearchEntries => [
     visible: (_, _) => isKeyboardRuntime,
   ),
   SettingsSearchEntry(
-    id: 'lockToPortrait',
-    title: (l) => l.lockToPortrait,
-    breadcrumb: (l) => l.general,
-    open: (c) =>
-        const GeneralSettingsRoute(highlight: 'lockToPortrait').push(c),
-    visible: (_, c) => canForcePortrait(MediaQuery.sizeOf(c).shortestSide),
-  ),
-  SettingsSearchEntry(
     id: 'persistentSearchBar',
     title: (l) => l.libraryPersistentSearchBar,
     subtitle: (l) => l.libraryPersistentSearchBarSubtitle,
@@ -162,11 +154,52 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     visible: (ref, _) => ref.watch(appThemeKeyProvider) == AppTheme.custom,
   ),
   SettingsSearchEntry(
+    id: 'lockToPortrait',
+    title: (l) => l.lockToPortrait,
+    breadcrumb: (l) => '${l.appearance} › ${l.display}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'lockToPortrait').push(c),
+    visible: (_, c) => canForcePortrait(MediaQuery.sizeOf(c).shortestSide),
+  ),
+  SettingsSearchEntry(
     id: 'mangaGridSize',
     title: (l) => l.mangaGridSize,
-    breadcrumb: (l) => l.appearance,
+    breadcrumb: (l) => '${l.appearance} › ${l.coverGrid}',
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'mangaGridSize').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'itemsPerRowPortrait',
+    title: (l) => l.itemsPerRowPortrait,
+    breadcrumb: (l) => '${l.appearance} › ${l.coverGrid}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'itemsPerRowPortrait').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'itemsPerRowLandscape',
+    title: (l) => l.itemsPerRowLandscape,
+    breadcrumb: (l) => '${l.appearance} › ${l.coverGrid}',
+    open: (c) => const AppearanceSettingsRoute(
+      highlight: 'itemsPerRowLandscape',
+    ).push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'dateFormat',
+    title: (l) => l.dateFormat,
+    breadcrumb: (l) => '${l.appearance} › ${l.dates}',
+    open: (c) => const AppearanceSettingsRoute(highlight: 'dateFormat').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'relativeTimestamps',
+    title: (l) => l.relativeTimestamps,
+    subtitle: (l) => l.relativeTimestampsSubtitle,
+    breadcrumb: (l) => '${l.appearance} › ${l.dates}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'relativeTimestamps').push(c),
     visible: (_, _) => true,
   ),
 ];
@@ -330,6 +363,13 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     title: (l) => l.readerMode,
     breadcrumb: (l) => l.reader,
     open: (c) => const ReaderSettingsRoute(highlight: 'readerMode').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'readerRotation',
+    title: (l) => l.readerSectionRotation,
+    breadcrumb: (l) => l.reader,
+    open: (c) => const ReaderSettingsRoute(highlight: 'readerRotation').push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(

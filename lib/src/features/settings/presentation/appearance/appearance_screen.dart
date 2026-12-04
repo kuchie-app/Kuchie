@@ -16,12 +16,15 @@ import '../../../app_icon/presentation/app_icon_settings_tile.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
+import '../general/widgets/force_portrait_tile.dart';
 import 'widgets/app_theme_selector/app_theme_providers.dart';
 import 'widgets/app_theme_selector/app_theme_selector.dart';
+import 'widgets/date_format/date_format_tiles.dart';
 import 'widgets/download_island/download_island_preference.dart';
 import 'widgets/download_island/download_island_settings_tile.dart';
 import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
+import 'widgets/items_per_row/items_per_row_slider.dart';
 import 'widgets/liquid_glass/liquid_glass_tile.dart';
 
 class AppearanceScreen extends ConsumerWidget {
@@ -86,9 +89,44 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'downloadIsland',
                         child: DownloadIslandSettingsTile(),
                       ),
-                    const SettingsHighlightTarget(
+                    // Rotation is how the app looks on a phone, so it sits
+                    // with the rest of the display settings.
+                    if (canForcePortrait(
+                      MediaQuery.sizeOf(context).shortestSide,
+                    ))
+                      const SettingsHighlightTarget(
+                        id: 'lockToPortrait',
+                        child: ForcePortraitTile(),
+                      ),
+                  ],
+                ),
+                SettingsGroupHeading(label: context.l10n.coverGrid),
+                const SettingsGroupCard(
+                  children: [
+                    SettingsHighlightTarget(
                       id: 'mangaGridSize',
                       child: GridCoverWidthSlider(),
+                    ),
+                    SettingsHighlightTarget(
+                      id: 'itemsPerRowPortrait',
+                      child: ItemsPerRowSlider(landscape: false),
+                    ),
+                    SettingsHighlightTarget(
+                      id: 'itemsPerRowLandscape',
+                      child: ItemsPerRowSlider(landscape: true),
+                    ),
+                  ],
+                ),
+                SettingsGroupHeading(label: context.l10n.dates),
+                const SettingsGroupCard(
+                  children: [
+                    SettingsHighlightTarget(
+                      id: 'dateFormat',
+                      child: DateFormatTile(),
+                    ),
+                    SettingsHighlightTarget(
+                      id: 'relativeTimestamps',
+                      child: RelativeTimestampsTile(),
                     ),
                   ],
                 ),
