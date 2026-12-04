@@ -14,7 +14,9 @@ import 'package:material_ui/material_ui.dart';
 /// that area out of the layer below. What the page draws after a native view of
 /// its own is judged apart: where it touches no native view it stays in the
 /// layer below, inside the cut, and showed as a black block. An invisible mark
-/// as large as the page, only while it slides, makes it move along.
+/// as large as the page makes it move along. A page needs it only while it
+/// slides. A sheet or dialog needs it for as long as it is open, because the
+/// page below stays on screen.
 class RouteGlassView extends StatefulWidget {
   const RouteGlassView({super.key, required this.child});
 
@@ -30,6 +32,10 @@ class RouteGlassViewState extends State<RouteGlassView> {
   /// Whether a page this view is on slides in or out.
   @visibleForTesting
   bool sliding = false;
+
+  /// Whether the page below can show through or beside this view's page.
+  @visibleForTesting
+  bool get marked => sliding || ModalRoute.of(context)?.opaque == false;
 
   @override
   void didChangeDependencies() {
@@ -70,7 +76,7 @@ class RouteGlassViewState extends State<RouteGlassView> {
 
   @override
   Widget build(BuildContext context) => _PageMark(
-    page: sliding ? ModalRoute.of(context) : null,
+    page: marked ? ModalRoute.of(context) : null,
     child: widget.child,
   );
 }

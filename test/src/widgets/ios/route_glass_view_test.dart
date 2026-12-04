@@ -52,6 +52,25 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('marks a sheet for as long as it is open', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        home: const RouteGlassView(key: _below, child: _glass),
+      ),
+    );
+    showModalBottomSheet<void>(
+      context: navigator.currentContext!,
+      builder: (_) => const RouteGlassView(key: _above, child: _glass),
+    );
+    await tester.pumpAndSettle();
+    expect(_sliding(tester, _above), isFalse);
+    // The page below stays on screen, with its native views.
+    expect(tester.renderObject(find.byKey(_above)), paints..rect());
+    expect(tester.renderObject(find.byKey(_below)), paintsNothing);
+  });
+
   testWidgets('a page in a navigator that slides counts too', (tester) async {
     final outer = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
