@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide LocalHistoryEntry;
 
 import '../../history/domain/history_item.dart';
+import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_history.dart';
 import 'local_library_bridge.dart';
@@ -15,6 +16,7 @@ class LocalHistoryIndex {
     required this.items,
     required this.entries,
     required this.covers,
+    this.series = const {},
   });
 
   final List<HistoryItemDto> items;
@@ -24,6 +26,11 @@ class LocalHistoryIndex {
 
   /// Series number → its cover on this iPhone.
   final Map<int, ImageProvider> covers;
+
+  /// Series number → the series as History knows it. Reads of titles that
+  /// were never saved here (opened from Browse, or brought by sync) live
+  /// only in History, so their pages open from this.
+  final Map<int, LocalSeries> series;
 
   LocalHistoryEntry? entryFor(HistoryItemDto item) => entries[item.id];
 }
@@ -51,10 +58,12 @@ LocalHistoryIndex buildLocalHistoryIndex(
   final items = <HistoryItemDto>[];
   final entries = <int, LocalHistoryEntry>{};
   final covers = <int, ImageProvider>{};
+  final series = <int, LocalSeries>{};
   for (final entry in merged) {
     // Newest first: the first row per series is its latest chapter.
     if (!seen.add(entry.book.id)) continue;
     final mangaId = localLibraryId(entry.book.id);
+    series[mangaId] = entry.book;
     final chapterId =
         registry?.register((
           seriesId: entry.book.id,
@@ -117,5 +126,10 @@ LocalHistoryIndex buildLocalHistoryIndex(
       }),
     );
   }
-  return LocalHistoryIndex(items: items, entries: entries, covers: covers);
+  return LocalHistoryIndex(
+    items: items,
+    entries: entries,
+    covers: covers,
+    series: series,
+  );
 }

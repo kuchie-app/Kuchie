@@ -22,6 +22,7 @@ import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
 import 'local_cover_keeper.dart';
+import 'local_history_bridge.dart';
 import 'local_library_bridge.dart';
 import 'local_sources.dart';
 import 'local_updates_bridge.dart';
@@ -85,7 +86,9 @@ class LocalMangaBookRepository extends MangaBookRepository {
 
   Future<LocalSeries?> _series(int mangaId) async =>
       (await _ref.read(localLibraryIndexProvider.future)).series[mangaId] ??
-      _ref.read(localBrowsedSeriesProvider)[mangaId]?.series;
+      _ref.read(localBrowsedSeriesProvider)[mangaId]?.series ??
+      // Read but never saved here: History still knows its source.
+      (await _ref.read(localHistoryIndexProvider.future)).series[mangaId];
 
   /// The series' extension listing; null offline or when it isn't here.
   Future<({LocalExtension extension, LocalSourceManga manga})?> _source(
