@@ -333,6 +333,9 @@ class LocalCatalog {
   Directory get _sourceCovers =>
       Directory(p.join(_root.path, 'covers', 'source'));
 
+  /// What Updates last listed, so it opens with that.
+  File get updatesFile => File(p.join(_root.path, 'updates.json'));
+
   /// Where the source's own cover for [seriesId] is kept on this iPhone.
   ///
   /// Extensions that need cookies or a referrer serve covers through the
@@ -2015,6 +2018,7 @@ class LocalCatalog {
         if (library) {
           // Custom covers; kept source covers stay for Covers and cache.
           try {
+            if (await updatesFile.exists()) await updatesFile.delete();
             if (await _covers.exists()) {
               await for (final entry in _covers.list()) {
                 if (entry is File) await entry.delete();

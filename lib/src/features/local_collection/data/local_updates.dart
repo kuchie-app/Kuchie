@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_catalog.dart';
@@ -17,8 +18,17 @@ typedef LocalMangaUpdate = ({
   List<LocalSourceChapter> newChapters,
 });
 
-/// The chapters each library title had when Updates last looked, so only
-/// chapters a source added since then count as new, as in Mihon.
+/// Whether [chapter] came out in the last two weeks. Updates lists those even
+/// when a title's first check already knew them, so it is never blank for long.
+bool localChapterRecent(LocalSourceChapter chapter) {
+  final uploaded = chapter.uploadDate;
+  if (uploaded == null) return false;
+  final age = DateTime.now().difference(uploaded);
+  return !age.isNegative && age < const Duration(days: 14);
+}
+
+/// The chapters each library title had when Updates first looked, so chapters
+/// a source added since then count as new, as in Mihon.
 abstract interface class LocalUpdateBaseline {
   Future<Set<String>?> read(String seriesId);
   Future<void> write(String seriesId, Iterable<String> chapterIds);
@@ -46,10 +56,11 @@ class PreferencesUpdateBaseline implements LocalUpdateBaseline {
 
 /// Library titles whose source has chapters the reader has not seen.
 ///
-/// With a [baseline], a title's first check only records its chapters; later
-/// checks report chapters added since, unless they are saved or read
-/// ([readChapters]). Without one, every chapter newer than the newest saved
+/// With a [baseline], a title's first check records its chapters. Reported are
+/// chapters added since and recent ones ([localChapterRecent]), unless they are
+/// saved or read ([readChapters]). Without one, every chapter newer than the newest saved
 /// chapter counts. Once [stopped] answers true no further title is checked.
+/// [savedOnly] looks in the chapter lists kept here and asks no source.
 Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   LocalSources sources,
   List<LocalSeries> library, {
@@ -65,31 +76,49 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
     LocalSourceManga manga,
   )?
   onAnswered,
+  bool savedOnly = false,
 }) async {
-  final books = library.where((book) => book.inLibrary).toList();
-  if (books.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
+  if (library.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
   final installed = {
     for (final source in await sources.sources())
       if (source.enabled) source.id: source,
   };
+  // Titles without their extension here have nobody to ask.
+  final bySource = <LocalExtension, List<LocalSeries>>{};
+  for (final book in library) {
+    final identity = parseLocalSourceSeriesId(book.id);
+    final source = installed[identity?.sourceId];
+    if (book.inLibrary &&
+        source != null &&
+        source.catalogOrigin.toString() == identity!.origin) {
+      (bySource[source] ??= []).add(book);
+    }
+  }
+  onProgress?.call(0, bySource.values.map((titles) => titles.length).sum);
+  final books = [
+    for (final titles in await [
+      for (final MapEntry(:key, :value) in bySource.entries)
+        savedOnly
+            ? Future.value(value)
+            : _likelyUpdatedFirst(sources, key, value),
+    ].wait)
+      ...titles,
+  ];
   final legacyCatalogs = <String, Future<List<LocalSourceManga>>>{};
   final updates = <LocalMangaUpdate>[];
 
   Future<LocalMangaUpdate?> loadBook(LocalSeries book) async {
     // Settled before any request, so a left-out title costs no traffic.
     if (await skip?.call(book) ?? false) return null;
-    final identity = parseLocalSourceSeriesId(book.id);
-    if (identity == null) return null;
-    final source = installed[identity.sourceId];
-    if (source == null || source.catalogOrigin.toString() != identity.origin) {
-      return null;
-    }
+    final identity = parseLocalSourceSeriesId(book.id)!;
+    final source = installed[identity.sourceId]!;
     final reference = book.source;
 
     final LocalSourceManga? manga;
     if (reference != null && reference.mangaId == identity.mangaId) {
       manga = sources.restoreSeries(source, reference, book.title).manga;
     } else {
+      if (savedOnly) return null;
       // Older installations did not persist a locator with downloaded pages.
       final catalog = await legacyCatalogs.putIfAbsent(
         source.id,
@@ -98,7 +127,10 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
       manga = catalog.where((item) => item.id == identity.mangaId).firstOrNull;
     }
     if (manga == null) return null;
-    final chapters = await sources.chapters(source.id, manga);
+    final chapters = savedOnly
+        ? await sources.savedChapters(source.id, manga)
+        : await sources.chapters(source.id, manga);
+    if (chapters == null) return null;
     onAnswered?.call(book, source, manga);
     final saved = book.chapters.map((chapter) => chapter.id).toSet();
     final ids = [for (final chapter in chapters) chapter.id];
@@ -107,15 +139,15 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
         : chapters.reversed.toList();
     final List<LocalSourceChapter> fresh;
     if (baseline != null) {
-      final known = await baseline.read(book.id);
+      var known = await baseline.read(book.id);
       if (known == null) {
-        await baseline.write(book.id, ids);
-        return null;
+        if (!savedOnly) await baseline.write(book.id, ids);
+        known = ids.toSet();
       }
       final read = await readChapters?.call(book.id) ?? const <String>{};
       fresh = [
         for (final chapter in latestFirst)
-          if (!known.contains(chapter.id) &&
+          if ((!known.contains(chapter.id) || localChapterRecent(chapter)) &&
               !saved.contains(chapter.id) &&
               !read.contains(chapter.id))
             chapter,
@@ -150,6 +182,39 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
     stopped: stopped,
   );
   return (items: updates, failed: failed);
+}
+
+/// [books] with the titles [source] lists under Latest in front. Many sites
+/// answer about one request a second, so a check takes minutes; this way new
+/// chapters are found in its first seconds.
+Future<List<LocalSeries>> _likelyUpdatedFirst(
+  LocalSources sources,
+  LocalExtension source,
+  List<LocalSeries> books,
+) async {
+  const pages = 3;
+  if (!source.supportsLatest || books.length <= pages) return books;
+  final latest = <String>{};
+  Future<void> list() async {
+    for (var page = 1; page <= pages; page++) {
+      final result = await sources.browsePage(
+        source.id,
+        latest: true,
+        page: page,
+      );
+      latest.addAll(result.items.map((manga) => manga.id));
+      if (!result.hasMore) return;
+    }
+  }
+
+  try {
+    await list().timeout(const Duration(seconds: 10));
+  } on Object {
+    // Only the order depends on it.
+  }
+  bool listed(LocalSeries book) =>
+      latest.contains(parseLocalSourceSeriesId(book.id)!.mangaId);
+  return [...books.where(listed), ...books.whereNot(listed)];
 }
 
 /// Runs [ask] for every title; returns how many failed.

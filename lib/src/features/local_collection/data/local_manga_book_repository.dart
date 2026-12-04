@@ -433,15 +433,19 @@ class LocalMangaBookRepository extends MangaBookRepository {
       final source = await _source(services, series);
       if (source != null) {
         extension = source.extension;
-        final listed =
-            _chapters[series.id] ??
-            (_chapters[series.id] = await services.sources.chapters(
-              source.extension.id,
-              source.manga,
-            ));
-        for (final item in listed) {
-          if (item.id == ref.chapterId) chapter = item;
-        }
+        LocalSourceChapter? find(List<LocalSourceChapter>? listed) =>
+            listed?.where((item) => item.id == ref.chapterId).firstOrNull;
+        final id = source.extension.id;
+        // The saved list first: a long one takes the site half a minute.
+        chapter =
+            find(_chapters[series.id]) ??
+            find(await services.sources.savedChapters(id, source.manga)) ??
+            find(
+              _chapters[series.id] = await services.sources.chapters(
+                id,
+                source.manga,
+              ),
+            );
       }
     }
     // The sync server first, then the extension here, as the Local reader.

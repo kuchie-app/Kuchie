@@ -199,13 +199,14 @@ void main() {
       final index = await sources.addRepository(Uri.parse('$host/index.json'));
       final source = await sources.install(index.packages.single);
       final manga = (await sources.browse(source.id)).single;
+      final series = localSourceSeriesId(source, manga.id);
       await catalog.setInLibrary(
-        seriesId: localSourceSeriesId(source, manga.id),
+        seriesId: series,
         title: manga.title,
         inLibrary: true,
         source: sources.seriesReference(manga),
       );
-      final container = ProviderContainer(
+      ProviderContainer launch() => ProviderContainer(
         overrides: [
           localLibraryActiveProvider.overrideWithValue(true),
           localCollectionServicesProvider.overrideWith(
@@ -220,6 +221,7 @@ void main() {
           ),
         ],
       );
+      final container = launch();
       addTearDown(container.dispose);
       container.listen(localUpdatesProvider, (_, _) {});
       Future<void> check() =>
@@ -233,8 +235,59 @@ void main() {
           item.name,
       ];
       expect(shown(), ['chapter-2']);
+      final found = container.read(localUpdatesProvider).items.single;
+      expect(
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 -
+            int.parse(found.fetchedAt),
+        inInclusiveRange(0, 60),
+      );
 
       hold = Completer();
+      // The app opened again: the saved list, without asking the source.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final reopened = launch();
+      addTearDown(reopened.dispose);
+      reopened.listen(localUpdatesProvider, (_, _) {});
+      await reopened.read(localUpdatesProvider.notifier).check();
+      final restored = reopened.read(localUpdatesProvider);
+      expect(restored.items.single.name, 'chapter-2');
+      expect(restored.items.single.fetchedAt, found.fetchedAt);
+      expect(restored.running, isFalse);
+      expect(restored.checkedAt, isNotNull);
+
+      // Without that list: what the chapter lists kept here know, with those
+      // that came out lately under their own day.
+      await catalog.updatesFile.delete();
+      final uploaded = DateTime.now().subtract(const Duration(days: 2));
+      final kept = root
+          .listSync(recursive: true)
+          .whereType<File>()
+          .singleWhere((file) => file.path.contains('cache/chapters'));
+      final list = jsonDecode(kept.readAsStringSync()) as Map;
+      ((list['chapters'] as List).last as Map)['uploaded'] =
+          uploaded.millisecondsSinceEpoch;
+      kept.writeAsStringSync(jsonEncode(list));
+      final upgraded = launch();
+      addTearDown(upgraded.dispose);
+      upgraded.listen(localUpdatesProvider, (_, _) {});
+      final first = upgraded.read(localUpdatesProvider.notifier).check();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(upgraded.read(localUpdatesProvider).running, isTrue);
+      final [newest, recent] = upgraded.read(localUpdatesProvider).items;
+      expect((newest.name, recent.name), ('chapter-2', 'chapter-1'));
+      expect(recent.fetchedAt, '${uploaded.millisecondsSinceEpoch ~/ 1000}');
+
+      // Read in the meantime: ticked off in the list, which stays as it is.
+      await catalog.setChapterMarks(series, {'chapter-2'}, read: true);
+      await upgraded.read(localUpdatesProvider.notifier).refreshMarks();
+      expect(
+        [
+          for (final item in upgraded.read(localUpdatesProvider).items)
+            item.user.isRead,
+        ],
+        [true, false],
+      );
+
       final running = check();
       await pumpEventQueue();
       expect(container.read(localUpdatesProvider).running, isTrue);
@@ -244,7 +297,7 @@ void main() {
       container.invalidate(localUpdatesProvider);
       expect(shown(), isEmpty);
       hold.complete();
-      await running;
+      await [first, running].wait;
       expect(shown(), isEmpty);
       expect(container.read(localUpdatesProvider).running, isFalse);
     },
