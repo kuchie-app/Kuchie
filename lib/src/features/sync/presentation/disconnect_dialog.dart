@@ -84,7 +84,8 @@ Future<bool> showDisconnectDialog(BuildContext context) async {
   if (choice == null) return false;
   switch (choice) {
     case _Choice.disconnect:
-      await disconnect.disconnect();
+      // The screens switch at once; the last sync finishes behind them.
+      unawaited(disconnect.disconnect().catchError((Object _) {}));
     case _Choice.saveFirst:
       final chapters = await kept ?? const [];
       unawaited(disconnect.saveThenDisconnect(chapters));

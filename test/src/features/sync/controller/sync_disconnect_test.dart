@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_providers.dart';
+import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/features/sync/controller/sync_disconnect.dart';
 import 'package:kuchie/src/features/sync/data/sync_journal.dart';
 import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
@@ -72,6 +73,18 @@ void main() {
     expect(store.serverIdentity, isNull);
     expect((await catalog.syncSeries()).single.inLibrary, isTrue);
     expect(catalog.journalEnabled, isFalse);
+  });
+
+  test('the screens switch before the rest of the disconnect', () async {
+    await store.setServerUi(true);
+    final mode = container.read(serverModeProvider.notifier);
+    expect(mode.wanted, isTrue);
+    final done = container.read(syncDisconnectProvider).disconnect();
+    expect((container.read(syncLeavingProvider), mode.wanted), (true, false));
+    expect(store.method, SyncMethod.suwayomi);
+    await done;
+    expect((container.read(syncLeavingProvider), mode.wanted), (false, false));
+    expect(store.method, SyncMethod.none);
   });
 
   test('a pending disconnect finishes once nothing is downloading', () async {

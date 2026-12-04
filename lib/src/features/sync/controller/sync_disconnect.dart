@@ -85,10 +85,32 @@ class SyncDisconnect {
     return kept;
   }
 
-  /// Turns sync off and forgets the server.
-  Future<void> disconnect() async {
+  Future<void>? _disconnecting;
+
+  /// Completes once a disconnect running in the background has finished.
+  Future<void> get settled => _disconnecting ?? Future.value();
+
+  /// Turns sync off and forgets the server. The screens show the Local
+  /// library at once; the rest finishes behind them.
+  Future<void> disconnect() => _disconnecting ??= _disconnect().whenComplete(
+    () => _disconnecting = null,
+  );
+
+  Future<void> _disconnect() async {
+    final leaving = _ref.read(syncLeavingProvider.notifier)..set(true);
+    _ref.read(serverModeProvider.notifier).refresh();
+    try {
+      await _forget();
+    } finally {
+      leaving.set(false);
+      _ref.read(serverModeProvider.notifier).refresh();
+    }
+  }
+
+  Future<void> _forget() async {
     // A last cycle first: "Needs server" series whose extension is here now
     // become regular ones while the server can still say which is which.
+    // It opens nothing, and stops waiting for series being opened now.
     try {
       final engine = _ref.read(syncEngineProvider)..opensSeries = false;
       if (engine.enabled) await engine.sync(manual: true);

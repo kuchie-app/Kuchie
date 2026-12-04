@@ -134,6 +134,7 @@ class SyncController extends Notifier<SyncOverview> {
     ref.onDispose(_cancelTimers);
     ref.watch(syncStateStoreProvider);
     ref.watch(serverUrlProvider);
+    ref.watch(syncLeavingProvider);
     final engine = ref.watch(syncEngineProvider);
     engine.onStatus = _onStatus;
     ref.onDispose(() {
@@ -148,8 +149,9 @@ class SyncController extends Notifier<SyncOverview> {
     final engine = ref.read(syncEngineProvider);
     final paused = engine.connected && store.paused;
     // A server just connected counts as Suwayomi until its first sync
-    // switches the method on. A paused one counts as off.
-    final method = paused
+    // switches the method on. A paused one counts as off, and so does one
+    // being disconnected.
+    final method = paused || ref.read(syncLeavingProvider)
         ? SyncMethod.none
         : store.method == SyncMethod.none && engine.enabled
         ? SyncMethod.suwayomi

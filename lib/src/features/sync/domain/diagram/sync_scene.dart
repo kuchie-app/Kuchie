@@ -683,6 +683,11 @@ SceneScreens screensFor(SyncScene scene, int counter, double t) {
         en: '${done.clamp(0, total)}/$total series',
         id: '${done.clamp(0, total)}/$total series',
       );
+      if (method == SyncMethodKind.suwayomi) {
+        // The real count, never the sample caption the node is drawn with.
+        final there = scene.figures.serverSize ?? total;
+        hubSub = (en: '$there series', id: '$there series');
+      }
     case SyncStatusKind.waiting:
       final pending = scene.figures.pending;
       screens['phone'] = NodeScreen(pending > 0 ? '+$pending' : '$total', 1);

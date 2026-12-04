@@ -209,6 +209,18 @@ void main() {
     expect(screens.screen('r1'), const NodeScreen('2/10', .2));
     expect(screens.screen('r2'), const NodeScreen('0/10', 0));
     expect(screens.phoneSub.en, '6/10 series');
+    // The server's own count, not the sample "130 series".
+    expect(screens.hubSub!.en, '10 series');
+    final growing = sceneFor(
+      suwayomiMethod,
+      SyncStatusKind.syncing,
+      figures: const SyncFigures(
+        librarySize: 10,
+        serverSize: 4,
+        progress: SyncProgress(6, 10),
+      ),
+    );
+    expect(screensFor(growing, 0, 0).hubSub!.id, '4 series');
 
     final waiting = screensFor(
       sceneFor(

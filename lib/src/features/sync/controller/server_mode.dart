@@ -27,12 +27,15 @@ class ServerMode extends Notifier<bool> {
 
   SyncStateStore get _store => ref.read(syncStateStoreProvider);
 
-  /// Connected, sync on, and the connect flow finished.
+  /// Connected, sync on, the connect flow finished, and not disconnecting.
   bool get wanted {
     final store = _store;
     final connected =
         store.method == SyncMethod.suwayomi || store.connectChoice != null;
-    return connected && !store.paused && store.serverUi;
+    return connected &&
+        !store.paused &&
+        store.serverUi &&
+        !ref.read(syncLeavingProvider);
   }
 
   /// Re-reads the sync settings: after connecting, pausing, resuming or
@@ -49,6 +52,19 @@ class ServerMode extends Notifier<bool> {
 }
 
 final serverModeProvider = NotifierProvider<ServerMode, bool>(ServerMode.new);
+
+/// A disconnect still finishing in the background. The screens already show
+/// the Local library and sync as off, so the reader never waits for it.
+class SyncLeaving extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool leaving) => state = leaving;
+}
+
+final syncLeavingProvider = NotifierProvider<SyncLeaving, bool>(
+  SyncLeaving.new,
+);
 
 /// Checks whether the server answers while a server is wanted: when Kuchie
 /// opens or comes back, when the network changes, and every minute while it

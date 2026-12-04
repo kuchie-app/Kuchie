@@ -144,8 +144,17 @@ class SyncEngine {
   final Duration openFor;
 
   /// Whether the server is told to open series at all; off for the last
-  /// cycle before disconnecting, which nobody should wait for.
-  bool opensSeries = true;
+  /// cycle before disconnecting, which nobody should wait for. Turning it
+  /// off also stops waiting for the series the server is opening now.
+  bool get opensSeries => _opensSeries;
+  set opensSeries(bool value) {
+    _opensSeries = value;
+    if (!value && !_stopOpening.isCompleted) _stopOpening.complete();
+    if (value && _stopOpening.isCompleted) _stopOpening = Completer();
+  }
+
+  bool _opensSeries = true;
+  var _stopOpening = Completer<void>();
 
   /// Series the last cycle had no time to open.
   final _toOpen = <String>{};
@@ -839,7 +848,16 @@ class _Cycle {
             }
             opened++;
             unanswered.add(pair.localId);
-            chapters = await backend.refreshChapters(pair.remoteId);
+            final answer = await Future.any<List<RemoteChapter>?>([
+              backend.refreshChapters(pair.remoteId),
+              engine._stopOpening.future.then((_) => null),
+            ]);
+            if (answer == null) {
+              // Disconnecting: the server goes on asking the source alone.
+              _errors[pair.localId] = SyncSeriesError.requestFailed;
+              return;
+            }
+            chapters = answer;
             unanswered.remove(pair.localId);
           }
           if (open || failed) arrived++;

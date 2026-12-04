@@ -185,9 +185,13 @@ class _FakeServer implements SyncBackend {
   /// How often the server was told to ask a source.
   var refreshes = 0;
 
+  /// Manga urls whose source answers once the completer completes.
+  final answersWhen = <String, Completer<void>>{};
+
   @override
-  Future<List<RemoteChapter>> refreshChapters(String seriesId) {
+  Future<List<RemoteChapter>> refreshChapters(String seriesId) async {
     refreshes++;
+    if (answersWhen[mangas[seriesId]!.url] case final site?) await site.future;
     final listed = sourceChapters;
     if (listed == null) throw StateError('The source is down.');
     final manga = mangas[seriesId]!;
@@ -517,6 +521,27 @@ void main() {
       await last.sync(manual: true);
       await pumpEventQueue();
       expect((server.refreshes, last.isRunning), (0, false));
+    });
+
+    test('disconnecting stops waiting for a series being opened', () async {
+      server.sourceChapters = {};
+      for (final url in ['/quick', '/slow']) {
+        await addLocal(url);
+        await readHere(url, '$url/1', 5);
+        server.sourceChapters![url] = ['$url/1'];
+      }
+      final site = Completer<void>();
+      addTearDown(() => site.isCompleted ? null : site.complete());
+      server.answersWhen['/slow'] = site;
+      final last = engine();
+      final report = last.sync(manual: true);
+      for (var i = 0; i < 100 && server.refreshes < 2; i++) {
+        await pumpEventQueue();
+      }
+      last.opensSeries = false;
+      final done = await report.timeout(const Duration(seconds: 5));
+      expect(done.seriesErrors.keys, [_seriesId('/slow')]);
+      expect(server.chapter('/quick/1').state.page, 5);
     });
 
     test('one the server cannot create reports why and stays here', () async {

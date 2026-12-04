@@ -110,6 +110,8 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   }
 
   Future<void> _save(ConnectChoice choice, ConnectAnalysis analysis) async {
+    // A disconnect finishing in the background would forget this choice.
+    await ref.read(syncDisconnectProvider).settled;
     final store = ref.read(syncStateStoreProvider);
     // The server's screens open when the reader leaves this flow.
     await store.setServerUi(false);
