@@ -42,7 +42,7 @@ void main() {
       final result = await SuwayomiReachabilityProbe(
         addresses: const [main_, backup],
         readIdentity: reader(answers, calls),
-        expectedIdentity: expected,
+        expectedIdentity: () => expected,
         perAddressTimeout: const Duration(milliseconds: 50),
       ).probe();
       return (result, calls);
@@ -78,7 +78,7 @@ void main() {
               ? Completer<String?>().future
               : Future.value('id-1');
         },
-        expectedIdentity: 'id-1',
+        expectedIdentity: () => 'id-1',
         perAddressTimeout: const Duration(milliseconds: 20),
       ).probe();
       expect((result as SuwayomiReachable).baseUrl, backup);
@@ -242,6 +242,31 @@ void main() {
         expect(requests.single.variables, {'key': kKuchieServerIdMetaKey});
       },
     );
+
+    test('after disconnecting, another server is not a changed one', () async {
+      SharedPreferences.setMockInitialValues({
+        SyncStateStore.serverIdentityKey: 'id-1',
+      });
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+          suwayomiSyncClientProvider.overrideWithValue(
+            SuwayomiSyncClient(
+              addresses: [main_],
+              build: (_) => server((_) => identity('id-2')),
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      Future<SuwayomiReachability> probe() =>
+          container.read(suwayomiReachabilityProvider).probe();
+      expect(await probe(), isA<SuwayomiIdentityChanged>());
+      await container.read(syncStateStoreProvider).forgetServer();
+      expect(await probe(), isA<SuwayomiReachable>());
+    });
 
     test('an Unauthorized GraphQL error is a login problem', () async {
       final result = await probeWith({

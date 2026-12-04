@@ -90,7 +90,9 @@ class SuwayomiReachabilityProbe {
   final ServerIdentityReader readIdentity;
 
   /// The identity saved when the server was connected; null before that.
-  final String? expectedIdentity;
+  /// Asked on every probe: disconnecting forgets it, and the next server has
+  /// its own.
+  final String? Function()? expectedIdentity;
 
   /// Keeps an unanswered main address (a LAN address away from home) from
   /// holding up the backup address for a full request timeout.
@@ -112,7 +114,7 @@ class SuwayomiReachabilityProbe {
         lastError = error;
         continue;
       }
-      final expected = expectedIdentity;
+      final expected = expectedIdentity?.call();
       if (expected != null && identity != expected) {
         return SuwayomiIdentityChanged(
           address,
@@ -147,9 +149,10 @@ bool isSyncAuthFailure(Object error) {
 
 final suwayomiReachabilityProvider = Provider<SuwayomiReachabilityProbe>((ref) {
   final client = ref.watch(suwayomiSyncClientProvider);
+  final store = ref.watch(syncStateStoreProvider);
   return SuwayomiReachabilityProbe(
     addresses: client.addresses,
-    expectedIdentity: ref.watch(syncStateStoreProvider).serverIdentity,
+    expectedIdentity: () => store.serverIdentity,
     readIdentity: (baseUrl) =>
         OfflineServerIdentityRepository(client.at(baseUrl)).read(),
   );

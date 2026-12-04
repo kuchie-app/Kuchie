@@ -106,6 +106,7 @@ class SyncEngine {
     DateTime Function()? clock,
     this.onStatus,
     this.batchSize = 50,
+    this.openFor = const Duration(seconds: 15),
   }) : _catalog = catalog,
        _store = store,
        _probe = probe,
@@ -136,6 +137,18 @@ class SyncEngine {
   /// Told each status a cycle passes through; the Sync controller listens.
   void Function(SyncStatus status)? onStatus;
   final int batchSize;
+
+  /// How long one cycle asks sources for series the server never opened. A
+  /// slow site would hold back everyone's reading; the rest follow in the
+  /// next cycles.
+  final Duration openFor;
+
+  /// Whether the server is told to open series at all; off for the last
+  /// cycle before disconnecting, which nobody should wait for.
+  bool opensSeries = true;
+
+  /// Series the last cycle had no time to open.
+  final _toOpen = <String>{};
 
   /// Waits after the server could not be reached, in order (design 3.8).
   static const backoff = [
@@ -181,7 +194,16 @@ class SyncEngine {
     _cancelled = false;
     final run = _loop(manual);
     _running = run;
-    return run.whenComplete(() => _running = null);
+    return run.whenComplete(() => _running = null).then((report) {
+      // Only after a cycle that reached the server, or this never ends.
+      if (report.outcome == SyncOutcome.synced &&
+          _toOpen.isNotEmpty &&
+          opensSeries &&
+          !_cancelled) {
+        unawaited(sync());
+      }
+      return report;
+    });
   }
 
   /// Turns the outbox on while sync is on, so changes made before the next
@@ -349,7 +371,7 @@ class SyncEngine {
     final report = await run.run();
     final now = _clock();
     await _store.recordSuccess(now);
-    if (run.full) await _store.setLastFullSyncAt(now);
+    if (run.thorough) await _store.setLastFullSyncAt(now);
     if (run.cursor case final cursor?) await _store.setChapterCursor(cursor);
     if (_store.method != SyncMethod.suwayomi) {
       await _store.setMethod(SyncMethod.suwayomi);
@@ -433,14 +455,15 @@ class _Cycle {
   late final ConnectChoice choice = firstSync
       ? store.connectChoice ?? ConnectChoice.merge
       : ConnectChoice.merge;
-  late final bool full =
+
+  /// Asked for by hand, or the daily comparison.
+  late final bool thorough =
       manual ||
-      firstSync ||
-      store.chapterCursor == null ||
       switch (store.lastFullSyncAt) {
         final at? => engine._clock().difference(at) >= SyncEngine.fullSyncEvery,
         null => true,
       };
+  late final bool full = thorough || firstSync || store.chapterCursor == null;
 
   /// Server seconds of the newest read seen, for the next incremental pull.
   int? cursor;
@@ -630,7 +653,10 @@ class _Cycle {
       if (linkedRemote.contains(series.id)) continue;
       final source = sources[series.sourceId];
       if (source == null) {
-        if (firstSync && choice == ConnectChoice.useLocal) {
+        final kept = localById[serverOnlySeriesId(series.id)];
+        if (firstSync &&
+            choice == ConnectChoice.useLocal &&
+            !(kept?.inLibrary ?? false)) {
           dropRemote.add(series.id);
           continue;
         }
@@ -641,7 +667,7 @@ class _Cycle {
           _Pair(
             localId: serverOnlySeriesId(series.id),
             remoteId: series.id,
-            local: localById[serverOnlySeriesId(series.id)],
+            local: kept,
             remote: series,
             newSource: _serverOnlySource(series),
           ),
@@ -767,6 +793,17 @@ class _Cycle {
         byRemote[key]?.chapters = value;
       }
     }
+    // Series whose source did not answer the server before: their reading
+    // waits here until it does.
+    final waiting = {
+      for (final MapEntry(:key, :value) in store.seriesErrors.entries)
+        if (value == SyncSeriesError.requestFailed.name) key,
+    };
+    final toOpen = {...engine._toOpen};
+    engine._toOpen.clear();
+    final opening = Stopwatch()..start();
+    var opened = 0, arrived = 0;
+    final unanswered = <String>{};
     // A few at a time: a full pass of a large library is one request per
     // series, and the server answers several at once.
     await _forEachLimited(
@@ -774,6 +811,7 @@ class _Cycle {
         for (final pair in active)
           if (full ||
               fresh.contains(pair.localId) ||
+              waiting.contains(pair.localId) ||
               changedChapters.contains(pair.localId))
             pair,
       ],
@@ -784,9 +822,27 @@ class _Cycle {
         try {
           chapters = await backend.chaptersOf(pair.remoteId);
           // A manga the server never opened has no chapters yet (spike S3).
-          if (chapters.isEmpty && fresh.contains(pair.localId)) {
+          // One whose source failed is asked again by hand or once a day.
+          final failed = waiting.contains(pair.localId);
+          final open =
+              fresh.contains(pair.localId) ||
+              toOpen.contains(pair.localId) ||
+              (failed && thorough);
+          if (chapters.isEmpty && (open || failed)) {
+            final later =
+                opened >= SyncEngine.parallelRequests &&
+                opening.elapsed >= engine.openFor;
+            if (open && later) engine._toOpen.add(pair.localId);
+            if (!open || later || !engine.opensSeries) {
+              _errors[pair.localId] = SyncSeriesError.requestFailed;
+              return;
+            }
+            opened++;
+            unanswered.add(pair.localId);
             chapters = await backend.refreshChapters(pair.remoteId);
+            unanswered.remove(pair.localId);
           }
+          if (open || failed) arrived++;
         } catch (error) {
           if (isSyncAuthFailure(error)) rethrow;
           // Its source is down on the server; the library still syncs.
@@ -798,6 +854,9 @@ class _Cycle {
           ..allChapters = true;
       },
     );
+    // A slow site answers the server after Kuchie stopped waiting. Looked at
+    // again while others still arrive, so a dead site ends this.
+    if (arrived > 0) engine._toOpen.addAll(unanswered);
 
     // 4. Merge.
     final categoryKeyById = {
@@ -1316,7 +1375,13 @@ class _Cycle {
         if (!seriesFailed.contains(id)) id: meta.toJson(),
     });
 
-    for (final MapEntry(key: patch, value: pushes) in chapterPushes.entries) {
+    // Read marks go in bulk; a page makes the server open its chapter first.
+    final quickFirst = [
+      for (final slow in const [false, true])
+        for (final entry in chapterPushes.entries)
+          if (((entry.key.page ?? 0) > 0) == slow) entry,
+    ];
+    for (final MapEntry(key: patch, value: pushes) in quickFirst) {
       for (final batch in _batches(pushes, engine.batchSize)) {
         await attempt(batch.map((push) => push.pair.localId), () async {
           final updated = {

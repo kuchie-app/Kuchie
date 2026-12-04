@@ -46,7 +46,9 @@ void main() {
       ProviderScope(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
-          syncLibrarySizeProvider.overrideWith((ref) async => 12),
+          syncLibrarySizesProvider.overrideWith(
+            (ref) async => (library: 12, server: null),
+          ),
         ],
         child: _app(
           const SyncSettingsScreen(debugPreview: false),

@@ -18,6 +18,7 @@ import '../controller/connect_analysis.dart';
 import '../controller/extension_sync.dart';
 import '../controller/server_mirror.dart';
 import '../controller/server_mode.dart';
+import '../controller/sync_disconnect.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
 import 'scarf_link.dart';
@@ -268,6 +269,9 @@ class _AnalysisStep extends ConsumerWidget {
       ),
       error: (error, _) {
         final signIn = error is ConnectFailure && error.signInNeeded;
+        if (error is ConnectFailure && error.anotherServer) {
+          return const _AnotherServer();
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -319,6 +323,63 @@ class _AnalysisStep extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A different server answers than the one still connected, such as a
+/// reinstalled one at the same address. It is never merged into silently.
+class _AnotherServer extends ConsumerStatefulWidget {
+  const _AnotherServer();
+
+  @override
+  ConsumerState<_AnotherServer> createState() => _AnotherServerState();
+}
+
+class _AnotherServerState extends ConsumerState<_AnotherServer> {
+  bool _working = false;
+
+  Future<void> _switch() async {
+    setState(() => _working = true);
+    try {
+      await ref.read(syncDisconnectProvider).disconnect();
+    } finally {
+      if (mounted) {
+        setState(() => _working = false);
+        ref.invalidate(connectAnalysisProvider);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 24),
+      Text(
+        localText(
+          context,
+          'This is a different server',
+          'Ini server yang berbeda',
+        ),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      const SizedBox(height: 4),
+      Text(
+        localText(
+          context,
+          "It isn't the one you connected before. To use it, Kuchie "
+              'disconnects the old one first. Your library stays on this '
+              'iPhone.',
+          'Server ini bukan yang dulu kamu hubungkan. Untuk memakainya, '
+              'Kuchie memutus server lama dulu. Library tetap di iPhone ini.',
+        ),
+      ),
+      const SizedBox(height: 16),
+      FilledButton(
+        onPressed: _working ? null : _switch,
+        child: Text(localText(context, 'Use this server', 'Pakai server ini')),
+      ),
+    ],
+  );
 }
 
 /// The analysis numbers and, for libraries that differ, the three choices.

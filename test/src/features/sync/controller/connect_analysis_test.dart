@@ -88,6 +88,22 @@ void main() {
     expect((a.sendable, a.unsendable), (2, 1));
   });
 
+  test('series kept from a server match it again, under any number', () {
+    LocalSeriesRef kept(int id, String url) => LocalSeriesRef(
+      id: serverOnlySeriesId('$id'),
+      title: url,
+      sourceId: serverOnlySourceId,
+      mangaId: '$id',
+      locator: serverOnlyLocator('9', '/$url'),
+    );
+    final a = _analyze(
+      [kept(1, 'a'), kept(2, 'b')],
+      [_remote(2, 'a', source: '9')],
+    );
+    expect((a.matched, a.onlyLocal, a.onlyRemote), (1, 1, 0));
+    expect((a.sendable, a.replaceable), (0, 0));
+  });
+
   test('matching libraries just sync', () {
     final a = _analyze(
       [_local('a'), _local('b')],

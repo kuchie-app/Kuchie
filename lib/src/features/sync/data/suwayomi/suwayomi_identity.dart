@@ -112,6 +112,11 @@ final class KuchieRepo extends LocalOnlyReason {
   const KuchieRepo();
 }
 
+/// "Needs server": no extension here reads it, and this server lacks it.
+final class KeptFromServer extends LocalOnlyReason {
+  const KeptFromServer();
+}
+
 /// From a Mihon extension the server doesn't have yet.
 final class ExtensionMissing extends LocalOnlyReason {
   const ExtensionMissing(this.package);
@@ -169,6 +174,17 @@ SeriesMatch matchSeries({
     final sourceId = series.sourceId, locator = series.locator;
     if (sourceId == null || locator == null) {
       onlyLocal.add((series, const ImportedFile()));
+      continue;
+    }
+    if (sourceId == serverOnlySourceId) {
+      // Kept from a server, this one or another.
+      final (sourceId: source, :url) = parseServerOnlyLocator(locator);
+      final match = source == null ? null : byKey[(source, url)];
+      if (match != null && linkedRemote.add(match.id)) {
+        links[series.id] = match.id;
+      } else {
+        onlyLocal.add((series, const KeptFromServer()));
+      }
       continue;
     }
     final key = suwayomiKeyOf(

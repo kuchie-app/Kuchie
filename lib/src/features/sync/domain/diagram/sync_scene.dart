@@ -406,6 +406,7 @@ class SyncFigures {
     this.librarySize = 42,
     this.serverSize,
     this.apart = false,
+    this.serverChanged = false,
     this.lastSuccessAt,
     this.pending = 3,
     this.progress,
@@ -421,6 +422,9 @@ class SyncFigures {
 
   /// The iPhone library is kept apart from the server's: nothing is sent.
   final bool apart;
+
+  /// A different server answers than the one connected.
+  final bool serverChanged;
   final DateTime? lastSuccessAt;
 
   /// Changes waiting to be sent.
@@ -499,7 +503,7 @@ SyncScene sceneFor(
     if (!method.hasSource) values = values.copyWith(source: 0);
   }
   final copy =
-      _partialCopy(method, status, figures) ??
+      _figuresCopy(method, status, figures) ??
       spec.copy ??
       method.copy[status]!;
   final StatusDetail? detail = switch (status) {
@@ -528,7 +532,9 @@ SyncScene sceneFor(
     copy: copy,
     detail: detail,
     figures: figures,
-    cta: method.available || status == SyncStatusKind.local
+    cta: figures.serverChanged && status == SyncStatusKind.action
+        ? SyncCta.connect
+        : method.available || status == SyncStatusKind.local
         ? spec.cta
         : status == SyncStatusKind.syncing
         ? SyncCta.syncing
@@ -536,12 +542,22 @@ SyncScene sceneFor(
   );
 }
 
-/// What "Synced" means while the two libraries are not the same.
-StatusCopy? _partialCopy(
+/// The copy for a server that differs from the connected one, or for
+/// "Synced" while the two libraries are not the same.
+StatusCopy? _figuresCopy(
   SyncMethodSpec method,
   SyncStatusKind status,
   SyncFigures figures,
 ) {
+  if (figures.serverChanged && status == SyncStatusKind.action) {
+    return (
+      status: (en: 'A different server answers', id: 'Server berbeda'),
+      explain: (
+        en: "It isn't the one you connected before, so nothing is synced. Connect again to use it.",
+        id: 'Server ini bukan yang dulu kamu hubungkan, jadi tidak ada yang disinkronkan. Hubungkan lagi untuk memakainya.',
+      ),
+    );
+  }
   if (method.kind != SyncMethodKind.suwayomi ||
       status != SyncStatusKind.synced) {
     return null;
@@ -677,7 +693,9 @@ SceneScreens screensFor(SyncScene scene, int counter, double t) {
       screens['r1'] = screens['r2'] = NodeScreen(dots, 0);
       hubSub = (en: 'Checking', id: 'Memeriksa');
     case SyncStatusKind.action:
-      hubSub = (en: 'Sign in again', id: 'Perlu masuk lagi');
+      hubSub = scene.figures.serverChanged
+          ? (en: 'Different server', id: 'Server berbeda')
+          : (en: 'Sign in again', id: 'Perlu masuk lagi');
     case SyncStatusKind.serverDownload:
       final transfer = scene.figures.transfer;
       final done = transfer?.done ?? 1 + (t / 1.6).floor() % 4;

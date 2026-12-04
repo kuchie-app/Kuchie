@@ -35,28 +35,29 @@ void openSyncSettings(BuildContext context) => unawaited(
   ).push(MaterialPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
 );
 
-/// Series in the Local library, for the diagram's numbers. Zero until the
-/// collection has opened.
-final syncLibrarySizeProvider = FutureProvider.autoDispose<int>((ref) async {
-  final services = await ref.watch(localCollectionServicesProvider.future);
-  final series = await services.catalog.list();
-  return series.where((item) => item.inLibrary).length;
-});
-
-/// How many of them the server holds too, counted again after each sync;
-/// null while no server is connected.
-final syncServerSizeProvider = FutureProvider.autoDispose<int?>((ref) async {
-  final overview = ref.watch(syncControllerProvider);
-  if (overview.method != SyncMethod.suwayomi) return null;
-  final services = await ref.watch(localCollectionServicesProvider.future);
-  final linked = {
-    for (final link in await SyncJournal(services.catalog).links('suwayomi'))
-      if (link.kind == SyncLinkKind.series) link.localKey,
-  };
-  return (await services.catalog.syncSeries())
-      .where((series) => series.inLibrary && linked.contains(series.id))
-      .length;
-});
+/// Series in the Local library, and how many of them the server holds too
+/// (null while none is connected), counted again after each sync. Counted
+/// together, so the page never shows one without the other.
+final syncLibrarySizesProvider =
+    FutureProvider.autoDispose<({int library, int? server})>((ref) async {
+      final overview = ref.watch(syncControllerProvider);
+      final services = await ref.watch(localCollectionServicesProvider.future);
+      final series = await services.catalog.list();
+      final library = series.where((item) => item.inLibrary).length;
+      if (overview.method != SyncMethod.suwayomi) {
+        return (library: library, server: null);
+      }
+      final linked = {
+        for (final link in await SyncJournal(
+          services.catalog,
+        ).links('suwayomi'))
+          if (link.kind == SyncLinkKind.series) link.localKey,
+      };
+      final shared = (await services.catalog.syncSeries()).where(
+        (series) => series.inLibrary && linked.contains(series.id),
+      );
+      return (library: library, server: shared.length);
+    });
 
 /// More → Sync (design 3.2): the live diagram, the methods, and FAQ.
 class SyncSettingsScreen extends ConsumerStatefulWidget {
@@ -119,13 +120,13 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(syncControllerProvider);
-    final librarySize = ref.watch(syncLibrarySizeProvider).value ?? 0;
+    final sizes = ref.watch(syncLibrarySizesProvider).value;
     final apart =
         overview.method == SyncMethod.suwayomi &&
         !ref.watch(syncStateStoreProvider).keeps(KeepOnIphone.library);
     final scene = overview.scene(
-      librarySize: librarySize,
-      serverSize: ref.watch(syncServerSizeProvider).value,
+      librarySize: sizes?.library ?? 0,
+      serverSize: sizes?.server,
       apart: apart,
     );
     final previewing = overview.preview != null;

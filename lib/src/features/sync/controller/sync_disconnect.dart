@@ -90,7 +90,7 @@ class SyncDisconnect {
     // A last cycle first: "Needs server" series whose extension is here now
     // become regular ones while the server can still say which is which.
     try {
-      final engine = _ref.read(syncEngineProvider);
+      final engine = _ref.read(syncEngineProvider)..opensSeries = false;
       if (engine.enabled) await engine.sync(manual: true);
     } catch (_) {
       // Unreachable: the adopter below and later ones try without it.

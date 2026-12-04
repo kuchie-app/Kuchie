@@ -112,46 +112,53 @@ class ConnectFailure implements Exception {
   final SuwayomiReachability reachability;
 
   bool get signInNeeded => reachability is SuwayomiAuthFailed;
+
+  /// Another server is still connected; it has to be let go first.
+  bool get anotherServer => reachability is SuwayomiIdentityChanged;
 }
 
 /// Reads both libraries and pairs them. Writes nothing.
-final connectAnalysisProvider = FutureProvider.autoDispose<ConnectAnalysis>((
-  ref,
-) async {
-  final reachability = await ref.read(suwayomiReachabilityProvider).probe();
-  if (reachability is! SuwayomiReachable) throw ConnectFailure(reachability);
-  final client = ref.read(suwayomiSyncClientProvider).at(reachability.baseUrl);
-  final services = await ref.read(localCollectionServicesProvider.future);
-  final (server, library, sources) = await (
-    readServerLibrary(client),
-    services.catalog.list(),
-    services.sources.sources(),
-  ).wait;
-  ExtensionSuggestions? extensions;
-  try {
-    extensions = await ref
-        .read(extensionSyncProvider)
-        .suggestionsFrom(SuwayomiBackend(client));
-  } catch (_) {
-    // The report still shows; extensions can be installed from the Sync page.
-  }
-  return analyzeConnection(
-    serverAddress: reachability.baseUrl,
-    local: [
-      for (final series in library)
-        if (series.inLibrary)
-          LocalSeriesRef(
-            id: series.id,
-            title: series.title,
-            sourceId: series.source?.sourceId,
-            mangaId: series.source?.mangaId,
-            locator: series.source?.locator,
-          ),
-    ],
-    server: server,
-    localSourceIds: {
-      for (final source in sources) ?suwayomiSourceIdOf(source.id),
-    },
-    extensions: extensions,
-  );
-});
+final connectAnalysisProvider = FutureProvider.autoDispose<ConnectAnalysis>(
+  // The page shows what went wrong at once, with Try again.
+  retry: (_, _) => null,
+  (ref) async {
+    final reachability = await ref.read(suwayomiReachabilityProvider).probe();
+    if (reachability is! SuwayomiReachable) throw ConnectFailure(reachability);
+    final client = ref
+        .read(suwayomiSyncClientProvider)
+        .at(reachability.baseUrl);
+    final services = await ref.read(localCollectionServicesProvider.future);
+    final (server, library, sources) = await (
+      readServerLibrary(client),
+      services.catalog.list(),
+      services.sources.sources(),
+    ).wait;
+    ExtensionSuggestions? extensions;
+    try {
+      extensions = await ref
+          .read(extensionSyncProvider)
+          .suggestionsFrom(SuwayomiBackend(client));
+    } catch (_) {
+      // The report still shows; extensions can be installed from the Sync page.
+    }
+    return analyzeConnection(
+      serverAddress: reachability.baseUrl,
+      local: [
+        for (final series in library)
+          if (series.inLibrary)
+            LocalSeriesRef(
+              id: series.id,
+              title: series.title,
+              sourceId: series.source?.sourceId,
+              mangaId: series.source?.mangaId,
+              locator: series.source?.locator,
+            ),
+      ],
+      server: server,
+      localSourceIds: {
+        for (final source in sources) ?suwayomiSourceIdOf(source.id),
+      },
+      extensions: extensions,
+    );
+  },
+);

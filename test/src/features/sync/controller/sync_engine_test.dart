@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -174,9 +175,28 @@ class _FakeServer implements SyncBackend {
     ];
   }
 
+  /// Chapters a manga's source lists once the server asks it, by manga url;
+  /// null while the source is down.
+  Map<String, List<String>>? sourceChapters = {};
+
+  /// Manga urls whose source answers only after Kuchie stopped waiting.
+  final answersLate = <String>{};
+
+  /// How often the server was told to ask a source.
+  var refreshes = 0;
+
   @override
-  Future<List<RemoteChapter>> refreshChapters(String seriesId) =>
-      chaptersOf(seriesId);
+  Future<List<RemoteChapter>> refreshChapters(String seriesId) {
+    refreshes++;
+    final listed = sourceChapters;
+    if (listed == null) throw StateError('The source is down.');
+    final manga = mangas[seriesId]!;
+    for (final url in listed[manga.url] ?? const <String>[]) {
+      manga.chapters.add(_Chapter('${_nextId++}', seriesId, url));
+    }
+    if (answersLate.contains(manga.url)) throw TimeoutException('Slow site');
+    return chaptersOf(seriesId);
+  }
 
   @override
   Future<void> setInLibrary(
@@ -272,17 +292,19 @@ void main() {
   late LocalSeriesReaderMeta readerMeta;
   late Map<String, SyncLocalSource> sources;
 
-  SyncEngine engine() => SyncEngine(
-    catalog: () async => catalog,
-    store: store,
-    probe: () async => reachability,
-    backendAt: (_) => server,
-    localSources: () async => sources,
-    ensureServerIdentity: (_) async => 'server-a',
-    clock: () => clock,
-    onStatus: statuses.add,
-    readerMeta: readerMeta,
-  );
+  SyncEngine engine({Duration openFor = const Duration(seconds: 15)}) =>
+      SyncEngine(
+        openFor: openFor,
+        catalog: () async => catalog,
+        store: store,
+        probe: () async => reachability,
+        backendAt: (_) => server,
+        localSources: () async => sources,
+        ensureServerIdentity: (_) async => 'server-a',
+        clock: () => clock,
+        onStatus: statuses.add,
+        readerMeta: readerMeta,
+      );
 
   setUp(() async {
     workspace = await Directory.systemTemp.createTemp('kuchie-sync-engine');
@@ -390,6 +412,111 @@ void main() {
       expect(server.writes, ['createSeries']);
       final created = server.mangas.values.single;
       expect((created.url, created.inLibrary), ('/new', true));
+    });
+
+    test('reading waits while the server cannot open the source', () async {
+      await addLocal('/new');
+      await readHere('/new', '/new/1', 5);
+      server.sourceChapters = null;
+      final waiting = {_seriesId('/new'): SyncSeriesError.requestFailed};
+      expect((await engine().sync()).seriesErrors, waiting);
+
+      // Still said, and the source is left alone until asked.
+      expect((await engine().sync()).seriesErrors, waiting);
+      expect(server.refreshes, 1);
+
+      server.sourceChapters = {
+        '/new': ['/new/1'],
+      };
+      expect((await engine().sync(manual: true)).seriesErrors, isEmpty);
+      expect(server.chapter('/new/1').state.page, 5);
+    });
+
+    test('reading follows once the server opened the series itself', () async {
+      await addLocal('/new');
+      await readHere('/new', '/new/1', 5);
+      server.sourceChapters = null;
+      await engine().sync();
+
+      server.sourceChapters = {
+        '/new': ['/new/1'],
+      };
+      await server.refreshChapters(server.mangas.keys.single);
+      expect((await engine().sync()).seriesErrors, isEmpty);
+      expect(server.chapter('/new/1').state.page, 5);
+    });
+
+    test('a slow source holds nothing back: the rest follow', () async {
+      server.sourceChapters = {};
+      for (var i = 0; i < 20; i++) {
+        await addLocal('/new$i');
+        await readHere('/new$i', '/new$i/1', 5);
+        server.sourceChapters!['/new$i'] = ['/new$i/1'];
+      }
+      final slow = engine(openFor: Duration.zero);
+      final report = await slow.sync(manual: true);
+      const first = SyncEngine.parallelRequests;
+      expect(server.refreshes, first);
+      expect(report.seriesErrors, hasLength(20 - first));
+      int sent() => server.mangas.values
+          .where((manga) => manga.chapters.any((c) => c.state.page == 5))
+          .length;
+      expect(sent(), first);
+
+      while (slow.isRunning) {
+        await slow.sync();
+        await pumpEventQueue();
+      }
+      expect((server.refreshes, sent()), (20, 20));
+      expect(store.seriesErrors, isEmpty);
+    });
+
+    test('a source that answered late is picked up right after', () async {
+      for (final url in ['/quick', '/late']) {
+        await addLocal(url);
+        await readHere(url, '$url/1', 5);
+      }
+      server
+        ..sourceChapters = {
+          '/quick': ['/quick/1'],
+          '/late': ['/late/1'],
+        }
+        ..answersLate.add('/late');
+      final slow = engine();
+      await slow.sync();
+      while (slow.isRunning) {
+        await slow.sync();
+        await pumpEventQueue();
+      }
+      expect(server.refreshes, 2);
+      expect(server.chapter('/late/1').state.page, 5);
+      expect(store.seriesErrors, isEmpty);
+    });
+
+    test('series left to open do not spin once the server is gone', () async {
+      server.sourceChapters = {};
+      for (var i = 0; i < 20; i++) {
+        await addLocal('/new$i');
+      }
+      final slow = engine(openFor: Duration.zero);
+      final report = slow.sync(manual: true);
+      await report;
+      reachability = const SuwayomiUnreachable('gone');
+      for (var i = 0; i < 20 && slow.isRunning; i++) {
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(slow.isRunning, isFalse);
+      expect(server.refreshes, lessThan(20));
+    });
+
+    test('the cycle before disconnecting opens nothing', () async {
+      await addLocal('/new');
+      server.sourceChapters = {};
+      final last = engine()..opensSeries = false;
+      await last.sync(manual: true);
+      await pumpEventQueue();
+      expect((server.refreshes, last.isRunning), (0, false));
     });
 
     test('one the server cannot create reports why and stays here', () async {
@@ -885,6 +1012,16 @@ void main() {
         final again = await engine().sync(manual: true);
         expect(again.pulled + again.pushed, 0);
         expect((await titles()).length, 2);
+      });
+
+      test('using the iPhone library keeps them on the server', () async {
+        await store.setConnectChoice(ConnectChoice.useLocal);
+        final manga = server.addManga('/a', sourceId: '9');
+        server.addManga('/gone', sourceId: '9');
+        await keep(serverOnlySeriesId(manga.id), '/a', 1);
+        await engine().sync(manual: true);
+        expect((await server.library()).map((series) => series.url), ['/a']);
+        expect((await titles()).keys, ['/a']);
       });
 
       test('the same manga under another number is one series', () async {

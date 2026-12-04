@@ -72,6 +72,11 @@ class SyncOverview {
       librarySize: librarySize,
       pending: count,
     ),
+    SyncActionNeeded(:final reason) => SyncFigures(
+      librarySize: librarySize,
+      pending: 0,
+      serverChanged: reason == SyncActionReason.serverChanged,
+    ),
     _ => SyncFigures(librarySize: librarySize, pending: 0),
   };
 

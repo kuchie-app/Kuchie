@@ -12,7 +12,7 @@ import '../domain/sync_status.dart';
 import 'sync_hero_card.dart';
 
 /// The More row's subtitle: "Off", "Suwayomi · 2 minutes ago", "Waiting for
-/// the server" or "Sign in again" (design 3.2).
+/// the server" or what to do, such as "Sign in again" (design 3.2).
 String syncSummary(BuildContext context, SyncOverview overview) {
   final name = overview.methodSpec.kind == SyncMethodKind.suwayomi
       ? 'Suwayomi'
@@ -28,6 +28,11 @@ String syncSummary(BuildContext context, SyncOverview overview) {
       context,
       'Waiting for the server',
       'Menunggu server',
+    ),
+    SyncActionNeeded(reason: SyncActionReason.serverChanged) => localText(
+      context,
+      'A different server answers',
+      'Server berbeda',
     ),
     SyncActionNeeded() => localText(
       context,
@@ -58,6 +63,11 @@ String syncIconLabel(BuildContext context, SyncScene scene) {
       context,
       'Waiting for $name',
       'Menunggu $name',
+    ),
+    SyncIconKind.alert when scene.figures.serverChanged => localText(
+      context,
+      'A different server answers instead of $name',
+      'Server lain menjawab, bukan $name',
     ),
     SyncIconKind.alert => localText(
       context,
