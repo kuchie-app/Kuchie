@@ -5,9 +5,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 //
 // "Show page number": a subtle "n / m" pill in the reader chrome.
-// It is an always-mounted leaf gated ONLY by the pref (not the chrome
-// animation), so it stays visible while reading (chrome hidden), shows
-// "currentPage / totalPages", and disappears when the pref is OFF.
+// It shows "currentPage / totalPages" while reading (chrome hidden), and
+// disappears behind the bottom bar or when the pref is OFF.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -70,6 +69,7 @@ ChapterDto _chapter() => Fragment$ChapterDto(
 Future<void> _pumpChrome(
   WidgetTester tester, {
   Map<String, Object> prefValues = const {},
+  bool controls = false,
 }) async {
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1.0;
@@ -77,7 +77,7 @@ Future<void> _pumpChrome(
 
   SharedPreferences.setMockInitialValues(prefValues);
   final prefs = await SharedPreferences.getInstance();
-  final visibility = ValueNotifier(true);
+  final visibility = ValueNotifier(controls);
   addTearDown(visibility.dispose);
   final utilsBarExpanded = ValueNotifier(false);
   addTearDown(utilsBarExpanded.dispose);
@@ -124,6 +124,13 @@ Future<void> _pumpChrome(
 
 void main() {
   group('page-number indicator', () {
+    testWidgets('shows while reading, not behind the controls', (tester) async {
+      await _pumpChrome(tester);
+      expect(find.text('1 / 3'), findsOneWidget);
+      await _pumpChrome(tester, controls: true);
+      expect(find.text('1 / 3'), findsNothing);
+    });
+
     testWidgets('pref OFF hides the indicator', (tester) async {
       await _pumpChrome(tester, prefValues: const {'showPageNumber': false});
       expect(find.text('1 / 3'), findsNothing);

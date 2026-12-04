@@ -386,7 +386,8 @@ class ReaderChromeLayout extends HookConsumerWidget {
                 child: ReaderFlashOverlay(currentIndex: currentIndex),
               ),
 
-              if (showPageNumber && pageCount > 0 && (!floating || !visible))
+              // The bottom bar would show it through.
+              if (showPageNumber && pageCount > 0 && !visible)
                 Positioned(
                   left: 0,
                   right: 0,
