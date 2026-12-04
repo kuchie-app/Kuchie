@@ -39,6 +39,7 @@ class ReaderTopBar extends HookConsumerWidget {
     this.floating = false,
     this.onOpenChapters,
     this.onOpenReaderMode,
+    this.onOpenSettings,
     this.onToggleAutoScrollControls,
     this.autoScrollLabel,
   });
@@ -52,6 +53,9 @@ class ReaderTopBar extends HookConsumerWidget {
   final bool floating;
   final VoidCallback? onOpenChapters;
   final VoidCallback? onOpenReaderMode;
+
+  /// The toolbar need not have a button for it.
+  final VoidCallback? onOpenSettings;
   final VoidCallback? onToggleAutoScrollControls;
   final String? autoScrollLabel;
 
@@ -92,6 +96,14 @@ class ReaderTopBar extends HookConsumerWidget {
         fallbackIsBookmarked: chapter.user.isBookmarked,
       ),
       extraMenu: [
+        if (onOpenSettings case final open?)
+          AppleGlassToolbarMenuItem(
+            id: 'settings',
+            title: context.l10n.settings,
+            symbol: 'gearshape',
+            fallbackIcon: FluentIcons.settings_24_regular,
+            onSelected: open,
+          ),
         if (connected) ...[
           AppleGlassToolbarMenuItem(
             id: 'push',

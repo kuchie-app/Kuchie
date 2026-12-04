@@ -71,145 +71,248 @@ enum ReaderToolbarButton {
   }
 }
 
-/// Buttons that fit in one row on the narrowest phone.
-const kReaderToolbarCapacity = 6;
+/// The toolbar is a board of two rows with these many slots each. Slots are
+/// numbered from the top left.
+const kReaderToolbarColumns = 6;
+const kReaderToolbarSlots = 2 * kReaderToolbarColumns;
 
-enum ReaderToolbarPlace { row, start, end }
+/// Width and height of a button.
+const kReaderToolbarButtonSize = 48.0;
 
-/// Which buttons the toolbar has, and where: in a row of their own, or at an
-/// end of the seek bar.
+const kReaderToolbarMinSeekBar = 3;
+
+/// The page slider's slots, all in one row.
+typedef ReaderToolbarSeekBar = ({int start, int length});
+
+/// What the toolbar has, and in which slot.
 @immutable
 class ReaderToolbarLayout {
-  const ReaderToolbarLayout(this.row, {this.start, this.end});
+  const ReaderToolbarLayout(this.buttons, {this.seekBar, this.even = false});
 
-  /// Unknown and repeated names are dropped. Settings is always there, so the
-  /// reader can never lose its way back to it.
+  /// Also reads toolbars saved before there were slots: a row of buttons and
+  /// one at each end of the seek bar. What it does not know is dropped.
   factory ReaderToolbarLayout.fromNames(List<String>? names) {
-    if (names == null || names.isEmpty) return standard;
+    if (names == null) return standard;
     final byName = ReaderToolbarButton.values.asNameMap();
-    final seen = <ReaderToolbarButton>{};
-    final row = <ReaderToolbarButton>[];
-    ReaderToolbarButton? start;
-    ReaderToolbarButton? end;
+    final buttons = <int, ReaderToolbarButton>{};
+    final oldRow = <ReaderToolbarButton>[];
+    ReaderToolbarSeekBar? seekBar;
+    var old = false;
     for (final name in names) {
       final [id, ...place] = name.split(_at);
+      final at = place.firstOrNull;
+      if (id == _seekBarName) {
+        final parts = (at ?? '').split(_by).map(int.tryParse).toList();
+        if (parts case [
+          final start?,
+          final length?,
+        ] when _seekBarFits(start, length)) {
+          seekBar = (start: start, length: length);
+        }
+        continue;
+      }
       final button = byName[id];
-      if (button == null || !seen.add(button)) continue;
-      // Saved without a place, a chapter button sits at its own end.
-      final at = place.firstOrNull ?? _ownPlace(button).name;
-      if (at == ReaderToolbarPlace.start.name) {
-        start = button;
-      } else if (at == ReaderToolbarPlace.end.name) {
-        end = button;
-      } else {
-        row.add(button);
+      if (button == null ||
+          buttons.containsValue(button) ||
+          oldRow.contains(button)) {
+        continue;
+      }
+      final slot = int.tryParse(at ?? '');
+      if (slot != null) {
+        if (slot >= 0 && slot < kReaderToolbarSlots) buttons[slot] = button;
+        continue;
+      }
+      old = true;
+      if (at == 'start' ||
+          at == null && button == ReaderToolbarButton.previousChapter) {
+        buttons[kReaderToolbarColumns] = button;
+      } else if (at == 'end' ||
+          at == null && button == ReaderToolbarButton.nextChapter) {
+        buttons[kReaderToolbarSlots - 1] = button;
+      } else if (oldRow.length < kReaderToolbarColumns) {
+        oldRow.add(button);
       }
     }
-    if (seen.add(ReaderToolbarButton.settings)) {
-      row.add(ReaderToolbarButton.settings);
+    if (old) {
+      for (final (index, button) in oldRow.indexed) {
+        final slot = oldRow.length == 1
+            ? kReaderToolbarColumns - 1
+            : (index * (kReaderToolbarColumns - 1) / (oldRow.length - 1))
+                  .round();
+        buttons[slot] = button;
+      }
+      seekBar = standard.seekBar;
     }
-    return ReaderToolbarLayout(row, start: start, end: end);
+    if (seekBar case final bar?) {
+      buttons.removeWhere((slot, _) => _covers(bar, slot));
+    }
+    return ReaderToolbarLayout(buttons, seekBar: seekBar);
   }
 
   static const standard = ReaderToolbarLayout(
-    [ReaderToolbarButton.bookmark, ReaderToolbarButton.settings],
-    start: ReaderToolbarButton.previousChapter,
-    end: ReaderToolbarButton.nextChapter,
+    {
+      0: ReaderToolbarButton.bookmark,
+      5: ReaderToolbarButton.settings,
+      6: ReaderToolbarButton.previousChapter,
+      11: ReaderToolbarButton.nextChapter,
+    },
+    seekBar: (start: 7, length: 4),
   );
 
   static const compact = ReaderToolbarLayout(
-    [],
-    start: ReaderToolbarButton.bookmark,
-    end: ReaderToolbarButton.settings,
+    {6: ReaderToolbarButton.bookmark, 11: ReaderToolbarButton.settings},
+    seekBar: (start: 7, length: 4),
   );
 
   static const _at = '@';
+  static const _by = 'x';
+  static const _seekBarName = 'seekBar';
 
-  static ReaderToolbarPlace _ownPlace(ReaderToolbarButton button) =>
-      switch (button) {
-        ReaderToolbarButton.previousChapter => ReaderToolbarPlace.start,
-        ReaderToolbarButton.nextChapter => ReaderToolbarPlace.end,
-        _ => ReaderToolbarPlace.row,
-      };
+  static int rowOf(int slot) => slot ~/ kReaderToolbarColumns;
 
-  final List<ReaderToolbarButton> row;
-  final ReaderToolbarButton? start;
-  final ReaderToolbarButton? end;
+  static bool _covers(ReaderToolbarSeekBar bar, int slot) =>
+      slot >= bar.start && slot < bar.start + bar.length;
+
+  static bool _seekBarFits(int start, int length) =>
+      start >= 0 &&
+      length >= kReaderToolbarMinSeekBar &&
+      start + length <= kReaderToolbarSlots &&
+      rowOf(start) == rowOf(start + length - 1);
+
+  final Map<int, ReaderToolbarButton> buttons;
+  final ReaderToolbarSeekBar? seekBar;
+
+  /// Spreads the buttons of a row without the seek bar evenly.
+  final bool even;
 
   List<String> get names => [
-    if (start case final button?)
-      '${button.name}$_at${ReaderToolbarPlace.start.name}',
-    for (final button in row)
-      '${button.name}$_at${ReaderToolbarPlace.row.name}',
-    if (end case final button?)
-      '${button.name}$_at${ReaderToolbarPlace.end.name}',
+    for (final slot in buttons.keys.toList()..sort())
+      '${buttons[slot]!.name}$_at$slot',
+    if (seekBar case (:final start, :final length))
+      '$_seekBarName$_at$start$_by$length',
   ];
 
-  bool contains(ReaderToolbarButton button) =>
-      row.contains(button) || start == button || end == button;
+  bool contains(ReaderToolbarButton button) => buttons.containsValue(button);
 
-  bool get full =>
-      row.length >= kReaderToolbarCapacity && start != null && end != null;
+  bool isFree(int slot) =>
+      !buttons.containsKey(slot) &&
+      !(seekBar != null && _covers(seekBar!, slot));
+
+  List<int> get freeSlots => [
+    for (var slot = 0; slot < kReaderToolbarSlots; slot++)
+      if (isFree(slot)) slot,
+  ];
+
+  bool rowIsEmpty(int row) =>
+      !rowHasSeekBar(row) && !buttons.keys.any((slot) => rowOf(slot) == row);
+
+  bool rowHasSeekBar(int row) =>
+      seekBar != null && rowOf(seekBar!.start) == row;
 
   ReaderToolbarLayout remove(ReaderToolbarButton button) => ReaderToolbarLayout(
-    [...row]..remove(button),
-    start: start == button ? null : start,
-    end: end == button ? null : end,
+    {...buttons}..removeWhere((_, value) => value == button),
+    seekBar: seekBar,
   );
 
-  /// Chapter buttons go to their own end of the seek bar while it is free,
-  /// everything else to the row while that has room.
-  ReaderToolbarLayout add(ReaderToolbarButton button) {
-    if (full || contains(button)) return this;
-    final own = _ownPlace(button);
-    final toEnd = end == null && own == ReaderToolbarPlace.end;
-    final toStart = start == null && own == ReaderToolbarPlace.start;
-    if (!toEnd && !toStart && row.length < kReaderToolbarCapacity) {
-      return ReaderToolbarLayout([...row, button], start: start, end: end);
-    }
-    return toEnd || start != null
-        ? ReaderToolbarLayout(row, start: start, end: button)
-        : ReaderToolbarLayout(row, start: button, end: end);
+  ReaderToolbarLayout removeSeekBar() => ReaderToolbarLayout(buttons);
+
+  /// Puts [button] in [slot], whether or not it is on the toolbar already. It
+  /// changes places with a button there, but never covers the seek bar.
+  ReaderToolbarLayout place(ReaderToolbarButton button, int slot) {
+    if (seekBar != null && _covers(seekBar!, slot)) return this;
+    final next = {...buttons};
+    final from = next.keys.where((key) => next[key] == button).firstOrNull;
+    final other = next[slot];
+    if (from == null && other != null) return this;
+    if (from != null) next.remove(from);
+    if (from != null && other != null) next[from] = other;
+    next[slot] = button;
+    return ReaderToolbarLayout(next, seekBar: seekBar);
   }
 
-  /// Puts [button], which is on the toolbar, somewhere else on it. Where there
-  /// is no room it changes places with the button there.
-  ReaderToolbarLayout move(
-    ReaderToolbarButton button,
-    ReaderToolbarPlace place, [
-    int index = 0,
-  ]) {
-    final slots = [start, end, ...row];
-    final from = slots.indexOf(button);
-    final to = switch (place) {
-      ReaderToolbarPlace.start => 0,
-      ReaderToolbarPlace.end => 1,
-      ReaderToolbarPlace.row => 2 + index,
-    };
-    final insert =
-        place == ReaderToolbarPlace.row &&
-        (from >= 2 || row.length < kReaderToolbarCapacity);
-    if (insert) {
-      from >= 2 ? slots.removeAt(from) : slots[from] = null;
-      slots.insert(to.clamp(2, slots.length), button);
-    } else {
-      final target = to.clamp(0, slots.length - 1);
-      slots[from] = slots[target];
-      slots[target] = button;
+  /// Puts the seek bar on these slots. Buttons there move to the slots it
+  /// left, then to the nearest free one; without room for them nothing changes.
+  ReaderToolbarLayout placeSeekBar(int start, int length) {
+    if (!_seekBarFits(start, length)) return this;
+    final bar = (start: start, length: length);
+    final next = {...buttons}..removeWhere((slot, _) => _covers(bar, slot));
+    for (final MapEntry(key: from, value: button) in buttons.entries) {
+      if (!_covers(bar, from)) continue;
+      int cost(int slot) =>
+          (seekBar != null && _covers(seekBar!, slot) ? 0 : 100) +
+          (rowOf(slot) == rowOf(from) ? 0 : 10) +
+          (slot % kReaderToolbarColumns - from % kReaderToolbarColumns).abs();
+      final free = [
+        for (var slot = 0; slot < kReaderToolbarSlots; slot++)
+          if (!next.containsKey(slot) && !_covers(bar, slot)) slot,
+      ]..sort((a, b) => cost(a).compareTo(cost(b)));
+      if (free.isEmpty) return this;
+      next[free.first] = button;
     }
-    return ReaderToolbarLayout(
-      [...slots.skip(2).nonNulls],
-      start: slots[0],
-      end: slots[1],
-    );
+    return ReaderToolbarLayout(next, seekBar: bar);
+  }
+
+  /// Puts a removed seek bar back on the free slots around [slot], or on the
+  /// first that are enough for it.
+  ReaderToolbarLayout? addSeekBar([int? slot]) {
+    if (seekBar != null) return null;
+    for (final at in [?slot, ...freeSlots]) {
+      if (!isFree(at)) continue;
+      final rowStart = rowOf(at) * kReaderToolbarColumns;
+      var (start, end) = (at, at);
+      while (start > rowStart && isFree(start - 1)) {
+        start--;
+      }
+      while (end < rowStart + kReaderToolbarColumns - 1 && isFree(end + 1)) {
+        end++;
+      }
+      final length = end - start + 1;
+      if (length >= kReaderToolbarMinSeekBar) {
+        return placeSeekBar(start, length);
+      }
+    }
+    return null;
+  }
+
+  static double _step(double width) =>
+      (width - kReaderToolbarButtonSize) / (kReaderToolbarColumns - 1);
+
+  /// Left edge of [slot] on a toolbar of this [width].
+  double leftOf(int slot, double width) {
+    if (even && !rowHasSeekBar(rowOf(slot)) && buttons.containsKey(slot)) {
+      final row = [
+        for (final key in buttons.keys)
+          if (rowOf(key) == rowOf(slot)) key,
+      ]..sort();
+      final gap =
+          (width - row.length * kReaderToolbarButtonSize) / (row.length + 1);
+      return gap + row.indexOf(slot) * (gap + kReaderToolbarButtonSize);
+    }
+    return slot % kReaderToolbarColumns * _step(width);
+  }
+
+  /// Left edge and width of the seek bar, which reaches to its neighbours.
+  ({double left, double width}) seekBarSpan(double width) {
+    final (:start, :length) = seekBar!;
+    final first = start % kReaderToolbarColumns;
+    final last = first + length - 1;
+    final left = first == 0
+        ? 0.0
+        : (first - 1) * _step(width) + kReaderToolbarButtonSize + 4;
+    final right = last == kReaderToolbarColumns - 1
+        ? width
+        : (last + 1) * _step(width) - 4;
+    return (left: left, width: right - left);
   }
 
   @override
   bool operator ==(Object other) =>
-      other is ReaderToolbarLayout && listEquals(other.names, names);
+      other is ReaderToolbarLayout &&
+      other.even == even &&
+      listEquals(other.names, names);
 
   @override
-  int get hashCode => Object.hashAll(names);
+  int get hashCode => Object.hash(even, Object.hashAll(names));
 }
 
 @riverpod
@@ -236,6 +339,23 @@ class ReaderToolbarButtonNames extends _$ReaderToolbarButtonNames
 ReaderToolbarLayout customReaderToolbar(Ref ref) =>
     ReaderToolbarLayout.fromNames(ref.watch(readerToolbarButtonNamesProvider));
 
+/// Changes to the Custom toolbar that are not saved yet.
+@riverpod
+class ReaderToolbarDraft extends _$ReaderToolbarDraft {
+  @override
+  ReaderToolbarLayout? build() => null;
+
+  void edit(ReaderToolbarLayout layout) =>
+      state = layout == ref.read(customReaderToolbarProvider) ? null : layout;
+
+  void save() {
+    final draft = state;
+    if (draft == null) return;
+    ref.read(readerToolbarButtonNamesProvider.notifier).save(draft);
+    state = null;
+  }
+}
+
 /// The Classic toolbar. The full-width bar on devices without Liquid Glass has
 /// no other place for the quick actions, so it carries them too.
 ReaderToolbarLayout classicReaderToolbar({
@@ -245,14 +365,16 @@ ReaderToolbarLayout classicReaderToolbar({
 }) => floating
     ? ReaderToolbarLayout.standard
     : ReaderToolbarLayout(
-        [
-          ReaderToolbarButton.chapters,
-          ReaderToolbarButton.readingMode,
-          ReaderToolbarButton.cropBorders,
-          if (paged) ReaderToolbarButton.pageLayout,
-          if (doublePages) ReaderToolbarButton.offsetPages,
-          ReaderToolbarButton.settings,
-        ],
-        start: ReaderToolbarButton.previousChapter,
-        end: ReaderToolbarButton.nextChapter,
+        {
+          0: ReaderToolbarButton.previousChapter,
+          5: ReaderToolbarButton.nextChapter,
+          6: ReaderToolbarButton.chapters,
+          7: ReaderToolbarButton.readingMode,
+          8: ReaderToolbarButton.cropBorders,
+          if (paged) 9: ReaderToolbarButton.pageLayout,
+          if (doublePages) 10: ReaderToolbarButton.offsetPages,
+          11: ReaderToolbarButton.settings,
+        },
+        seekBar: (start: 1, length: 4),
+        even: true,
       );

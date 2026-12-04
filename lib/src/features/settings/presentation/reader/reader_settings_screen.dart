@@ -698,8 +698,14 @@ class ReaderSettingsScreen extends ConsumerWidget {
 
     final topBar = showsMergedTopBar(context);
     final title = Text(section?.title(context) ?? context.l10n.reader);
+    final actions = [
+      if (section == ReaderSettingsSection.toolbar)
+        const ReaderToolbarSaveButton(),
+    ];
     final scaffold = Scaffold(
-      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
+      appBar: topBar
+          ? null
+          : detailNavigationAppBar(context, title: title, actions: actions),
       body: SettingsHighlightScope(
         child: Center(
           child: ConstrainedBox(
@@ -735,6 +741,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
       topBar: topBar,
       leading: detailNavigationBackButton(context),
       title: title,
+      actions: actions,
       child: scaffold,
     );
   }

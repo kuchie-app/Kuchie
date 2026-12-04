@@ -20,8 +20,10 @@ class ReaderToolbarPage extends ConsumerWidget {
     final style =
         ref.watch(readerToolbarStyleKeyProvider) ??
         DBKeys.readerToolbarStyle.initial;
-    final custom = ref.watch(customReaderToolbarProvider);
-    final save = ref.read(readerToolbarButtonNamesProvider.notifier).save;
+    final saved = ref.watch(customReaderToolbarProvider);
+    final custom = ref.watch(readerToolbarDraftProvider) ?? saved;
+    final edit = ref.read(readerToolbarDraftProvider.notifier).edit;
+    final free = custom.freeSlots;
     final editing = style == ReaderToolbarStyle.custom;
 
     Widget caption(String text) => Padding(
@@ -33,20 +35,19 @@ class ReaderToolbarPage extends ConsumerWidget {
       ),
     );
 
-    Widget change(ReaderToolbarButton button) {
-      final used = custom.contains(button);
+    Widget tile(
+      IconData icon,
+      String title, {
+      required bool used,
+      required ReaderToolbarLayout? next,
+    }) {
       final label = used ? context.l10n.remove : context.l10n.add;
-      return TextButton(
-        onPressed: used
-            ? button == ReaderToolbarButton.settings
-                  ? null
-                  : () => save(custom.remove(button))
-            : custom.full
-            ? null
-            : () => save(custom.add(button)),
-        child: Text(
-          label,
-          semanticsLabel: '$label ${button.toLocale(context)}',
+      return ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        trailing: TextButton(
+          onPressed: next == null ? null : () => edit(next),
+          child: Text(label, semanticsLabel: '$label $title'),
         ),
       );
     }
@@ -64,7 +65,7 @@ class ReaderToolbarPage extends ConsumerWidget {
           ),
         ),
         ReaderToolbarPreview(
-          onChanged: editing ? save : null,
+          onChanged: editing ? edit : null,
           layout: switch (style) {
             ReaderToolbarStyle.custom => custom,
             ReaderToolbarStyle.classic => classicReaderToolbar(
@@ -78,26 +79,58 @@ class ReaderToolbarPage extends ConsumerWidget {
         if (editing) ...[
           caption(context.l10n.readerToolbarReorder),
           SettingsGroupHeading(label: context.l10n.readerToolbarButtons),
-          if (custom.full) caption(context.l10n.readerToolbarFull),
+          if (free.isEmpty) caption(context.l10n.readerToolbarFull),
           SettingsGroupCard(
             children: [
+              tile(
+                kReaderToolbarSeekBarIcon,
+                context.l10n.readerToolbarSeekBar,
+                used: custom.seekBar != null,
+                next: custom.seekBar != null
+                    ? custom.removeSeekBar()
+                    : custom.addSeekBar(),
+              ),
               for (final button in ReaderToolbarButton.values)
-                ListTile(
-                  leading: Icon(button.icon),
-                  title: Text(button.toLocale(context)),
-                  trailing: change(button),
+                tile(
+                  button.icon,
+                  button.toLocale(context),
+                  used: custom.contains(button),
+                  next: custom.contains(button)
+                      ? custom.remove(button)
+                      : free.isEmpty
+                      ? null
+                      : custom.place(button, free.first),
                 ),
             ],
           ),
           const SizedBox(height: 16),
           Center(
             child: TextButton(
-              onPressed: () => save(ReaderToolbarLayout.standard),
+              onPressed: () => edit(ReaderToolbarLayout.standard),
               child: Text(context.l10n.resetToDefault),
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Keeps the changes made to the Custom toolbar.
+class ReaderToolbarSaveButton extends ConsumerWidget {
+  const ReaderToolbarSaveButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final style =
+        ref.watch(readerToolbarStyleKeyProvider) ??
+        DBKeys.readerToolbarStyle.initial;
+    if (style != ReaderToolbarStyle.custom) return const SizedBox.shrink();
+    return TextButton(
+      onPressed: ref.watch(readerToolbarDraftProvider) == null
+          ? null
+          : ref.read(readerToolbarDraftProvider.notifier).save,
+      child: Text(context.l10n.save),
     );
   }
 }

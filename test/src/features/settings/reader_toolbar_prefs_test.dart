@@ -6,76 +6,81 @@ import 'package:material_ui/material_ui.dart';
 
 const _bookmark = ReaderToolbarButton.bookmark;
 const _settings = ReaderToolbarButton.settings;
-const _previous = ReaderToolbarButton.previousChapter;
 const _next = ReaderToolbarButton.nextChapter;
 const _standard = ReaderToolbarLayout.standard;
 
 void main() {
-  test('a saved toolbar comes back as it was, always with Settings', () {
-    final custom = _standard.move(_settings, ReaderToolbarPlace.start);
-    expect(ReaderToolbarLayout.fromNames(custom.names), custom);
-    expect(ReaderToolbarLayout.fromNames(['gone']).row, [_settings]);
-    expect(ReaderToolbarLayout.fromNames(['chapters', 'chapters']).row, [
-      ReaderToolbarButton.chapters,
-      _settings,
-    ]);
+  test('a saved toolbar comes back, also an empty one', () {
+    final layout = _standard.remove(_settings).placeSeekBar(0, 3);
+    expect(ReaderToolbarLayout.fromNames(layout.names), layout);
+    expect(ReaderToolbarLayout.fromNames([]).names, isEmpty);
     expect(ReaderToolbarLayout.fromNames(null), _standard);
-    final chaptersInRow = _standard
-        .move(_previous, ReaderToolbarPlace.row)
-        .move(_next, ReaderToolbarPlace.row);
-    expect(ReaderToolbarLayout.fromNames(chaptersInRow.names), chaptersInRow);
-    // Saved before buttons had a place.
+  });
+
+  test('toolbars saved before there were slots keep their places', () {
     expect(
       ReaderToolbarLayout.fromNames([
-        'bookmark',
+        'previousChapter@start',
+        'bookmark@row',
+        'settings@row',
+        'nextChapter@end',
+      ]),
+      _standard,
+    );
+    expect(
+      ReaderToolbarLayout.fromNames([
         'previousChapter',
-        'nextChapter',
+        'bookmark',
         'settings',
+        'nextChapter',
       ]),
       _standard,
     );
   });
 
-  test('moving to an end of the seek bar swaps with the button there', () {
-    final layout = _standard.move(_bookmark, ReaderToolbarPlace.end);
+  test('unknown, repeated and impossible entries are dropped', () {
     expect(
-      layout,
-      const ReaderToolbarLayout(
-        [_next, _settings],
-        start: _previous,
-        end: _bookmark,
-      ),
+      ReaderToolbarLayout.fromNames([
+        'bookmark@0',
+        'bookmark@1',
+        'nope@2',
+        'share@99',
+        'seekBar@4x4',
+      ]).names,
+      ['bookmark@0'],
     );
   });
 
-  test('moving into the row makes room, or swaps when it is full', () {
-    expect(
-      _standard.move(_next, ReaderToolbarPlace.row, 1),
-      const ReaderToolbarLayout([
-        _bookmark,
-        _next,
-        _settings,
-      ], start: _previous),
-    );
-    var full = _standard;
-    for (final button in ReaderToolbarButton.values) {
-      full = full.add(button);
-    }
-    expect(full.full, isTrue);
-    expect(full.row, hasLength(kReaderToolbarCapacity));
-    final swapped = full.move(_next, ReaderToolbarPlace.row, 0);
-    expect(swapped.row.first, _next);
-    expect(swapped.end, _bookmark);
+  test('a button goes to a free slot or changes places', () {
+    expect(_standard.place(_bookmark, 2).buttons[2], _bookmark);
+    final swapped = _standard.place(_bookmark, 11);
+    expect(swapped.buttons[11], _bookmark);
+    expect(swapped.buttons[0], _next);
+    expect(_standard.place(_bookmark, 8), _standard);
   });
 
-  test('a removed chapter button returns to its own end', () {
-    expect(_standard.remove(_previous).add(_previous), _standard);
-    expect(_standard.remove(_next).add(_next), _standard);
+  test('the seek bar makes room for itself, at least three slots', () {
+    final whole = _standard.placeSeekBar(6, 6);
+    expect(whole.seekBar, (start: 6, length: 6));
+    expect(whole.buttons.values.toSet(), _standard.buttons.values.toSet());
+    expect(_standard.placeSeekBar(6, 2), _standard);
+    expect(_standard.placeSeekBar(4, 4), _standard);
+
+    final up = _standard.placeSeekBar(0, 4);
+    expect(up.buttons[7], _bookmark);
   });
 
-  testWidgets('buttons are dragged to another place and removed', (
-    tester,
-  ) async {
+  test('a removed seek bar returns where three slots are free', () {
+    final without = _standard.removeSeekBar();
+    expect(without.addSeekBar(8)!.seekBar, (start: 7, length: 4));
+    expect(without.addSeekBar()!.seekBar, (start: 1, length: 4));
+    final tight = without
+        .place(ReaderToolbarButton.share, 2)
+        .place(ReaderToolbarButton.close, 8);
+    expect(tight.addSeekBar(), isNull);
+  });
+
+  testWidgets('the toolbar is arranged on its board', (tester) async {
     var layout = _standard;
     await tester.pumpWidget(
       MaterialApp(
@@ -95,26 +100,43 @@ void main() {
         ),
       ),
     );
+    Offset slot(int index) =>
+        tester.getCenter(find.byKey(ValueKey(('free', index))));
+
+    // Hold and drag a button to an empty slot.
     final gesture = await tester.startGesture(
       tester.getCenter(find.byIcon(_bookmark.icon)),
     );
     await tester.pump(const Duration(milliseconds: 200));
-    await gesture.moveTo(tester.getCenter(find.byIcon(_next.icon)));
+    await gesture.moveTo(slot(3));
     await tester.pump();
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(layout.end, _bookmark);
-    expect(layout.row, [_next, _settings]);
-    expect(
-      tester.getCenter(find.byIcon(_bookmark.icon)).dx,
-      greaterThan(tester.getCenter(find.byIcon(_previous.icon)).dx),
-    );
+    expect(layout.buttons[3], _bookmark);
 
-    // Settings has no badge.
-    expect(find.byIcon(Icons.remove_rounded), findsNWidgets(3));
-    await tester.tap(find.byIcon(Icons.remove_rounded).first);
+    // Shorten the seek bar by its right end.
+    final bar = tester.getRect(find.byKey(const ValueKey('seekBar')));
+    await tester.dragFrom(
+      bar.centerRight - const Offset(8, 0),
+      const Offset(-70, 0),
+    );
     await tester.pumpAndSettle();
-    expect(layout.start, isNull);
+    expect(layout.seekBar, (start: 7, length: 3));
+
+    // Fill an empty slot.
+    await tester.tapAt(slot(0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(ReaderToolbarButton.chapters.icon));
+    await tester.pumpAndSettle();
+    expect(layout.buttons[0], ReaderToolbarButton.chapters);
+
+    // Everything can be removed.
+    for (var left = 6; left > 0; left--) {
+      expect(find.byIcon(Icons.remove_rounded), findsNWidgets(left));
+      await tester.tap(find.byIcon(Icons.remove_rounded).first);
+      await tester.pumpAndSettle();
+    }
+    expect(layout.names, isEmpty);
     expect(tester.takeException(), isNull);
   });
 }

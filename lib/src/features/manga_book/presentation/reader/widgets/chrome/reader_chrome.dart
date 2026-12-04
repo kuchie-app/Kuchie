@@ -123,6 +123,7 @@ class ReaderChrome extends HookConsumerWidget {
             onBack: () => context.pop(),
             floating: floating,
             onOpenReaderMode: floating ? onOpenReaderMode : null,
+            onOpenSettings: onOpenSettings,
             onOpenChapters: floating
                 ? () => showReaderChapterPicker(
                     context: context,

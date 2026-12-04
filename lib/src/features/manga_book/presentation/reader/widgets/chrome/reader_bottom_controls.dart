@@ -362,32 +362,38 @@ class ReaderBottomControls extends ConsumerWidget {
       ),
       ReaderToolbarStyle.compact => ReaderToolbarLayout.compact,
     };
-    var (start, end) = (layout.start, layout.end);
-    // Previous sits on the side where the bar starts.
-    if (reverseSeekBar &&
-        (start?.changesChapter ?? false) &&
-        (end?.changesChapter ?? false)) {
-      (start, end) = (end, start);
+    var buttons = layout.buttons;
+    bool besideSeekBar(int slot) =>
+        layout.rowHasSeekBar(ReaderToolbarLayout.rowOf(slot));
+    if (!useBottomSeekBar) {
+      // A seek bar at the side has chapter buttons of its own.
+      buttons = {...buttons}
+        ..removeWhere(
+          (slot, button) => besideSeekBar(slot) && button.changesChapter,
+        );
+    } else if (reverseSeekBar) {
+      // Previous sits on the side where the bar starts.
+      final ends = [
+        for (final MapEntry(key: slot, value: button) in buttons.entries)
+          if (besideSeekBar(slot) && button.changesChapter) slot,
+      ];
+      if (ends case [final one, final other]) {
+        buttons = {...buttons, one: buttons[other]!, other: buttons[one]!};
+      }
     }
-    // A seek bar at the side has chapter buttons of its own; the others still
-    // need a place.
-    bool keep(ReaderToolbarButton? button) =>
-        !useBottomSeekBar && button != null && !button.changesChapter;
 
     return ReaderBottomDock(
       currentIndex: currentIndex,
       pageCount: totalPageCount ?? chapterPages.chapter.pageCount,
-      useBottomSeekBar: useBottomSeekBar,
       floating: floating,
       reverseSeekBar: reverseSeekBar,
       onChanged: onChanged,
-      leading: start == null ? null : actionFor(start),
-      trailing: end == null ? null : actionFor(end),
-      actions: [
-        if (keep(start)) actionFor(start!),
-        for (final button in layout.row) actionFor(button),
-        if (keep(end)) actionFor(end!),
-      ],
+      layout: ReaderToolbarLayout(
+        buttons,
+        seekBar: useBottomSeekBar ? layout.seekBar : null,
+        even: layout.even,
+      ),
+      actionFor: actionFor,
     );
   }
 }
@@ -397,108 +403,117 @@ class ReaderBottomDock extends ConsumerWidget {
     super.key,
     required this.currentIndex,
     required this.pageCount,
-    required this.useBottomSeekBar,
     required this.floating,
     required this.reverseSeekBar,
     required this.onChanged,
-    required this.leading,
-    required this.trailing,
-    required this.actions,
+    required this.layout,
+    required this.actionFor,
   });
 
   final int currentIndex;
   final int pageCount;
-  final bool useBottomSeekBar;
   final bool floating;
   final bool reverseSeekBar;
   final ValueChanged<int> onChanged;
-
-  /// Buttons at the ends of the seek bar; null leaves the bar more room.
-  final AppleGlassToolbarAction? leading;
-  final AppleGlassToolbarAction? trailing;
-
-  /// The row of buttons; empty hides it.
-  final List<AppleGlassToolbarAction> actions;
+  final ReaderToolbarLayout layout;
+  final AppleGlassToolbarAction Function(ReaderToolbarButton) actionFor;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final systemBottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final navSurface = readerNavSurface(context.theme.colorScheme);
-    Widget end(AppleGlassToolbarAction action) => AppleGlassToolbarButton(
-      id: action.id,
-      symbol: action.symbol,
-      label: action.label,
-      color: action.color,
-      onPressed: action.onPressed,
-      dark: floating ? true : null,
-      fallback: Card(
-        shape: const CircleBorder(),
-        elevation: 0,
-        color: navSurface,
-        child: IconButton(
-          tooltip: action.label,
-          color: action.color,
-          onPressed: action.onPressed,
-          icon: Icon(action.fallbackIcon),
-        ),
-      ),
-    );
-    final seekRow = Row(
-      textDirection: TextDirection.ltr,
-      children: [
-        if (leading case final action?) end(action),
-        Expanded(
-          child: floating
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: AppleGlassReaderSlider(
-                    currentIndex: currentIndex,
-                    pageCount: pageCount,
-                    reversed: reverseSeekBar,
-                    onChanged: onChanged,
-                    fallback: _FloatingPageSeekBar(
-                      currentIndex: currentIndex,
-                      pageCount: pageCount,
-                      reversed: reverseSeekBar,
-                      onChanged: onChanged,
-                    ),
-                  ),
-                )
-              : BrandPageSeekBar(
-                  currentValue: currentIndex,
-                  maxValue: pageCount,
-                  onChanged: onChanged,
-                  inverted: reverseSeekBar,
-                  capsuleColor: navSurface,
-                ),
-        ),
-        if (trailing case final action?) end(action),
-      ],
-    );
+    final rows = [
+      for (final row in [0, 1])
+        if (!layout.rowIsEmpty(row)) row,
+    ];
+    // Without Liquid Glass the buttons at the very bottom share one bar.
+    final barRow = floating || rows.isEmpty || layout.rowHasSeekBar(rows.last)
+        ? null
+        : rows.last;
 
-    final Widget dock;
-    if (floating) {
-      dock = Padding(
-        padding: EdgeInsets.fromLTRB(8, 0, 8, systemBottomInset + 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (actions.isNotEmpty) _FloatingActionRow(actions: actions),
-            if (useBottomSeekBar) ...[
-              if (actions.isNotEmpty) const Gap(6),
-              seekRow,
-            ],
-          ],
+    Widget buttonFor(ReaderToolbarButton button, {required bool onBar}) {
+      final action = actionFor(button);
+      final plain = IconButton(
+        tooltip: action.label,
+        color: action.color,
+        onPressed: action.onPressed,
+        icon: Icon(action.fallbackIcon),
+      );
+      if (onBar) return plain;
+      return AppleGlassToolbarButton(
+        id: action.id,
+        symbol: action.symbol,
+        label: action.label,
+        color: action.color,
+        onPressed: action.onPressed,
+        dark: floating ? true : null,
+        fallback: Card(
+          shape: const CircleBorder(),
+          elevation: 0,
+          color: navSurface,
+          child: plain,
         ),
       );
-    } else {
-      dock = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (useBottomSeekBar) ...[seekRow, const Gap(8)],
-          if (actions.isEmpty)
-            Gap(systemBottomInset)
-          else
+    }
+
+    final seekBar = floating
+        ? AppleGlassReaderSlider(
+            currentIndex: currentIndex,
+            pageCount: pageCount,
+            reversed: reverseSeekBar,
+            onChanged: onChanged,
+            fallback: _FloatingPageSeekBar(
+              currentIndex: currentIndex,
+              pageCount: pageCount,
+              reversed: reverseSeekBar,
+              onChanged: onChanged,
+            ),
+          )
+        : BrandPageSeekBar(
+            currentValue: currentIndex,
+            maxValue: pageCount,
+            onChanged: onChanged,
+            inverted: reverseSeekBar,
+            capsuleColor: navSurface,
+          );
+
+    Widget rowOf(int row) => SizedBox(
+      height: kReaderToolbarButtonSize,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          return Stack(
+            children: [
+              if (layout.rowHasSeekBar(row))
+                Positioned(
+                  left: layout.seekBarSpan(width).left,
+                  width: layout.seekBarSpan(width).width,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(child: seekBar),
+                ),
+              for (final MapEntry(key: slot, value: button)
+                  in layout.buttons.entries)
+                if (ReaderToolbarLayout.rowOf(slot) == row)
+                  Positioned(
+                    key: ValueKey(button),
+                    left: layout.leftOf(slot, width),
+                    top: 0,
+                    width: kReaderToolbarButtonSize,
+                    height: kReaderToolbarButtonSize,
+                    child: buttonFor(button, onBar: row == barRow),
+                  ),
+            ],
+          );
+        },
+      ),
+    );
+
+    final dock = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final row in rows)
+          if (row == barRow)
             Card(
               color: navSurface,
               elevation: 0,
@@ -508,26 +523,22 @@ class ReaderBottomDock extends ConsumerWidget {
                 padding:
                     KEdgeInsets.h16.size +
                     EdgeInsets.only(bottom: systemBottomInset),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceEvenly,
-                    children: [
-                      for (final action in actions)
-                        IconButton(
-                          icon: Icon(action.fallbackIcon),
-                          tooltip: action.label,
-                          color: action.color,
-                          onPressed: action.onPressed,
-                        ),
-                    ],
-                  ),
-                ),
+                child: rowOf(row),
               ),
+            )
+          else
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                floating ? 8 : 0,
+                0,
+                floating ? 8 : 0,
+                row != rows.last ? (floating ? 6 : 8) : 0,
+              ),
+              child: rowOf(row),
             ),
-        ],
-      );
-    }
+        if (barRow == null) Gap(systemBottomInset + (floating ? 8 : 0)),
+      ],
+    );
 
     return MeasureSize(
       onChange: (size) {
@@ -542,27 +553,6 @@ class ReaderBottomDock extends ConsumerWidget {
       child: ExcludeFocus(child: dock),
     );
   }
-}
-
-/// A button each, from edge to edge.
-class _FloatingActionRow extends StatelessWidget {
-  const _FloatingActionRow({required this.actions});
-
-  final List<AppleGlassToolbarAction> actions;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: double.infinity,
-    child: Wrap(
-      alignment: actions.length == 1
-          ? WrapAlignment.end
-          : WrapAlignment.spaceBetween,
-      children: [
-        for (final action in actions)
-          AppleGlassToolbar(dark: true, actions: [action]),
-      ],
-    ),
-  );
 }
 
 class _FloatingPageSeekBar extends StatelessWidget {

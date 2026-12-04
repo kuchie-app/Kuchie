@@ -1,3 +1,4 @@
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -7,15 +8,18 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
+import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../manga_book/presentation/reader/widgets/brand_page_seekbar.dart';
 import '../../../../../manga_book/presentation/reader/widgets/chrome/apple_glass_reader_slider.dart';
 import 'reader_toolbar_prefs.dart';
 
+const kReaderToolbarSeekBarIcon = FluentIcons.options_24_regular;
+
 /// The toolbar as the reader draws it over a page: Liquid Glass where the app
 /// uses that, the full-width bar elsewhere. With [onChanged] its buttons can be
-/// dragged anywhere on it and removed.
+/// dragged anywhere on it and removed, and its empty slots filled.
 class ReaderToolbarPreview extends StatefulWidget {
   const ReaderToolbarPreview({super.key, required this.layout, this.onChanged});
 
@@ -27,25 +31,88 @@ class ReaderToolbarPreview extends StatefulWidget {
 }
 
 class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
-  static const _size = 48.0;
+  static const _size = kReaderToolbarButtonSize;
 
   /// Room for the remove badges, which stick out of their buttons.
   static const _edge = 10.0;
-  static const _gap = 6.0;
+  static const _gap = 12.0;
 
   final _board = GlobalKey();
-  ReaderToolbarButton? _dragged;
+
+  /// The button being dragged, or [_seekBar].
+  Object? _dragged;
+  static const _seekBar = 'seekBar';
 
   /// Centre of the dragged button.
   Offset _finger = Offset.zero;
 
-  /// The toolbar if the button were dropped now.
+  /// Slots between the start of the seek bar and where it is held.
+  int _grip = 0;
+
+  /// The toolbar if what is dragged were dropped now.
   ReaderToolbarLayout? _draft;
+
+  double _width = 0;
+
+  double _topOf(int slot) =>
+      _edge + ReaderToolbarLayout.rowOf(slot) * (_size + _gap);
 
   Offset _toBoard(Offset global) =>
       (_board.currentContext!.findRenderObject()! as RenderBox).globalToLocal(
         global,
       );
+
+  int _columnAt(Offset finger) =>
+      ((finger.dx - _edge - _size / 2) /
+              ((_width - _size) / (kReaderToolbarColumns - 1)))
+          .round()
+          .clamp(0, kReaderToolbarColumns - 1);
+
+  int _slotAt(Offset finger) =>
+      (finger.dy < _edge + _size + _gap / 2 ? 0 : kReaderToolbarColumns) +
+      _columnAt(finger);
+
+  void _show(Offset finger, ReaderToolbarLayout next) {
+    if (next != (_draft ?? widget.layout)) HapticFeedback.selectionClick();
+    setState(() {
+      _finger = finger;
+      _draft = next;
+    });
+  }
+
+  void _dragTo(Offset global) {
+    final finger = _toBoard(global);
+    final slot = _slotAt(finger);
+    final layout = widget.layout;
+    if (_dragged case final ReaderToolbarButton button) {
+      _show(finger, layout.place(button, slot));
+    } else if (layout.seekBar case (:final length, start: _)) {
+      final column = (slot % kReaderToolbarColumns - _grip).clamp(
+        0,
+        kReaderToolbarColumns - length,
+      );
+      final row = ReaderToolbarLayout.rowOf(slot) * kReaderToolbarColumns;
+      _show(finger, layout.placeSeekBar(row + column, length));
+    }
+  }
+
+  void _resize(Offset global, {required bool fromStart}) {
+    final (:start, :length) = widget.layout.seekBar!;
+    final row = ReaderToolbarLayout.rowOf(start) * kReaderToolbarColumns;
+    final finger = _toBoard(global);
+    final slot = row + _columnAt(finger);
+    final last = start + length - 1;
+    final first = fromStart
+        ? slot.clamp(row, last - kReaderToolbarMinSeekBar + 1)
+        : start;
+    final end = fromStart
+        ? last
+        : slot.clamp(
+            start + kReaderToolbarMinSeekBar - 1,
+            row + kReaderToolbarColumns - 1,
+          );
+    _show(finger, widget.layout.placeSeekBar(first, end - first + 1));
+  }
 
   void _drop() {
     final draft = _draft;
@@ -54,6 +121,40 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
       _dragged = null;
       _draft = null;
     });
+  }
+
+  Future<void> _fill(int slot) async {
+    final layout = widget.layout;
+    final withSeekBar = layout.addSeekBar(slot);
+    final next = await showAppBottomSheet<ReaderToolbarLayout>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: sheet.height * .6),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              if (withSeekBar != null)
+                ListTile(
+                  leading: const Icon(kReaderToolbarSeekBarIcon),
+                  title: Text(sheet.l10n.readerToolbarSeekBar),
+                  onTap: () => Navigator.pop(sheet, withSeekBar),
+                ),
+              for (final button in ReaderToolbarButton.values)
+                if (!layout.contains(button))
+                  ListTile(
+                    leading: Icon(button.icon),
+                    title: Text(button.toLocale(sheet)),
+                    onTap: () =>
+                        Navigator.pop(sheet, layout.place(button, slot)),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (next != null && mounted) widget.onChanged?.call(next);
   }
 
   @override
@@ -67,251 +168,352 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(6, 10, 6, 16),
         child: LayoutBuilder(
-          builder: (context, constraints) => FittedBox(
-            fit: BoxFit.scaleDown,
-            child: SizedBox(
-              width: constraints.maxWidth.clamp(
-                kReaderToolbarCapacity * _size + 2 * _edge,
-                420,
+          builder: (context, constraints) {
+            final width = constraints.maxWidth.clamp(
+              kReaderToolbarColumns * (_size + 4) + 2 * _edge,
+              420.0,
+            );
+            _width = width - 2 * _edge;
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: width,
+                height: 2 * _size + _gap + _edge,
+                child: _buildBoard(context),
               ),
-              height: 2 * _size + _gap + _edge,
-              child: _buildBoard(context),
-            ),
-          ),
+            );
+          },
         ),
       ),
     ),
   );
 
-  Widget _buildBoard(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final glass = supportsAppleGlass(context);
-      final width = constraints.maxWidth - 2 * _edge;
-      final editable = widget.onChanged != null;
-      final layout = _draft ?? widget.layout;
-      const lower = _edge + _size + _gap;
-      final rowTop = glass ? _edge : lower;
-      final seekTop = glass ? lower : _edge;
+  Widget _buildBoard(BuildContext context) {
+    final glass = supportsAppleGlass(context);
+    final editable = widget.onChanged != null;
+    final layout = _draft ?? widget.layout;
+    final slide = context.reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
 
-      double slot(int index, int count) =>
-          _edge +
-          (glass
-              ? count == 1
-                    ? width - _size
-                    : index * (width - _size) / (count - 1)
-              : (index + 1) * (width - count * _size) / (count + 1) +
-                    index * _size);
-
-      Offset positionOf(ReaderToolbarButton button) => button == layout.start
-          ? Offset(_edge, seekTop)
-          : button == layout.end
-          ? Offset(_edge + width - _size, seekTop)
-          : Offset(slot(layout.row.indexOf(button), layout.row.length), rowTop);
-
-      void drag(Offset global) {
-        final button = _dragged!;
-        final finger = _toBoard(global);
-        final original = widget.layout;
-        final ReaderToolbarLayout next;
-        final onRow =
-            (finger.dy - rowTop - _size / 2).abs() <
-            (finger.dy - seekTop - _size / 2).abs();
-        if (onRow) {
-          final inRow = original.row.contains(button);
-          final count = inRow || original.row.length >= kReaderToolbarCapacity
-              ? original.row.length
-              : original.row.length + 1;
-          var nearest = 0;
-          for (var i = 1; i < count; i++) {
-            final here = (slot(i, count) + _size / 2 - finger.dx).abs();
-            final best = (slot(nearest, count) + _size / 2 - finger.dx).abs();
-            if (here < best) nearest = i;
-          }
-          next = original.move(button, ReaderToolbarPlace.row, nearest);
-        } else {
-          next = original.move(
-            button,
-            finger.dx < constraints.maxWidth / 2
-                ? ReaderToolbarPlace.start
-                : ReaderToolbarPlace.end,
-          );
-        }
-        if (next != layout) HapticFeedback.selectionClick();
-        setState(() {
-          _finger = finger;
-          _draft = next;
-        });
-      }
-
-      Widget place(ReaderToolbarButton button) {
-        final held = button == _dragged;
-        final at = held
-            ? _finger - const Offset(_size / 2, _size / 2)
-            : positionOf(button);
-        final face = IgnorePointer(
-          child: ExcludeSemantics(
-            child: _Face(button: button, glass: glass),
-          ),
-        );
-        return AnimatedPositioned(
-          key: ValueKey(button),
-          duration: held || context.reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          left: at.dx,
-          top: at.dy,
-          width: _size,
-          height: _size,
-          child: !editable
-              ? face
-              : Semantics(
-                  container: true,
-                  label: button.toLocale(context),
-                  customSemanticsActions: _moves(context, button),
-                  child: RawGestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    gestures: {
-                      // Short, yet long enough to scroll the page from here.
-                      LongPressGestureRecognizer:
-                          GestureRecognizerFactoryWithHandlers<
-                            LongPressGestureRecognizer
-                          >(
-                            () => LongPressGestureRecognizer(
-                              duration: const Duration(milliseconds: 150),
-                            ),
-                            (recognizer) => recognizer
-                              ..onLongPressStart = (details) {
-                                _dragged = button;
-                                HapticFeedback.mediumImpact();
-                                drag(details.globalPosition);
-                              }
-                              ..onLongPressMoveUpdate = ((details) =>
-                                  drag(details.globalPosition))
-                              ..onLongPressEnd = ((_) => _drop())
-                              ..onLongPressCancel = (() {
-                                if (_dragged == button) _drop();
-                              }),
-                          ),
-                    },
-                    child: face,
-                  ),
-                ),
-        );
-      }
-
-      final buttons = [?layout.start, ...layout.row, ?layout.end];
-      // The held button is drawn over the others.
-      if (_dragged case final held?) {
-        buttons
-          ..remove(held)
-          ..add(held);
-      }
-      return Stack(
-        key: _board,
-        clipBehavior: Clip.none,
-        children: [
-          if (!glass && layout.row.isNotEmpty)
-            Positioned(
-              left: 0,
-              right: 0,
-              top: rowTop,
-              height: _size,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: readerNavSurface(context.theme.colorScheme),
-                  borderRadius: BorderRadius.circular(12),
-                ),
+    Widget draggable(
+      Object what,
+      Widget child, {
+      VoidCallback? onGrab,
+    }) => RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      gestures: {
+        // Short, yet long enough to scroll the page from here.
+        LongPressGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+              () => LongPressGestureRecognizer(
+                duration: const Duration(milliseconds: 150),
               ),
+              (recognizer) => recognizer
+                ..onLongPressStart = (details) {
+                  _dragged = what;
+                  if (widget.layout.seekBar case final bar?) {
+                    _grip =
+                        _columnAt(_toBoard(details.globalPosition)) -
+                        bar.start % kReaderToolbarColumns;
+                  }
+                  HapticFeedback.mediumImpact();
+                  _dragTo(details.globalPosition);
+                }
+                ..onLongPressMoveUpdate = ((details) =>
+                    _dragTo(details.globalPosition))
+                ..onLongPressEnd = ((_) => _drop())
+                ..onLongPressCancel = (() {
+                  if (_dragged == what) _drop();
+                }),
             ),
-          AnimatedPositioned(
-            duration: context.reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            left: _edge + (layout.start == null ? 0 : _size + 4),
-            right: _edge + (layout.end == null ? 0 : _size + 4),
-            top: seekTop,
-            height: _size,
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: Center(
-                  child: glass
-                      ? AppleGlassReaderSlider(
-                          currentIndex: 2,
-                          pageCount: 12,
-                          reversed: false,
-                          shade: ReaderOverlayColors.toolbarPreviewGlass,
-                          onChanged: (_) {},
-                          fallback: const SizedBox.shrink(),
-                        )
-                      : BrandPageSeekBar(
-                          currentValue: 2,
-                          maxValue: 12,
-                          onChanged: (_) {},
-                          capsuleColor: readerNavSurface(
-                            context.theme.colorScheme,
-                          ),
-                        ),
-                ),
-              ),
-            ),
-          ),
-          for (final button in buttons) place(button),
-          if (editable && _dragged == null)
-            for (final button in buttons)
-              if (button != ReaderToolbarButton.settings)
-                Positioned(
-                  key: ValueKey(('remove', button)),
-                  left: positionOf(button).dx + _size - 22,
-                  top: positionOf(button).dy - _edge,
-                  width: 32,
-                  height: 32,
-                  child: _RemoveBadge(
-                    onTap: () =>
-                        widget.onChanged!(widget.layout.remove(button)),
-                  ),
-                ),
-        ],
+      },
+      child: child,
+    );
+
+    Widget place(int slot, ReaderToolbarButton button) {
+      final held = button == _dragged;
+      final at = held
+          ? _finger - const Offset(_size / 2, _size / 2)
+          : Offset(_edge + layout.leftOf(slot, _width), _topOf(slot));
+      final face = IgnorePointer(
+        child: ExcludeSemantics(
+          child: _Face(button: button, glass: glass),
+        ),
       );
-    },
-  );
+      return AnimatedPositioned(
+        key: ValueKey(button),
+        duration: held ? Duration.zero : slide,
+        curve: Curves.easeOutCubic,
+        left: at.dx,
+        top: at.dy,
+        width: _size,
+        height: _size,
+        child: !editable
+            ? face
+            : Semantics(
+                container: true,
+                label: button.toLocale(context),
+                customSemanticsActions: _moves(context, slot, button),
+                child: draggable(button, face),
+              ),
+      );
+    }
+
+    Widget badge(double right, int slot, ReaderToolbarLayout next, Object of) =>
+        Positioned(
+          key: ValueKey(('remove', of)),
+          left: right - 22,
+          top: _topOf(slot) - _edge,
+          width: 32,
+          height: 32,
+          child: _RemoveBadge(onTap: () => widget.onChanged!(next)),
+        );
+
+    Widget handle({required bool fromStart}) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onHorizontalDragUpdate: (details) =>
+          _resize(details.globalPosition, fromStart: fromStart),
+      onHorizontalDragEnd: (_) => _drop(),
+      onHorizontalDragCancel: _drop,
+      child: const Center(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: ReaderOverlayColors.toolbarPreviewBadge,
+            shape: StadiumBorder(),
+          ),
+          child: SizedBox(width: 6, height: 26),
+        ),
+      ),
+    );
+
+    final buttons = layout.buttons.entries.toList();
+    // The held button is drawn over the others.
+    final held = buttons.where((entry) => entry.value == _dragged).toList();
+    buttons
+      ..removeWhere((entry) => entry.value == _dragged)
+      ..addAll(held);
+    final lastRow = layout.rowIsEmpty(1) ? 0 : 1;
+    final span = layout.seekBar == null ? null : layout.seekBarSpan(_width);
+    final seekSlot = layout.seekBar?.start ?? 0;
+
+    return Stack(
+      key: _board,
+      clipBehavior: Clip.none,
+      children: [
+        if (!glass &&
+            !layout.rowIsEmpty(lastRow) &&
+            !layout.rowHasSeekBar(lastRow))
+          Positioned(
+            left: 0,
+            right: 0,
+            top: _topOf(lastRow * kReaderToolbarColumns),
+            height: _size,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: readerNavSurface(context.theme.colorScheme),
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        if (editable)
+          for (final slot in layout.freeSlots)
+            Positioned(
+              key: ValueKey(('free', slot)),
+              left: _edge + layout.leftOf(slot, _width),
+              top: _topOf(slot),
+              width: _size,
+              height: _size,
+              child: _EmptySlot(onTap: () => _fill(slot)),
+            ),
+        if (span != null)
+          AnimatedPositioned(
+            key: const ValueKey(_seekBar),
+            duration: slide,
+            curve: Curves.easeOutCubic,
+            left: _edge + span.left,
+            width: span.width,
+            top: _topOf(seekSlot),
+            height: _size,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: Center(
+                        child: glass
+                            ? AppleGlassReaderSlider(
+                                currentIndex: 2,
+                                pageCount: 12,
+                                reversed: false,
+                                shade: ReaderOverlayColors.toolbarPreviewGlass,
+                                onChanged: (_) {},
+                                fallback: const SizedBox.shrink(),
+                              )
+                            : BrandPageSeekBar(
+                                currentValue: 2,
+                                maxValue: 12,
+                                onChanged: (_) {},
+                                capsuleColor: readerNavSurface(
+                                  context.theme.colorScheme,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (editable) ...[
+                  Positioned.fill(
+                    child: Semantics(
+                      container: true,
+                      label: context.l10n.readerToolbarSeekBar,
+                      customSemanticsActions: _seekBarMoves(context),
+                      child: draggable(_seekBar, const SizedBox.expand()),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 24,
+                    child: handle(fromStart: true),
+                  ),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 24,
+                    child: handle(fromStart: false),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        for (final MapEntry(key: slot, value: button) in buttons)
+          place(slot, button),
+        if (editable && _draft == null) ...[
+          if (span != null)
+            badge(
+              _edge + span.left + span.width,
+              seekSlot,
+              layout.removeSeekBar(),
+              _seekBar,
+            ),
+          for (final MapEntry(key: slot, value: button) in buttons)
+            badge(
+              _edge + layout.leftOf(slot, _width) + _size,
+              slot,
+              layout.remove(button),
+              button,
+            ),
+        ],
+      ],
+    );
+  }
 
   /// The same moves for people who do not drag.
   Map<CustomSemanticsAction, VoidCallback> _moves(
     BuildContext context,
+    int slot,
     ReaderToolbarButton button,
-  ) {
-    final layout = widget.layout;
+  ) => _actions(
+    context,
+    slot,
+    last: slot,
+    moved: (to) => widget.layout.place(button, to),
+  );
+
+  Map<CustomSemanticsAction, VoidCallback> _seekBarMoves(BuildContext context) {
+    final (:start, :length) = widget.layout.seekBar!;
+    return _actions(
+      context,
+      start,
+      last: start + length - 1,
+      moved: (to) => widget.layout.placeSeekBar(to, length),
+    );
+  }
+
+  Map<CustomSemanticsAction, VoidCallback> _actions(
+    BuildContext context,
+    int slot, {
+    required int last,
+    required ReaderToolbarLayout Function(int slot) moved,
+  }) {
     final l10n = WidgetsLocalizations.of(context);
-    final index = layout.row.indexOf(button);
-    VoidCallback to(ReaderToolbarPlace place, [int index = 0]) =>
-        () => widget.onChanged!(layout.move(button, place, index));
     return {
-      if (index > 0)
-        CustomSemanticsAction(label: l10n.reorderItemLeft): to(
-          ReaderToolbarPlace.row,
-          index - 1,
+      for (final (label, to, possible) in [
+        (l10n.reorderItemLeft, slot - 1, slot % kReaderToolbarColumns > 0),
+        (
+          l10n.reorderItemRight,
+          slot + 1,
+          last % kReaderToolbarColumns < kReaderToolbarColumns - 1,
         ),
-      if (index >= 0 && index < layout.row.length - 1)
-        CustomSemanticsAction(label: l10n.reorderItemRight): to(
-          ReaderToolbarPlace.row,
-          index + 1,
+        (
+          l10n.reorderItemUp,
+          slot - kReaderToolbarColumns,
+          slot >= kReaderToolbarColumns,
         ),
-      if (index >= 0)
-        CustomSemanticsAction(label: l10n.reorderItemDown): to(
-          index * 2 < layout.row.length
-              ? ReaderToolbarPlace.start
-              : ReaderToolbarPlace.end,
+        (
+          l10n.reorderItemDown,
+          slot + kReaderToolbarColumns,
+          slot < kReaderToolbarColumns,
         ),
-      if (index < 0)
-        CustomSemanticsAction(label: l10n.reorderItemUp): to(
-          ReaderToolbarPlace.row,
-          button == layout.start ? 0 : layout.row.length,
-        ),
+      ])
+        if (possible && moved(to) != widget.layout)
+          CustomSemanticsAction(label: label): () =>
+              widget.onChanged!(moved(to)),
     };
   }
+}
+
+/// A dashed circle that offers what can go there.
+class _EmptySlot extends StatelessWidget {
+  const _EmptySlot({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: context.l10n.add,
+    onTap: onTap,
+    excludeSemantics: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: const CustomPaint(
+        painter: _DashedCircle(),
+        child: Icon(
+          Icons.add_rounded,
+          size: 22,
+          color: ReaderOverlayColors.toolbarPreviewGlass,
+        ),
+      ),
+    ),
+  );
+}
+
+class _DashedCircle extends CustomPainter {
+  const _DashedCircle();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const dashes = 16;
+    const turn = 2 * 3.1415926535 / dashes;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = ReaderOverlayColors.toolbarPreviewGlass;
+    final circle = (Offset.zero & size).deflate(4);
+    for (var i = 0; i < dashes; i++) {
+      canvas.drawArc(circle, i * turn, turn * .55, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedCircle oldDelegate) => false;
 }
 
 class _Face extends StatelessWidget {
