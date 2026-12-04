@@ -66,36 +66,87 @@ class TopTabs extends ConsumerWidget {
       selectedColor: context.colorScheme.primary,
       fallback: PreferredSize(
         preferredSize: const Size.fromHeight(48),
+        // One pill like the glass control, the selected tab filled.
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (index, tab) in tabs.indexed)
-                Semantics(
-                  selected: index == selectedIndex,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      foregroundColor: index == selectedIndex
-                          ? context.colorScheme.primary
-                          : context.colorScheme.onSurfaceVariant,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: context.colorScheme.surfaceContainerHigh,
+              shape: const StadiumBorder(),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (index, tab) in tabs.indexed)
+                    Semantics(
+                      selected: index == selectedIndex,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: const StadiumBorder(),
+                          backgroundColor: index == selectedIndex
+                              ? context.colorScheme.primary.withValues(
+                                  alpha: 0.16,
+                                )
+                              : null,
+                          foregroundColor: index == selectedIndex
+                              ? context.colorScheme.primary
+                              : context.colorScheme.onSurfaceVariant,
+                        ),
+                        onPressed: () => onSelected(index),
+                        child: _label(
+                          tab,
+                          iconsOnly ? null : labels[index],
+                          downloadsPaused,
+                          extensionUpdates,
+                        ),
+                      ),
                     ),
-                    onPressed: () => onSelected(index),
-                    child: badgedNavIcon(
-                      iconsOnly ? Icon(tab.icon) : Text(labels[index]),
-                      tab,
-                      downloadsPaused,
-                      extensionUpdates,
-                    ),
-                  ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A tab's icon, or its label with any badge after it rather than over the
+/// text.
+Widget _label(
+  NavigationBarData tab,
+  String? label,
+  bool downloadsPaused,
+  int extensionUpdates,
+) {
+  if (label == null) {
+    return badgedNavIcon(
+      Icon(tab.icon),
+      tab,
+      downloadsPaused,
+      extensionUpdates,
+    );
+  }
+  final badge = badgedNavIcon(
+    const SizedBox.shrink(),
+    tab,
+    downloadsPaused,
+    extensionUpdates,
+  );
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(label),
+      if (badge is Badge) ...[
+        const SizedBox(width: 6),
+        Badge(label: badge.label),
+      ],
+    ],
+  );
 }
 
 /// The shell's tabs above the page on an iPad, where wide screens otherwise

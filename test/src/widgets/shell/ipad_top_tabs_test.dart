@@ -12,7 +12,12 @@ import 'package:kuchie/src/widgets/shell/top_tabs.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _pump(WidgetTester tester, Size size, Widget home) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Size size,
+  Widget home, {
+  int extensionUpdates = 0,
+}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -23,7 +28,9 @@ Future<void> _pump(WidgetTester tester, Size size, Widget home) async {
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         downloadsPausedBadgeProvider.overrideWith((ref) => false),
-        extensionUpdateBadgeCountProvider.overrideWith((ref) async => 0),
+        extensionUpdateBadgeCountProvider.overrideWith(
+          (ref) async => extensionUpdates,
+        ),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -102,5 +109,18 @@ void main() {
       expect(picked.last, branch, reason: label);
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a badge sits after its label, not over it', (tester) async {
+    await _pump(
+      tester,
+      iPad,
+      Scaffold(body: WideTopTabs(selectedBranch: 0, onSelected: (_) {})),
+      extensionUpdates: 3,
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(WideTopTabs)))!;
+    final label = tester.getRect(find.text(l10n.browse));
+    final badge = tester.getRect(find.text('3'));
+    expect(badge.left, greaterThanOrEqualTo(label.right));
   });
 }
