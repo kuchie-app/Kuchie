@@ -199,10 +199,20 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
           alpha: CGFloat((color >> 24) & 255) / 255
         )
       }
+      let enabled = action["enabled"] as? Bool == true
+      // UIKit greys out a disabled button's glass; a shaded one keeps its colour and dims its icon.
+      let keepsColour = shade != nil && !joined
+      if keepsColour && !enabled {
+        style.baseForegroundColor = .white.withAlphaComponent(0.35)
+      }
       if button.configuration != style { button.configuration = style }
       button.contentHorizontalAlignment =
         action["alignTitleLeading"] as? Bool == true ? .leading : .center
-      button.isEnabled = action["enabled"] as? Bool == true
+      button.isEnabled = enabled || keepsColour
+      if keepsColour {
+        button.isUserInteractionEnabled = enabled
+        button.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
+      }
       button.accessibilityLabel = action["label"] as? String
       button.accessibilityValue = action["accessibilityValue"] as? String
       let id = ids[index]
