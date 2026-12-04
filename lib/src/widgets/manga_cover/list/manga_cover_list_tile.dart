@@ -180,7 +180,10 @@ class _MangaCoverListTileState extends State<MangaCoverListTile> {
                       : null,
                   child: ClipRRect(
                     borderRadius: KBorderRadius.r8.radius,
-                    child: _cover(context),
+                    child: ColoredBox(
+                      color: Theme.of(context).colorScheme.surfaceContainer,
+                      child: _cover(context),
+                    ),
                   ),
                 ),
               ),
@@ -201,7 +204,8 @@ class _MangaCoverListTileState extends State<MangaCoverListTile> {
               if (widget.showBadges && widget.manga != null)
                 MangaBadgesRow(
                   manga: widget.manga!,
-                  showCountBadges: widget.showCountBadges),
+                  showCountBadges: widget.showCountBadges,
+                ),
               if (widget.onContinueReading != null)
                 Padding(
                   padding: KEdgeInsets.h8.size,

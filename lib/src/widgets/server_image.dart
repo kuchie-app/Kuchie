@@ -232,6 +232,19 @@ class ServerImage extends HookConsumerWidget {
     return TextureLimitedImageProvider(capped);
   }
 
+  /// Takes the room the image would, so a row without one stays in line.
+  Widget _noImage(BuildContext context) {
+    final box = size;
+    final icon = Icon(
+      FluentIcons.image_off_24_regular,
+      size: box == null ? null : math.min(24, box.shortestSide),
+      color: context.theme.colorScheme.onSurfaceVariant,
+    );
+    return box != null && box.isFinite
+        ? SizedBox.fromSize(size: box, child: icon)
+        : icon;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final key = useState(UniqueKey());
@@ -292,13 +305,8 @@ class ServerImage extends HookConsumerWidget {
           fit: fit ?? BoxFit.cover,
           frameBuilder: (ctx, child, frame, wasSync) =>
               frame != null ? child : const CenterKuchieShimmerIndicator(),
-          errorBuilder: (ctx, error, stack) => AppUtils.wrapOn(
-            wrapper,
-            Icon(
-              FluentIcons.image_off_24_regular,
-              color: ctx.theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          errorBuilder: (ctx, error, stack) =>
+              AppUtils.wrapOn(wrapper, _noImage(ctx)),
         ),
       );
     }
@@ -347,26 +355,15 @@ class ServerImage extends HookConsumerWidget {
           height: size?.height,
           width: size?.width,
           fit: fit ?? BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => AppUtils.wrapOn(
-            wrapper,
-            Icon(
-              FluentIcons.image_off_24_regular,
-              color: context.theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          errorBuilder: (context, error, stackTrace) =>
+              AppUtils.wrapOn(wrapper, _noImage(context)),
         ),
       );
     }
 
     // An empty image path hits the origin's WebUI HTML instead of an image.
     if (imageUrl.isEmpty) {
-      return AppUtils.wrapOn(
-        wrapper,
-        Icon(
-          FluentIcons.image_off_24_regular,
-          color: context.theme.colorScheme.onSurfaceVariant,
-        ),
-      );
+      return AppUtils.wrapOn(wrapper, _noImage(context));
     }
 
     final authType = ref.watch(authTypeKeyProvider);
@@ -584,13 +581,7 @@ class ServerImage extends HookConsumerWidget {
           ),
         );
       } else {
-        return AppUtils.wrapOn(
-          wrapper,
-          Icon(
-            FluentIcons.image_off_24_regular,
-            color: context.theme.colorScheme.onSurfaceVariant,
-          ),
-        );
+        return AppUtils.wrapOn(wrapper, _noImage(context));
       }
     }
 

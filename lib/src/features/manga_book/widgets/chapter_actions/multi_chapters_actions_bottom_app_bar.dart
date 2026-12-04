@@ -159,13 +159,16 @@ class MultiChaptersActionsBottomAppBar extends HookConsumerWidget {
     ];
     if (supportsAppleGlass(context)) {
       final colors = context.colorScheme;
-      final view = View.of(context);
-      final safeBottom = view.viewPadding.bottom / view.devicePixelRatio;
       const radius = BorderRadius.all(
         Radius.circular(AppleGlassSurface.radius),
       );
       return Padding(
-        padding: EdgeInsets.fromLTRB(8, 8, 8, safeBottom + 8),
+        padding: EdgeInsets.fromLTRB(
+          8,
+          8,
+          8,
+          8 + appleGlassBottomInset(context),
+        ),
         child: AppleGlassSurface(
           child: Material(
             type: MaterialType.transparency,

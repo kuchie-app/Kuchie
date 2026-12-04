@@ -93,27 +93,18 @@ class AppleGlassScope extends InheritedWidget {
       available != oldWidget.available || capability != oldWidget.capability;
 }
 
-/// Positions a nested page action above the floating shell tab bar.
-class AppleGlassDockClearance extends StatelessWidget {
-  const AppleGlassDockClearance({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!supportsAppleGlass(context)) return child;
-    final dock = context
-        .dependOnInheritedWidgetOfExactType<AppleGlassDockScope>();
-    if (dock == null || MediaQuery.viewInsetsOf(context).bottom > 0) {
-      return child;
-    }
-    return Padding(
-      padding: EdgeInsets.only(bottom: dock.height),
-      child: child,
-    );
-  }
+/// The room a glass bar at the bottom of a page leaves below itself: the
+/// floating tab bar on a tab, the system's own inset on a page without one.
+double appleGlassBottomInset(BuildContext context) {
+  final dock = context
+      .dependOnInheritedWidgetOfExactType<AppleGlassDockScope>();
+  if (dock != null) return dock.height;
+  // Shell and bottom sheet MediaQuery insets are zeroed.
+  final view = View.of(context);
+  return view.viewPadding.bottom / view.devicePixelRatio;
 }
 
+/// Present on pages the floating shell tab bar lies over.
 class AppleGlassDockScope extends InheritedWidget {
   const AppleGlassDockScope({
     super.key,

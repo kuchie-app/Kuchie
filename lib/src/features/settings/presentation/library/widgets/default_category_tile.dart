@@ -33,12 +33,9 @@ class DefaultCategoryTile extends ConsumerWidget {
         ref.watch(libraryDefaultCategoryProvider) ??
         DBKeys.libraryDefaultCategory.initial;
     final specialCategoryId = ref.watch(settledDefaultCategoryIdProvider);
-    final match = categories.where((c) => c.id == defaultCategory);
-    final label = defaultCategory == 0
-        ? context.l10n.defaultCategory
-        : defaultCategory == -1 || match.isEmpty
-        ? context.l10n.alwaysAsk
-        : match.first.name;
+    String nameOf(int id) =>
+        categories.where((c) => c.id == id).firstOrNull?.name ??
+        (id == 0 ? 'Default' : context.l10n.alwaysAsk);
     final assignable = categories.where(
       (c) => c.id != specialCategoryId && c.id != 0,
     );
@@ -47,7 +44,7 @@ class DefaultCategoryTile extends ConsumerWidget {
           ? null
           : Icon(icon, color: context.theme.colorScheme.onSurfaceVariant),
       title: Text(context.l10n.defaultCategoryOnAdd),
-      subtitle: Text(label),
+      subtitle: Text(nameOf(defaultCategory)),
       trailing: icon == null
           ? null
           : const Icon(FluentIcons.chevron_right_24_regular),
@@ -59,11 +56,7 @@ class DefaultCategoryTile extends ConsumerWidget {
                 title: context.l10n.defaultCategoryOnAdd,
                 optionList: [-1, 0, ...assignable.map((c) => c.id)],
                 value: defaultCategory,
-                getOptionTitle: (v) => v == 0
-                    ? context.l10n.defaultCategory
-                    : v == -1
-                    ? context.l10n.alwaysAsk
-                    : categories.firstWhere((c) => c.id == v).name,
+                getOptionTitle: nameOf,
                 onChange: (v) {
                   ref.read(libraryDefaultCategoryProvider.notifier).update(v);
                   Navigator.pop(context);

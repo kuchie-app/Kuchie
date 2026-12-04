@@ -605,7 +605,8 @@ class _SelectionBar extends StatelessWidget {
           icon: const Icon(Icons.remove_done_rounded),
           onPressed: onMarkUnread,
         ),
-        DownloadPresetsMenu(onSelected: onDownloadToServer),
+        if (onDownloadToServer != null)
+          DownloadPresetsMenu(onSelected: onDownloadToServer),
         AppleGlassPopupButton<VoidCallback>(
           tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
           icon: const Icon(FluentIcons.more_vertical_24_regular),
@@ -613,19 +614,21 @@ class _SelectionBar extends StatelessWidget {
           itemBuilder: (context) => [
             _moreItem(
               FluentIcons.select_all_on_24_regular,
-              'Select all',
+              context.l10n.selectAll,
               onSelectAll,
             ),
-            _moreItem(
-              FluentIcons.arrow_circle_down_24_regular,
-              'Keep on device',
-              onKeepOffline,
-            ),
-            _moreItem(
-              FluentIcons.arrow_swap_24_regular,
-              context.l10n.bulkMigrationTitle,
-              onMigrate,
-            ),
+            if (onKeepOffline != null)
+              _moreItem(
+                FluentIcons.arrow_circle_down_24_regular,
+                'Keep on device',
+                onKeepOffline,
+              ),
+            if (onMigrate != null)
+              _moreItem(
+                FluentIcons.arrow_swap_24_regular,
+                context.l10n.bulkMigrationTitle,
+                onMigrate,
+              ),
           ],
           popUpAnimationStyle: context.motionStyle,
         ),

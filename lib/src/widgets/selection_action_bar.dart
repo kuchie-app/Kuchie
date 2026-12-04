@@ -47,13 +47,14 @@ class SelectionActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final view = View.of(context);
-    final bottomInset = clearsSystemNav
-        ? view.viewPadding.bottom / view.devicePixelRatio
-        : 0.0;
     if (supportsAppleGlass(context)) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(12, 6, 12, 6 + bottomInset),
+        padding: EdgeInsets.fromLTRB(
+          12,
+          6,
+          12,
+          8 + appleGlassBottomInset(context),
+        ),
         child: AppleGlassSurface(
           child: Material(
             type: MaterialType.transparency,
@@ -79,6 +80,10 @@ class SelectionActionBar extends StatelessWidget {
         ),
       );
     }
+    final view = View.of(context);
+    final bottomInset = clearsSystemNav
+        ? view.viewPadding.bottom / view.devicePixelRatio
+        : 0.0;
     return Padding(
       padding: KEdgeInsets.a8.size.add(EdgeInsets.only(bottom: bottomInset)),
       child: Card(
