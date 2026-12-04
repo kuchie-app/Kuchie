@@ -23,10 +23,17 @@ class RefreshChaptersFromSource extends _$RefreshChaptersFromSource
 }
 
 class RefreshChaptersFromSourceTile extends HookConsumerWidget {
-  const RefreshChaptersFromSourceTile({super.key});
+  const RefreshChaptersFromSourceTile({super.key, this.icon});
+
+  /// For pages whose rows carry icons (the Local collection's).
+  final IconData? icon;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CompactSwitchListTile(
+      secondary: icon == null
+          ? null
+          : Icon(icon, color: context.theme.colorScheme.onSurfaceVariant),
       controlAffinity: ListTileControlAffinity.trailing,
       title: Text(context.l10n.refreshChaptersFromSource),
       subtitle: Text(context.l10n.refreshChaptersFromSourceSubtitle),

@@ -24,7 +24,6 @@ import 'widgets/download_island/download_island_preference.dart';
 import 'widgets/download_island/download_island_settings_tile.dart';
 import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
-import 'widgets/items_per_row/items_per_row_slider.dart';
 import 'widgets/liquid_glass/liquid_glass_tile.dart';
 
 class AppearanceScreen extends ConsumerWidget {
@@ -106,14 +105,6 @@ class AppearanceScreen extends ConsumerWidget {
                     SettingsHighlightTarget(
                       id: 'mangaGridSize',
                       child: GridCoverWidthSlider(),
-                    ),
-                    SettingsHighlightTarget(
-                      id: 'itemsPerRowPortrait',
-                      child: ItemsPerRowSlider(landscape: false),
-                    ),
-                    SettingsHighlightTarget(
-                      id: 'itemsPerRowLandscape',
-                      child: ItemsPerRowSlider(landscape: true),
                     ),
                   ],
                 ),

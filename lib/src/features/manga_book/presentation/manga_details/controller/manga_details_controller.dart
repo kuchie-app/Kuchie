@@ -161,9 +161,11 @@ class MangaChapterList extends _$MangaChapterList {
       final chapters = await repo.getStoredChapterList(mangaId);
       if (ref.mounted) ref.keepAlive();
       // Saved on an earlier visit: shown now, checked with the source behind
-      // it, as Server mode does with its stored chapters.
+      // it, as Server mode does with its stored chapters, unless Library →
+      // Automatic refresh is off; pulling down still checks.
       if (repo is LocalMangaBookRepository &&
-          repo.showsSavedChapters(mangaId)) {
+          repo.showsSavedChapters(mangaId) &&
+          ref.read(refreshChaptersFromSourceProvider).ifNull(true)) {
         unawaited(Future.microtask(_checkSavedListing));
       }
       return chapters;

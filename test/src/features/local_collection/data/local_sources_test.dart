@@ -113,7 +113,17 @@ void main() {
 
   tearDown(() async {
     client.close();
-    await root.delete(recursive: true);
+    // Chapter lists are saved for the next visit without holding up the
+    // listing; one may still be landing in the folder.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await root.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt == 10) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
   });
 
   test('updates use saved locators and isolate a failed title', () async {
@@ -197,6 +207,32 @@ void main() {
       expect(await check(), isEmpty);
     },
   );
+
+  test('a skipped title makes no request in an update check', () async {
+    final index = await sources.addRepository(Uri.parse('$host/index.json'));
+    final source = await sources.install(index.packages.single);
+    final manga = (await sources.browse(source.id)).first;
+    final books = [
+      LocalSeries(
+        id: localSourceSeriesId(source, manga.id),
+        title: manga.title,
+        chapters: const [],
+        source: sources.seriesReference(manga),
+      ),
+    ];
+    requests.clear();
+    final result = await loadLocalUpdates(
+      sources,
+      books,
+      skip: (_) async => true,
+    );
+    expect(result.items, isEmpty);
+    expect(result.failed, 0);
+    expect(
+      requests.map((request) => request.url.path),
+      isNot(contains('/chapters.json')),
+    );
+  });
 
   test(
     'installs a Keiyoushi APK, reopens its sources, and preserves page headers',

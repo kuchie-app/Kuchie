@@ -8,6 +8,7 @@ import '../../manga_book/domain/updates/updates_filter.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_library_bridge.dart';
+import 'local_preferences.dart';
 import 'local_updates.dart';
 
 /// Updates in Local mode: new chapters the library's sources list, in the
@@ -63,7 +64,21 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     });
     try {
       final services = await ref.read(localCollectionServicesProvider.future);
-      final library = await services.catalog.list();
+      final preferences = LocalPreferences.instance;
+      await preferences.load();
+      final excluded = preferences.updateExcludedCategories.value;
+      final skipNotStarted = preferences.skipUpdatingNotStarted.value;
+      final skipUnread = preferences.skipUpdatingUnread.value;
+      final library = [
+        for (final book in await services.catalog.list())
+          // A title in a left-out category stays out, as in Mihon.
+          if (!book.categories.any(excluded.contains)) book,
+      ];
+      Future<Set<String>> readChapters(String seriesId) async => {
+        for (final MapEntry(:key, :value)
+            in (await services.catalog.chapterMarks(seriesId)).entries)
+          if (value.read) key,
+      };
       final covers = {
         for (final book in library)
           book.id: localSeriesCoverUrl(book, services.catalog.keptCover),
@@ -92,12 +107,19 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
             failed: state.failed,
           );
         },
-        readChapters: (seriesId) async => {
-          for (final MapEntry(:key, :value)
-              in (await services.catalog.chapterMarks(seriesId)).entries)
-            if (value.read) key,
-        },
+        readChapters: readChapters,
         stopped: () => stopped,
+        skip: !skipNotStarted && !skipUnread
+            ? null
+            : (book) async {
+                final read = await readChapters(book.id);
+                if (skipNotStarted && read.isEmpty) return true;
+                if (!skipUnread) return false;
+                // The chapters the last check listed; a title never checked
+                // has nothing known to be unread yet.
+                final known = await _baseline.read(book.id);
+                return known != null && known.any((id) => !read.contains(id));
+              },
       );
       final all = <ChapterWithMangaDto>[
         for (final update in result.items)

@@ -15,6 +15,7 @@ import '../../../features/manga_book/domain/manga/manga_model.dart';
 import '../../../features/offline/data/offline_download_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/language_flag.dart';
+import '../../../utils/motion/reduce_motion.dart';
 import '../../server_image.dart';
 import '../providers/manga_cover_providers.dart';
 
@@ -476,8 +477,9 @@ class _SourceIcon extends StatelessWidget {
             size: Size.square(size),
             // Contain non-square extension icons so the full glyph remains visible.
             fit: BoxFit.contain,
-            progressIndicatorBuilder: (_, _, _) =>
-                Center(child: Icon(FluentIcons.puzzle_piece_24_regular, size: size)),
+            progressIndicatorBuilder: (_, _, _) => Center(
+              child: Icon(FluentIcons.puzzle_piece_24_regular, size: size),
+            ),
           ),
         ),
       ),
@@ -513,6 +515,48 @@ class MangaBadge extends StatelessWidget {
             ? _textSegment(text!, color, textColor)
             : _iconSegment(icon!, color, textColor, height),
       ],
+    );
+  }
+}
+
+/// The cover's count strip with sample numbers, so badge settings show
+/// exactly what the library covers will carry in their top-left corner.
+class MangaBadgePreview extends StatelessWidget {
+  const MangaBadgePreview({
+    super.key,
+    required this.unread,
+    required this.downloaded,
+    this.unreadAsDot = false,
+  });
+
+  final bool unread;
+  final bool downloaded;
+  final bool unreadAsDot;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.theme.colorScheme;
+    final height = _stripHeight(context);
+    final segments = <_Segment>[
+      if (unread)
+        unreadAsDot
+            ? _plainSegment(scheme.primary, height)
+            : _textSegment('3', scheme.primary, scheme.onPrimary),
+      if (downloaded) _textSegment('5', scheme.tertiary, scheme.onTertiary),
+    ];
+    return ExcludeSemantics(
+      child: AnimatedSize(
+        duration: context.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
+        child: segments.isEmpty
+            ? SizedBox(height: height)
+            : _BadgeStrip(
+                segments: segments,
+                side: BadgeSide.left,
+                height: height,
+              ),
+      ),
     );
   }
 }

@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../constants/app_distribution.dart';
 import '../../../constants/app_theme.dart';
+import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../routes/router_config.dart';
@@ -21,6 +22,7 @@ import '../../../utils/platform/platform_runtime.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
 import '../../app_icon/data/apple_app_icon.dart';
+import '../../library/presentation/library/controller/library_controller.dart';
 import '../../notifications/controller/notification_settings_providers.dart';
 import '../controller/server_controller.dart';
 import '../data/backup/backup_settings_repository.dart';
@@ -170,23 +172,6 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
-    id: 'itemsPerRowPortrait',
-    title: (l) => l.itemsPerRowPortrait,
-    breadcrumb: (l) => '${l.appearance} › ${l.coverGrid}',
-    open: (c) =>
-        const AppearanceSettingsRoute(highlight: 'itemsPerRowPortrait').push(c),
-    visible: (_, _) => true,
-  ),
-  SettingsSearchEntry(
-    id: 'itemsPerRowLandscape',
-    title: (l) => l.itemsPerRowLandscape,
-    breadcrumb: (l) => '${l.appearance} › ${l.coverGrid}',
-    open: (c) => const AppearanceSettingsRoute(
-      highlight: 'itemsPerRowLandscape',
-    ).push(c),
-    visible: (_, _) => true,
-  ),
-  SettingsSearchEntry(
     id: 'dateFormat',
     title: (l) => l.dateFormat,
     breadcrumb: (l) => '${l.appearance} › ${l.dates}',
@@ -271,6 +256,31 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
     visible: (ref, _) => _serverReachable(ref),
   ),
   SettingsSearchEntry(
+    id: 'libraryDisplayMode',
+    title: (l) => l.displayMode,
+    breadcrumb: (l) => '${l.library} › ${l.display}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'libraryDisplayMode').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'itemsPerRow',
+    title: (l) => l.itemsPerRow,
+    breadcrumb: (l) => '${l.library} › ${l.display}',
+    open: (c) => const LibrarySettingsRoute(highlight: 'itemsPerRow').push(c),
+    visible: (ref, _) =>
+        (ref.watch(libraryDisplayModeProvider) ??
+                DBKeys.libraryDisplayMode.initial)
+            .isGrid,
+  ),
+  SettingsSearchEntry(
+    id: 'libraryBadges',
+    title: (l) => l.badges,
+    breadcrumb: (l) => '${l.library} › ${l.display}',
+    open: (c) => const LibrarySettingsRoute(highlight: 'libraryBadges').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'defaultCategory',
     title: (l) => l.defaultCategoryOnAdd,
     breadcrumb: (l) => '${l.library} › ${l.categories}',
@@ -291,7 +301,7 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
     id: 'refreshChaptersFromSource',
     title: (l) => l.refreshChaptersFromSource,
     subtitle: (l) => l.refreshChaptersFromSourceSubtitle,
-    breadcrumb: (l) => '${l.library} › ${l.settingsSectionBehavior}',
+    breadcrumb: (l) => '${l.library} › ${l.globalUpdate}',
     open: (c) => const LibrarySettingsRoute(
       highlight: 'refreshChaptersFromSource',
     ).push(c),

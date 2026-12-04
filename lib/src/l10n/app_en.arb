@@ -1410,8 +1410,8 @@
   "showContentInCutoutArea": "Show content in cutout area",
   "showPageNumber": "Show page number",
   "showVerticalSeekbarInLandscape": "Show vertical seekbar in landscape",
-  "refreshChaptersFromSource": "Refresh chapters from source",
-  "refreshChaptersFromSourceSubtitle": "Check the source for new chapters when opening an entry.",
+  "refreshChaptersFromSource": "Automatic refresh",
+  "refreshChaptersFromSourceSubtitle": "Check for new chapters when opening a title.",
   "automaticallyRefreshMetadata": "Automatically refresh metadata",
   "automaticallyRefreshMetadataSubtitle": "Check for new cover and details when updating library",
   "backup": "Backup and restore",
@@ -2134,13 +2134,19 @@
   "mangaGridSize": "Manga grid size",
   "coverGrid": "Cover grid",
   "@coverGrid": {
-    "description": "Appearance heading over cover size and items per row"
+    "description": "Appearance heading over the cover size"
   },
-  "itemsPerRowPortrait": "Items per row (portrait)",
-  "itemsPerRowLandscape": "Items per row (landscape)",
+  "itemsPerRow": "Items per row",
+  "excludedCategories": "Excluded categories",
+  "portrait": "Portrait",
+  "landscape": "Landscape",
+  "increase": "Increase",
+  "decrease": "Decrease",
+  "badgeUnreadSubtitle": "Chapters left to read",
+  "badgeDownloadedSubtitle": "Chapters downloaded",
   "itemsPerRowAuto": "Auto",
   "@itemsPerRowAuto": {
-    "description": "Items per row slider at 0: fit by cover size"
+    "description": "Items per row stepper at 0: fit by cover size"
   },
   "dates": "Dates",
   "@dates": {

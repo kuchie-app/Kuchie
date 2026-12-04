@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pub_semver/pub_semver.dart';
 
+import '../../../constants/db_keys.dart';
 import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../global_providers/package_info.dart';
@@ -18,6 +19,7 @@ import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
+import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/kuchie_logo.dart';
 import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -25,9 +27,15 @@ import '../../about/data/about_repository.dart';
 import '../../about/presentation/about/widget/app_update_dialog.dart';
 import '../../browse_center/presentation/extension/controller/extension_controller.dart';
 import '../../browse_center/presentation/source/controller/source_controller.dart';
+import '../../library/domain/category/category_model.dart';
+import '../../library/presentation/category/controller/edit_category_controller.dart';
+import '../../library/presentation/library/controller/library_controller.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
+import '../../settings/presentation/library/widgets/default_category_tile.dart';
+import '../../settings/presentation/library/widgets/library_display/library_display_settings.dart';
+import '../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
 import '../../settings/presentation/library/widgets/series_page/series_page_settings.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../storage/data/app_storage.dart';
@@ -105,15 +113,22 @@ void openLocalBrowseSettings(
   LocalCollectionServices services,
 ) => _push(context, _LocalBrowseSettings(services: services));
 
-class _LocalLibrarySettings extends StatelessWidget {
+class _LocalLibrarySettings extends ConsumerWidget {
   const _LocalLibrarySettings({required this.onEditCategories});
 
   final VoidCallback onEditCategories;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final preferences = LocalPreferences.instance;
     unawaited(preferences.load());
+    final mode =
+        ref.watch(libraryDisplayModeProvider) ??
+        DBKeys.libraryDisplayMode.initial;
+    // Unset follows the library's own default: the glass tab bar shows
+    // counts beside each name.
+    final showCounts =
+        ref.watch(categoryNumberOfItemsProvider) ?? supportsAppleGlass(context);
     return SettingsListPage(
       title: context.l10n.library,
       children: [
@@ -126,123 +141,154 @@ class _LocalLibrarySettings extends StatelessWidget {
               trailing: _chevron,
               onTap: onEditCategories,
             ),
-            ValueListenableBuilder<bool>(
-              valueListenable: preferences.categoryCounts,
-              builder: (context, value, _) => SettingsGroupRow(
-                icon: FluentIcons.number_symbol_24_regular,
-                title: localText(
-                  context,
-                  'Show number of items',
-                  'Tampilkan jumlah item',
-                ),
-                trailing: CompactSwitch(
-                  value: value,
-                  onChanged: preferences.setCategoryCounts,
-                ),
-                onTap: () => preferences.setCategoryCounts(!value),
+            const DefaultCategoryTile(icon: FluentIcons.radio_button_24_filled),
+            // The library screen reads these, in Local as in Server mode.
+            SettingsGroupRow(
+              icon: FluentIcons.number_symbol_24_regular,
+              title: context.l10n.categoryNumberOfItems,
+              trailing: CompactSwitch(
+                value: showCounts,
+                onChanged: ref
+                    .read(categoryNumberOfItemsProvider.notifier)
+                    .update,
               ),
+              onTap: () => ref
+                  .read(categoryNumberOfItemsProvider.notifier)
+                  .update(!showCounts),
             ),
           ],
         ),
-        SettingsGroupHeading(label: localText(context, 'Display', 'Tampilan')),
+        SettingsGroupHeading(label: context.l10n.display),
+        SettingsGroupCard(children: libraryDisplayTiles(mode, icons: true)),
+        SettingsGroupHeading(label: localText(context, 'Update', 'Pembaruan')),
         ListenableBuilder(
-          listenable: preferences.library,
+          listenable: preferences.updates,
           builder: (context, _) => SettingsGroupCard(
             children: [
-              SettingsGroupRow(
-                icon: FluentIcons.apps_list_24_regular,
-                title: localText(context, 'Display mode', 'Mode tampilan'),
-                subtitle: preferences.display.value == LocalLibraryDisplay.grid
-                    ? localText(context, 'Grid', 'Grid')
-                    : localText(context, 'List', 'Daftar'),
-                trailing: _chevron,
-                onTap: () => preferences.setDisplay(
-                  preferences.display.value == LocalLibraryDisplay.grid
-                      ? LocalLibraryDisplay.list
-                      : LocalLibraryDisplay.grid,
-                ),
-              ),
-              Builder(
-                builder: (context) {
-                  final columns = preferences.gridColumns.value;
-                  final choices = LocalPreferences.gridColumnChoices;
-                  return SettingsGroupRow(
-                    icon: FluentIcons.grid_24_regular,
-                    title: localText(
-                      context,
-                      'Items per row',
-                      'Item per baris',
-                    ),
-                    // A stepper, as in Tachimanga.
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: localText(context, 'Fewer', 'Lebih sedikit'),
-                          icon: const Icon(Icons.remove_circle),
-                          onPressed: columns > choices.first
-                              ? () => preferences.setGridColumns(columns - 1)
-                              : null,
-                        ),
-                        Text('$columns'),
-                        IconButton(
-                          tooltip: localText(context, 'More', 'Lebih banyak'),
-                          icon: const Icon(Icons.add_circle),
-                          onPressed: columns < choices.last
-                              ? () => preferences.setGridColumns(columns + 1)
-                              : null,
-                        ),
-                      ],
-                    ),
-                    onTap: () {},
-                  );
-                },
-              ),
-              SettingsGroupRow(
-                icon: FluentIcons.number_circle_1_24_regular,
-                title: localText(
-                  context,
-                  'Unread badges',
-                  'Lencana belum dibaca',
-                ),
-                subtitle: localText(
-                  context,
-                  'Show the number of unread chapters on covers',
-                  'Tampilkan jumlah chapter belum dibaca di cover',
-                ),
-                trailing: CompactSwitch(
-                  value: preferences.unreadBadges.value,
-                  onChanged: preferences.setUnreadBadges,
-                ),
-                onTap: () => preferences.setUnreadBadges(
-                  !preferences.unreadBadges.value,
-                ),
-              ),
-              SettingsGroupRow(
-                icon: FluentIcons.arrow_download_24_regular,
-                title: localText(
-                  context,
-                  'Downloaded badges',
-                  'Lencana terunduh',
-                ),
-                subtitle: localText(
-                  context,
-                  'Show how many chapters are saved on this iPhone',
-                  'Tampilkan jumlah chapter tersimpan di iPhone ini',
-                ),
-                trailing: CompactSwitch(
-                  value: preferences.downloadedBadges.value,
-                  onChanged: preferences.setDownloadedBadges,
-                ),
-                onTap: () => preferences.setDownloadedBadges(
-                  !preferences.downloadedBadges.value,
-                ),
+              _LocalSkipUpdatingRow(preferences: preferences),
+              _LocalExcludedCategoriesRow(preferences: preferences),
+              const RefreshChaptersFromSourceTile(
+                icon: FluentIcons.arrow_clockwise_24_regular,
               ),
             ],
           ),
         ),
         const SeriesPageSettings(),
       ],
+    );
+  }
+}
+
+/// Which titles a Local update check leaves out. Local titles carry no
+/// publishing status, so "completed" is not offered here.
+class _LocalSkipUpdatingRow extends StatelessWidget {
+  const _LocalSkipUpdatingRow({required this.preferences});
+
+  final LocalPreferences preferences;
+
+  @override
+  Widget build(BuildContext context) {
+    final skipped = [
+      if (preferences.skipUpdatingUnread.value) context.l10n.withUnreadChapter,
+      if (preferences.skipUpdatingNotStarted.value)
+        context.l10n.thatHaventBeenStarted,
+    ];
+    return SettingsGroupRow(
+      icon: FluentIcons.filter_24_regular,
+      title: context.l10n.skipUpdatingEntries,
+      subtitle: skipped.isEmpty ? context.l10n.none : skipped.join(', '),
+      trailing: _chevron,
+      onTap: () => showAppBottomSheet<void>(
+        context: context,
+        builder: (sheet) => ListenableBuilder(
+          listenable: preferences.updates,
+          builder: (sheet, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppSheetHeader(title: sheet.l10n.skipUpdatingEntries),
+              CheckboxListTile(
+                title: Text(sheet.l10n.withUnreadChapter),
+                value: preferences.skipUpdatingUnread.value,
+                onChanged: (on) =>
+                    preferences.setSkipUpdatingUnread(on ?? false),
+              ),
+              CheckboxListTile(
+                title: Text(sheet.l10n.thatHaventBeenStarted),
+                value: preferences.skipUpdatingNotStarted.value,
+                onChanged: (on) =>
+                    preferences.setSkipUpdatingNotStarted(on ?? false),
+              ),
+              SizedBox(height: MediaQuery.paddingOf(sheet).bottom + 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Categories a Local update check leaves out. Titles in no category stay
+/// in, so the Default category is not listed.
+class _LocalExcludedCategoriesRow extends ConsumerWidget {
+  const _LocalExcludedCategoriesRow({required this.preferences});
+
+  final LocalPreferences preferences;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final names = [
+      for (final category
+          in ref.watch(categoryControllerProvider).value ??
+              const <CategoryDto>[])
+        if (category.id != 0) category.name,
+    ];
+    final excluded = preferences.updateExcludedCategories.value
+        .where(names.contains)
+        .toList();
+    return SettingsGroupRow(
+      icon: FluentIcons.prohibited_24_regular,
+      title: context.l10n.excludedCategories,
+      subtitle: excluded.isEmpty ? context.l10n.none : excluded.join(', '),
+      trailing: _chevron,
+      onTap: () => showAppBottomSheet<void>(
+        context: context,
+        builder: (sheet) => ListenableBuilder(
+          listenable: preferences.updates,
+          builder: (sheet, _) {
+            final current = preferences.updateExcludedCategories.value;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppSheetHeader(title: sheet.l10n.excludedCategories),
+                if (names.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(sheet.l10n.noCategoriesFound),
+                  ),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final name in names)
+                        CheckboxListTile(
+                          title: Text(name),
+                          value: current.contains(name),
+                          onChanged: (on) =>
+                              preferences.setUpdateExcludedCategories(
+                                on ?? false
+                                    ? {...current, name}
+                                    : ({...current}..remove(name)),
+                              ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: MediaQuery.paddingOf(sheet).bottom + 8),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }

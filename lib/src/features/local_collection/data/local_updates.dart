@@ -58,6 +58,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   void Function(int checked, int total)? onProgress,
   void Function(LocalMangaUpdate update)? onUpdate,
   bool Function()? stopped,
+  Future<bool> Function(LocalSeries book)? skip,
 }) async {
   final books = library.where((book) => book.inLibrary).toList();
   if (books.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
@@ -70,6 +71,8 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   var failed = 0;
 
   Future<LocalMangaUpdate?> loadBook(LocalSeries book) async {
+    // Settled before any request, so a left-out title costs no traffic.
+    if (await skip?.call(book) ?? false) return null;
     final identity = parseLocalSourceSeriesId(book.id);
     if (identity == null) return null;
     final source = installed[identity.sourceId];
