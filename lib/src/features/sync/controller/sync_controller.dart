@@ -51,9 +51,15 @@ class SyncOverview {
     SyncActionNeeded() => SyncStatusKind.action,
   };
 
-  SyncFigures figures({int librarySize = 0}) => switch (status) {
+  SyncFigures figures({
+    int librarySize = 0,
+    int? serverSize,
+    bool apart = false,
+  }) => switch (status) {
     SyncIdle(:final lastSuccessAt) => SyncFigures(
       librarySize: librarySize,
+      serverSize: serverSize,
+      apart: apart,
       lastSuccessAt: lastSuccessAt,
       pending: 0,
     ),
@@ -70,7 +76,7 @@ class SyncOverview {
   };
 
   /// The scene to draw: the preview, or the real state.
-  SyncScene scene({int librarySize = 0}) {
+  SyncScene scene({int librarySize = 0, int? serverSize, bool apart = false}) {
     if (preview case final preview?) {
       return sceneFor(
         syncMethods[preview.method]!,
@@ -86,7 +92,11 @@ class SyncOverview {
     return sceneFor(
       methodSpec,
       statusKind,
-      figures: figures(librarySize: librarySize),
+      figures: figures(
+        librarySize: librarySize,
+        serverSize: serverSize,
+        apart: apart,
+      ),
     );
   }
 

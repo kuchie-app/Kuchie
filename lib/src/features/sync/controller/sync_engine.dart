@@ -80,8 +80,9 @@ enum SyncOutcome {
 }
 
 enum SyncSeriesError {
-  /// The server has no manga for it and could not make one: a regular
-  /// user's restore does nothing (spike S4b) and the source search missed.
+  /// The server has no manga for it and could not make one: it lacks the
+  /// extension, or a regular user's restore did nothing (spike S4b) and the
+  /// source search missed.
   notOnServer,
 
   /// A request for it failed; it goes again next cycle.
@@ -214,6 +215,8 @@ class SyncEngine {
     // The reader chose not to keep the library on this iPhone: the server's
     // screens show it, and nothing is copied here.
     if (!_store.keeps(KeepOnIphone.library)) {
+      // Connected all the same: the Sync page and icon follow the status.
+      onStatus?.call(SyncIdle(lastSuccessAt: _store.lastSuccessAt));
       return const SyncReport(SyncOutcome.skipped);
     }
     final now = _clock();
@@ -454,6 +457,86 @@ class _Cycle {
     cursor = math.max(cursor ?? store.chapterCursor ?? 0, seconds);
   }
 
+  /// "Needs server" series are stored under their server's manga id. One kept
+  /// from another server moves to the id this one gives the same manga, or
+  /// aside when this one gives its id to a different manga; otherwise the two
+  /// would share a title, categories and reading. Returns whether any moved.
+  Future<bool> _settlePlaceholders(
+    List<LocalSyncSeries> localSeries,
+    List<SyncLink> links,
+    List<RemoteSeries> remoteLibrary,
+    Map<String, SyncLocalSource> sources,
+  ) async {
+    final linked = {
+      for (final link in links)
+        if (link.kind == SyncLinkKind.series) ...[link.localKey, link.remoteId],
+    };
+    final placeholders = [
+      for (final series in localSeries)
+        if (isServerOnlySeriesId(series.id) && !linked.contains(series.id))
+          series,
+    ];
+    if (placeholders.isEmpty) return false;
+    final urlById = <String, (String, String)>{};
+    final idByUrl = <(String, String), String>{};
+    for (final series in remoteLibrary) {
+      if (linked.contains(series.id) || sources.containsKey(series.sourceId)) {
+        continue;
+      }
+      final id = serverOnlySeriesId(series.id);
+      urlById[id] = (series.sourceId, series.url);
+      idByUrl[(series.sourceId, series.url)] = id;
+    }
+    final moves = <(LocalSyncSeries, String)>[];
+    for (final series in placeholders) {
+      final locator = series.source?.locator;
+      if (locator == null) continue;
+      final (:sourceId, :url) = parseServerOnlyLocator(locator);
+      final here = urlById[series.id];
+      // Series made before Kuchie 2.1.1 have only the URL.
+      if (here != null &&
+          here.$2 == url &&
+          (sourceId == null || here.$1 == sourceId)) {
+        continue;
+      }
+      if (sourceId == null ? null : idByUrl[(sourceId, url)] case final id?) {
+        moves.add((series, id));
+      } else if (here != null) {
+        moves.add((series, keptServerOnlySeriesId(locator)));
+      }
+    }
+    if (moves.isEmpty) return false;
+    Future<void> move(LocalSyncSeries series, String from, String to) async {
+      await catalog.adoptSyncPlaceholder(
+        from,
+        seriesId: to,
+        source: series.source!,
+      );
+      if (engine.readerMeta case final readerMeta?) {
+        final values = readerMeta.read(from);
+        if (values.isEmpty) return;
+        await readerMeta.replaceSynced(to, {
+          for (final MapEntry(:key, :value) in values.entries) key: '$value',
+        });
+        await readerMeta.replaceSynced(from, const {});
+      }
+    }
+
+    // Two may trade ids: those in the way step aside first.
+    final targets = {for (final (_, to) in moves) to};
+    for (final (series, to) in moves) {
+      final aside = keptServerOnlySeriesId(series.source!.locator);
+      final steps = targets.contains(series.id) && to != aside;
+      if (steps || to == aside) await move(series, series.id, aside);
+    }
+    for (final (series, to) in moves) {
+      final aside = keptServerOnlySeriesId(series.source!.locator);
+      if (to == aside) continue;
+      await move(series, targets.contains(series.id) ? aside : series.id, to);
+    }
+    return true;
+  }
+
   Future<SyncReport> run() async {
     final changes = await journal.coalesced();
     final lastSeq = changes.map((change) => change.seq).fold(0, math.max);
@@ -474,9 +557,12 @@ class _Cycle {
     // the auth check as itself.
     final remoteLibrary = await backend.library();
     final remoteCategories = await backend.categories();
-    final localSeries = await catalog.syncSeries();
+    var localSeries = await catalog.syncSeries();
     final sources = await engine._localSources();
     final links = await journal.links(_key);
+    if (await _settlePlaceholders(localSeries, links, remoteLibrary, sources)) {
+      localSeries = await catalog.syncSeries();
+    }
     engine._checkCancelled();
 
     // 3. Map.
@@ -605,9 +691,18 @@ class _Cycle {
     }
 
     final create = <(LocalSyncSeries, String sourceId, String url)>[];
+    // A series whose extension the server lacks stays here, as the connect
+    // report says: the server would list it without a cover or chapters.
+    final serverSources = lookups.isEmpty
+        ? const <String>{}
+        : await backend.sourceIds();
     for (final lookup in lookups) {
       engine._checkCancelled();
       final (series, sourceId, url) = lookup;
+      if (!serverSources.contains(sourceId)) {
+        _errors[series.id] = SyncSeriesError.notOnServer;
+        continue;
+      }
       final found = await backend.findSeries(sourceId, url);
       found == null ? create.add(lookup) : linkFound(series, found);
     }

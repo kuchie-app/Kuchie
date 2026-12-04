@@ -214,6 +214,11 @@ const _serverOnlyPrefix = 'suwayomi-manga-';
 /// The Local id of server manga [remoteId] while only the server reads it.
 String serverOnlySeriesId(String remoteId) => '$_serverOnlyPrefix$remoteId';
 
+/// The Local id of a "Needs server" series of another server, whose number
+/// the connected one gives a different manga.
+String keptServerOnlySeriesId(String locator) =>
+    '${_serverOnlyPrefix}kept-${kuchieLocatorId(locator)}';
+
 bool isServerOnlySeriesId(String seriesId) =>
     seriesId.startsWith(_serverOnlyPrefix);
 
@@ -238,6 +243,8 @@ String serverOnlyLocator(String sourceId, String url) =>
 }
 
 /// The server manga id of a [serverOnlySeriesId], or null.
-String? serverOnlyRemoteId(String seriesId) => isServerOnlySeriesId(seriesId)
+String? serverOnlyRemoteId(String seriesId) =>
+    isServerOnlySeriesId(seriesId) &&
+        !seriesId.startsWith('${_serverOnlyPrefix}kept-')
     ? seriesId.substring(_serverOnlyPrefix.length)
     : null;

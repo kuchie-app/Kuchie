@@ -106,8 +106,9 @@ class ServerMirror {
   }
 
   Future<void> _firstSync() async {
-    if (!_store.keeps(KeepOnIphone.library)) return;
+    // Kept apart, this copies nothing and only tells the app it is connected.
     var report = await _engine.sync(manual: true);
+    if (!_store.keeps(KeepOnIphone.library)) return;
     // A busy moment (another sync, the background) gets one more try.
     if (report.outcome == SyncOutcome.failed) {
       await Future<void>.delayed(const Duration(seconds: 3));

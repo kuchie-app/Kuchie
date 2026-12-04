@@ -404,6 +404,8 @@ class SyncProgress {
 class SyncFigures {
   const SyncFigures({
     this.librarySize = 42,
+    this.serverSize,
+    this.apart = false,
     this.lastSuccessAt,
     this.pending = 3,
     this.progress,
@@ -413,6 +415,12 @@ class SyncFigures {
   static const sample = SyncFigures();
 
   final int librarySize;
+
+  /// How many of them the server holds too; null for all.
+  final int? serverSize;
+
+  /// The iPhone library is kept apart from the server's: nothing is sent.
+  final bool apart;
   final DateTime? lastSuccessAt;
 
   /// Changes waiting to be sent.
@@ -490,7 +498,10 @@ SyncScene sceneFor(
         : const [];
     if (!method.hasSource) values = values.copyWith(source: 0);
   }
-  final copy = spec.copy ?? method.copy[status]!;
+  final copy =
+      _partialCopy(method, status, figures) ??
+      spec.copy ??
+      method.copy[status]!;
   final StatusDetail? detail = switch (status) {
     SyncStatusKind.synced when figures.lastSuccessAt != null => AgoDetail(
       figures.lastSuccessAt!,
@@ -522,6 +533,36 @@ SyncScene sceneFor(
         : status == SyncStatusKind.syncing
         ? SyncCta.syncing
         : SyncCta.comingSoon,
+  );
+}
+
+/// What "Synced" means while the two libraries are not the same.
+StatusCopy? _partialCopy(
+  SyncMethodSpec method,
+  SyncStatusKind status,
+  SyncFigures figures,
+) {
+  if (method.kind != SyncMethodKind.suwayomi ||
+      status != SyncStatusKind.synced) {
+    return null;
+  }
+  if (figures.apart) {
+    return (
+      status: (en: 'Connected', id: 'Terhubung'),
+      explain: (
+        en: "You use the server's own library. This iPhone's library stays saved and comes back when you disconnect.",
+        id: 'Kamu memakai library server sendiri. Library iPhone tetap tersimpan dan kembali saat koneksi diputus.',
+      ),
+    );
+  }
+  final total = figures.librarySize, there = figures.serverSize ?? total;
+  if (there >= total) return null;
+  return (
+    status: method.copy[status]!.status,
+    explain: (
+      en: '$there of $total series are on the server too. The rest stay only on this iPhone.',
+      id: '$there dari $total series juga ada di server. Sisanya hanya di iPhone ini.',
+    ),
   );
 }
 
@@ -652,8 +693,17 @@ SceneScreens screensFor(SyncScene scene, int counter, double t) {
       final k = 1 + (t / 1.6).floor() % 3;
       screens['phone'] = NodeScreen('$k/3', (t / 1.6) % 1);
     case SyncStatusKind.synced:
-      // In sync, the server holds the same library as this iPhone.
-      if (method == SyncMethodKind.suwayomi) hubSub = series;
+      if (method != SyncMethodKind.suwayomi) break;
+      final there = scene.figures.serverSize ?? total;
+      hubSub = scene.figures.apart
+          ? (en: 'Own library', id: 'Library sendiri')
+          : (en: '$there series', id: '$there series');
+      if (scene.figures.apart || there < total) {
+        screens['r1'] = screens['r2'] = NodeScreen(
+          scene.figures.apart ? '' : '$there',
+          1,
+        );
+      }
   }
   return SceneScreens(screens: screens, hubSub: hubSub, phoneSub: phoneSub);
 }

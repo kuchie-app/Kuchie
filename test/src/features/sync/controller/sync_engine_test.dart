@@ -143,6 +143,12 @@ class _FakeServer implements SyncBackend {
         if (chapter.state.readAt?.isAfter(since) ?? false) _remote(chapter),
   ];
 
+  /// The sources its extensions read.
+  final sources = {'1'};
+
+  @override
+  Future<Set<String>> sourceIds() async => sources;
+
   @override
   Future<RemoteSeries?> findSeries(String sourceId, String url) async {
     for (final manga in mangas.values) {
@@ -394,6 +400,46 @@ void main() {
         _seriesId('/new'): SyncSeriesError.notOnServer,
       });
       expect(await libraryHere(), {_seriesId('/new')});
+    });
+
+    for (final choice in ConnectChoice.values) {
+      test('a series whose extension the server lacks is not sent '
+          '(${choice.name})', () async {
+        await store.setConnectChoice(choice);
+        server.sources.clear();
+        await addLocal('/new');
+        await addLocal('/known');
+        server.addManga('/known', inLibrary: false);
+        final report = await engine().sync();
+        expect(report.outcome, SyncOutcome.synced);
+        expect(server.writes, isEmpty);
+        expect(await server.library(), isEmpty);
+        if (choice == ConnectChoice.useServer) return;
+        expect(report.seriesErrors.values.toSet(), {
+          SyncSeriesError.notOnServer,
+        });
+        expect(await libraryHere(), {_seriesId('/new'), _seriesId('/known')});
+        // Installing the extension there sends them on the next sync.
+        server.sources.add('1');
+        await engine().sync(manual: true);
+        expect((await server.library()).map((series) => series.url).toSet(), {
+          '/new',
+          '/known',
+        });
+      });
+    }
+
+    test('a library kept apart from the server is never sent', () async {
+      await store.setConnectChoice(ConnectChoice.merge);
+      await store.setKeeps(KeepOnIphone.library, false);
+      await addLocal('/a');
+      server.addManga('/b');
+      final report = await engine().sync(manual: true);
+      expect(report.outcome, SyncOutcome.skipped);
+      expect(server.writes, isEmpty);
+      expect(await libraryHere(), {_seriesId('/a')});
+      // Still connected, so the Sync page offers to disconnect.
+      expect(statuses, [const SyncIdle()]);
     });
 
     test('merge keeps both libraries', () async {
@@ -789,6 +835,76 @@ void main() {
       );
       await engine().sync();
       expect(server.chapter('/n/2').state.page, 5);
+    });
+
+    group('kept from another server', () {
+      LocalSeriesSource sourceOf(String url) => LocalSeriesSource(
+        sourceId: serverOnlySourceId,
+        mangaId: '1',
+        locator: serverOnlyLocator('9', url),
+      );
+
+      Future<void> keep(String id, String url, int page) async {
+        await catalog.setInLibrary(
+          seriesId: id,
+          title: 'Old $url',
+          inLibrary: true,
+          source: sourceOf(url),
+        );
+        await catalog.recordRemoteRead(
+          series: LocalSeries(id: id, title: 'Old $url', chapters: const []),
+          chapterId: kuchieLocatorId('$url/1'),
+          chapterTitle: '1',
+          progress: page,
+        );
+      }
+
+      Future<Map<String, String>> titles() async => {
+        for (final series in await catalog.syncSeries())
+          if (series.inLibrary)
+            parseServerOnlyLocator(series.source!.locator).url: series.title,
+      };
+
+      test('one whose number the new server gives another manga stays '
+          'itself', () async {
+        final manga = server.addManga('/other', sourceId: '9');
+        server.addChapter(manga, '/other/1');
+        await keep(serverOnlySeriesId(manga.id), '/old', 7);
+
+        await engine().sync(manual: true);
+        expect(await titles(), {'/old': 'Old /old', '/other': 'Title /other'});
+        expect(server.chapter('/other/1').state.page, 0);
+        expect((await server.library()).single.url, '/other');
+        final old = (await catalog.syncSeries()).firstWhere(
+          (series) => series.title == 'Old /old',
+        );
+        expect(serverOnlyRemoteId(old.id), isNull);
+        final states = await catalog.syncChapterStates(old.id);
+        expect(states[kuchieLocatorId('/old/1')]?.page, 7);
+        // Settled: nothing moves again.
+        final again = await engine().sync(manual: true);
+        expect(again.pulled + again.pushed, 0);
+        expect((await titles()).length, 2);
+      });
+
+      test('the same manga under another number is one series', () async {
+        final a = server.addManga('/a', sourceId: '9');
+        final b = server.addManga('/b', sourceId: '9');
+        server.addChapter(a, '/a/1');
+        server.addChapter(b, '/b/1');
+        // The old server numbered them the other way round.
+        await keep(serverOnlySeriesId(a.id), '/b', 2);
+        await keep(serverOnlySeriesId(b.id), '/a', 1);
+
+        await engine().sync(manual: true);
+        expect((await titles()).keys.toSet(), {'/a', '/b'});
+        expect(await libraryHere(), {
+          serverOnlySeriesId(a.id),
+          serverOnlySeriesId(b.id),
+        });
+        expect(server.chapter('/a/1').state.page, 1);
+        expect(server.chapter('/b/1').state.page, 2);
+      });
     });
 
     test('carry the name and page of their extension', () async {

@@ -14,7 +14,8 @@ enum ConnectBranch {
   /// Nothing on this iPhone yet: copy the server's library.
   localEmpty,
 
-  /// Nothing on the server yet: send this iPhone's library.
+  /// Nothing on the server yet: send this iPhone's library, or keep it apart
+  /// and start empty there.
   remoteEmpty,
 
   /// Both have the same library: just sync.
@@ -58,6 +59,12 @@ class ConnectAnalysis {
   /// Only on this iPhone and can't go to the server: imports, Kuchie repo
   /// sources, or extensions the server lacks.
   int get unsendable => onlyLocal - sendable;
+
+  /// Leave the iPhone library when the server's replaces it. Imports and
+  /// Kuchie repo series never do.
+  int get replaceable => match.onlyLocal
+      .where((entry) => entry.$2 is Sendable || entry.$2 is ExtensionMissing)
+      .length;
 
   /// Only on the server, and this iPhone has the extension to read them.
   int get readableHere => match.onlyRemote.where((entry) => entry.$2).length;

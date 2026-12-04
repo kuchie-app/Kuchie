@@ -136,6 +136,9 @@ abstract interface class SyncBackend {
     DateTime since,
   );
 
+  /// The sources the backend can read: those of its installed extensions.
+  Future<Set<String>> sourceIds();
+
   /// A series the backend knows by source and URL, in its library or not.
   Future<RemoteSeries?> findSeries(String sourceId, String url);
 

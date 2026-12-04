@@ -56,8 +56,10 @@ UnsyncedReason? _reason(
   Set<String> linked,
   Map<String, String> errors,
 ) {
-  // Read through the server, so it is synced.
-  if (isServerOnlySeriesId(series.id)) return null;
+  // Read through the server, so it is synced; unless another server's.
+  if (isServerOnlySeriesId(series.id)) {
+    return linked.contains(series.id) ? null : UnsyncedReason.notOnServer;
+  }
   final source = series.source;
   if (source == null) return UnsyncedReason.importedFile;
   if (suwayomiSourceIdOf(source.sourceId) == null) {
@@ -75,6 +77,9 @@ UnsyncedReason? _reason(
 
 final unsyncedSeriesProvider = FutureProvider.autoDispose<List<UnsyncedSeries>>(
   (ref) async {
+    final store = ref.watch(syncStateStoreProvider);
+    // The iPhone library is kept apart from the server's: nothing waits.
+    if (!store.keeps(KeepOnIphone.library)) return const [];
     final services = await ref.watch(localCollectionServicesProvider.future);
     final journal = SyncJournal(services.catalog);
     final links = await journal.links('suwayomi');
@@ -84,7 +89,7 @@ final unsyncedSeriesProvider = FutureProvider.autoDispose<List<UnsyncedSeries>>(
         for (final link in links)
           if (link.kind == SyncLinkKind.series) link.localKey,
       },
-      errors: ref.watch(syncStateStoreProvider).seriesErrors,
+      errors: store.seriesErrors,
     );
   },
 );

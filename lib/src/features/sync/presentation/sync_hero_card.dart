@@ -161,15 +161,17 @@ class SyncHeroCard extends StatelessWidget {
                   ),
                   _StepDots(step: explainer.step!, onStep: explainer.goTo),
                 ] else ...[
-                  _Legend(
-                    items: switch (downloadsAt) {
-                      final where? => legendWithDownloadsAt(
-                        shown.method.legend,
-                        where,
-                      ),
-                      null => shown.method.legend,
-                    },
-                  ),
+                  // Apart, nothing syncs: no list of it and no Sync now.
+                  if (!shown.figures.apart)
+                    _Legend(
+                      items: switch (downloadsAt) {
+                        final where? => legendWithDownloadsAt(
+                          shown.method.legend,
+                          where,
+                        ),
+                        null => shown.method.legend,
+                      },
+                    ),
                   const SizedBox(height: 12),
                   Padding(
                     padding: EdgeInsets.only(right: kiri == null ? 0 : 84),
@@ -199,11 +201,15 @@ class SyncHeroCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  _PrimaryButton(
-                    cta: explainer.scene == null ? cta ?? shown.cta : shown.cta,
-                    onPressed: onPrimary,
-                  ),
+                  if (!shown.figures.apart) ...[
+                    const SizedBox(height: 14),
+                    _PrimaryButton(
+                      cta: explainer.scene == null
+                          ? cta ?? shown.cta
+                          : shown.cta,
+                      onPressed: onPrimary,
+                    ),
+                  ],
                 ],
               ],
             ),

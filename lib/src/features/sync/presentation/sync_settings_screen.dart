@@ -13,9 +13,11 @@ import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../controller/sync_controller.dart';
+import '../data/sync_journal.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
 import '../domain/diagram/sync_scene.dart';
+import '../domain/sync_change.dart';
 import '../domain/sync_method.dart';
 import 'diagram/sync_explainer.dart';
 import 'disconnect_dialog.dart';
@@ -39,6 +41,21 @@ final syncLibrarySizeProvider = FutureProvider.autoDispose<int>((ref) async {
   final services = await ref.watch(localCollectionServicesProvider.future);
   final series = await services.catalog.list();
   return series.where((item) => item.inLibrary).length;
+});
+
+/// How many of them the server holds too, counted again after each sync;
+/// null while no server is connected.
+final syncServerSizeProvider = FutureProvider.autoDispose<int?>((ref) async {
+  final overview = ref.watch(syncControllerProvider);
+  if (overview.method != SyncMethod.suwayomi) return null;
+  final services = await ref.watch(localCollectionServicesProvider.future);
+  final linked = {
+    for (final link in await SyncJournal(services.catalog).links('suwayomi'))
+      if (link.kind == SyncLinkKind.series) link.localKey,
+  };
+  return (await services.catalog.syncSeries())
+      .where((series) => series.inLibrary && linked.contains(series.id))
+      .length;
 });
 
 /// More → Sync (design 3.2): the live diagram, the methods, and FAQ.
@@ -103,7 +120,14 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
   Widget build(BuildContext context) {
     final overview = ref.watch(syncControllerProvider);
     final librarySize = ref.watch(syncLibrarySizeProvider).value ?? 0;
-    final scene = overview.scene(librarySize: librarySize);
+    final apart =
+        overview.method == SyncMethod.suwayomi &&
+        !ref.watch(syncStateStoreProvider).keeps(KeepOnIphone.library);
+    final scene = overview.scene(
+      librarySize: librarySize,
+      serverSize: ref.watch(syncServerSizeProvider).value,
+      apart: apart,
+    );
     final previewing = overview.preview != null;
     final controller = ref.read(syncControllerProvider.notifier);
     final downloads = ref.watch(downloadsTargetProvider);

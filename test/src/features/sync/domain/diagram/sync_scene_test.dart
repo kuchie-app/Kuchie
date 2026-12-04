@@ -224,6 +224,25 @@ void main() {
     expect(waiting.hubSub!.en, 'Unreachable');
   });
 
+  test('a server without the whole library says so', () {
+    SyncScene synced(SyncFigures figures) =>
+        sceneFor(suwayomiMethod, SyncStatusKind.synced, figures: figures);
+    final partial = synced(const SyncFigures(librarySize: 9, serverSize: 2));
+    expect(partial.copy.explain.en, startsWith('2 of 9 series'));
+    final screens = screensFor(partial, 0, 0);
+    expect(screens.phoneSub.en, '9 series');
+    expect(screens.hubSub!.en, '2 series');
+    expect(screens.screen('r1').text, '2');
+
+    final apart = synced(const SyncFigures(librarySize: 9, apart: true));
+    expect(apart.copy.status.en, 'Connected');
+    expect(screensFor(apart, 0, 0).hubSub!.en, 'Own library');
+
+    final whole = synced(const SyncFigures(librarySize: 9, serverSize: 9));
+    expect(whole.copy, suwayomiMethod.copy[SyncStatusKind.synced]);
+    expect(screensFor(whole, 0, 0).screen('r1').text, '9/9');
+  });
+
   test('an empty library reads 0 series', () {
     const empty = SyncFigures(librarySize: 0);
     final local = screensFor(

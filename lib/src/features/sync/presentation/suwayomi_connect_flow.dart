@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
+import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../offline/data/background/background_download_controller_shim.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
@@ -365,15 +366,13 @@ class ConnectReport extends StatelessWidget {
         ),
       ),
       ConnectBranch.remoteEmpty => (
-        localText(context, 'Send this library', 'Kirim library ini'),
+        localText(context, 'The server is empty', 'Server masih kosong'),
         localText(
           context,
-          'The server has no series yet, so the first sync sends '
-              '${series(a.sendable + a.matched)} from this iPhone. '
-              '${a.unsendable} stay only on this iPhone.',
-          'Server belum punya series, jadi sync pertama mengirim '
-              '${series(a.sendable + a.matched)} dari iPhone. '
-              '${a.unsendable} tetap hanya di iPhone.',
+          'Choose what happens with the ${series(a.localCount)} on this '
+              'iPhone. Nothing is deleted.',
+          'Pilih apa yang terjadi dengan ${series(a.localCount)} di iPhone '
+              'ini. Tidak ada yang dihapus.',
         ),
       ),
       ConnectBranch.allMatched => (
@@ -396,6 +395,8 @@ class ConnectReport extends StatelessWidget {
       ),
     };
     final implied = a.impliedChoice;
+    final keepsLibrary = onKeep == null || keep.contains(KeepOnIphone.library);
+    final asksToSend = a.branch == ConnectBranch.remoteEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -406,14 +407,32 @@ class ConnectReport extends StatelessWidget {
         const SizedBox(height: 16),
         _Numbers(analysis: a),
         if (onKeep case final onKeep?) ...[
+          if (asksToSend) ...[
+            const SizedBox(height: 16),
+            _EmptyServerChoice(
+              analysis: a,
+              send: keepsLibrary,
+              onSend: (send) => onKeep(KeepOnIphone.library, send),
+            ),
+          ],
           const SizedBox(height: 16),
-          _KeepOnIphone(analysis: a, keep: keep, onKeep: onKeep),
+          _KeepOnIphone(
+            analysis: a,
+            keep: keep,
+            onKeep: onKeep,
+            // Chosen above.
+            kinds: [
+              for (final kind in KeepOnIphone.values)
+                if (!asksToSend || kind != KeepOnIphone.library) kind,
+            ],
+          ),
         ],
         if (onDownloads case final onDownloads?) ...[
           const SizedBox(height: 16),
           DownloadsTargetChoice(value: downloads, onChanged: onDownloads),
         ],
-        if (implied == null) ...[
+        // Kept apart, the two libraries are never put together.
+        if (implied == null && keepsLibrary) ...[
           const SizedBox(height: 16),
           RadioGroup<ConnectChoice>(
             groupValue: choice,
@@ -436,10 +455,149 @@ class ConnectReport extends StatelessWidget {
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: () => onSave(implied ?? choice),
+          onPressed: () async {
+            if (implied == null &&
+                keepsLibrary &&
+                !await _confirmRemoval(context, choice, a)) {
+              return;
+            }
+            onSave(implied ?? choice);
+          },
           child: Text(localText(context, 'Start sync', 'Mulai sinkronisasi')),
         ),
       ],
+    );
+  }
+}
+
+/// Asks before a first sync that takes series out of a library.
+Future<bool> _confirmRemoval(
+  BuildContext context,
+  ConnectChoice choice,
+  ConnectAnalysis a,
+) async {
+  final (count, title, body) = switch (choice) {
+    ConnectChoice.merge => (0, '', ''),
+    ConnectChoice.useServer => (
+      a.replaceable,
+      localText(
+        context,
+        'Remove ${a.replaceable} series from the iPhone library?',
+        'Hapus ${a.replaceable} series dari library iPhone?',
+      ),
+      localText(
+        context,
+        'They are not on the server. Downloads stay.',
+        'Series ini tidak ada di server. Unduhan tetap ada.',
+      ),
+    ),
+    ConnectChoice.useLocal => (
+      a.onlyRemote,
+      localText(
+        context,
+        'Remove ${a.onlyRemote} series from the server library?',
+        'Hapus ${a.onlyRemote} series dari library server?',
+      ),
+      localText(
+        context,
+        'They are not on this iPhone.',
+        'Series ini tidak ada di iPhone.',
+      ),
+    ),
+  };
+  if (count == 0) return true;
+  return await showAppDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(MaterialLocalizations.of(dialog).cancelButtonLabel),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(dialog).colorScheme.error,
+              ),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(localText(dialog, 'Remove', 'Hapus')),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
+
+/// An empty server: send the iPhone library there, or keep it apart and
+/// start with nothing. Apart, it waits here until the server disconnects.
+class _EmptyServerChoice extends StatelessWidget {
+  const _EmptyServerChoice({
+    required this.analysis,
+    required this.send,
+    required this.onSend,
+  });
+
+  final ConnectAnalysis analysis;
+  final bool send;
+  final ValueChanged<bool> onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = analysis;
+    return RadioGroup<bool>(
+      groupValue: send,
+      onChanged: (value) {
+        if (value != null) onSend(value);
+      },
+      child: SettingsGroupCard(
+        children: [
+          RadioListTile<bool>(
+            value: true,
+            title: Text(
+              localText(
+                context,
+                "Send this iPhone's library",
+                'Kirim library iPhone ke server',
+              ),
+            ),
+            subtitle: Text(
+              a.unsendable == 0
+                  ? localText(
+                      context,
+                      '${a.sendable} series go to the server.',
+                      '${a.sendable} series dikirim ke server.',
+                    )
+                  : localText(
+                      context,
+                      '${a.sendable} series go to the server. ${a.unsendable} '
+                          'stay only on this iPhone.',
+                      '${a.sendable} series dikirim ke server. '
+                          '${a.unsendable} tetap hanya di iPhone.',
+                    ),
+            ),
+          ),
+          RadioListTile<bool>(
+            value: false,
+            title: Text(
+              localText(
+                context,
+                'Start empty on the server',
+                'Mulai kosong di server',
+              ),
+            ),
+            subtitle: Text(
+              localText(
+                context,
+                "This iPhone's library stays saved and comes back when you "
+                    'disconnect.',
+                'Library iPhone tetap tersimpan dan kembali saat koneksi '
+                    'diputus.',
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -471,8 +629,8 @@ String _choiceNote(
   ),
   ConnectChoice.useServer => localText(
     context,
-    '${a.onlyLocal} series leave the iPhone library. Downloads stay.',
-    '${a.onlyLocal} series dihapus dari library iPhone. Unduhan tetap ada.',
+    '${a.replaceable} series leave the iPhone library. Downloads stay.',
+    '${a.replaceable} series dihapus dari library iPhone. Unduhan tetap ada.',
   ),
   ConnectChoice.useLocal => localText(
     context,
@@ -543,11 +701,15 @@ class _KeepOnIphone extends StatelessWidget {
     required this.analysis,
     required this.keep,
     required this.onKeep,
+    this.kinds = KeepOnIphone.values,
   });
 
   final ConnectAnalysis analysis;
   final Set<KeepOnIphone> keep;
   final void Function(KeepOnIphone kind, bool keep) onKeep;
+
+  /// The ones to ask about.
+  final List<KeepOnIphone> kinds;
 
   @override
   Widget build(BuildContext context) {
@@ -606,7 +768,7 @@ class _KeepOnIphone extends StatelessWidget {
         const SizedBox(height: 8),
         SettingsGroupCard(
           children: [
-            for (final kind in KeepOnIphone.values)
+            for (final kind in kinds)
               CheckboxListTile(
                 value: keep.contains(kind),
                 onChanged: (value) => onKeep(kind, value ?? false),
@@ -826,13 +988,13 @@ class ConnectProgress extends ConsumerWidget {
                   detail: switch (progress.library) {
                     MirrorStep.off => localText(
                       context,
-                      'Not kept on this iPhone',
-                      'Tidak disimpan di iPhone',
+                      'Stays as it is, apart from the server',
+                      'Tetap seperti semula, terpisah dari server',
                     ),
                     MirrorStep.done => localText(
                       context,
-                      '${progress.librarySeries} series copied',
-                      '${progress.librarySeries} series tersalin',
+                      '${progress.librarySeries} series on this iPhone',
+                      '${progress.librarySeries} series di iPhone ini',
                     ),
                     MirrorStep.failed => localText(
                       context,

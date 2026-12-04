@@ -118,6 +118,10 @@ class SuwayomiBackend implements SyncBackend {
   }
 
   @override
+  Future<Set<String>> sourceIds() async =>
+      (await sourcePackages()).keys.toSet();
+
+  @override
   Future<RemoteSeries?> findSeries(String sourceId, String url) async {
     final nodes = await _client
         .query$SyncMangaBySourceUrl(

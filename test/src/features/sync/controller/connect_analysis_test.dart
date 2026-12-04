@@ -169,7 +169,81 @@ void main() {
       await tester.pump();
       await tester.ensureVisible(find.text('Start sync'));
       await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      // Series leave a library: it asks, and Cancel changes nothing.
+      expect(
+        find.text('Remove 1 series from the iPhone library?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(saved, isEmpty);
+      await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
       expect(saved, [ConnectChoice.useServer]);
+    });
+
+    testWidgets('merging removes nothing, so it does not ask', (tester) async {
+      final saved = await pump(
+        tester,
+        _analyze([_local('a')], [_remote(1, 'c')]),
+      );
+      await tester.ensureVisible(find.text('Start sync'));
+      await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      expect(saved, [ConnectChoice.merge]);
+    });
+
+    testWidgets('an empty server asks whether to send or start empty', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(800, 2000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final keep = {...KeepOnIphone.values};
+      final saved = <ConnectChoice>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => SingleChildScrollView(
+                child: ConnectReport(
+                  analysis: _analyze([
+                    _local('a'),
+                    _local('cbz', source: null),
+                  ], []),
+                  choice: ConnectChoice.merge,
+                  keep: keep,
+                  onKeep: (kind, value) => setState(
+                    () => value ? keep.add(kind) : keep.remove(kind),
+                  ),
+                  onChoice: (_) {},
+                  onSave: saved.add,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('The server is empty'), findsOneWidget);
+      expect(
+        find.text('1 series go to the server. 1 stay only on this iPhone.'),
+        findsOneWidget,
+      );
+      // One question, not also a checkbox that could say the opposite.
+      expect(find.text('Library & history'), findsNothing);
+      await tester.tap(find.text('Start empty on the server'));
+      await tester.pump();
+      expect(keep, isNot(contains(KeepOnIphone.library)));
+      await tester.tap(find.text("Send this iPhone's library"));
+      await tester.pump();
+      expect(keep, contains(KeepOnIphone.library));
+      await tester.tap(find.text('Start sync'));
+      await tester.pump();
+      expect(saved, [ConnectChoice.useLocal]);
     });
 
     testWidgets('other branches save their own way without asking', (
