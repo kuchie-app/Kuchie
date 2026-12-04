@@ -17,6 +17,7 @@ import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../domain/chapter/chapter_model.dart';
@@ -500,6 +501,24 @@ class _PageNumberIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
+    // Floating chrome is Liquid Glass; the counter matches it.
+    if (dark && supportsAppleGlass(context)) {
+      return Theme(
+        data: ThemeData.dark(useMaterial3: true),
+        child: AppleGlassSurface(
+          capsule: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            child: Text(
+              '$currentPage / $pageCount',
+              style: context.textTheme.labelMedium?.copyWith(
+                color: OnImage.text,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(

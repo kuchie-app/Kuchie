@@ -10,11 +10,18 @@ import 'package:material_ui/material_ui.dart';
 
 /// Places the native backdrop behind Flutter content without intercepting input.
 class AppleGlassSurface extends StatelessWidget {
-  const AppleGlassSurface({super.key, required this.child});
+  const AppleGlassSurface({
+    super.key,
+    required this.child,
+    this.capsule = false,
+  });
 
   static const double radius = 32;
 
   final Widget child;
+
+  /// Rounds the short sides fully, for pills shorter than [radius] * 2.
+  final bool capsule;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +35,10 @@ class AppleGlassSurface extends StatelessWidget {
               viewType: 'kuchie/apple_liquid_glass/sheet',
               layoutDirection: Directionality.of(context),
               hitTestBehavior: PlatformViewHitTestBehavior.transparent,
-              creationParams: {'dark': brightness == Brightness.dark},
+              creationParams: {
+                'dark': brightness == Brightness.dark,
+                if (capsule) 'capsule': true,
+              },
               creationParamsCodec: const StandardMessageCodec(),
             ),
           ),

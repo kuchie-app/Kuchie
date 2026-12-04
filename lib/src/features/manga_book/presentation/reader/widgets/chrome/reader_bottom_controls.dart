@@ -509,6 +509,91 @@ class ReaderBottomDock extends ConsumerWidget {
       ),
     );
 
+    // A phone on its side has little height: both rows share one line, the
+    // seek bar's row inside and the other row's buttons at the ends.
+    final screen = MediaQuery.sizeOf(context);
+    final oneLine =
+        floating &&
+        rows.length == 2 &&
+        screen.shortestSide < 600 &&
+        screen.width > screen.height;
+    if (oneLine) {
+      final inner = layout.rowHasSeekBar(0) ? 0 : 1;
+      final bar = layout.seekBar;
+      List<ReaderToolbarButton> side(int row, {required bool start}) {
+        final slots = [
+          for (final slot in layout.buttons.keys)
+            if (ReaderToolbarLayout.rowOf(slot) == row) slot,
+        ]..sort();
+        bool atStart(int slot) {
+          final column = slot % kReaderToolbarColumns;
+          return bar != null && layout.rowHasSeekBar(row)
+              ? column < bar.start % kReaderToolbarColumns
+              : column < kReaderToolbarColumns / 2;
+        }
+
+        return [
+          for (final slot in slots)
+            if (atStart(slot) == start) layout.buttons[slot]!,
+        ];
+      }
+
+      final outer = 1 - inner;
+      Widget button(ReaderToolbarButton b) => Padding(
+        key: ValueKey(b),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: SizedBox.square(
+          dimension: kReaderToolbarButtonSize,
+          child: buttonFor(b, onBar: false),
+        ),
+      );
+      final line = SizedBox(
+        height: kReaderToolbarButtonSize,
+        child: Row(
+          children: [
+            for (final b in [
+              ...side(outer, start: true),
+              ...side(inner, start: true),
+            ])
+              button(b),
+            Expanded(
+              child: bar == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Center(child: seekBar),
+                    ),
+            ),
+            for (final b in [
+              ...side(inner, start: false),
+              ...side(outer, start: false),
+            ])
+              button(b),
+          ],
+        ),
+      );
+      return MeasureSize(
+        onChange: (size) {
+          if (!context.mounted) return;
+          final current = ref.read(chromeExtentsProvider);
+          ref
+              .read(chromeExtentsProvider.notifier)
+              .update(
+                ChromeExtents(
+                  topInset: current.topInset,
+                  bottomInset: size.height,
+                ),
+              );
+        },
+        child: ExcludeFocus(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(5, 0, 5, systemBottomInset + 8),
+            child: line,
+          ),
+        ),
+      );
+    }
+
     final dock = Column(
       mainAxisSize: MainAxisSize.min,
       children: [

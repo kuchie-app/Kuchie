@@ -14,6 +14,8 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../controller/auto_scroll_controller.dart';
 
@@ -67,6 +69,73 @@ class ReaderUtilsBar extends ConsumerWidget {
         ? context.l10n.autoScroll
         : context.l10n.autoAdvance;
 
+    final controls = Row(
+      children: [
+        CompactSwitch(
+          value: active,
+          activeThumbColor: cs.primary,
+          onChanged: (_) =>
+              ref.read(autoScrollActiveProvider.notifier).toggle(),
+        ),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(color: cs.onSurface),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        // Faster = shorter interval, so "-" lowers seconds.
+        IconButton(
+          icon: Icon(FluentIcons.subtract_24_regular, color: cs.onSurface),
+          onPressed: () => setInterval(interval - 1),
+        ),
+        Text(
+          context.l10n.autoScrollSeconds(interval),
+          style: TextStyle(color: cs.onSurface),
+        ),
+        IconButton(
+          icon: Icon(FluentIcons.add_24_regular, color: cs.onSurface),
+          onPressed: () => setInterval(interval + 1),
+        ),
+      ],
+    );
+    final duration = context.reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+
+    // Floating chrome is Liquid Glass; the open panel is a glass card.
+    if (floating && supportsAppleGlass(context)) {
+      return ValueListenableBuilder<bool>(
+        valueListenable: expanded,
+        builder: (context, isOpen, _) => AnimatedSize(
+          duration: duration,
+          curve: Curves.fastOutSlowIn,
+          alignment: Alignment.topCenter,
+          child: !isOpen
+              ? const SizedBox(width: double.infinity, height: 0)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                  // A landscape phone would stretch it edge to edge.
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: AppleGlassSurface(
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          child: controls,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      );
+    }
+
     return Material(
       color: readerNavSurface(cs),
       child: ValueListenableBuilder<bool>(
@@ -75,9 +144,7 @@ class ReaderUtilsBar extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             AnimatedSize(
-              duration: context.reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
+              duration: duration,
               curve: Curves.fastOutSlowIn,
               alignment: Alignment.topCenter,
               child: !isOpen
@@ -87,43 +154,7 @@ class ReaderUtilsBar extends ConsumerWidget {
                         horizontal: 12,
                         vertical: 4,
                       ),
-                      child: Row(
-                        children: [
-                          CompactSwitch(
-                            value: active,
-                            activeThumbColor: cs.primary,
-                            onChanged: (_) => ref
-                                .read(autoScrollActiveProvider.notifier)
-                                .toggle(),
-                          ),
-                          Expanded(
-                            child: Text(
-                              label,
-                              style: TextStyle(color: cs.onSurface),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          // Faster = shorter interval, so "-" lowers seconds.
-                          IconButton(
-                            icon: Icon(
-                              FluentIcons.subtract_24_regular,
-                              color: cs.onSurface,
-                            ),
-                            onPressed: () => setInterval(interval - 1),
-                          ),
-                          Text(
-                            context.l10n.autoScrollSeconds(interval),
-                            style: TextStyle(color: cs.onSurface),
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              FluentIcons.add_24_regular,
-                              color: cs.onSurface,
-                            ),
-                            onPressed: () => setInterval(interval + 1),
-                          ),
-                        ],
-                      ),
+                      child: controls,
                     ),
             ),
             if (!floating)

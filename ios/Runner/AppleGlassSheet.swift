@@ -21,7 +21,9 @@ final class AppleGlassSheetFactory: NSObject, FlutterPlatformViewFactory {
     withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?
   ) -> FlutterPlatformView {
     let configuration = args as? [String: Any]
-    return AppleGlassSheet(frame: frame, dark: configuration?["dark"] as? Bool == true)
+    return AppleGlassSheet(
+      frame: frame, dark: configuration?["dark"] as? Bool == true,
+      capsule: configuration?["capsule"] as? Bool == true)
   }
 }
 
@@ -29,10 +31,11 @@ final class AppleGlassSheetFactory: NSObject, FlutterPlatformViewFactory {
 private final class AppleGlassSheet: NSObject, FlutterPlatformView {
   private let surface = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
 
-  init(frame: CGRect, dark: Bool) {
+  init(frame: CGRect, dark: Bool, capsule: Bool) {
     super.init()
     surface.frame = frame
-    surface.cornerConfiguration = .uniformCorners(radius: .fixed(32))
+    surface.cornerConfiguration =
+      capsule ? .capsule() : .uniformCorners(radius: .fixed(32))
     surface.overrideUserInterfaceStyle = dark ? .dark : .light
     surface.isUserInteractionEnabled = false
     surface.accessibilityElementsHidden = true
