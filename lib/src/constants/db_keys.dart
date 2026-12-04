@@ -251,6 +251,7 @@ enum DBKeys<T> {
   drawUnderCutout(true),
   readWithLongTap(true),
   alwaysShowChapterTransition(true),
+  recommendAfterLastChapter(true),
   flashOnPageChange(false),
   // Slider ticks represent 100 ms.
   flashDuration(1),

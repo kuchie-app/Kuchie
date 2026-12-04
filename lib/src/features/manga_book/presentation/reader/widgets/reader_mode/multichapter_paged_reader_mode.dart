@@ -14,8 +14,10 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../offline/data/offline_download_providers.dart';
 import '../../../../../settings/presentation/incognito/incognito_mode.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_mouse_scroll_speed_slider/reader_mouse_scroll_speed_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../../../domain/chapter/chapter_model.dart';
@@ -23,6 +25,7 @@ import '../../../../domain/chapter/missing_chapters.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
+import '../../../recommends/end_of_series_suggestions.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_controller.dart';
 import '../../controller/reader_settings_model.dart';
@@ -380,6 +383,11 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
     );
     final prevChapterExists = headAdjacency?.second != null;
     final nextChapterExists = tailAdjacency?.first != null;
+    // After the very last chapter, one more page suggests what to read next.
+    final showSuggestions =
+        tailAdjacency != null &&
+        !nextChapterExists &&
+        ref.watch(recommendAfterLastChapterProvider).ifNull(true);
 
     final window = useMemoized(
       () {
@@ -417,7 +425,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
           chapters: windowChapters,
           forceTransition: settings.alwaysShowChapterTransition,
           leadingTransition: prevChapterExists,
-          trailingTransition: nextChapterExists,
+          trailingTransition: nextChapterExists || showSuggestions,
         );
       },
       [
@@ -430,6 +438,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         settings.alwaysShowChapterTransition,
         prevChapterExists,
         nextChapterExists,
+        showSuggestions,
       ],
     );
 
@@ -538,6 +547,8 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
           lower: from?.chapterNumber,
         ),
         loadingNext: t.isEnd && to != null && loadingNext.value,
+        suggestionsFor: t.isEnd && showSuggestions ? manga : null,
+        onSuggestionTouched: controller.ignoreTap,
       );
     }
 
@@ -656,6 +667,8 @@ class _PagedChapterTransition extends StatelessWidget {
     this.nextChapterName,
     this.note,
     this.loadingNext = false,
+    this.suggestionsFor,
+    this.onSuggestionTouched,
   });
 
   final String chapterName;
@@ -664,18 +677,42 @@ class _PagedChapterTransition extends StatelessWidget {
   final String? nextChapterName;
   final String? note;
   final bool loadingNext;
+  final MangaDto? suggestionsFor;
+  final VoidCallback? onSuggestionTouched;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        child: InfinityContinuousChapterSeparator(
-          chapterName: chapterName,
-          isChapterStart: isChapterStart,
-          nextChapterName: nextChapterName,
-          note: note,
-          gapCount: gapCount,
-          loadingNext: loadingNext,
+    final separator = InfinityContinuousChapterSeparator(
+      chapterName: chapterName,
+      isChapterStart: isChapterStart,
+      nextChapterName: nextChapterName,
+      note: note,
+      gapCount: gapCount,
+      loadingNext: loadingNext,
+    );
+    final manga = suggestionsFor;
+    if (manga == null) {
+      return Center(child: SingleChildScrollView(child: separator));
+    }
+    return SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              separator,
+              EndOfSeriesSuggestions(
+                manga: manga,
+                foreground: readerCanvasForeground(
+                  Scaffold.maybeOf(context)?.widget.backgroundColor ??
+                      context.theme.scaffoldBackgroundColor,
+                ),
+                rows: context.height >= 1000 ? 2 : 1,
+                sideBySide: context.width > context.height,
+                onTouched: onSuggestionTouched,
+              ),
+            ],
+          ),
         ),
       ),
     );

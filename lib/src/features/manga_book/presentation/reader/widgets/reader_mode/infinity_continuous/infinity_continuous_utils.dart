@@ -24,10 +24,12 @@ class InfinityContinuousUtils {
   }
 
   /// Selects the most visible page, except the last wins at the scrolled end; resting short chapters do not complete.
+  /// [afterEnd] is how much of the last item, in viewports, follows the end card and is not part of the chapter.
   static int? selectCurrentIndex(
     List<ItemPosition> positions,
     int total, {
     required double minVisibleAreaThreshold,
+    double afterEnd = 0,
   }) {
     if (positions.isEmpty) return null;
 
@@ -42,7 +44,7 @@ class InfinityContinuousUtils {
     if (total > 1 &&
         !restingAtTop &&
         lastPage.isNotEmpty &&
-        lastPage.first.itemTrailingEdge <= 1.0 + restEps) {
+        lastPage.first.itemTrailingEdge - afterEnd <= 1.0 + restEps) {
       return total - 1;
     }
 

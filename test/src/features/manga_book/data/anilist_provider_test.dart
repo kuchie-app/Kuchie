@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -48,4 +50,83 @@ void main() {
       );
     });
   }
+
+  group('title search', () {
+    Map<String, Object?> media(
+      String title, {
+      List<String> synonyms = const [],
+      List<(String, int)>? recommends,
+    }) => {
+      'title': {'romaji': title},
+      'synonyms': synonyms,
+      'recommendations': {
+        'edges': [
+          for (final (name, rating) in recommends ?? [('Like $title', 5)])
+            {
+              'node': {
+                'rating': rating,
+                'mediaRecommendation': {
+                  'title': {'english': name},
+                  'siteUrl': 'https://anilist.test/$name',
+                },
+              },
+            },
+        ],
+      },
+    };
+
+    Future<List<String>> search(String title, List<Object?> results) async {
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'data': {
+              'Page': {'media': results},
+            },
+          }),
+          200,
+        ),
+      );
+      addTearDown(client.close);
+      final found = await const AnilistProvider().fetch(
+        RecommendationContext(
+          title: title,
+          remoteIdByTracker: const {},
+          sourceName: '',
+          mangaUrl: null,
+          client: client,
+        ),
+      );
+      return [for (final recommendation in found) recommendation.title];
+    }
+
+    test('uses only the series with that exact title', () async {
+      expect(
+        await search('Pepper & Carrot', [
+          media('Pepper & Carrot: Side Stories'),
+          media('Other', synonyms: ['PEPPER carrot']),
+        ]),
+        ['Like Other'],
+      );
+    });
+
+    test('a lone longer title still counts, several do not', () async {
+      expect(await search('Pepper', [media('Pepper Days')]), [
+        'Like Pepper Days',
+      ]);
+      expect(
+        await search('Pepper', [media('Pepper Days'), media('Dr Pepper')]),
+        isEmpty,
+      );
+      expect(await search('Pepper', [media('Peppermint')]), isEmpty);
+    });
+
+    test('drops recommendations readers voted down', () async {
+      expect(
+        await search('Pepper', [
+          media('Pepper', recommends: [('Good', 3), ('Bad', -2)]),
+        ]),
+        ['Good'],
+      );
+    });
+  });
 }

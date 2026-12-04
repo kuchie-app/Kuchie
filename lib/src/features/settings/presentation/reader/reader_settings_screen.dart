@@ -299,6 +299,20 @@ class ReaderSettingsScreen extends ConsumerWidget {
                             .update,
                       ),
                     ),
+                    SettingsHighlightTarget(
+                      id: 'recommendAfterLastChapter',
+                      child: _BoolTile(
+                        title: context.l10n.recommendAfterLastChapter,
+                        subtitle:
+                            context.l10n.recommendAfterLastChapterSubtitle,
+                        value: ref
+                            .watch(recommendAfterLastChapterProvider)
+                            .ifNull(true),
+                        onChanged: ref
+                            .read(recommendAfterLastChapterProvider.notifier)
+                            .update,
+                      ),
+                    ),
                     const SettingsHighlightTarget(
                       id: 'swipeChapterToggle',
                       child: SwipeChapterToggleTile(),
@@ -730,10 +744,12 @@ class _BoolTile extends StatelessWidget {
     required this.title,
     required this.value,
     required this.onChanged,
+    this.subtitle,
     this.indent = false,
   });
 
   final String title;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
   final bool indent;
@@ -746,6 +762,7 @@ class _BoolTile extends StatelessWidget {
           ? const EdgeInsetsDirectional.only(start: 32, end: 16)
           : null,
       title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle!),
       value: value,
       onChanged: onChanged,
     );

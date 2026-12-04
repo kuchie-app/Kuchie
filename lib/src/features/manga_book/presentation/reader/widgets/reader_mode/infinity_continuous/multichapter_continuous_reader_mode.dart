@@ -24,6 +24,7 @@ import '../../../../../../../utils/misc/app_utils.dart';
 import '../../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../../utils/texture_limit.dart';
+import '../../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../../widgets/server_image.dart';
 import '../../../../../../../widgets/zoom/scroll_offset_to_scroll_controller.dart';
 import '../../../../../../offline/data/offline_download_providers.dart';
@@ -38,6 +39,7 @@ import '../../../../../domain/chapter/chapter_model.dart';
 import '../../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../../domain/manga/manga_model.dart';
 import '../../../../manga_details/controller/manga_details_controller.dart';
+import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
 import '../../../controller/reader_settings_model.dart';
@@ -211,6 +213,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     // tick, used to derive scroll direction so neighbour chapters load
     // only when the user scrolls TOWARD an edge — never on initial open.
     final lastTop = useRef<({int index, double edge})?>(null);
+    // How far the suggestions after the last chapter reach past its end card.
+    final suggestionsExtent = useRef<double>(0);
 
     final edgeOverscrollAccum = useRef<double>(0);
     final lastEdgeOverscrollAt = useRef<DateTime?>(null);
@@ -695,12 +699,21 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             .toList();
         if (positions.isEmpty) return;
 
+        double afterEnd = 0;
+        if (suggestionsExtent.value > 0) {
+          try {
+            afterEnd =
+                suggestionsExtent.value /
+                scrollOffsetController.position.viewportDimension;
+          } catch (_) {} // Not laid out yet.
+        }
         // The last page wins once its bottom reaches the viewport so short trailing pages can complete.
         final globalIdx = InfinityContinuousUtils.selectCurrentIndex(
           positions,
           total,
           minVisibleAreaThreshold:
               InfinityContinuousConfig.minVisibleAreaThreshold,
+          afterEnd: afterEnd,
         );
         if (globalIdx == null) return;
 
@@ -1026,6 +1039,36 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       );
     }
 
+    final atSeriesEnd =
+        nextPrevChapterPair.value != null &&
+        nextPrevChapterPair.value!.first == null;
+    final showSuggestions =
+        atSeriesEnd &&
+        ref.watch(recommendAfterLastChapterProvider).ifNull(true);
+    if (!showSuggestions) suggestionsExtent.value = 0;
+
+    Widget buildSuggestions(BuildContext context) {
+      final suggestions = EndOfSeriesSuggestions(
+        manga: manga,
+        foreground: readerCanvasForeground(
+          Scaffold.maybeOf(context)?.widget.backgroundColor ??
+              context.theme.scaffoldBackgroundColor,
+        ),
+        rows: isHorizontal ? 1 : 2,
+      );
+      return MeasureSize(
+        onChange: (size) =>
+            suggestionsExtent.value = isHorizontal ? size.width : size.height,
+        child: isHorizontal
+            ? SizedBox(
+                width: math.min(context.width, 480),
+                height: crossAxisExtent,
+                child: Center(child: SingleChildScrollView(child: suggestions)),
+              )
+            : suggestions,
+      );
+    }
+
     Widget buildEndOfStrip(BuildContext context) {
       final pair = nextPrevChapterPair.value;
       final safeInsets = MediaQuery.viewPaddingOf(context);
@@ -1035,11 +1078,10 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         // The next chapter, if any, loads in quietly behind this marker.
         nextChapterName: pair?.first?.name,
         isChapterStart: false,
-        note: pair != null && pair.first == null
-            ? context.l10n.noMoreChaptersAhead
-            : null,
+        note: atSeriesEnd ? context.l10n.noMoreChaptersAhead : null,
         loadingNext: pair?.first != null && loadingNext.value,
       );
+      final suggestions = showSuggestions ? buildSuggestions(context) : null;
       final clearance = isHorizontal
           ? Gap(reverse ? safeInsets.left : safeInsets.right)
           : Consumer(
@@ -1066,8 +1108,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         textDirection: TextDirection.ltr,
         mainAxisSize: MainAxisSize.min,
         children: isHorizontal && reverse
-            ? [clearance, marker]
-            : [marker, clearance],
+            ? [clearance, ?suggestions, marker]
+            : [marker, ?suggestions, clearance],
       );
     }
 

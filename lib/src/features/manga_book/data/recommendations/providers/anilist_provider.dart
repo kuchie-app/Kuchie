@@ -6,14 +6,16 @@
 
 import 'dart:convert';
 
+import '../../../../library/domain/duplicate_matcher.dart';
 import '../recommendation_provider.dart';
 
 const _endpoint = 'https://graphql.anilist.co/';
 
 const _recFields = r'''
-recommendations {
+recommendations(sort: [RATING_DESC]) {
   edges {
     node {
+      rating
       mediaRecommendation {
         countryOfOrigin
         title { romaji english native }
@@ -40,8 +42,11 @@ class AnilistProvider extends TrackerRecommendationProvider {
 
   @override
   Future<List<Recommendation>> fetchById(
-      RecommendationContext ctx, String remoteId) {
-    const query = '''
+    RecommendationContext ctx,
+    String remoteId,
+  ) {
+    const query =
+        '''
 query Recommendations(\$id: Int!) {
   Page { media(id: \$id, type: MANGA) { $_recFields } }
 }
@@ -51,9 +56,10 @@ query Recommendations(\$id: Int!) {
 
   @override
   Future<List<Recommendation>> fetchBySearch(RecommendationContext ctx) {
-    const query = '''
+    const query =
+        '''
 query Recommendations(\$search: String!) {
-  Page { media(search: \$search, type: MANGA) {
+  Page { media(search: \$search, type: MANGA, sort: [SEARCH_MATCH]) {
     title { romaji english native }
     synonyms
     $_recFields
@@ -92,42 +98,63 @@ query Recommendations(\$search: String!) {
       }
       throw RecommendationHttpException(response.statusCode);
     }
-    var media = (jsonDecode(response.body)['data']?['Page']?['media']
-        as List?) ??
+    var media =
+        (jsonDecode(response.body)['data']?['Page']?['media'] as List?) ??
         const [];
     if (searchFilter != null) {
-      media = media.where((m) => _matches(m as Map, searchFilter)).toList();
+      media = _bestMatch(media, searchFilter);
     }
     final out = <Recommendation>[];
     for (final m in media) {
-      final edges = ((m as Map)['recommendations']?['edges'] as List?) ??
-          const [];
+      final edges =
+          ((m as Map)['recommendations']?['edges'] as List?) ?? const [];
       for (final edge in edges) {
-        final rec = ((edge as Map)['node']?['mediaRecommendation']) as Map?;
+        final node = (edge as Map)['node'] as Map?;
+        final rec = node?['mediaRecommendation'] as Map?;
         if (rec == null) continue;
+        // Below zero, more readers disagreed with it than agreed.
+        if (((node?['rating'] as num?) ?? 0) < 0) continue;
         final url = rec['siteUrl'] as String?;
         if (url == null) continue; // Komikku drops recs without a siteUrl.
-        out.add(Recommendation(
-          title: _title(rec),
-          category: category,
-          coverUrl: (rec['coverImage'] as Map?)?['large'] as String?,
-          sourceUrl: url,
-        ));
+        out.add(
+          Recommendation(
+            title: _title(rec),
+            category: category,
+            coverUrl: (rec['coverImage'] as Map?)?['large'] as String?,
+            sourceUrl: url,
+          ),
+        );
       }
     }
     return out;
   }
 
-  bool _matches(Map media, String search) {
-    final s = search.toLowerCase();
-    final t = (media['title'] as Map?) ?? const {};
-    for (final key in const ['romaji', 'english', 'native']) {
-      if ((t[key] as String?)?.toLowerCase().contains(s) ?? false) return true;
+  /// The one series [search] names. A search also returns other series whose
+  /// titles merely contain it, and their recommendations fit a different story.
+  List<Object?> _bestMatch(List<Object?> media, String search) {
+    final want = normalizeTitle(search);
+    if (want.isEmpty) return const [];
+    for (final entry in media) {
+      if (_names(entry as Map).contains(want)) return [entry];
     }
-    for (final syn in (media['synonyms'] as List?) ?? const []) {
-      if ((syn as String?)?.toLowerCase().contains(s) ?? false) return true;
-    }
-    return false;
+    final partial = [
+      for (final entry in media)
+        if (_names(entry as Map).any((name) => ' $name '.contains(' $want ')))
+          entry,
+    ];
+    return partial.length == 1 ? partial : const [];
+  }
+
+  /// Every title [media] goes by, normalised.
+  List<String> _names(Map media) {
+    final title = (media['title'] as Map?) ?? const {};
+    return [
+      for (final name in [
+        for (final key in const ['romaji', 'english', 'native']) title[key],
+        ...(media['synonyms'] as List?) ?? const [],
+      ])
+        if (name is String) normalizeTitle(name),
+    ];
   }
 
   String _title(Map rec) {

@@ -889,5 +889,10 @@
     "readerChapterFinished": "Selesai:",
     "readerChapterCurrent": "Sekarang:",
     "readerPageLabel": "Halaman {number}",
-    "readerPageSlow": "Lebih lama dari biasanya"
+    "readerPageSlow": "Lebih lama dari biasanya",
+    "recommendAfterLastChapter": "Saran setelah bab terakhir",
+    "recommendAfterLastChapterSubtitle": "Menampilkan manga serupa saat tidak ada bab berikutnya.",
+    "similarInSource": "Serupa di {source}",
+    "popularInSource": "Populer di {source}",
+    "similarElsewhere": "Manga serupa lainnya"
 }

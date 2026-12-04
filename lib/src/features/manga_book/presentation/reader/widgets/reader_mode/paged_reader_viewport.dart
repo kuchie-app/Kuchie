@@ -77,6 +77,10 @@ class PagedReaderController {
 
   void previous() => _state?.moveByCommand(-1);
 
+  /// The finger that just landed is on a control of its own: lifting it must
+  /// not also turn the page or open the menu.
+  void ignoreTap() => _state?._suppressTap = true;
+
   bool get isAtFirst => _state?.isAtFirstDisplay ?? false;
 
   bool get isAtLast => _state?.isAtLastDisplay ?? false;

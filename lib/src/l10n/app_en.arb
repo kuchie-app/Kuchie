@@ -4566,5 +4566,24 @@
       }
     }
   },
-  "readerPageSlow": "Taking longer than usual"
+  "readerPageSlow": "Taking longer than usual",
+  "recommendAfterLastChapter": "Suggestions after the last chapter",
+  "recommendAfterLastChapterSubtitle": "Shows similar manga when there is no next chapter to read.",
+  "similarInSource": "Similar on {source}",
+  "@similarInSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "popularInSource": "Popular on {source}",
+  "@popularInSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "similarElsewhere": "More like this"
 }

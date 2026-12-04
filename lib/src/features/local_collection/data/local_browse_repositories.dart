@@ -233,7 +233,9 @@ class LocalBrowseSourceRepository extends SourceRepository {
 
   @override
   Future<List<Filter>?> getSourceFilter(String sourceId) async =>
-      (await _servicesOf(_ref)).sources.sourceFilters(sourceId);
+      // Asked anew each time, as a server does: many extensions fetch their
+      // genres after the first call and list them from the next.
+      (await _servicesOf(_ref)).sources.sourceFilters(sourceId, reload: true);
 
   @override
   Future<List<SourcePreference>?> getSourcePreference(String sourceId) async =>

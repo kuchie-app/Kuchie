@@ -56,6 +56,7 @@ const List<String> _preReorgIds = [
   'flashEvery',
   'flashWith',
   'alwaysShowChapterTransition',
+  'recommendAfterLastChapter',
   'swipeChapterToggle',
   'lastPageSwipe',
   'scrollAnimation',

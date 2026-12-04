@@ -535,6 +535,16 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
+    id: 'recommendAfterLastChapter',
+    title: (l) => l.recommendAfterLastChapter,
+    subtitle: (l) => l.recommendAfterLastChapterSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
+    open: (c) => const ReaderSettingsRoute(
+      highlight: 'recommendAfterLastChapter',
+    ).push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'swipeChapterToggle',
     title: (l) => l.readerSwipeChapterToggle,
     subtitle: (l) => l.readerSwipeChapterToggleDescription,

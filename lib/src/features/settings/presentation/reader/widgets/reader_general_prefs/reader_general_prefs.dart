@@ -15,15 +15,14 @@ part 'reader_general_prefs.g.dart';
 /// flashDuration slider ticks → milliseconds.
 const kFlashMsPerTick = 100;
 
-
 @riverpod
 class ReaderBackgroundColorKey extends _$ReaderBackgroundColorKey
     with SharedPreferenceEnumClientMixin<ReaderBackgroundColor> {
   @override
   ReaderBackgroundColor? build() => initialize(
-        DBKeys.readerBackgroundColor,
-        enumList: ReaderBackgroundColor.values,
-      );
+    DBKeys.readerBackgroundColor,
+    enumList: ReaderBackgroundColor.values,
+  );
 }
 
 @riverpod
@@ -67,6 +66,14 @@ class AlwaysShowChapterTransition extends _$AlwaysShowChapterTransition
     with SharedPreferenceClientMixin<bool> {
   @override
   bool? build() => initialize(DBKeys.alwaysShowChapterTransition);
+}
+
+/// Suggests what to read next after a series' last available chapter.
+@riverpod
+class RecommendAfterLastChapter extends _$RecommendAfterLastChapter
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.recommendAfterLastChapter);
 }
 
 @riverpod

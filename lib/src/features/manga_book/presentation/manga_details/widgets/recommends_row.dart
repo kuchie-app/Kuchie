@@ -15,12 +15,11 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/cover_row_section.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../auth/data/auth_credentials_store.dart';
-import '../../../../local_collection/data/local_library_bridge.dart';
-import '../../../../offline/data/server_reachability.dart';
 import '../../../../settings/data/server_connection/server_url.dart';
 import '../../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import '../../../data/recommendations/recommendation_provider.dart';
 import '../../../data/recommendations/recommendation_repository.dart';
+import '../../recommends/end_of_series_suggestions.dart';
 import '../../recommends/recommendation_card.dart';
 import '../../recommends/recommendation_error_message.dart';
 import '../../recommends/recommendation_loading.dart';
@@ -37,12 +36,9 @@ class RecommendsRow extends HookConsumerWidget {
     final credentials = ref.watch(authCredentialsStoreProvider).value;
     final server = ref.watch(serverUrlProvider);
     final visible =
-        // Recommendations come from the server's sources and trackers.
-        !ref.watch(localLibraryActiveProvider) &&
         ref.watch(showRecommendationsProvider).ifNull(true) &&
         !ref.watch(recommendsInOverflowProvider).ifNull(false) &&
-        !ref.watch(serverUnreachableProvider) &&
-        !ref.watch(viewOfflineNowProvider);
+        watchRecommendationsReachable(ref);
     final recommendationContext = visible
         ? ref.watch(recommendationSetupProvider(mangaId)).value?.ctx
         : null;
