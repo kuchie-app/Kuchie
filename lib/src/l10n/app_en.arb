@@ -2144,6 +2144,7 @@
   "decrease": "Decrease",
   "badgeUnreadSubtitle": "Chapters left to read",
   "badgeDownloadedSubtitle": "Chapters downloaded",
+  "badgeOnDeviceSubtitle": "Marks titles with chapters saved on this device",
   "itemsPerRowAuto": "Auto",
   "@itemsPerRowAuto": {
     "description": "Items per row stepper at 0: fit by cover size"

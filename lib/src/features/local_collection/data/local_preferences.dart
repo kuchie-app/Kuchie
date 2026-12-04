@@ -17,6 +17,12 @@ class LocalPreferences {
   static const _skipNotStartedKey = 'local.updates.skipNotStarted';
   static const _skipUnreadKey = 'local.updates.skipUnread';
   static const _excludedCategoriesKey = 'local.updates.excludedCategories';
+  static const _categoryOrderKey = 'local.categories.order';
+  static const _hiddenCategoriesKey = 'local.categories.hidden';
+
+  /// Stands for the Default category in [hiddenCategories]; no category can
+  /// be named with an empty string.
+  static const defaultCategoryKey = '';
 
   /// Removes a saved chapter from this iPhone once it has been read to the
   /// end and the reader closes.
@@ -39,6 +45,14 @@ class LocalPreferences {
   /// category, or in none, is still checked.
   final updateExcludedCategories = ValueNotifier<Set<String>>(const {});
 
+  /// The order the user dragged categories into. Names not in it (new ones)
+  /// follow in name order.
+  final categoryOrder = ValueNotifier<List<String>>(const []);
+
+  /// Categories left out of the library tabs; [defaultCategoryKey] for
+  /// Default.
+  final hiddenCategories = ValueNotifier<Set<String>>(const {});
+
   /// Everything the update settings read, to rebuild them on any change.
   late final Listenable updates = Listenable.merge([
     skipUpdatingNotStarted,
@@ -59,7 +73,64 @@ class LocalPreferences {
     updateExcludedCategories.value = Set.unmodifiable(
       prefs.getStringList(_excludedCategoriesKey) ?? const <String>[],
     );
+    categoryOrder.value = List.unmodifiable(
+      prefs.getStringList(_categoryOrderKey) ?? const <String>[],
+    );
+    hiddenCategories.value = Set.unmodifiable(
+      prefs.getStringList(_hiddenCategoriesKey) ?? const <String>[],
+    );
   }();
+
+  Future<void> setCategoryOrder(List<String> names) async {
+    await load();
+    categoryOrder.value = List.unmodifiable(names);
+    await (await SharedPreferences.getInstance()).setStringList(
+      _categoryOrderKey,
+      names,
+    );
+  }
+
+  Future<void> setCategoryHidden(String name, bool hidden) async {
+    await load();
+    final next = {...hiddenCategories.value};
+    hidden ? next.add(name) : next.remove(name);
+    hiddenCategories.value = Set.unmodifiable(next);
+    await (await SharedPreferences.getInstance()).setStringList(
+      _hiddenCategoriesKey,
+      next.toList()..sort(),
+    );
+  }
+
+  /// Keeps a renamed category's place, visibility and update choice.
+  Future<void> renameCategory(String from, String to) async {
+    await load();
+    String swap(String name) => name == from ? to : name;
+    await setCategoryOrder(categoryOrder.value.map(swap).toList());
+    if (hiddenCategories.value.contains(from)) {
+      await setCategoryHidden(from, false);
+      await setCategoryHidden(to, true);
+    }
+    if (updateExcludedCategories.value.contains(from)) {
+      await setUpdateExcludedCategories(
+        updateExcludedCategories.value.map(swap).toSet(),
+      );
+    }
+  }
+
+  /// Drops a deleted category from every list that names it.
+  Future<void> forgetCategory(String name) async {
+    await load();
+    await setCategoryOrder([
+      for (final known in categoryOrder.value)
+        if (known != name) known,
+    ]);
+    await setCategoryHidden(name, false);
+    if (updateExcludedCategories.value.contains(name)) {
+      await setUpdateExcludedCategories(
+        updateExcludedCategories.value.difference({name}),
+      );
+    }
+  }
 
   Future<void> _setBool(
     String key,

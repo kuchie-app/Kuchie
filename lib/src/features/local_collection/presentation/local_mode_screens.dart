@@ -49,9 +49,6 @@ class LocalMoreScreen extends ConsumerStatefulWidget {
 class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
   void _refresh() => ref.read(localLibraryActionsProvider).changed?.call();
 
-  void _addCategory(LocalCatalog _) =>
-      ref.read(localLibraryActionsProvider).newCategory?.call();
-
   @override
   Widget build(BuildContext context) => Scaffold(
     // A large title on the left, like the other tabs.
@@ -107,7 +104,9 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
         context.l10n.library,
         () => openLocalLibrarySettings(
           context,
-          onEditCategories: () => _addCategory(services.catalog),
+          // The category list, where categories are added, renamed and
+          // deleted, as in Server mode.
+          onEditCategories: () => const EditCategoriesRoute().push(context),
         ),
       ),
       _moreRow(

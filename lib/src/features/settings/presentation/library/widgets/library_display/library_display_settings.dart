@@ -215,8 +215,9 @@ class _Stepper extends StatelessWidget {
   }
 }
 
-/// The two count badges on library covers. The library's display sheet
-/// keeps the rest (on device, source, language and their order).
+/// The badges most people change: the two counts, and the on-device mark
+/// when a server or sync is involved.
+/// The library's display sheet keeps the rest (source, language, order).
 class _BadgesTile extends ConsumerWidget {
   const _BadgesTile({this.icon});
 
@@ -227,9 +228,13 @@ class _BadgesTile extends ConsumerWidget {
     final unreadMode =
         ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
     final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
+    final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
+    final onDevice =
+        onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
     final shown = [
       if (unreadMode.isVisible) context.l10n.unread,
       if (downloaded) context.l10n.downloaded,
+      if (onDevice) context.l10n.onDevice,
     ];
     return ListTile(
       leading: _leading(context, icon),
@@ -242,6 +247,7 @@ class _BadgesTile extends ConsumerWidget {
             unread: unreadMode.isVisible,
             unreadAsDot: unreadMode == UnreadBadgeMode.dot,
             downloaded: downloaded,
+            onDevice: onDevice,
           ),
           const SizedBox(width: 8),
           const Icon(FluentIcons.chevron_right_24_regular),
@@ -263,6 +269,10 @@ class _BadgesSheet extends ConsumerWidget {
     final unreadMode =
         ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
     final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
+    // Only with a server or sync: otherwise every saved title is on device.
+    final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
+    final onDevice =
+        onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -272,6 +282,7 @@ class _BadgesSheet extends ConsumerWidget {
             unread: unreadMode.isVisible,
             unreadAsDot: unreadMode == UnreadBadgeMode.dot,
             downloaded: downloaded,
+            onDevice: onDevice,
           ),
         ),
         CheckboxListTile(
@@ -295,6 +306,14 @@ class _BadgesSheet extends ConsumerWidget {
           onChanged: (on) =>
               ref.read(downloadedBadgeProvider.notifier).update(on ?? false),
         ),
+        if (onDeviceShown)
+          CheckboxListTile(
+            title: Text(context.l10n.onDevice),
+            subtitle: Text(context.l10n.badgeOnDeviceSubtitle),
+            value: onDevice,
+            onChanged: (on) =>
+                ref.read(onDeviceBadgeProvider.notifier).update(on ?? false),
+          ),
         SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
       ],
     );

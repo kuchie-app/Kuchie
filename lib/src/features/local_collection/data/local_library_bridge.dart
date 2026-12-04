@@ -16,6 +16,7 @@ import 'local_collection_platform.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
 import 'local_download_queue.dart';
+import 'local_preferences.dart';
 import 'local_sources.dart';
 
 /// Whether the library runs on this iPhone's catalog (Local mode) rather
@@ -113,6 +114,8 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   final all = await catalog.list();
   final names = await catalog.categories();
   final details = await catalog.libraryDetails();
+  final preferences = LocalPreferences.instance;
+  await preferences.load();
   final onlineReads = <String, DateTime>{};
   for (final read in await catalog.remoteHistory()) {
     final known = onlineReads[read.seriesId];
@@ -148,6 +151,8 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
     ],
     lookup: all,
     categoryNames: names,
+    categoryOrder: preferences.categoryOrder.value,
+    hiddenCategories: preferences.hiddenCategories.value,
     details: details,
     onlineReads: onlineReads,
     extensions: extensions,
@@ -209,6 +214,8 @@ LocalLibraryIndex buildLocalLibraryIndex({
   required List<LocalSeries> series,
   List<LocalSeries> lookup = const [],
   required List<String> categoryNames,
+  List<String> categoryOrder = const [],
+  Set<String> hiddenCategories = const {},
   Map<String, LocalLibraryDetails> details = const {},
   Map<String, DateTime> onlineReads = const {},
   Map<String, LocalExtension> extensions = const {},
@@ -219,6 +226,13 @@ LocalLibraryIndex buildLocalLibraryIndex({
   final byId = <int, LocalSeries>{
     for (final book in lookup) localLibraryId(book.id): book,
   };
+  // Dragged order first; categories made since follow in name order.
+  final ordered = [
+    for (final name in categoryOrder)
+      if (categoryNames.contains(name)) name,
+    for (final name in categoryNames)
+      if (!categoryOrder.contains(name)) name,
+  ];
   final fallbackCovers = <int, ImageProvider>{};
   final saved = <int>{};
   final counts = <String, int>{};
@@ -272,15 +286,19 @@ LocalLibraryIndex buildLocalLibraryIndex({
           order: 0,
           size: uncategorized,
           isDefault: true,
+          hidden: hiddenCategories.contains(
+            LocalPreferences.defaultCategoryKey,
+          ),
         ),
       ),
-      for (final (index, name) in categoryNames.indexed)
+      for (final (index, name) in ordered.indexed)
         CategoryDto.fromJson(
           _categoryJson(
             id: localCategoryId(name),
             name: name,
             order: index + 1,
             size: counts[name] ?? 0,
+            hidden: hiddenCategories.contains(name),
           ),
         ),
     ],
@@ -309,6 +327,7 @@ Map<String, dynamic> _categoryJson({
   required int order,
   required int size,
   bool isDefault = false,
+  bool hidden = false,
 }) => {
   '__typename': 'CategoryType',
   'defaultCategory': isDefault,
@@ -318,7 +337,14 @@ Map<String, dynamic> _categoryJson({
   'name': name,
   'order': order,
   'mangas': {'__typename': 'MangaNodeList', 'totalCount': size},
-  'meta': const <Object>[],
+  'meta': [
+    if (hidden)
+      {
+        '__typename': 'CategoryMetaType',
+        'key': kCategoryHiddenMetaKey,
+        'value': 'true',
+      },
+  ],
 };
 
 /// [book] as the server would describe it. Counts follow Local mode: the

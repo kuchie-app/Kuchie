@@ -20,7 +20,6 @@ import '../../../domain/category/category_model.dart';
 import '../controller/edit_category_controller.dart';
 import 'edit_category_dialog.dart';
 
-
 class CategoryTile extends HookConsumerWidget {
   const CategoryTile({super.key, required this.category, required this.index});
 

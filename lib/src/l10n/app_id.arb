@@ -808,6 +808,7 @@
     "decrease": "Kurangi",
     "badgeUnreadSubtitle": "Bab yang belum dibaca",
     "badgeDownloadedSubtitle": "Bab yang sudah diunduh",
+    "badgeOnDeviceSubtitle": "Tanda untuk judul yang babnya tersimpan di perangkat ini",
     "itemsPerRowAuto": "Otomatis",
     "dates": "Tanggal",
     "dateFormat": "Format tanggal",

@@ -90,6 +90,7 @@ class MangaBadgesRow extends ConsumerWidget {
     final languageBadge = ref.watch(languageBadgeProvider).ifNull(false);
     final sourceBadge = ref.watch(sourceBadgeProvider).ifNull(false);
     final onDevice =
+        ref.watch(onDeviceBadgeMeaningfulProvider) &&
         ref.watch(onDeviceBadgeProvider).ifNull(true) &&
         (ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{})
             .contains(manga.id);
@@ -124,15 +125,7 @@ class MangaBadgesRow extends ConsumerWidget {
           );
         case LibraryBadge.onDevice:
           if (!onDevice) return null;
-          return (
-            decoration: BoxDecoration(color: scheme.primary),
-            child: Icon(
-              FluentIcons.checkmark_circle_24_filled,
-              color: scheme.onPrimary,
-              size: height * .8,
-            ),
-            fill: false,
-          );
+          return _onDeviceSegment(scheme, height);
         case LibraryBadge.language:
           if (!languageBadge || langCode == null || isLocal) return null;
           return langFlag != null
@@ -241,6 +234,14 @@ _Segment _textSegment(String text, Color background, Color foreground) => (
     style: TextStyle(color: foreground, fontSize: 12, height: 1),
   ),
   fill: false,
+);
+
+/// A quiet phone glyph: chapters of this title are saved on this device.
+_Segment _onDeviceSegment(ColorScheme scheme, double height) => _iconSegment(
+  FluentIcons.phone_24_regular,
+  scheme.secondaryContainer,
+  scheme.onSecondaryContainer,
+  height,
 );
 
 _Segment _iconSegment(
@@ -519,25 +520,28 @@ class MangaBadge extends StatelessWidget {
   }
 }
 
-/// The cover's count strip with sample numbers, so badge settings show
-/// exactly what the library covers will carry in their top-left corner.
+/// The cover's badges with sample numbers, so badge settings show exactly
+/// what library covers carry: counts top-left, the on-device check
+/// top-right.
 class MangaBadgePreview extends StatelessWidget {
   const MangaBadgePreview({
     super.key,
     required this.unread,
     required this.downloaded,
+    this.onDevice = false,
     this.unreadAsDot = false,
   });
 
   final bool unread;
   final bool downloaded;
+  final bool onDevice;
   final bool unreadAsDot;
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.theme.colorScheme;
     final height = _stripHeight(context);
-    final segments = <_Segment>[
+    final counts = <_Segment>[
       if (unread)
         unreadAsDot
             ? _plainSegment(scheme.primary, height)
@@ -549,13 +553,26 @@ class MangaBadgePreview extends StatelessWidget {
         duration: context.reduceMotion
             ? Duration.zero
             : const Duration(milliseconds: 160),
-        child: segments.isEmpty
-            ? SizedBox(height: height)
-            : _BadgeStrip(
-                segments: segments,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          textDirection: _kPhysical,
+          children: [
+            if (counts.isEmpty && !onDevice) SizedBox(height: height),
+            if (counts.isNotEmpty)
+              _BadgeStrip(
+                segments: counts,
                 side: BadgeSide.left,
                 height: height,
               ),
+            if (counts.isNotEmpty && onDevice) const SizedBox(width: 6),
+            if (onDevice)
+              _BadgeStrip(
+                segments: [_onDeviceSegment(scheme, height)],
+                side: BadgeSide.right,
+                height: height,
+              ),
+          ],
+        ),
       ),
     );
   }
