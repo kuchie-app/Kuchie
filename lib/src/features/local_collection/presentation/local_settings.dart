@@ -33,11 +33,13 @@ import '../../library/presentation/library/controller/library_controller.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
+import '../../settings/presentation/library/widgets/behavior/library_behavior_settings.dart';
 import '../../settings/presentation/library/widgets/default_category_tile.dart';
 import '../../settings/presentation/library/widgets/library_display/library_display_settings.dart';
 import '../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
 import '../../settings/presentation/library/widgets/series_page/series_page_settings.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../settings/widgets/webui_switch_tile.dart';
 import '../../storage/data/app_storage.dart';
 import '../../sync/controller/sync_engine_provider.dart';
 import '../data/local_backups.dart';
@@ -174,6 +176,7 @@ class _LocalLibrarySettings extends ConsumerWidget {
           ),
         ),
         const SeriesPageSettings(),
+        const LibraryBehaviorSettings(),
       ],
     );
   }
@@ -435,6 +438,11 @@ class _LocalBrowseSettings extends StatelessWidget {
                 ),
                 onTap: () => preferences.setShowNsfw(!value),
               ),
+            ),
+            WebUiSwitchTile(
+              icon: FluentIcons.library_24_regular,
+              setting: 'hideLibraryEntries',
+              title: l10n.hideLibraryEntries,
             ),
           ],
         ),

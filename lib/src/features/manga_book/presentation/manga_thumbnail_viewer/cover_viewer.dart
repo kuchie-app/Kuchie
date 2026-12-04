@@ -11,6 +11,8 @@ import 'package:flutter/foundation.dart';
 import 'package:gal/gal.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../constants/app_sizes.dart';
@@ -20,6 +22,8 @@ import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/cover_cache/cover_cache.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../auth/data/auth_credentials_store.dart';
+import '../../../offline/data/offline_download_providers.dart'
+    show pageImageExt;
 import '../../../security/app_security.dart';
 import '../../domain/manga/manga_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
@@ -69,13 +73,25 @@ bool _isShareSavePlatform() =>
     (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.iOS);
 
+/// Local mode keeps covers as `.img`, which other apps take for a disk image:
+/// those go out as a copy named after what the bytes are.
+@visibleForTesting
+Future<File> shareableCover(File cover) async {
+  if (p.extension(cover.path) != '.img') return cover;
+  final bytes = await cover.readAsBytes();
+  final folder = await getTemporaryDirectory();
+  return File(
+    p.join(folder.path, 'cover.${pageImageExt(null, bytes)}'),
+  ).writeAsBytes(bytes, flush: true);
+}
+
 Future<File> _resolveCoverFile(
   WidgetRef ref,
   String imageUrl,
   String? coverVersion,
 ) async {
   final request = serverImageRequest(ref, imageUrl, coverVersion: coverVersion);
-  if (request.localPath != null) return File(request.localPath!);
+  if (request.localPath case final path?) return shareableCover(File(path));
   // Display covers always live in the cover cache, as ServerImage files them.
   return ref
       .read(coverCacheManagerProvider)

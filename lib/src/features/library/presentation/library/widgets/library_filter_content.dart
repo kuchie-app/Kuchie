@@ -16,6 +16,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/fluent_expansion_tile.dart';
+import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../tracking/data/tracker_repository.dart';
@@ -199,15 +200,17 @@ class LibraryFilterSegments extends ConsumerWidget {
           provider: activeLibraryOptionsProvider.select((v) => v.downloaded),
           onChanged: ref.read(activeLibraryOptionsProvider.notifier).downloaded,
         ),
-        LibraryTriStateSegment(
-          heading: context.l10n.filterHeaderStorage,
-          provider: libraryMangaFilterOfflineProvider,
-          onChanged: ref
-              .read(libraryMangaFilterOfflineProvider.notifier)
-              .update,
-          includedLabel: context.l10n.filterOptionOnDevice,
-          excludedLabel: context.l10n.filterOptionRemote,
-        ),
+        // Like the On device badge: only with a server or sync.
+        if (ref.watch(onDeviceBadgeMeaningfulProvider))
+          LibraryTriStateSegment(
+            heading: context.l10n.filterHeaderStorage,
+            provider: libraryMangaFilterOfflineProvider,
+            onChanged: ref
+                .read(libraryMangaFilterOfflineProvider.notifier)
+                .update,
+            includedLabel: context.l10n.filterOptionOnDevice,
+            excludedLabel: context.l10n.filterOptionRemote,
+          ),
         LibraryTriStateSegment(
           heading: context.l10n.filterHeaderReadStatus,
           provider: activeLibraryOptionsProvider.select((v) => v.unread),
@@ -581,9 +584,17 @@ Widget _tagRow(
   final scheme = context.theme.colorScheme;
   final Widget? leading;
   if (state == true) {
-    leading = Icon(FluentIcons.checkmark_24_regular, size: 18, color: scheme.primary);
+    leading = Icon(
+      FluentIcons.checkmark_24_regular,
+      size: 18,
+      color: scheme.primary,
+    );
   } else if (state == false) {
-    leading = Icon(FluentIcons.dismiss_square_24_regular, size: 18, color: scheme.error);
+    leading = Icon(
+      FluentIcons.dismiss_square_24_regular,
+      size: 18,
+      color: scheme.error,
+    );
   } else {
     leading = null;
   }

@@ -9,7 +9,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/db_keys.dart';
-import '../../../../constants/enum.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
@@ -22,14 +21,12 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
-import '../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/domain/category/category_model.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../library/presentation/library/controller/category_library_options.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
-import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../controller/server_controller.dart';
 import '../../data/user_settings.dart';
 import '../../domain/settings/settings.dart';
@@ -37,6 +34,7 @@ import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../../widgets/webui_switch_tile.dart';
 import 'data/library_settings_repository.dart';
+import 'widgets/behavior/library_behavior_settings.dart';
 import 'widgets/default_category_tile.dart';
 import 'widgets/library_display/library_display_settings.dart';
 import 'widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
@@ -291,82 +289,7 @@ class LibrarySettingsScreen extends ConsumerWidget {
                         ],
                       ),
                       const SeriesPageSettings(),
-                      SettingsGroupHeading(
-                        label: context.l10n.settingsSectionBehavior,
-                      ),
-                      Builder(
-                        builder: (context) {
-                          final swipeLeft =
-                              ref.watch(chapterSwipeToLeftProvider) ??
-                              DBKeys.chapterSwipeToLeft.initial;
-                          final swipeRight =
-                              ref.watch(chapterSwipeToRightProvider) ??
-                              DBKeys.chapterSwipeToRight.initial;
-                          void pickSwipe({
-                            required String title,
-                            required ChapterSwipeAction value,
-                            required ValueChanged<ChapterSwipeAction> onChange,
-                          }) => showDialog<void>(
-                            context: context,
-                            builder: (context) =>
-                                RadioListPopup<ChapterSwipeAction>(
-                                  title: title,
-                                  optionList: ChapterSwipeAction.values,
-                                  value: value,
-                                  getOptionTitle: (v) => v.toLocale(context),
-                                  onChange: (v) {
-                                    onChange(v);
-                                    Navigator.pop(context);
-                                  },
-                                ),
-                            animationStyle: context.motionStyle,
-                          );
-                          return SettingsGroupCard(
-                            children: [
-                              WebUiSwitchTile(
-                                setting: 'ignoreFilters',
-                                title: context.l10n.ignoreFilters,
-                              ),
-                              WebUiSwitchTile(
-                                setting: 'fuzzySearch',
-                                title: context.l10n.fuzzySearch,
-                              ),
-                              SettingsHighlightTarget(
-                                id: 'chapterSwipeToLeft',
-                                child: ListTile(
-                                  title: Text(context.l10n.chapterSwipeToLeft),
-                                  subtitle: Text(swipeLeft.toLocale(context)),
-                                  onTap: () => pickSwipe(
-                                    title: context.l10n.chapterSwipeToLeft,
-                                    value: swipeLeft,
-                                    onChange: (v) => ref
-                                        .read(
-                                          chapterSwipeToLeftProvider.notifier,
-                                        )
-                                        .update(v),
-                                  ),
-                                ),
-                              ),
-                              SettingsHighlightTarget(
-                                id: 'chapterSwipeToRight',
-                                child: ListTile(
-                                  title: Text(context.l10n.chapterSwipeToRight),
-                                  subtitle: Text(swipeRight.toLocale(context)),
-                                  onTap: () => pickSwipe(
-                                    title: context.l10n.chapterSwipeToRight,
-                                    value: swipeRight,
-                                    onChange: (v) => ref
-                                        .read(
-                                          chapterSwipeToRightProvider.notifier,
-                                        )
-                                        .update(v),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
+                      const LibraryBehaviorSettings(),
                       SettingsGroupHeading(label: context.l10n.advanced),
                       SettingsGroupCard(
                         children: [

@@ -81,6 +81,7 @@ class SeriesHeader extends ConsumerWidget {
     final next = desktop
         ? ref.watch(firstUnreadInFilteredChapterListProvider(mangaId: manga.id))
         : null;
+    final status = MangaStatus.fromJson(manga.status.name);
     final inLibrary = manga.user.inLibrary.ifNull();
     final resumeLabel = manga.user.lastReadChapter?.hasReadingProgress == true
         ? context.l10n.resume
@@ -187,44 +188,46 @@ class SeriesHeader extends ConsumerWidget {
                             ),
                             const SizedBox(height: 6),
                           ],
-                          InkWell(
-                            onTap: manga.author.isNotBlank
-                                ? () => copyWithFeedback(context, manga.author!)
-                                : null,
-                            onLongPress: manga.author.isNotBlank
-                                ? () => openGlobalSearch(
-                                    context,
-                                    query: manga.author,
-                                  )
-                                : null,
-                            child: Text(
-                              manga.author ?? context.l10n.unknownAuthor,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.bodyMedium,
+                          // An unknown author or status is left out.
+                          if (manga.author.isNotBlank) ...[
+                            InkWell(
+                              onTap: () =>
+                                  copyWithFeedback(context, manga.author!),
+                              onLongPress: () => openGlobalSearch(
+                                context,
+                                query: manga.author,
+                              ),
+                              child: Text(
+                                manga.author!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.bodyMedium,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
+                            const SizedBox(height: 6),
+                          ],
                           Row(
                             children: [
-                              Icon(
-                                MangaStatus.fromJson(manga.status.name).icon,
-                                size: 16,
-                                color: context.colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 4),
+                              if (status != MangaStatus.unknown) ...[
+                                Icon(
+                                  status.icon,
+                                  size: 16,
+                                  color: context.colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
                               Expanded(
                                 child: Wrap(
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Text(
-                                      MangaStatus.fromJson(
-                                        manga.status.name,
-                                      ).toLocale(context),
-                                      style: context.textTheme.bodySmall,
-                                    ),
+                                    if (status != MangaStatus.unknown)
+                                      Text(
+                                        status.toLocale(context),
+                                        style: context.textTheme.bodySmall,
+                                      ),
                                     if (manga.source?.displayName != null) ...[
-                                      const Text(' • '),
+                                      if (status != MangaStatus.unknown)
+                                        const Text(' • '),
                                       InkWell(
                                         onTap: onSourcePressed,
                                         child: Text(
