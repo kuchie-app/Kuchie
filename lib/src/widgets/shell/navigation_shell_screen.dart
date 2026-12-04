@@ -4,8 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'dart:math';
-
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -196,22 +194,7 @@ class NavigationShellScreen extends HookConsumerWidget {
             ),
           )
         : child;
-    // The update pill floats over the bottom of the page, above the tab bar
-    // (inside the glass dock's inset when the page runs under it).
-    final content = Stack(
-      children: [
-        Positioned.fill(child: page),
-        Builder(
-          builder: (context) => Positioned(
-            left: 16,
-            right: 16,
-            // The glass dock's inset has room to spare above the bar.
-            bottom: max(8, MediaQuery.paddingOf(context).bottom - 12),
-            child: const Center(child: UpdateProgressBanner()),
-          ),
-        ),
-      ],
-    );
+    final content = UpdatePillOverlay(child: page);
 
     final Widget scaffold;
     if (context.windowSizeClass >= WindowSizeClass.medium) {

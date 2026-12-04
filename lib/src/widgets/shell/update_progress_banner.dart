@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -23,6 +24,33 @@ import '../../l10n/generated/app_localizations.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import 'update_banner_state.dart';
+
+/// Lays [pill] over the bottom of [child], centred just above the tab bar.
+/// Under the glass dock the page's bottom inset covers the bar with room to
+/// spare, so the pill sits 12 into it; elsewhere it floats 8 above the edge.
+class UpdatePillOverlay extends StatelessWidget {
+  const UpdatePillOverlay({
+    super.key,
+    required this.child,
+    this.pill = const UpdateProgressBanner(),
+  });
+
+  final Widget child;
+  final Widget pill;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(child: child),
+      Positioned(
+        left: 16,
+        right: 16,
+        bottom: max(8, MediaQuery.paddingOf(context).bottom - 12),
+        child: Center(child: pill),
+      ),
+    ],
+  );
+}
 
 /// The library update pill above the tab bar. Both running edges are
 /// debounced 1000 ms, hiding runs shorter than that window.
