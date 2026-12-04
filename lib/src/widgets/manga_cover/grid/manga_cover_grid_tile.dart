@@ -13,7 +13,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../constants/app_sizes.dart';
 import '../../../constants/enum.dart';
-import '../../../constants/gen/assets.gen.dart';
 import '../../../features/manga_book/domain/manga/manga_model.dart';
 import '../../../features/manga_book/presentation/manga_thumbnail_viewer/cover_viewer.dart';
 import '../../../utils/extensions/custom_extensions.dart';
@@ -233,7 +232,8 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
                       ? min(textLines, cap)
                       : cap;
                   return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    // A narrow cover must not shrink its card.
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(child: card),
                       SizedBox(
@@ -369,16 +369,16 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   Widget _cover(BuildContext context, {required bool freeform}) {
     final coverUrl = _coverUrl;
     if (coverUrl.isBlank && widget.coverImage == null) {
-      final fallback = ImageIcon(
-        AssetImage(Assets.icons.darkIcon.path),
-        size: context.height * .2,
+      // As ServerImage shows a cover that fails to load.
+      final fallback = Center(
+        child: Icon(
+          FluentIcons.image_off_24_regular,
+          color: context.colorScheme.onSurfaceVariant,
+        ),
       );
       return freeform
-          ? AspectRatio(
-              aspectRatio: _kBookAspectRatio,
-              child: FittedBox(fit: BoxFit.scaleDown, child: fallback),
-            )
-          : SizedBox(height: context.height * .3, child: fallback);
+          ? AspectRatio(aspectRatio: _kBookAspectRatio, child: fallback)
+          : fallback;
     }
 
     final Widget image = Container(
