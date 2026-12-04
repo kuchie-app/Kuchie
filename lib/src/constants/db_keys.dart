@@ -255,8 +255,9 @@ enum DBKeys<T> {
   pageTurnAnimation(PageTurnAnimation.slide),
   readerSwipeBack(ReaderSwipeBack.always),
   readerToolbarStyle(ReaderToolbarStyle.classic),
-  // Button names in order; see ReaderToolbarButton.
-  readerToolbarButtons(<String>[]),
+  // Button names with their slots; see ReaderToolbarButton. Null until the
+  // Custom toolbar is saved, which means the standard one.
+  readerToolbarButtons(null),
   skipDuplicateChapters(true),
   floatingStartButton(false),
   // Side padding per viewer and orientation, seeded from readerPadding.

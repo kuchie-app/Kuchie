@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/constants/db_keys.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_prefs.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_preview.dart';
+import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _bookmark = ReaderToolbarButton.bookmark;
 const _settings = ReaderToolbarButton.settings;
@@ -15,6 +19,28 @@ void main() {
     expect(ReaderToolbarLayout.fromNames(layout.names), layout);
     expect(ReaderToolbarLayout.fromNames([]).names, isEmpty);
     expect(ReaderToolbarLayout.fromNames(null), _standard);
+  });
+
+  test('Custom starts from the standard toolbar until one is saved', () async {
+    Future<ReaderToolbarLayout> custom(Map<String, Object> saved) async {
+      SharedPreferences.setMockInitialValues(saved);
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container.read(customReaderToolbarProvider);
+    }
+
+    expect(await custom({}), _standard);
+    // An emptied toolbar stays empty.
+    final emptied = await custom({
+      DBKeys.readerToolbarButtons.name: <String>[],
+    });
+    expect(emptied.names, isEmpty);
   });
 
   test('toolbars saved before there were slots keep their places', () {
