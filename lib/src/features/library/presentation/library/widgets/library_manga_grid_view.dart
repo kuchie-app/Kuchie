@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -45,6 +46,10 @@ class LibraryCoverInset extends InheritedWidget {
   bool updateShouldNotify(LibraryCoverInset oldWidget) =>
       oldWidget.inset != inset;
 }
+
+/// Columns when the reader picked none: cards about 190 wide, so two on any
+/// iPhone and more on wider screens, with titles that stay easy to read.
+int iosAutoColumns(double width) => max(2, (width / 190).floor());
 
 class LibraryMangaGridView extends StatelessWidget {
   const LibraryMangaGridView({
@@ -140,7 +145,7 @@ class LibraryMangaSliver extends ConsumerWidget {
             !ref
                 .watch(sharedPreferencesProvider)
                 .containsKey(DBKeys.gridMangaCoverMinWidth.name)
-        ? 2
+        ? iosAutoColumns(MediaQuery.sizeOf(context).width)
         : fixedCols;
     final spacing = iosCoverGrid ? 4.0 : 2.0;
 

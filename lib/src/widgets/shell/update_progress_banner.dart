@@ -24,7 +24,8 @@ import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import 'update_banner_state.dart';
 
-/// Both running edges are debounced 1000 ms, hiding runs shorter than that window.
+/// The library update pill above the tab bar. Both running edges are
+/// debounced 1000 ms, hiding runs shorter than that window.
 class UpdateProgressBanner extends HookConsumerWidget {
   const UpdateProgressBanner({super.key});
 
@@ -32,8 +33,7 @@ class UpdateProgressBanner extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showPref =
-        ref.watch(showUpdateProgressBannerProvider).ifNull(true);
+    final showPref = ref.watch(showUpdateProgressBannerProvider).ifNull(true);
 
     final runSocket = ref.watch(updateRunningSocketProvider);
     final runFallback = ref.watch(
@@ -101,46 +101,67 @@ class UpdateProgressBanner extends HookConsumerWidget {
           : fallback.value;
     }
 
-    // Phone insets come from FlutterView; tablet SafeArea already reserves the status bar.
-    final topInset = context.windowSizeClass >= WindowSizeClass.medium
-        ? 0.0
-        : View.of(context).viewPadding.top / View.of(context).devicePixelRatio;
-
+    // A small pill floating above the tab bar, out of the way of the title
+    // and the page; taps go through to what is under it.
     final scheme = context.theme.colorScheme;
-    final banner = !visible
+    final pill = !visible
         ? const SizedBox.shrink()
-        : Material(
-            color: scheme.secondary,
-            child: Padding(
-              padding:
-                  EdgeInsets.only(top: topInset) +
-                  const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: scheme.onSecondary,
+        : IgnorePointer(
+            child: Material(
+              color: scheme.inverseSurface,
+              shape: const StadiumBorder(),
+              elevation: 3,
+              shadowColor: Colors.black54,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 14,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: scheme.onInverseSurface,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    _label(context, status),
-                    style: TextStyle(color: scheme.onSecondary, fontSize: 13),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        _label(context, status),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.onInverseSurface,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
-    if (context.reduceMotion) return banner;
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeInOut,
-      alignment: Alignment.topCenter,
-      child: banner,
+    if (context.reduceMotion) return pill;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, .4),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: KeyedSubtree(key: ValueKey(visible), child: pill),
     );
   }
 
@@ -189,6 +210,5 @@ Future<void> _notifyUpdateErrors(WidgetRef ref, AppLocalizations l10n) async {
       catalogServerId: config.catalogServerId,
       sessionFingerprint: config.sessionFingerprint,
     );
-  } catch (_) {
-  }
+  } catch (_) {}
 }

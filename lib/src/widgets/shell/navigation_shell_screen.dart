@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math';
+
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -32,7 +34,6 @@ import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'nav_tabs_preference.dart';
 import 'small_screen_navigation_bar.dart';
-import 'update_banner_state.dart';
 import 'update_progress_banner.dart';
 
 class NavigationShellScreen extends HookConsumerWidget {
@@ -185,11 +186,8 @@ class NavigationShellScreen extends HookConsumerWidget {
     }
 
     // Use body context after Scaffold consumes keyboard insets; the banner already reserves the status bar.
-    final updateBannerVisible = ref.watch(updateBannerVisibleProvider);
-    final bannerVisible =
-        updateBannerVisible ||
-        ref.watch(accountStorageRecoveryProvider) != null;
-    final content = bannerVisible
+    final bannerVisible = ref.watch(accountStorageRecoveryProvider) != null;
+    final page = bannerVisible
         ? Builder(
             builder: (context) => MediaQuery.removePadding(
               context: context,
@@ -198,6 +196,22 @@ class NavigationShellScreen extends HookConsumerWidget {
             ),
           )
         : child;
+    // The update pill floats over the bottom of the page, above the tab bar
+    // (inside the glass dock's inset when the page runs under it).
+    final content = Stack(
+      children: [
+        Positioned.fill(child: page),
+        Builder(
+          builder: (context) => Positioned(
+            left: 16,
+            right: 16,
+            // The glass dock's inset has room to spare above the bar.
+            bottom: max(8, MediaQuery.paddingOf(context).bottom - 12),
+            child: const Center(child: UpdateProgressBanner()),
+          ),
+        ),
+      ],
+    );
 
     final Widget scaffold;
     if (context.windowSizeClass >= WindowSizeClass.medium) {
@@ -222,10 +236,7 @@ class NavigationShellScreen extends HookConsumerWidget {
                       child: Scaffold(
                         body: Column(
                           children: [
-                            const UpdateProgressBanner(),
-                            AccountStorageRecoveryBanner(
-                              insetTop: !updateBannerVisible,
-                            ),
+                            const AccountStorageRecoveryBanner(insetTop: true),
                             Expanded(
                               child: DesktopPageFrame(
                                 wrapsNavigator: true,
@@ -249,8 +260,7 @@ class NavigationShellScreen extends HookConsumerWidget {
         extendBody: glass,
         body: Column(
           children: [
-            const UpdateProgressBanner(),
-            AccountStorageRecoveryBanner(insetTop: !updateBannerVisible),
+            const AccountStorageRecoveryBanner(insetTop: true),
             if (glass) const IncognitoBanner(),
             Expanded(
               child: glass

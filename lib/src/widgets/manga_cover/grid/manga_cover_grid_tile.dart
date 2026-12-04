@@ -34,6 +34,30 @@ const double _kTitleFontSize = 12;
 const double _kTitleLineFactor = 1.5;
 const double _kTitlePadding = 4;
 
+/// Title size on the cover for a card [width] wide: 12 on small cards, 13
+/// and 14 on the roomier ones (two columns on a phone are about 190 wide).
+double overlayTitleFontSize(double width) => width >= 170
+    ? 14
+    : width >= 130
+    ? 13
+    : 12;
+
+/// Eased rather than linear, so the fade shows no band where it starts and
+/// the text rows sit on 65 to 88 % black: white text stays above 7:1 even
+/// on a white cover.
+const overlayTitleScrim = LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  stops: [0, .22, .45, .7, 1],
+  colors: [
+    Color(0x00000000),
+    Color(0x40000000),
+    Color(0xA6000000),
+    Color(0xCC000000),
+    Color(0xE0000000),
+  ],
+);
+
 /// Cap title share to prevent overflow at extreme text scales.
 const double _kMaxTitleShare = .45;
 
@@ -342,28 +366,44 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
     );
   }
 
-  Widget _overlayTitleBar(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-    dense: true,
-    title: Text(
-      _title,
-      overflow: TextOverflow.ellipsis,
-      maxLines: 2,
-      // Cover-art text stays white over a black scrim, independent of the theme.
-      style: const TextStyle(
-        color: OnImage.text,
-        fontSize: 12,
-        height: 1.5,
-        shadows: [Shadow(color: OnImage.shadow, blurRadius: 4)],
-      ),
-    ),
-    trailing: widget.onContinueReading != null
-        ? ContinueReadingButton(
-            onPressed: widget.onContinueReading!,
-            size: 28,
-            iconSize: 16,
-          )
-        : null,
+  /// The title sits on its own scrim, the same on every cover and height:
+  /// it fades in above the text and is darkest under it, so white text keeps
+  /// its contrast on light art too. Larger cards get larger text.
+  Widget _overlayTitleBar(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final fontSize = overlayTitleFontSize(constraints.maxWidth);
+      return DecoratedBox(
+        decoration: const BoxDecoration(gradient: overlayTitleScrim),
+        child: Padding(
+          // The fade above the text.
+          padding: EdgeInsets.only(top: fontSize * 2.5),
+          child: ListTile(
+            contentPadding: const EdgeInsets.fromLTRB(10, 0, 8, 2),
+            dense: true,
+            title: Text(
+              _title,
+              overflow: TextOverflow.ellipsis,
+              maxLines: 2,
+              // Cover-art text stays white over a black scrim, independent of the theme.
+              style: TextStyle(
+                color: OnImage.text,
+                fontSize: fontSize,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+                shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
+              ),
+            ),
+            trailing: widget.onContinueReading != null
+                ? ContinueReadingButton(
+                    onPressed: widget.onContinueReading!,
+                    size: 28,
+                    iconSize: 16,
+                  )
+                : null,
+          ),
+        ),
+      );
+    },
   );
 
   Widget _cover(BuildContext context, {required bool freeform}) {
@@ -390,13 +430,6 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
                   color: context.theme.canvasColor.withValues(alpha: .5),
                 ),
               ]
-            : null,
-        gradient: _overlayTitle
-            ? const LinearGradient(
-                begin: Alignment(0, 1 / 3),
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, OnImage.scrim],
-              )
             : null,
       ),
       // Decode at tile size to keep full-resolution covers from exhausting the image-cache budget.
