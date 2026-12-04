@@ -12,6 +12,7 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../brand_page_seekbar.dart';
+import 'apple_glass_reader_slider.dart';
 
 /// The caller positions this bar using measured ChromeExtents to clear the top and bottom chrome.
 class ReaderSideSeekBar extends StatelessWidget {
@@ -54,12 +55,20 @@ class ReaderSideSeekBar extends StatelessWidget {
         ),
         const Gap(8),
         Expanded(
-          child: BrandPageSeekBar(
-            currentValue: currentIndex,
-            maxValue: pageCount,
+          // Liquid Glass like the chapter buttons around it, when glass is on.
+          child: AppleGlassReaderSlider(
+            vertical: true,
+            currentIndex: currentIndex,
+            pageCount: pageCount,
+            reversed: false,
             onChanged: onChanged,
-            axis: Axis.vertical,
-            capsuleColor: navSurface,
+            fallback: BrandPageSeekBar(
+              currentValue: currentIndex,
+              maxValue: pageCount,
+              onChanged: onChanged,
+              axis: Axis.vertical,
+              capsuleColor: navSurface,
+            ),
           ),
         ),
         const Gap(8),

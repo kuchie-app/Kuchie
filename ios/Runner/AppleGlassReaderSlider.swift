@@ -38,6 +38,7 @@ final class AppleGlassReaderSliderFactory: NSObject, FlutterPlatformViewFactory 
 
 @available(iOS 26.0, *)
 private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGestureRecognizerDelegate {
+  private let host = SliderHost()
   private let surface: UIVisualEffectView
   private let slider = PageSlider()
   private let first = UILabel()
@@ -62,7 +63,10 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     self.channel = channel
     super.init()
 
-    surface.frame = frame
+    host.frame = frame
+    host.surface = surface
+    host.vertical = configuration["vertical"] as? Bool == true
+    host.addSubview(surface)
     surface.cornerConfiguration = .capsule()
     surface.overrideUserInterfaceStyle = .dark
     numbers.numberStyle = .none
@@ -82,6 +86,13 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     }
     first.textAlignment = .right
     last.textAlignment = .left
+    if host.vertical {
+      // The capsule turns a quarter clockwise; keep its page numbers upright.
+      for label in labels {
+        label.transform = CGAffineTransform(rotationAngle: -.pi / 2)
+        label.textAlignment = .center
+      }
+    }
     if let shade = UIColor.kuchieARGB(configuration["shade"]) {
       let glass = UIGlassEffect(style: .regular)
       glass.tintColor = shade
@@ -138,7 +149,7 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
 
   deinit { channel.setMethodCallHandler(nil) }
 
-  func view() -> UIView { surface }
+  func view() -> UIView { host }
 
   private func update(_ data: [String: Any]) {
     slider.minimumTrackTintColor =
@@ -291,6 +302,27 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     if first.text != firstText { first.text = firstText }
     if last.text != lastText { last.text = lastText }
     slider.accessibilityValue = "\(current) / \(totalText)"
+  }
+}
+
+/// Holds the glass capsule. A vertical bar lays the horizontal capsule out
+/// along its height and turns it a quarter clockwise, so the first page sits
+/// at the top; the slider keeps its own coordinates, so its touch handling
+/// is unchanged.
+private final class SliderHost: UIView {
+  weak var surface: UIView?
+  var vertical = false
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard let surface else { return }
+    let size = bounds.size
+    surface.transform = .identity
+    surface.bounds = CGRect(
+      origin: .zero,
+      size: vertical ? CGSize(width: size.height, height: size.width) : size)
+    surface.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    if vertical { surface.transform = CGAffineTransform(rotationAngle: .pi / 2) }
   }
 }
 

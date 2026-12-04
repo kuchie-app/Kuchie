@@ -28,6 +28,7 @@ class AppleGlassReaderSlider extends StatelessWidget {
     required this.onChanged,
     required this.fallback,
     this.shade,
+    this.vertical = false,
   });
 
   final int currentIndex;
@@ -35,6 +36,9 @@ class AppleGlassReaderSlider extends StatelessWidget {
   final bool reversed;
   final ValueChanged<int> onChanged;
   final Widget fallback;
+
+  /// A column bar, first page at the top, for the reader's side seek bar.
+  final bool vertical;
 
   /// Keeps the glass this colour whatever lies behind it.
   final Color? shade;
@@ -54,6 +58,7 @@ class AppleGlassReaderSlider extends StatelessWidget {
       locale: Localizations.localeOf(context).toLanguageTag(),
       onChanged: onChanged,
       shade: shade,
+      vertical: vertical,
     );
   }
 }
@@ -66,8 +71,10 @@ class _NativeReaderSlider extends StatefulWidget {
     required this.locale,
     required this.onChanged,
     required this.shade,
+    required this.vertical,
   });
 
+  final bool vertical;
   final int index;
   final int count;
   final bool reversed;
@@ -89,6 +96,7 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
     'locale': widget.locale,
     'pageLabel': context.l10n.page(0).replaceFirst('0', '%@'),
     if (widget.shade != null) 'shade': widget.shade!.toARGB32(),
+    if (widget.vertical) 'vertical': true,
     'tint': _trackColor(Theme.of(context).colorScheme).toARGB32(),
   };
 
@@ -139,9 +147,12 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 46,
+    width: widget.vertical ? 46 : null,
+    height: widget.vertical ? null : 46,
     child: RouteGlassView(
       child: UiKitView(
+        // The axis is fixed when the native view is made.
+        key: ValueKey(widget.vertical),
         viewType: _viewType,
         layoutDirection: TextDirection.ltr,
         gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
