@@ -8,16 +8,14 @@ import '../../../routes/router_config.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/power/low_power_mode.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
-import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../controller/sync_controller.dart';
-import '../data/sync_journal.dart';
+import '../controller/sync_library_sizes.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
 import '../domain/diagram/sync_scene.dart';
-import '../domain/sync_change.dart';
 import '../domain/sync_method.dart';
 import 'diagram/sync_explainer.dart';
 import 'disconnect_dialog.dart';
@@ -34,30 +32,6 @@ void openSyncSettings(BuildContext context) => unawaited(
     context,
   ).push(MaterialPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
 );
-
-/// Series in the Local library, and how many of them the server holds too
-/// (null while none is connected), counted again after each sync. Counted
-/// together, so the page never shows one without the other.
-final syncLibrarySizesProvider =
-    FutureProvider.autoDispose<({int library, int? server})>((ref) async {
-      final overview = ref.watch(syncControllerProvider);
-      final services = await ref.watch(localCollectionServicesProvider.future);
-      final series = await services.catalog.list();
-      final library = series.where((item) => item.inLibrary).length;
-      if (overview.method != SyncMethod.suwayomi) {
-        return (library: library, server: null);
-      }
-      final linked = {
-        for (final link in await SyncJournal(
-          services.catalog,
-        ).links('suwayomi'))
-          if (link.kind == SyncLinkKind.series) link.localKey,
-      };
-      final shared = (await services.catalog.syncSeries()).where(
-        (series) => series.inLibrary && linked.contains(series.id),
-      );
-      return (library: library, server: shared.length);
-    });
 
 /// More → Sync (design 3.2): the live diagram, the methods, and FAQ.
 class SyncSettingsScreen extends ConsumerStatefulWidget {

@@ -373,11 +373,23 @@ class IoOfflinePageStore implements OfflinePageStore {
     }
   }
 
+  @override
+  Future<bool> holdsPages() async {
+    final dir = Directory(paths.baseDir);
+    if (!await dir.exists()) return false;
+    await for (final entity in dir.list()) {
+      if (entity is Directory &&
+          int.tryParse(p.basename(entity.path)) != null) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _quietDelete(File file) async {
     try {
       await file.delete();
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   Future<void> _quietDeleteDir(Directory dir) async {

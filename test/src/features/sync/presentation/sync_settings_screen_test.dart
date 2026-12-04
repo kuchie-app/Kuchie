@@ -2,6 +2,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/sync/controller/sync_controller.dart';
+import 'package:kuchie/src/features/sync/controller/sync_library_sizes.dart';
 import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
 import 'package:kuchie/src/features/sync/domain/diagram/sync_methods.dart';
 import 'package:kuchie/src/features/sync/domain/diagram/sync_scene.dart';

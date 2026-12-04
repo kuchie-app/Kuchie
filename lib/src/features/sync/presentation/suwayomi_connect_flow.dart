@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -19,6 +20,7 @@ import '../controller/extension_sync.dart';
 import '../controller/server_mirror.dart';
 import '../controller/server_mode.dart';
 import '../controller/sync_disconnect.dart';
+import '../controller/sync_library_sizes.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
 import 'scarf_link.dart';
@@ -954,6 +956,10 @@ class ConnectProgress extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final mirror = ref.watch(serverMirrorProvider);
+    // What the server holds now: the count read before connecting stays 0
+    // for an empty server while this iPhone's library is being sent.
+    final shared = ref.watch(syncLibrarySizesProvider).value?.server ?? 0;
+    final serverSeries = math.max(analysis.remoteCount, shared);
     return ValueListenableBuilder<MirrorProgress>(
       valueListenable: mirror.progress,
       builder: (context, progress, _) {
@@ -1037,8 +1043,8 @@ class ConnectProgress extends ConsumerWidget {
                   ),
                   detail: localText(
                     context,
-                    '${analysis.remoteCount} series',
-                    '${analysis.remoteCount} series',
+                    '$serverSeries series',
+                    '$serverSeries series',
                   ),
                 ),
                 SyncStepView(

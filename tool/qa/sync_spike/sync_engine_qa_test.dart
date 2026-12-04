@@ -190,7 +190,7 @@ void main() {
         probe: () => SuwayomiReachabilityProbe(
           addresses: [_server!],
           readIdentity: (_) => identity.read(),
-          expectedIdentity: store.serverIdentity,
+          expectedIdentity: () => store.serverIdentity,
         ).probe(),
         backendAt: (_) => SuwayomiBackend(client),
         localSources: () async => {
