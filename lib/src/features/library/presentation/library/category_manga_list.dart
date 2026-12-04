@@ -241,6 +241,9 @@ class CategoryMangaList extends HookConsumerWidget {
         }
         final items = data!;
         final Widget grid = LibraryMangaGridView(
+          // A new search starts at its first result; a reload of the same
+          // search keeps its place.
+          key: ValueKey(ref.watch(libraryQueryDebouncedProvider) ?? ''),
           items: items,
           selection: selection.value,
           onOpen: open,
