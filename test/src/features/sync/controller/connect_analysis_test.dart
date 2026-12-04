@@ -152,13 +152,11 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: StatefulBuilder(
-              builder: (context, setState) => SingleChildScrollView(
-                child: ConnectReport(
-                  analysis: a,
-                  choice: choice,
-                  onChoice: (value) => setState(() => choice = value),
-                  onSave: saved.add,
-                ),
+              builder: (context, setState) => ConnectReport(
+                analysis: a,
+                choice: choice,
+                onChoice: (value) => setState(() => choice = value),
+                onSave: saved.add,
               ),
             ),
           ),
@@ -225,20 +223,17 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: StatefulBuilder(
-              builder: (context, setState) => SingleChildScrollView(
-                child: ConnectReport(
-                  analysis: _analyze([
-                    _local('a'),
-                    _local('cbz', source: null),
-                  ], []),
-                  choice: ConnectChoice.merge,
-                  keep: keep,
-                  onKeep: (kind, value) => setState(
-                    () => value ? keep.add(kind) : keep.remove(kind),
-                  ),
-                  onChoice: (_) {},
-                  onSave: saved.add,
-                ),
+              builder: (context, setState) => ConnectReport(
+                analysis: _analyze([
+                  _local('a'),
+                  _local('cbz', source: null),
+                ], []),
+                choice: ConnectChoice.merge,
+                keep: keep,
+                onKeep: (kind, value) =>
+                    setState(() => value ? keep.add(kind) : keep.remove(kind)),
+                onChoice: (_) {},
+                onSave: saved.add,
               ),
             ),
           ),

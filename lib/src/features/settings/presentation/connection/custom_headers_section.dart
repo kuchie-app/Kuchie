@@ -85,7 +85,7 @@ class CustomHeadersSection extends HookConsumerWidget {
         if (!compact) SettingsGroupHeading(label: context.l10n.customHeaders),
         if (compact)
           Padding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Text(
               context.l10n.onboardingCustomHeadersHint,
               style: Theme.of(context).textTheme.bodySmall,
@@ -94,7 +94,7 @@ class CustomHeadersSection extends HookConsumerWidget {
         if (compact) ...[
           if (entries.isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 4, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Text(
                 context.l10n.customHeaderEmpty,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -132,7 +132,10 @@ class CustomHeadersSection extends HookConsumerWidget {
     );
     if (!compact) return editor;
     return FluentExpansionTile(
-      dense: true,
+      leading: Icon(
+        FluentIcons.key_24_regular,
+        color: context.theme.listTileTheme.iconColor,
+      ),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       tilePadding: KEdgeInsets.h16.size,
       shape: const Border(),
@@ -141,9 +144,6 @@ class CustomHeadersSection extends HookConsumerWidget {
         entries.isEmpty
             ? context.l10n.customHeaders
             : '${context.l10n.customHeaders} · ${entries.length}',
-        style: context.textTheme.titleSmall?.copyWith(
-          color: context.theme.colorScheme.primary,
-        ),
       ),
       children: [editor],
     );

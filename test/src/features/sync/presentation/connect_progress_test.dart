@@ -25,16 +25,14 @@ void main() {
         ],
         child: MaterialApp(
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: ConnectProgress(
-                analysis: const ConnectAnalysis(
-                  serverAddress: 'http://127.0.0.1:14567',
-                  localCount: 47,
-                  remoteCount: 0,
-                  match: SeriesMatch(links: {}, onlyLocal: [], onlyRemote: []),
-                ),
-                onOpen: () {},
+            body: ConnectProgress(
+              analysis: const ConnectAnalysis(
+                serverAddress: 'http://127.0.0.1:14567',
+                localCount: 47,
+                remoteCount: 0,
+                match: SeriesMatch(links: {}, onlyLocal: [], onlyRemote: []),
               ),
+              onOpen: () {},
             ),
           ),
         ),

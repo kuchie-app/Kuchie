@@ -7,6 +7,7 @@ class FluentExpansionTile extends StatefulWidget {
   const FluentExpansionTile({
     super.key,
     required this.title,
+    this.leading,
     this.subtitle,
     required this.children,
     this.dense,
@@ -19,6 +20,7 @@ class FluentExpansionTile extends StatefulWidget {
   });
 
   final Widget title;
+  final Widget? leading;
   final Widget? subtitle;
   final List<Widget> children;
   final bool? dense;
@@ -39,6 +41,7 @@ class _FluentExpansionTileState extends State<FluentExpansionTile> {
   @override
   Widget build(BuildContext context) {
     return ExpansionTile(
+      leading: widget.leading,
       title: widget.title,
       subtitle: widget.subtitle,
       dense: widget.dense,
