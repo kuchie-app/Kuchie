@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../local_collection/data/local_catalog.dart';
@@ -20,6 +21,7 @@ import '../../../../offline/data/server_reachability.dart';
 import '../../../data/category_repository.dart';
 import '../../../data/default_category.dart';
 import '../../../domain/category/category_model.dart';
+import '../../../domain/category/graphql/__generated__/fragment.graphql.dart';
 import '../../library/controller/category_library_options.dart';
 import '../../library/controller/library_controller.dart';
 import '../../library/controller/library_grouping.dart';
@@ -32,7 +34,18 @@ class CategoryController extends _$CategoryController {
   Future<List<CategoryDto>?> build() async {
     // Local mode: this iPhone's categories, in the same shape.
     if (ref.watch(localLibraryActiveProvider)) {
-      return (await ref.watch(localLibraryIndexProvider.future)).categories;
+      // The category new titles go to, ticked as "Default category" in the
+      // edit dialog like a server's.
+      final chosen = ref.watch(libraryDefaultCategoryProvider);
+      final categories = (await ref.watch(
+        localLibraryIndexProvider.future,
+      )).categories;
+      return [
+        for (final category in categories)
+          category.id == localDefaultCategoryId
+              ? category
+              : category.copyWith(defaultCategory: category.id == chosen),
+      ];
     }
     // Capture dependencies before awaiting: this provider may auto-dispose mid-build.
     final offlineDb = ref.watch(offlineReadDatabaseProvider);
@@ -78,6 +91,21 @@ class CategoryController extends _$CategoryController {
       .firstOrNull
       ?.name;
 
+  /// The edit dialog's "Default category" tick for this iPhone: the one
+  /// category new titles go to. Unticking it goes back to asking.
+  void _localDefault(int categoryId, {required bool? chosen, int? previousId}) {
+    final notifier = ref.read(libraryDefaultCategoryProvider.notifier);
+    final current = ref.read(libraryDefaultCategoryProvider);
+    if (chosen ?? false) {
+      notifier.update(categoryId);
+    } else if (current != null &&
+        (current == categoryId || current == previousId)) {
+      notifier.update(
+        chosen == null ? categoryId : DBKeys.libraryDefaultCategory.initial,
+      );
+    }
+  }
+
   /// Applies a change to this iPhone's categories, then redraws every
   /// screen that lists them.
   Future<AsyncValue<void>> _localChange(
@@ -103,6 +131,11 @@ class CategoryController extends _$CategoryController {
     if (ref.read(localLibraryActiveProvider)) {
       final name = _localName(categoryId);
       if (name == null) return const AsyncData(null);
+      if (ref.read(libraryDefaultCategoryProvider) == categoryId) {
+        ref
+            .read(libraryDefaultCategoryProvider.notifier)
+            .update(DBKeys.libraryDefaultCategory.initial);
+      }
       return _localChange((catalog) async {
         await catalog.deleteCategory(name);
         await LocalPreferences.instance.forgetCategory(name);
@@ -131,9 +164,17 @@ class CategoryController extends _$CategoryController {
     if (ref.read(localLibraryActiveProvider)) {
       final from = _localName(categoryId);
       final to = category.name?.trim();
-      if (from == null || to == null || to.isEmpty || to == from) {
+      if (from == null) return const AsyncData(null);
+      if (to == null || to.isEmpty || to == from) {
+        _localDefault(categoryId, chosen: category.$default);
         return const AsyncData(null);
       }
+      // The new name is a new number; the default follows it.
+      _localDefault(
+        localCategoryId(to),
+        chosen: category.$default,
+        previousId: categoryId,
+      );
       // A rename moves every member to the new name before the old one goes,
       // so sync records each step.
       return _localChange((catalog) async {
@@ -161,7 +202,16 @@ class CategoryController extends _$CategoryController {
 
   Future<AsyncValue<void>> createCategory(CategoryCreate category) async {
     if (ref.read(localLibraryActiveProvider)) {
-      return _localChange((catalog) => catalog.createCategory(category.name));
+      final response = await _localChange(
+        (catalog) => catalog.createCategory(category.name),
+      );
+      if (response is! AsyncError) {
+        _localDefault(
+          localCategoryId(category.name.trim()),
+          chosen: category.$default,
+        );
+      }
+      return response;
     }
     final categoryRepository = ref.read(categoryRepositoryProvider);
     final response = await AsyncValue.guard(
