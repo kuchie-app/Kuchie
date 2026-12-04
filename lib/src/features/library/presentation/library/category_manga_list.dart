@@ -49,6 +49,7 @@ import '../../../offline/presentation/keep_rule_picker.dart';
 import '../../../offline/presentation/offline_action_confirmations.dart';
 import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
+import '../category/controller/edit_category_controller.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
 import 'library_navigation.dart';
@@ -248,6 +249,8 @@ class CategoryMangaList extends HookConsumerWidget {
                   .fetchUpdates(categoryId: categoryId)
                   .catchError((Object _) {}),
             );
+            // Categories made elsewhere (another app, a sync) show too.
+            ref.invalidate(categoryControllerProvider);
             ref.invalidate(libraryMangaListProvider);
             await ref.read(libraryMangaListProvider.future);
           },

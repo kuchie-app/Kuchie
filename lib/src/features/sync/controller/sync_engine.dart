@@ -136,6 +136,10 @@ class SyncEngine {
 
   /// Told each status a cycle passes through; the Sync controller listens.
   void Function(SyncStatus status)? onStatus;
+
+  /// Told each finished cycle's report; the Sync controller refreshes the
+  /// server's library screens when the cycle changed the server.
+  void Function(SyncReport report)? onCycleEnd;
   final int batchSize;
 
   /// How long one cycle asks sources for series the server never opened. A
@@ -261,6 +265,7 @@ class SyncEngine {
     } catch (_) {
       // The log is for reading later; a full disk must not fail the sync.
     }
+    onCycleEnd?.call(report);
     return report;
   }
 

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../library/presentation/category/controller/edit_category_controller.dart';
+import '../../library/presentation/library/controller/library_manga_list.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -137,8 +139,10 @@ class SyncController extends Notifier<SyncOverview> {
     ref.watch(syncLeavingProvider);
     final engine = ref.watch(syncEngineProvider);
     engine.onStatus = _onStatus;
+    engine.onCycleEnd = _onCycleEnd;
     ref.onDispose(() {
       if (engine.onStatus == _onStatus) engine.onStatus = null;
+      if (engine.onCycleEnd == _onCycleEnd) engine.onCycleEnd = null;
     });
     unawaited(engine.prepare().catchError((Object _) {}));
     return _compose();
@@ -170,6 +174,15 @@ class SyncController extends Notifier<SyncOverview> {
   void _onStatus(SyncStatus status) {
     _status = status;
     state = _compose();
+  }
+
+  /// A cycle that sent changes may have made categories or moved series on
+  /// the server: the library asks again, keeping what it shows meanwhile.
+  /// Local mode reads its own catalog, so this costs it nothing.
+  void _onCycleEnd(SyncReport report) {
+    if (report.pushed == 0) return;
+    ref.invalidate(categoryControllerProvider);
+    ref.invalidate(libraryMangaListProvider);
   }
 
   /// Runs a full cycle now: Sync now, the Library icon, pull-to-refresh.

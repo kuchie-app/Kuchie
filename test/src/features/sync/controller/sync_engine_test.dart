@@ -724,7 +724,12 @@ void main() {
     test('categories move both ways (scenario 6)', () async {
       await catalog.createCategory('Action');
       await catalog.setCategories(_seriesId('/a'), ['Action']);
-      await engine().sync();
+      final ended = <SyncReport>[];
+      final report = await (engine()..onCycleEnd = ended.add).sync();
+      // A category made on the server counts as sent, so the library asks
+      // the server's categories again (sync_refreshes_library_test).
+      expect(ended, [report]);
+      expect(report.pushed, greaterThan(0));
       final action = server.categoryNames.entries.single;
       expect(action.value, 'Action');
       expect(a.categories, {action.key});
