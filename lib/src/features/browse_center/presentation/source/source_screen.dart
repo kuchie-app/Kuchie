@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/language_list.dart';
+import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/emoticons.dart';
@@ -68,11 +69,19 @@ class SourceScreen extends HookConsumerWidget {
           sourceMap.values.any((list) => list.isNotBlank);
       if (!hasVisible) {
         if (query.isNotBlank) return const BrowseNoSearchResults();
+        // Sources come from extensions, so a new install leads there.
         return Emoticons(
           title: context.l10n.noSourcesFound,
-          button: TextButton(
-            onPressed: refresh,
-            child: Text(context.l10n.refresh),
+          button: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton.tonal(
+                onPressed: () => const BrowseExtensionRoute().go(context),
+                child: Text(context.l10n.extensions),
+              ),
+              const SizedBox(height: 4),
+              TextButton(onPressed: refresh, child: Text(context.l10n.refresh)),
+            ],
           ),
         );
       }
