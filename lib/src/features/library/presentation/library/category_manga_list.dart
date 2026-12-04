@@ -49,9 +49,9 @@ import '../../../offline/presentation/keep_rule_picker.dart';
 import '../../../offline/presentation/offline_action_confirmations.dart';
 import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
-import '../category/controller/edit_category_controller.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
+import 'controller/reload_server_library.dart';
 import 'library_navigation.dart';
 import 'widgets/edit_mangas_category_dialog.dart';
 import 'widgets/library_manga_grid_view.dart';
@@ -214,7 +214,11 @@ class CategoryMangaList extends HookConsumerWidget {
                 : KuchieCharacterPhase.empty,
             title: context.l10n.noCategoryMangaFound,
             button: TextButton(
-              onPressed: refresh,
+              // Re-bucketing the cached list cannot find a category made
+              // elsewhere; ask the server again.
+              onPressed: local
+                  ? refresh
+                  : () => reloadServerLibrary(ref.invalidate),
               child: Text(context.l10n.refresh),
             ),
           );
@@ -249,9 +253,7 @@ class CategoryMangaList extends HookConsumerWidget {
                   .fetchUpdates(categoryId: categoryId)
                   .catchError((Object _) {}),
             );
-            // Categories made elsewhere (another app, a sync) show too.
-            ref.invalidate(categoryControllerProvider);
-            ref.invalidate(libraryMangaListProvider);
+            reloadServerLibrary(ref.invalidate);
             await ref.read(libraryMangaListProvider.future);
           },
           child: grid,

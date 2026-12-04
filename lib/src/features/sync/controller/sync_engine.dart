@@ -1319,6 +1319,9 @@ class _Cycle {
           localCategoryNames[key] ?? key,
         );
         remoteCategoryIds[key] = created.id;
+        // A write of its own: the server's library shows it even when
+        // moving series into it fails below.
+        _pushed++;
       });
     }
 

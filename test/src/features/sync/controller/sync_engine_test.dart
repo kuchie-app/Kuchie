@@ -64,6 +64,9 @@ class _FakeServer implements SyncBackend {
   /// Every write request, by name.
   final writes = <String>[];
 
+  /// Moving series between categories fails, as a refused request would.
+  bool refuseCategoryMoves = false;
+
   /// The server time it stamps on a page update, in whole seconds.
   DateTime now = DateTime.utc(2026, 11, 1, 12);
 
@@ -227,6 +230,7 @@ class _FakeServer implements SyncBackend {
     Set<String> add = const {},
     Set<String> remove = const {},
   }) async {
+    if (refuseCategoryMoves) throw StateError('The server refused the move.');
     writes.add('changeCategories');
     for (final id in seriesIds) {
       mangas[id]!.categories
@@ -741,6 +745,20 @@ void main() {
         'Action',
         'Drama',
       });
+    });
+
+    test('a category made on the server counts as sent even when moving '
+        'series into it fails', () async {
+      await catalog.createCategory('Action');
+      await catalog.setCategories(_seriesId('/a'), ['Action']);
+      server.refuseCategoryMoves = true;
+      final ended = <SyncReport>[];
+      final report = await (engine()..onCycleEnd = ended.add).sync();
+      expect(server.categoryNames.values, ['Action']);
+      // The server's library shows the new, still empty category: the
+      // library has to ask its categories again.
+      expect(report.pushed, greaterThan(0));
+      expect(ended.single.pushed, greaterThan(0));
     });
 
     test('rating and tags from Server mode come here and turn the kind on '
