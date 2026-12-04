@@ -277,4 +277,43 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('turning the phone in the reader leaves the series page whole', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (_) async => null,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+    await _pumpPhone(tester, glass: true, size: const Size(402, 874));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).last);
+    navigator.push(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF000000)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester.view
+      ..physicalSize = const Size(874, 402) * tester.view.devicePixelRatio
+      ..padding = FakeViewPadding(
+        left: 62 * tester.view.devicePixelRatio,
+        right: 62 * tester.view.devicePixelRatio,
+      );
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Chapter 1')).dx, greaterThan(437));
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

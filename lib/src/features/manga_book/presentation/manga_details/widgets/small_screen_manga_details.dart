@@ -353,68 +353,74 @@ class _SideBySide extends ConsumerWidget {
           override: ref.watch(mangaThumbnailBackdropProvider),
           twoColumn: false,
         );
-    return Stack(
-      children: [
-        if (showCover)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: barHeight + 72,
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (rect) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  surface.withValues(alpha: .55),
-                  surface.withValues(alpha: .3),
-                  surface.withValues(alpha: 0),
-                ],
-              ).createShader(rect),
-              child: ServerImage(
-                imageUrl: manga.displayCoverUrl,
-                fallbackImageUrl: manga.thumbnailUrl,
-                coverVersion: manga.coverVersion,
-                fallbackCoverVersion: manga.thumbnailUrlLastFetched,
-                fit: BoxFit.cover,
-              ),
-            ),
-          ),
-        // Neither side scrolls under the bar, so the bar stays as it is.
-        NotificationListener<ScrollNotification>(
-          onNotification: (_) => true,
-          child: SafeArea(
-            bottom: false,
-            child: PullToRefresh(
-              onRefresh: () => onRefresh(true),
-              busy: busy,
-              top: 0,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: CustomScrollView(
-                      primary: false,
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: about,
-                    ),
-                  ),
-                  const VerticalDivider(width: 1),
-                  Expanded(
-                    child: FastScroller(
-                      child: CustomScrollView(
-                        primary: true,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        slivers: chapters,
+    // Under the reader this page hears of a rotation before it is given the new
+    // width, and half of the old width is too narrow to lay out.
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth < 600
+          ? const SizedBox.expand()
+          : Stack(
+              children: [
+                if (showCover)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: barHeight + 72,
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (rect) => LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          surface.withValues(alpha: .55),
+                          surface.withValues(alpha: .3),
+                          surface.withValues(alpha: 0),
+                        ],
+                      ).createShader(rect),
+                      child: ServerImage(
+                        imageUrl: manga.displayCoverUrl,
+                        fallbackImageUrl: manga.thumbnailUrl,
+                        coverVersion: manga.coverVersion,
+                        fallbackCoverVersion: manga.thumbnailUrlLastFetched,
+                        fit: BoxFit.cover,
                       ),
                     ),
                   ),
-                ],
-              ),
+                // Neither side scrolls under the bar, so the bar stays as it is.
+                NotificationListener<ScrollNotification>(
+                  onNotification: (_) => true,
+                  child: SafeArea(
+                    bottom: false,
+                    child: PullToRefresh(
+                      onRefresh: () => onRefresh(true),
+                      busy: busy,
+                      top: 0,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: CustomScrollView(
+                              primary: false,
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              slivers: about,
+                            ),
+                          ),
+                          const VerticalDivider(width: 1),
+                          Expanded(
+                            child: FastScroller(
+                              child: CustomScrollView(
+                                primary: true,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                slivers: chapters,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-        ),
-      ],
     );
   }
 }
