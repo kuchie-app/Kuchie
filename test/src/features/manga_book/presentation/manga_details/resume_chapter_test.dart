@@ -1,9 +1,12 @@
 // Resume follows the chapter read most recently, not the highest one read.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/resume_chapter.dart';
+import 'package:material_ui/material_ui.dart';
 
 ChapterDto _chapter(
   int order, {
@@ -30,7 +33,45 @@ ChapterDto _chapter(
   ),
 );
 
+/// Answers after a while, as a server does, or not at all once dropped.
+class _SlowChapters extends MangaChapterList {
+  @override
+  Future<List<ChapterDto>?> build({required int mangaId}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (!ref.mounted) return null;
+    ref.keepAlive();
+    return [_chapter(1), _chapter(2), _chapter(3, read: true, readAt: 9)];
+  }
+}
+
 void main() {
+  testWidgets('a cover resumes a series that was not opened yet', (
+    tester,
+  ) async {
+    int? opened;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mangaChapterListProvider(mangaId: 1).overrideWith(_SlowChapters.new),
+        ],
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () async =>
+                  opened = await loadResumeChapterId(ref, 1, fallback: 1),
+              child: const Text('continue'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('continue'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(opened, 3);
+  });
+
   test('reading chapter 7 after chapter 10 resumes chapter 7', () {
     final chapters = [
       for (var i = 1; i <= 12; i++)

@@ -1,6 +1,7 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../domain/chapter/chapter_model.dart';
+import '../../updates/widgets/updates_row_actions.dart';
 import 'manga_details_controller.dart';
 
 /// The chapter Resume opens for a series, on every screen that offers it.
@@ -12,6 +13,19 @@ final resumeChapterProvider = Provider.autoDispose.family<ChapterDto?, int>(
     ),
   ),
 );
+
+/// The chapter Resume opens for a series whose chapters may not be loaded yet,
+/// or [fallback] when they cannot be.
+Future<int> loadResumeChapterId(
+  WidgetRef ref,
+  int mangaId, {
+  required int fallback,
+}) async {
+  final chapters = await AsyncValue.guard(
+    () => loadSeriesChapters(ref, mangaId),
+  );
+  return resumeChapter(chapters.value)?.id ?? fallback;
+}
 
 /// The chapter with the latest read time (not the highest number) while it is
 /// unfinished, else the first unread chapter after it, else that same chapter.

@@ -27,7 +27,6 @@ import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart'
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
-import '../../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../../manga_book/presentation/manga_details/controller/resume_chapter.dart';
 import '../../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../controller/library_controller.dart';
@@ -168,15 +167,14 @@ class LibraryMangaSliver extends ConsumerWidget {
       return () {
         unawaited(() async {
           // Warm chapters before opening so the reader has real data.
-          final chapters = await AsyncValue.guard(
-            () => ref.read(mangaChapterListProvider(mangaId: manga.id).future),
+          final chapterId = await loadResumeChapterId(
+            ref,
+            manga.id,
+            fallback: chapter.id,
           );
           if (!context.mounted) return;
           unawaited(
-            ReaderRoute(
-              mangaId: manga.id,
-              chapterId: resumeChapter(chapters.value)?.id ?? chapter.id,
-            ).push(context),
+            ReaderRoute(mangaId: manga.id, chapterId: chapterId).push(context),
           );
         }());
       };
