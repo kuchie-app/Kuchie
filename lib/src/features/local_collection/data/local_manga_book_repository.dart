@@ -588,6 +588,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
     _changed();
   }
 
+  /// Whether the source lists [chapterId], so it can be downloaded again.
+  /// False for chapters imported from Files.
+  bool canDownloadAgain(int chapterId) => _registry[chapterId]?.chapter != null;
+
   @override
   Future<void> deleteChapters(List<int> chapterIds) async {
     final services = await _services;

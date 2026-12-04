@@ -6,6 +6,8 @@ import '../../../../global_providers/global_providers.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../utils/webui_meta/webui_meta_repository.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/data/local_preferences.dart';
 import '../../../manga_book/domain/chapter/chapter_model.dart';
 import 'graphql/__generated__/global_meta.graphql.dart';
 
@@ -88,6 +90,14 @@ class DeleteChaptersSettingsController
     extends _$DeleteChaptersSettingsController {
   @override
   Future<DeleteChaptersSettings> build() async {
+    // Local mode has its own switch and no server to ask.
+    if (ref.watch(localLibraryActiveProvider)) {
+      final preferences = LocalPreferences.instance;
+      await preferences.load();
+      return DeleteChaptersSettings(
+        deleteWhileReading: preferences.deleteAfterReading.value ? 1 : 0,
+      );
+    }
     final metas = await ref
         .watch(deleteChaptersSettingsRepositoryProvider)
         .getGlobalMetas();

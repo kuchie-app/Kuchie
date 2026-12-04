@@ -6,6 +6,7 @@
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../local_collection/data/local_library_bridge.dart';
 import '../data/graphql/__generated__/query.graphql.dart';
 import '../data/tracker_repository.dart';
 
@@ -16,6 +17,8 @@ Future<List<Fragment$TrackRecordDto>> mangaTrackRecords(
   Ref ref, {
   required int mangaId,
 }) async {
+  // Trackers live on the server; Local mode has no server to ask.
+  if (ref.watch(localLibraryActiveProvider)) return const [];
   final repo = ref.watch(trackerRepositoryProvider);
   return await repo.getMangaTrackRecords(mangaId) ?? [];
 }

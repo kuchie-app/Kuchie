@@ -34,6 +34,7 @@ import '../../library/presentation/category/controller/edit_category_controller.
 import '../../library/presentation/library/controller/category_library_options.dart';
 import '../../library/presentation/library/controller/library_manga_list.dart';
 import '../../local_collection/data/local_library_bridge.dart';
+import '../../local_collection/data/local_manga_book_repository.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
@@ -815,6 +816,8 @@ Future<void> flushPendingReadDeletes(ProviderContainer container) =>
             p.chapterId,
             s?.deleteWithBookmark ?? false,
           );
+          // The series page refreshed as the reader closed, before this.
+          container.invalidate(mangaChapterListProvider(mangaId: p.mangaId));
         } else {
           final allow = container
               .read(localDeleteSettingsProvider)
@@ -897,7 +900,13 @@ Future<void> _deleteServerCopyIfDeletable(
       if (row?.isBookmarked ?? false) isBookmarked = true;
     }
     if (isBookmarked && !allowBookmarked) return;
-    await read(mangaBookRepositoryProvider).deleteChapters([chapterId]);
+    final repository = read(mangaBookRepositoryProvider);
+    // An imported chapter may be the only copy; only the user removes it.
+    if (repository is LocalMangaBookRepository &&
+        !repository.canDownloadAgain(chapterId)) {
+      return;
+    }
+    await repository.deleteChapters([chapterId]);
     if (!current()) return;
     await cascadeServerDeleteToDevice(read, [chapterId]);
   } catch (e) {
