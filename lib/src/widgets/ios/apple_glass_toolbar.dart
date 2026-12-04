@@ -243,6 +243,7 @@ class AppleGlassToolbarButton extends StatelessWidget {
     this.shade,
     this.menu = const [],
     this.allowParentScroll = false,
+    this.wide = false,
   }) : assert(fallbackIcon != null || fallback != null);
 
   final String id;
@@ -263,11 +264,15 @@ class AppleGlassToolbarButton extends StatelessWidget {
   final List<AppleGlassToolbarMenuItem> menu;
   final bool allowParentScroll;
 
+  /// See [AppleGlassToolbar.wide].
+  final bool wide;
+
   @override
   Widget build(BuildContext context) => AppleGlassToolbar(
     dark: dark,
     shade: shade,
     allowParentScroll: allowParentScroll,
+    wide: wide,
     actions: [
       AppleGlassToolbarAction(
         id: id,
@@ -313,6 +318,7 @@ class AppleGlassToolbar extends StatelessWidget {
     this.shade,
     this.joined = false,
     this.allowParentScroll = false,
+    this.wide = false,
   });
 
   final List<AppleGlassToolbarAction> actions;
@@ -321,6 +327,10 @@ class AppleGlassToolbar extends StatelessWidget {
   final Color? shade;
   final bool joined;
   final bool allowParentScroll;
+
+  /// Uses native glass on any width while glass is on, not only on a phone:
+  /// for an iPad bar that draws its own room for a 48pt button.
+  final bool wide;
 
   Widget _fallback() =>
       fallback ??
@@ -338,7 +348,8 @@ class AppleGlassToolbar extends StatelessWidget {
     if (actions.isEmpty) return const SizedBox.shrink();
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS ||
-        !supportsAppleGlass(context)) {
+        !(supportsAppleGlass(context) ||
+            (wide && appleGlassEnabled(context)))) {
       return _fallback();
     }
     return Center(

@@ -295,15 +295,34 @@ class DesktopTitleSlot extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => _desktopToolbarIconTheme(
-    Row(
-      children: [
-        if (leading != null) _desktopToolbarIconButton(leading!),
-        Expanded(child: title),
-        ...actions,
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    // An iPad bar reads like an iPadOS one: the 48pt round back button and
+    // a 17pt semibold title.
+    final iPad = context.usesTopTabBar;
+    return _desktopToolbarIconTheme(
+      Row(
+        children: [
+          if (leading != null)
+            iPad ? leading! : _desktopToolbarIconButton(leading!),
+          if (leading != null && iPad) const SizedBox(width: 8),
+          Expanded(
+            child: iPad
+                ? DefaultTextStyle.merge(
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    child: title,
+                  )
+                : title,
+          ),
+          ...actions,
+        ],
+      ),
+    );
+  }
 }
 
 /// Route-keyed toolbars stack newest-last so duplicate-location pushes keep separate entries.

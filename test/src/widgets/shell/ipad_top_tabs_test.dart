@@ -6,6 +6,7 @@ import 'package:kuchie/src/features/offline/data/offline_nav_status.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/extensions/custom_extensions.dart';
+import 'package:kuchie/src/widgets/desktop/desktop_top_bar.dart';
 import 'package:kuchie/src/widgets/shell/big_screen_navigation_bar.dart';
 import 'package:kuchie/src/widgets/shell/detail_navigation_shell_screen.dart';
 import 'package:kuchie/src/widgets/shell/top_tabs.dart';
@@ -122,5 +123,49 @@ void main() {
     final label = tester.getRect(find.text(l10n.browse));
     final badge = tester.getRect(find.text('3'));
     expect(badge.left, greaterThanOrEqualTo(label.right));
+  });
+
+  group('the top bar back button', () {
+    Widget bar() => Scaffold(
+      body: SizedBox(
+        height: 64,
+        child: DesktopTitleSlot(
+          leading: detailBackButton(() {}),
+          title: const Text('Reader'),
+        ),
+      ),
+    );
+
+    testWidgets('is round with a chevron on an iPad', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await _pump(tester, iPad, bar());
+        expect(find.byType(BackButton), findsNothing);
+        expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+        final button = find.descendant(
+          of: find.byType(RoundBackButton),
+          matching: find.byType(IconButton),
+        );
+        expect(tester.getSize(button), const Size.square(44));
+        final title = tester.widget<RichText>(
+          find.descendant(
+            of: find.text('Reader'),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(title.text.style?.fontSize, 17);
+        expect(title.text.style?.fontWeight, FontWeight.w600);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('stays the Material arrow on an Android tablet', (
+      tester,
+    ) async {
+      await _pump(tester, iPad, bar());
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.byType(RoundBackButton), findsNothing);
+    });
   });
 }

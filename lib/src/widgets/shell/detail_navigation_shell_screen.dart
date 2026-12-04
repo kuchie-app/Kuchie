@@ -79,12 +79,18 @@ Widget detailNavigationBar(
 /// The glass back button detail pages use, running [onPressed].
 Widget detailBackButton(VoidCallback onPressed) => Builder(
   builder: (context) {
+    // An iPad's top bar follows iPadOS: a round button with a chevron, glass
+    // when glass is on, never the Material arrow.
+    final wide = context.usesTopTabBar;
     final button = AppleGlassToolbarButton(
       id: 'back',
       symbol: 'chevron.backward',
       label: MaterialLocalizations.of(context).backButtonTooltip,
       onPressed: onPressed,
-      fallback: BackButton(onPressed: onPressed),
+      wide: wide,
+      fallback: wide
+          ? RoundBackButton(onPressed: onPressed)
+          : BackButton(onPressed: onPressed),
     );
     if (!supportsAppleGlass(context)) return button;
     // Mirrors the trailing actions' margin so both edges line up.
@@ -98,6 +104,34 @@ Widget detailBackButton(VoidCallback onPressed) => Builder(
     );
   },
 );
+
+/// A back button shaped like the iPadOS one, for where glass is off or not
+/// there: a 44pt round button with a chevron, in a 48pt box like the glass one.
+class RoundBackButton extends StatelessWidget {
+  const RoundBackButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 48,
+    child: Center(
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        style: IconButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          fixedSize: const Size.square(44),
+          minimumSize: const Size.square(44),
+          padding: EdgeInsets.zero,
+          shape: const CircleBorder(),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+      ),
+    ),
+  );
+}
 
 /// Shell ModalRoute.canPop misses outer pages; consult GoRouter for back navigation.
 Widget? detailNavigationBackButton(BuildContext context) {
