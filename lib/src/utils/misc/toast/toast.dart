@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:gap/gap.dart';
@@ -13,6 +14,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/app_sizes.dart';
 import '../../../routes/router_config.dart';
+import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../extensions/custom_extensions.dart';
 import '../../motion/reduce_motion.dart';
 import '../../network/graphql_errors.dart';
@@ -133,8 +135,7 @@ class Toast {
 
   void close() => _fToast.removeCustomToast();
 
-  PositionedToastBuilder? _centeredBuilder() {
-    if (_context.windowSizeClass < WindowSizeClass.medium) return null;
+  PositionedToastBuilder _centeredBuilder() {
     return (context, child, gravity) {
       final toast = Align(
         alignment: gravity == ToastGravity.TOP
@@ -148,9 +149,20 @@ class Toast {
       if (gravity == ToastGravity.TOP) {
         return Positioned(top: 100, left: 24, right: 24, child: toast);
       }
-      final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+      // An upright phone has its tab bar there; the glass one is lower.
+      final overTabBar =
+          context.windowSizeClass < WindowSizeClass.medium &&
+          !context.isLandscapePhone;
+      final gap = !overTabBar
+          ? 24
+          : supportsAppleGlass(context)
+          ? 64
+          : (NavigationBarTheme.of(context).height ?? 80) + 8;
       return Positioned(
-        bottom: bottomInset + 24,
+        bottom: max(
+          MediaQuery.viewPaddingOf(context).bottom + gap,
+          MediaQuery.viewInsetsOf(context).bottom + 16,
+        ),
         left: 24,
         right: 24,
         child: toast,

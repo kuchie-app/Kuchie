@@ -47,4 +47,22 @@ void main() {
     toast.close();
     await tester.pump(const Duration(seconds: 5));
   });
+
+  testWidgets('a toast on a phone stays clear of the tab bar', (tester) async {
+    tester.view
+      ..physicalSize = const Size(402, 874)
+      ..devicePixelRatio = 1
+      ..viewPadding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.reset);
+    final toast = await _pumpToastHost(tester);
+    toast.show('Queued');
+    await tester.pump();
+    // Without Liquid Glass the tab bar is 80 points above the home indicator.
+    expect(
+      tester.getBottomLeft(find.byType(ToastWidget)).dy,
+      lessThanOrEqualTo(874 - 34 - 80),
+    );
+    toast.close();
+    await tester.pump(const Duration(seconds: 5));
+  });
 }
