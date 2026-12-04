@@ -94,7 +94,7 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
       }
     }
     if let shade = UIColor.kuchieARGB(configuration["shade"]) {
-      let glass = UIGlassEffect(style: .regular)
+      let glass = UIGlassEffect(style: .clear)
       glass.tintColor = shade
       surface.effect = glass
       for label in labels { label.textColor = .white }

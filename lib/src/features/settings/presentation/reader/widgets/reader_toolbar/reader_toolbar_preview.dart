@@ -204,7 +204,7 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
   );
 
   Widget _buildBoard(BuildContext context) {
-    final glass = supportsAppleGlass(context);
+    final glass = appleGlassEnabled(context);
     final editable = widget.onChanged != null;
     final layout = _draft ?? widget.layout;
     final slide = context.reduceMotion

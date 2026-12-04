@@ -124,9 +124,12 @@ Future<void> _pumpChrome(
 
 void main() {
   group('page-number indicator', () {
-    testWidgets('shows while reading, not behind the controls', (tester) async {
+    testWidgets('shows while reading', (tester) async {
       await _pumpChrome(tester);
       expect(find.text('1 / 3'), findsOneWidget);
+    });
+
+    testWidgets('hides behind the controls', (tester) async {
       await _pumpChrome(tester, controls: true);
       expect(find.text('1 / 3'), findsNothing);
     });

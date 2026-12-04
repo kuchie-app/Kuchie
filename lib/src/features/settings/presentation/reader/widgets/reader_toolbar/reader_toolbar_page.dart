@@ -69,7 +69,7 @@ class ReaderToolbarPage extends ConsumerWidget {
           layout: switch (style) {
             ReaderToolbarStyle.custom => custom,
             ReaderToolbarStyle.classic => classicReaderToolbar(
-              floating: supportsAppleGlass(context),
+              floating: appleGlassEnabled(context),
               paged: false,
               doublePages: false,
             ),

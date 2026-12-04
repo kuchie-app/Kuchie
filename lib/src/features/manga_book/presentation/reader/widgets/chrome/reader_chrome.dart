@@ -277,7 +277,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Seed animation from visibility to avoid a flash on mount.
     final reduceMotion = context.reduceMotion;
-    final floating = supportsAppleGlass(context);
+    final floating = appleGlassEnabled(context);
     final controller = useAnimationController(
       duration: const Duration(milliseconds: 200),
       initialValue: visibility.value ? 1.0 : 0.0,
@@ -518,7 +518,7 @@ class _PageNumberIndicator extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
     // Floating chrome is Liquid Glass; the counter matches it.
-    if (dark && supportsAppleGlass(context)) {
+    if (dark && appleGlassEnabled(context)) {
       return Theme(
         data: ThemeData.dark(useMaterial3: true),
         child: AppleGlassSurface(

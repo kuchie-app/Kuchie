@@ -48,7 +48,7 @@ class AppleGlassReaderSlider extends StatelessWidget {
     if (pageCount < 1) return const SizedBox.shrink();
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS ||
-        !supportsAppleGlass(context)) {
+        !appleGlassEnabled(context)) {
       return fallback;
     }
     return _NativeReaderSlider(

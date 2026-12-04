@@ -104,7 +104,7 @@ class ReaderUtilsBar extends ConsumerWidget {
         : const Duration(milliseconds: 200);
 
     // Floating chrome is Liquid Glass; the open panel is a glass card.
-    if (floating && supportsAppleGlass(context)) {
+    if (floating && appleGlassEnabled(context)) {
       return ValueListenableBuilder<bool>(
         valueListenable: expanded,
         builder: (context, isOpen, _) => AnimatedSize(

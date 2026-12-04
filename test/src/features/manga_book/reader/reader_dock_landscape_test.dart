@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/apple_glass_reader_slider.dart';
@@ -104,8 +106,16 @@ void main() {
       {for (final button in buttons) button.shade, slider.shade},
       {ReaderOverlayColors.glassShade},
     );
-    // A see-through tint lets each button's own light or dark glass show.
-    expect(ReaderOverlayColors.glassShade.a, 1);
+    // The artwork shows through, and white icons stay readable on a white page.
+    expect(ReaderOverlayColors.glassShade.a, lessThan(1));
+    final onWhite = Color.alphaBlend(
+      ReaderOverlayColors.glassShade,
+      const Color(0xFFFFFFFF),
+    );
+    expect(
+      1.05 / (onWhite.computeLuminance() + .05),
+      greaterThanOrEqualTo(4.5),
+    );
   });
 
   group('with the seek bar at the side', () {
@@ -200,6 +210,18 @@ void main() {
         },
       );
     }
+
+    testWidgets('an iPad has the same floating buttons', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        (_) async => null,
+      );
+      await pumpSide(tester, const Size(820, 1180));
+      // One native slider, two chapter buttons and three others.
+      expect(find.byType(UiKitView), findsNWidgets(6));
+      debugDefaultTargetPlatformOverride = null;
+    });
 
     testWidgets('on a phone on its side it clears the camera', (tester) async {
       await pumpSide(tester, const Size(874, 402), cutout: 62);

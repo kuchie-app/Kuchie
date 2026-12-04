@@ -330,6 +330,7 @@ class AppleGlassToolbar extends StatelessWidget {
 
   /// Uses native glass on any width while glass is on, not only on a phone:
   /// for an iPad bar that draws its own room for a 48pt button.
+  /// Shaded glass, which floats over a page in the reader, always does.
   final bool wide;
 
   Widget _fallback() =>
@@ -349,7 +350,7 @@ class AppleGlassToolbar extends StatelessWidget {
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS ||
         !(supportsAppleGlass(context) ||
-            (wide && appleGlassEnabled(context)))) {
+            ((wide || shade != null) && appleGlassEnabled(context)))) {
       return _fallback();
     }
     return Center(

@@ -35,7 +35,7 @@ private final class AppleGlassSheet: NSObject, FlutterPlatformView {
   init(frame: CGRect, dark: Bool, capsule: Bool, shade: UIColor?) {
     super.init()
     if let shade {
-      let glass = UIGlassEffect(style: .regular)
+      let glass = UIGlassEffect(style: .clear)
       glass.tintColor = shade
       surface.effect = glass
     }

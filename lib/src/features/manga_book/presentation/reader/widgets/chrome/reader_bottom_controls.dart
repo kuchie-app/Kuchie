@@ -825,7 +825,7 @@ Future<T?> showFloatingReaderChapterPicker<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) {
-  final glass = supportsAppleGlass(context);
+  final glass = appleGlassEnabled(context);
   final dim = context.reduceMotion
       ? Duration.zero
       : const Duration(milliseconds: 180);

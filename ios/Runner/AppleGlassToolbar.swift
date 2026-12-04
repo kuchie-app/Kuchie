@@ -133,7 +133,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     stack.semanticContentAttribute =
       configuration["rtl"] as? Bool == true ? .forceRightToLeft : .forceLeftToRight
 
-    // Glass that keeps this colour whatever lies behind it.
+    // Clear glass dimmed by this colour. Regular glass would turn light or dark with what
+    // lies behind it, each button on its own.
     let shade = UIColor.kuchieARGB(configuration["shade"])
 
     if ids != actionIDs {
@@ -169,7 +170,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       let width = (action["width"] as? NSNumber)?.doubleValue ?? 48
       widths[index].constant = max(44, width - 4)
       var style: UIButton.Configuration =
-        joined ? .plain() : shade == nil ? .glass() : .prominentGlass()
+        joined ? .plain() : shade == nil ? .glass() : .prominentClearGlass()
       if let shade {
         style.baseBackgroundColor = shade
         style.baseForegroundColor = .white
