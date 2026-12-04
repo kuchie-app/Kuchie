@@ -71,13 +71,11 @@ class ReadingModeTab extends ConsumerWidget {
     required this.mangaId,
     this.localSeriesId,
     this.localFormat,
-    required this.readerPadding,
   });
 
   final int mangaId;
   final String? localSeriesId;
   final ReaderFormatMetadata? localFormat;
-  final ValueNotifier<double> readerPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -210,9 +208,10 @@ class ReadingModeTab extends ConsumerWidget {
             ],
           ),
         ],
-        AsyncReaderPaddingSlider(
-          readerPadding: readerPadding,
-          onChanged: model.setSidePadding,
+        ReaderSidePaddingSlider(
+          showIcon: true,
+          longStrip: longStripViewer,
+          landscape: context.isLandscape,
         ),
         _GroupHeading(
           isLongStrip

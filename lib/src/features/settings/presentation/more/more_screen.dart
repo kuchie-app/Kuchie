@@ -144,7 +144,7 @@ class MoreScreen extends ConsumerWidget {
           ? null
           : AppBar(
               // A large title on the left, like the other tabs.
-              centerTitle: compactIOS ? false : null,
+              centerTitle: ApplePageTitle.centered(context),
               title: context.usesDesktopShell
                   ? Align(
                       alignment: Alignment.centerLeft,

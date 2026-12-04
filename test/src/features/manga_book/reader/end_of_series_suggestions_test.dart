@@ -226,6 +226,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('landscape: the lists sit under each other', (tester) async {
+    await _open(
+      tester,
+      ReaderMode.singleHorizontalLTR,
+      size: const Size(874, 402),
+    );
+    await _turnPage(tester);
+    final source = tester.getTopLeft(find.text('From this source'));
+    final elsewhere = tester.getTopLeft(find.text('From elsewhere'));
+    expect(elsewhere.dx, source.dx);
+    expect(elsewhere.dy, greaterThan(source.dy));
+  });
+
   testWidgets('turned off, nothing follows the last page', (tester) async {
     await _open(tester, ReaderMode.webtoon, enabled: false);
     expect(find.text("There's no next chapter"), findsOneWidget);

@@ -1125,6 +1125,7 @@ class UpdatesScreen extends HookConsumerWidget {
           : topBar
           ? null
           : AppBar(
+              centerTitle: ApplePageTitle.centered(context),
               title: context.usesDesktopShell
                   ? Align(
                       alignment: Alignment.centerLeft,

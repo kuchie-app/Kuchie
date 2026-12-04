@@ -27,6 +27,7 @@ import '../../../../offline/data/offline_types.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
+import '../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -762,6 +763,7 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
     mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
   );
   final filterScanlators = preferredScanlators.isNotEmpty && !showAllVersions;
+  final skipDuplicates = ref.watch(skipDuplicateChaptersProvider).ifNull(true);
   final offline =
       ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
 
@@ -788,7 +790,7 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
 
   return chapterList.copyWithData((data) {
     var list = data ?? const <ChapterDto>[];
-    if (readerScanlatorGroup != null) {
+    if (readerScanlatorGroup != null && skipDuplicates) {
       list = applyReaderSessionScanlator(
         list,
         scanlatorGroup: readerScanlatorGroup,

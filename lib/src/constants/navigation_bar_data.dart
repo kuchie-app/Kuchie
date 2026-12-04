@@ -98,6 +98,16 @@ class NavigationBarData {
     phoneNavList[4],
   ];
 
+  /// The SF Symbol shown on Liquid Glass.
+  String get symbol => switch (motion) {
+    NavMotion.library => 'books.vertical.fill',
+    NavMotion.updates => 'bolt.fill',
+    NavMotion.history => 'clock.fill',
+    NavMotion.browse => 'safari',
+    NavMotion.downloads => 'arrow.down.circle',
+    NavMotion.more => 'gearshape.fill',
+  };
+
   // Branch order must match the shell so navigation indices need no translation.
   static final desktopNavList = [
     NavigationBarData(

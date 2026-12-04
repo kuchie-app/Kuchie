@@ -116,9 +116,7 @@ void main() {
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: ReadingModeTab(mangaId: 1, readerPadding: ValueNotifier(0.0)),
-          ),
+          home: Scaffold(body: ReadingModeTab(mangaId: 1)),
         ),
       ),
     );

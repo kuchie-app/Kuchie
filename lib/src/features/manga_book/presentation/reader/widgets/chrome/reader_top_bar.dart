@@ -5,31 +5,24 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/launch_url_in_web.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
-import '../../../../../../utils/platform/platform_runtime.dart';
-import '../../../../../../utils/source_page_url.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../../widgets/server_image.dart';
-import '../../../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
-import '../../../../../security/app_security.dart';
 import '../../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/manga/manga_model.dart';
-import '../../../manga_details/server_web_url.dart';
 import '../../../manga_details/widgets/chapter_context_menu.dart';
 import '../../utils/koreader_progress_actions.dart';
 import 'reader_bookmark_button.dart';
+import 'reader_chapter_link.dart';
 
 /// Measure this bar together with ReaderUtilsBar so expanded controls are included in the top inset.
 /// Server adapter: derives titles, links, bookmark and KOReader actions from
@@ -67,25 +60,11 @@ class ReaderTopBar extends HookConsumerWidget {
     final connected =
         koSyncOnline(ref) &&
         ref.watch(koSyncStatusProvider).value?.isLoggedIn == true;
-    final sourceId = manga.source?.id;
-    final homeUrl = chapter.realUrl.isBlank && sourceId.isNotBlank
-        ? ref.watch(sourceProvider(sourceId!)).value?.homeUrl
-        : null;
-    // A chapter known only by an id leads to its series.
-    final link =
-        sourcePageUrl(
-          realUrl: chapter.realUrl,
-          url: chapter.url,
-          homeUrl: homeUrl,
-        ) ??
-        sourcePageUrl(realUrl: manga.realUrl, url: manga.url, homeUrl: homeUrl);
-    final serverMangaUrl = serverMangaWebUrl(ref, manga.id);
-    final serverWebView = serverMangaUrl == null
-        ? null
-        : serverWebViewLink(
-            '${serverMangaUrl.substring(0, serverMangaUrl.lastIndexOf('/manga/'))}/api/v1',
-            link,
-          );
+    final (:link, :serverWebView) = watchReaderChapterLink(
+      ref,
+      manga: manga,
+      chapter: chapter,
+    );
     Future<void> sync({required bool push}) => syncKoReaderChapter(
       context: context,
       ref: ref,
@@ -184,20 +163,6 @@ class ReaderTopBarView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final source = sourceUrl;
     final link = webLink;
-    Future<void> share(String link) async {
-      if (!contentSharingAllowed(context)) return;
-      if (kIsWeb || isDesktopPlatform) {
-        await Clipboard.setData(ClipboardData(text: link));
-        if (context.mounted) {
-          ref.read(toastProvider)?.show(context.l10n.copiedToClipboard);
-        }
-      } else {
-        await SharePlus.instance.share(
-          ShareParams(uri: Uri.parse(link), title: chapterTitle),
-        );
-      }
-    }
-
     final menu = [
       if (onOpenReaderMode case final open?)
         AppleGlassToolbarMenuItem(
@@ -249,7 +214,12 @@ class ReaderTopBarView extends ConsumerWidget {
           title: context.l10n.shareChapterLink,
           symbol: 'square.and.arrow.up',
           fallbackIcon: FluentIcons.share_24_regular,
-          onSelected: () => share(link),
+          onSelected: () => shareReaderChapterLink(
+            context,
+            ref,
+            link: link,
+            title: chapterTitle,
+          ),
         ),
       ],
       ...extraMenu,

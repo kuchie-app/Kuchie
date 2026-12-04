@@ -1,0 +1,97 @@
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../constants/navigation_bar_data.dart';
+import '../../features/browse_center/presentation/extension/controller/extension_update_badge.dart';
+import '../../features/offline/data/offline_nav_status.dart';
+import '../../utils/extensions/custom_extensions.dart';
+import '../ios/apple_glass_segments.dart';
+import 'nav_badges.dart';
+
+/// Hands the shell's tabs to the pages below, which show them in their own
+/// app bar instead of a title. A page that needs the bar, to search or to
+/// select, takes it over without the shell having to know.
+class TopTabsScope extends InheritedWidget {
+  const TopTabsScope({super.key, required this.tabs, required super.child});
+
+  /// Null while the tabs are at the bottom.
+  final TopTabs? tabs;
+
+  static TopTabs? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TopTabsScope>()?.tabs;
+
+  @override
+  bool updateShouldNotify(TopTabsScope oldWidget) => oldWidget.tabs != tabs;
+}
+
+/// The shell's tabs as one pill, for a phone on its side.
+class TopTabs extends ConsumerWidget {
+  const TopTabs({
+    super.key,
+    required this.tabs,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<NavigationBarData> tabs;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final extensionUpdates =
+        ref.watch(extensionUpdateBadgeCountProvider).value ?? 0;
+    final downloadsPaused = ref.watch(downloadsPausedBadgeProvider);
+    final labels = [for (final tab in tabs) tab.label(context)];
+    final iconsOnly = labels.every((label) => label.isEmpty);
+    return AppleGlassSegments(
+      labels: labels,
+      symbols: [
+        if (iconsOnly)
+          for (final tab in tabs) tab.symbol,
+      ],
+      counts: [
+        for (final tab in tabs)
+          tab.motion == NavMotion.browse && extensionUpdates > 0
+              ? extensionUpdates
+              : null,
+      ],
+      selectedIndex: selectedIndex,
+      onSelected: onSelected,
+      scrollable: true,
+      // The app bar already keeps its distance.
+      margin: 0,
+      selectedColor: context.colorScheme.primary,
+      fallback: PreferredSize(
+        preferredSize: const Size.fromHeight(48),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (index, tab) in tabs.indexed)
+                Semantics(
+                  selected: index == selectedIndex,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      foregroundColor: index == selectedIndex
+                          ? context.colorScheme.primary
+                          : context.colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: () => onSelected(index),
+                    child: badgedNavIcon(
+                      iconsOnly ? Icon(tab.icon) : Text(labels[index]),
+                      tab,
+                      downloadsPaused,
+                      extensionUpdates,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

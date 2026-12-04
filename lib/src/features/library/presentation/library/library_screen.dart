@@ -32,6 +32,7 @@ import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/shell/top_tabs.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -71,6 +72,13 @@ bool _seeThroughLibraryBar(BuildContext context) =>
     !showsMergedTopBar(context) &&
     context.windowSizeClass == WindowSizeClass.compact &&
     AppleGlassFloatingHeader.enabled(context);
+
+/// The sync status, at the start of the bar while the tabs take the title's
+/// place.
+Widget? _leadingSyncStatus(BuildContext context, {required bool local}) =>
+    local && TopTabsScope.maybeOf(context) != null
+    ? SyncStatusIcon(onPressed: () => openSyncSettings(context))
+    : null;
 
 /// The see-through bar's backdrop: it fades from the page colour so the
 /// title stays readable over the covers passing beneath it.
@@ -573,6 +581,11 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                           : null,
                       // Filter is its own button; no implied drawer button.
                       automaticallyImplyActions: false,
+                      centerTitle: ApplePageTitle.centered(context),
+                      leading: _leadingSyncStatus(
+                        context,
+                        local: local && !showSearch,
+                      ),
                       title: !showSearch
                           ? _LibraryTitle(sections: _categorySections(data))
                           : phone
@@ -1102,6 +1115,11 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                         : null,
                     // Filter is its own button; no implied drawer button.
                     automaticallyImplyActions: false,
+                    centerTitle: ApplePageTitle.centered(context),
+                    leading: _leadingSyncStatus(
+                      context,
+                      local: local && !showSearch,
+                    ),
                     title: !showSearch
                         ? _LibraryTitle(sections: _groupSections(tabs))
                         : phone
@@ -1698,16 +1716,18 @@ class _LibraryTitle extends ConsumerWidget {
     final local = ref.watch(localLibraryActiveProvider);
     final connected = !local && !ref.watch(serverUnreachableProvider);
     // The Server collection runs only where Local isn't supported.
+    final tabsOnTop = TopTabsScope.maybeOf(context) != null;
     final Widget title = local
         ? Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(child: ApplePageTitle(context.l10n.library)),
-              SyncStatusIcon(onPressed: () => openSyncSettings(context)),
+              if (!tabsOnTop)
+                SyncStatusIcon(onPressed: () => openSyncSettings(context)),
             ],
           )
         : ApplePageTitle(context.l10n.library, cloud: connected);
-    if (visibleName == null) return title;
+    if (visibleName == null || tabsOnTop) return title;
 
     return Column(
       mainAxisSize: MainAxisSize.min,

@@ -517,7 +517,6 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   // Globals of the per-series fields, for the "For this series" OFF path.
   late ReaderModeKey _readerModeKey;
   late ReaderOrientationKey _readerOrientationKey;
-  late ReaderPaddingKey _readerPaddingKey;
 
   @override
   ReaderSettingsState build(int mangaId, {String? localSeriesId}) {
@@ -587,7 +586,6 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
     _invertedColors = ref.read(invertedColorsProvider.notifier);
     _readerModeKey = ref.read(readerModeKeyProvider.notifier);
     _readerOrientationKey = ref.read(readerOrientationKeyProvider.notifier);
-    _readerPaddingKey = ref.read(readerPaddingKeyProvider.notifier);
     if (localSeriesId != null) {
       _localMeta ??= ref
           .watch(localSeriesReaderMetaProvider)
@@ -868,8 +866,6 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
   void setTapInvert(TapInvert value, {required bool longStrip}) => longStrip
       ? ref.read(longStripTapInvertKeyProvider.notifier).update(value)
       : ref.read(pagedTapInvertKeyProvider.notifier).update(value);
-
-  void setSidePadding(double value) => _readerPaddingKey.update(value);
 
   void setReaderOrientation(ReaderOrientation orientation) =>
       _readerOrientationKey.update(orientation);

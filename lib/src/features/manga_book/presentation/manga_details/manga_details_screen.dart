@@ -42,6 +42,7 @@ import '../../../offline/presentation/server_unreachable_banner.dart';
 import '../../../security/app_security.dart';
 import '../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
+import '../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/manga/manga_model.dart';
 import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
@@ -99,8 +100,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
     final offline = ref.watch(serverUnreachableProvider);
     final twoColumn = context.windowSizeClass >= WindowSizeClass.expanded;
     final compactGlass = !twoColumn && supportsAppleGlass(context);
+    // Liquid Glass devices keep Start in the page unless asked to float it.
+    // On its side a phone never floats it: it would cover the chapter list.
+    final floatingStart = ref.watch(floatingStartButtonProvider).ifNull();
+    final inlineStart =
+        context.isLandscapePhone || (compactGlass && !floatingStart);
     final showResumeFab =
-        !twoColumn && !compactGlass && firstUnreadChapter != null && !selecting;
+        !twoColumn && !inlineStart && firstUnreadChapter != null && !selecting;
     void openNextChapter() {
       final chapter = firstUnreadChapter;
       if (chapter == null) return;
@@ -512,7 +518,11 @@ class MangaDetailsScreen extends HookConsumerWidget {
               // Keep the banner above content so it cannot cover the hero image.
               body: Column(
                 children: [
-                  ServerUnreachableBanner(onRetry: refresh),
+                  SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: ServerUnreachableBanner(onRetry: refresh),
+                  ),
                   Expanded(
                     child: Stack(
                       children: [
@@ -549,7 +559,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                             ? openChapterFilters
                                             : null,
                                         continueReading:
-                                            compactGlass &&
+                                            inlineStart &&
                                                 !selecting &&
                                                 firstUnreadChapter != null
                                             ? (
@@ -585,10 +595,14 @@ class MangaDetailsScreen extends HookConsumerWidget {
                             left: 0,
                             right: 0,
                             bottom: 0,
-                            child: MultiChaptersActionsBottomAppBar(
-                              afterOptionSelected: chapterListRefresh,
-                              selectedChapters: selectedChapters,
-                              chapterList: filteredChapterList.value,
+                            child: SafeArea(
+                              top: false,
+                              bottom: false,
+                              child: MultiChaptersActionsBottomAppBar(
+                                afterOptionSelected: chapterListRefresh,
+                                selectedChapters: selectedChapters,
+                                chapterList: filteredChapterList.value,
+                              ),
                             ),
                           ),
                       ],

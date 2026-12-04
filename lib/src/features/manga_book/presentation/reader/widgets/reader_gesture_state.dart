@@ -13,3 +13,9 @@ final readerTapArrestsFlingProvider = StateProvider<bool>((ref) => false);
 
 /// Read zoom state during gestures so chapter-swipe recognizers yield to page panning.
 final readerIsZoomedInProvider = StateProvider<bool>((ref) => false);
+
+/// A finger is holding the strip to scroll it. Ends with the strip, so a
+/// reader closed mid-hold never leaves the next one scrolling.
+final readerHoldScrollingProvider = StateProvider.autoDispose<bool>(
+  (ref) => false,
+);

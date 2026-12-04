@@ -14,35 +14,50 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/app_sizes.dart';
+import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_tap_zones/reader_tap_zones_editor.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
+import '../../../../domain/manga/manga_model.dart';
 import '../../../../widgets/download_status_icon.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
 import '../../../manga_details/controller/scanlator_dedup.dart';
+import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
 import '../../utils/reader_mode_kind.dart';
 import '../brand_page_seekbar.dart';
 import '../reader_mode/infinity_continuous/measure_size.dart';
 import 'apple_glass_reader_slider.dart';
-import 'chapter_nav_buttons.dart';
 import 'chrome_extents.dart';
 import 'reader_bookmark_button.dart';
+import 'reader_chapter_link.dart';
 
+/// The reader's bottom toolbar: the seek bar and the buttons chosen in
+/// Settings › Reader › Bottom toolbar. Server and Local series share it.
 class ReaderBottomControls extends ConsumerWidget {
   const ReaderBottomControls({
     super.key,
+    required this.manga,
     required this.chapter,
     required this.chapterPages,
     required this.readerScanlatorGroup,
@@ -57,9 +72,11 @@ class ReaderBottomControls extends ConsumerWidget {
     required this.onChanged,
     required this.onOpenSettings,
     required this.onOpenReaderMode,
+    required this.onHideChrome,
     this.floating = false,
   });
 
+  final MangaDto manga;
   final ChapterDto chapter;
   final ChapterPagesDto chapterPages;
   final String readerScanlatorGroup;
@@ -83,192 +100,296 @@ class ReaderBottomControls extends ConsumerWidget {
   final VoidCallback onOpenSettings;
 
   final VoidCallback onOpenReaderMode;
-  final bool floating;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ReaderBottomControlsView(
-    settingsMangaId: chapter.mangaId,
-    currentIndex: currentIndex,
-    pageCount: totalPageCount ?? chapterPages.chapter.pageCount,
-    useBottomSeekBar: useBottomSeekBar,
-    scrollDirection: scrollDirection,
-    onPreviousChapter: onPreviousChapter,
-    onNextChapter: onNextChapter,
-    resolvedReaderMode: resolvedReaderMode,
-    reverseSeekBar: reverseSeekBar,
-    onChanged: onChanged,
-    onOpenSettings: onOpenSettings,
-    onOpenReaderMode: onOpenReaderMode,
-    onOpenChapters: () => showReaderChapterPicker(
-      context: context,
-      mangaId: chapter.mangaId,
-      currentChapterId: chapter.id,
-      readerScanlatorGroup: readerScanlatorGroup,
-      transVertical: scrollDirection == Axis.vertical,
-    ),
-    bookmark: ReaderBookmarkButton(
-      chapterId: chapter.id,
-      fallbackIsBookmarked: chapter.user.isBookmarked,
-      dark: true,
-    ),
-    floating: floating,
-  );
-}
-
-/// The reader's bottom dock for every collection: chapter buttons, seek bar,
-/// bookmark and the quick actions (chapters, mode, crop, page layout, offset,
-/// settings). Settings resolve through [readerSettingsModelProvider], so the
-/// server and the Local reader read and write the same keys.
-class ReaderBottomControlsView extends ConsumerWidget {
-  const ReaderBottomControlsView({
-    super.key,
-    required this.settingsMangaId,
-    this.localSeriesId,
-    required this.currentIndex,
-    required this.pageCount,
-    required this.useBottomSeekBar,
-    required this.scrollDirection,
-    required this.onPreviousChapter,
-    required this.onNextChapter,
-    required this.resolvedReaderMode,
-    required this.reverseSeekBar,
-    required this.onChanged,
-    required this.onOpenSettings,
-    required this.onOpenReaderMode,
-    required this.onOpenChapters,
-    required this.bookmark,
-    this.floating = false,
-  });
-
-  /// Server manga id, or 0 with [localSeriesId] for an on-device series.
-  final int settingsMangaId;
-  final String? localSeriesId;
-  final int currentIndex;
-  final int pageCount;
-  final bool useBottomSeekBar;
-  final Axis scrollDirection;
-  final VoidCallback? onPreviousChapter;
-  final VoidCallback? onNextChapter;
-  final ReaderMode resolvedReaderMode;
-  final bool reverseSeekBar;
-  final ValueChanged<int> onChanged;
-  final VoidCallback onOpenSettings;
-  final VoidCallback onOpenReaderMode;
-  final VoidCallback onOpenChapters;
-  final Widget bookmark;
+  /// Auto scroll waits for the controls to hide, so starting it hides them.
+  final VoidCallback onHideChrome;
   final bool floating;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isPagedMode = isPagedReaderMode(resolvedReaderMode);
-    final pageLayout = ref.watch(pageLayoutKeyProvider) ?? PageLayout.automatic;
-    final dualPageSplitPaged = ref.watch(dualPageSplitPagedProvider).ifNull();
-    final settingsProvider = readerSettingsModelProvider(
-      settingsMangaId,
-      localSeriesId: localSeriesId,
-    );
-    final settingsModel = ref.watch(settingsProvider);
-    final offsetDoublePages = settingsModel.offsetDoublePages;
-    final cropBorders = isPagedMode
-        ? ref.watch(cropBordersProvider).ifNull()
-        : ref.watch(cropBordersWebtoonProvider).ifNull();
+    final l10n = context.l10n;
+    final paged = isPagedReaderMode(resolvedReaderMode);
+    final accent = floating
+        ? ReaderOverlayColors.seekBarAccent
+        : context.theme.colorScheme.primary;
 
-    void toggleCropBorders() {
-      if (isPagedMode) {
-        ref.read(cropBordersProvider.notifier).update(!cropBorders);
-      } else {
-        ref.read(cropBordersWebtoonProvider.notifier).update(!cropBorders);
+    final settingsProvider = readerSettingsModelProvider(chapter.mangaId);
+    final settings = ref.watch(settingsProvider);
+    final doublePages =
+        paged &&
+        !settings.dualPageSplitPaged &&
+        settings.pageLayout.showsDoublePages(
+          horizontal: scrollDirection == Axis.horizontal,
+          landscape: context.width > context.height,
+          trueDualPageSpread: settings.trueDualPageSpread,
+        );
+
+    AppleGlassToolbarAction action(
+      ReaderToolbarButton button, {
+      required VoidCallback? onPressed,
+      bool active = false,
+      String? label,
+      String? symbol,
+      IconData? icon,
+    }) => AppleGlassToolbarAction(
+      id: 'reader-${button.name}',
+      symbol: symbol ?? button.symbol,
+      label: label ?? button.toLocale(context),
+      color: active ? accent : null,
+      fallbackIcon: icon ?? button.icon,
+      onPressed: onPressed,
+    );
+
+    Future<void> pick<T>(
+      ReaderToolbarButton button, {
+      required List<T> options,
+      required T value,
+      required String Function(T) label,
+      required ValueChanged<T> onPicked,
+    }) => showAppDialog<void>(
+      context: context,
+      builder: (dialog) => RadioListPopup<T>(
+        title: button.toLocale(context),
+        optionList: options,
+        value: value,
+        getOptionTitle: label,
+        onChange: (next) {
+          Navigator.pop(dialog);
+          onPicked(next);
+        },
+      ),
+    );
+
+    AppleGlassToolbarAction actionFor(ReaderToolbarButton button) {
+      switch (button) {
+        case ReaderToolbarButton.bookmark:
+          return watchReaderBookmarkAction(
+            context,
+            ref,
+            chapterId: chapter.id,
+            fallbackIsBookmarked: chapter.user.isBookmarked,
+          );
+        case ReaderToolbarButton.chapters:
+          return action(
+            button,
+            onPressed: () => showReaderChapterPicker(
+              context: context,
+              mangaId: chapter.mangaId,
+              currentChapterId: chapter.id,
+              readerScanlatorGroup: readerScanlatorGroup,
+              transVertical: scrollDirection == Axis.vertical,
+              floating: floating,
+            ),
+          );
+        case ReaderToolbarButton.previousChapter:
+          return action(button, onPressed: onPreviousChapter);
+        case ReaderToolbarButton.nextChapter:
+          return action(button, onPressed: onNextChapter);
+        case ReaderToolbarButton.settings:
+          return action(button, onPressed: onOpenSettings);
+        case ReaderToolbarButton.autoScroll:
+          final active = ref.watch(autoScrollActiveProvider);
+          return action(
+            button,
+            active: active,
+            symbol: active ? 'pause.circle' : null,
+            icon: active ? FluentIcons.pause_circle_24_regular : null,
+            label: paged ? l10n.autoAdvance : null,
+            onPressed: () {
+              ref.read(autoScrollActiveProvider.notifier).toggle();
+              if (!active) onHideChrome();
+            },
+          );
+        case ReaderToolbarButton.holdToScroll:
+          final on = ref.watch(holdToScrollProvider).ifNull();
+          return action(
+            button,
+            active: on && !paged,
+            onPressed: paged
+                ? null
+                : () => ref.read(holdToScrollProvider.notifier).update(!on),
+          );
+        case ReaderToolbarButton.cropBorders:
+          final on = paged
+              ? ref.watch(cropBordersProvider).ifNull()
+              : ref.watch(cropBordersWebtoonProvider).ifNull();
+          return action(
+            button,
+            active: on,
+            onPressed: () => paged
+                ? ref.read(cropBordersProvider.notifier).update(!on)
+                : ref.read(cropBordersWebtoonProvider.notifier).update(!on),
+          );
+        case ReaderToolbarButton.readingMode:
+          return action(
+            button,
+            icon: _readerModeIcon(resolvedReaderMode),
+            onPressed: onOpenReaderMode,
+          );
+        case ReaderToolbarButton.pageLayout:
+          final layout =
+              ref.watch(pageLayoutKeyProvider) ?? PageLayout.automatic;
+          return action(
+            button,
+            symbol: switch (layout) {
+              PageLayout.singlePage => 'doc',
+              PageLayout.doublePages => 'book',
+              PageLayout.automatic => 'rectangle.expand.vertical',
+            },
+            icon: _pageLayoutIcon(layout),
+            onPressed: !paged || ref.watch(dualPageSplitPagedProvider).ifNull()
+                ? null
+                : () => pick<PageLayout>(
+                    button,
+                    options: PageLayout.values,
+                    value: layout,
+                    label: (value) => value.toLocale(context),
+                    onPicked: ref.read(pageLayoutKeyProvider.notifier).update,
+                  ),
+          );
+        case ReaderToolbarButton.offsetPages:
+          final on = settings.offsetDoublePages;
+          return action(
+            button,
+            active: on && doublePages,
+            onPressed: doublePages
+                ? () => ref
+                      .read(settingsProvider.notifier)
+                      .setOffsetDoublePages(!on)
+                : null,
+          );
+        case ReaderToolbarButton.rotation:
+          return action(
+            button,
+            onPressed: () => pick<ReaderOrientation>(
+              button,
+              options: ReaderOrientation.values,
+              value:
+                  ref.read(readerOrientationKeyProvider) ??
+                  DBKeys.readerOrientation.initial,
+              label: (value) => value.toLocale(context),
+              onPicked: ref.read(readerOrientationKeyProvider.notifier).update,
+            ),
+          );
+        case ReaderToolbarButton.background:
+          return action(
+            button,
+            onPressed: () => pick<ReaderBackgroundColor>(
+              button,
+              options: ReaderBackgroundColor.values,
+              value:
+                  ref.read(readerBackgroundColorKeyProvider) ??
+                  DBKeys.readerBackgroundColor.initial,
+              label: (value) => value.toLocale(context),
+              onPicked: ref
+                  .read(readerBackgroundColorKeyProvider.notifier)
+                  .update,
+            ),
+          );
+        case ReaderToolbarButton.tapZones:
+          return action(
+            button,
+            onPressed: () => showAppBottomSheet<void>(
+              context: context,
+              builder: (_) => ReaderTapZonesSheet(longStrip: !paged),
+            ),
+          );
+        case ReaderToolbarButton.sidePadding:
+          return action(
+            button,
+            onPressed: () => showAppBottomSheet<void>(
+              context: context,
+              builder: (sheet) => SafeArea(
+                top: false,
+                child: ReaderSidePaddingSlider(
+                  longStrip: !paged,
+                  landscape: sheet.isLandscape,
+                ),
+              ),
+            ),
+          );
+        case ReaderToolbarButton.webView:
+          final (:link, :serverWebView) = watchReaderChapterLink(
+            ref,
+            manga: manga,
+            chapter: chapter,
+          );
+          return action(
+            button,
+            onPressed: link == null
+                ? null
+                : () => openInAppWebView(
+                    context,
+                    link,
+                    serverWebViewUrl: serverWebView,
+                    toast: ref.read(toastProvider),
+                  ),
+          );
+        case ReaderToolbarButton.share:
+          final link = watchReaderChapterLink(
+            ref,
+            manga: manga,
+            chapter: chapter,
+          ).link;
+          return action(
+            button,
+            onPressed: link == null
+                ? null
+                : () => shareReaderChapterLink(
+                    context,
+                    ref,
+                    link: link,
+                    title: chapter.name,
+                  ),
+          );
+        case ReaderToolbarButton.close:
+          return action(
+            button,
+            onPressed: () => Navigator.of(context).maybePop(),
+          );
       }
     }
 
-    void togglePageLayout() {
-      final next = pageLayout == PageLayout.doublePages
-          ? PageLayout.singlePage
-          : PageLayout.doublePages;
-      ref.read(pageLayoutKeyProvider.notifier).update(next);
-    }
-
-    final isLandscape = context.width > context.height;
-    final wantDouble = pageLayout.showsDoublePages(
-      horizontal: scrollDirection == Axis.horizontal,
-      landscape: isLandscape,
-      trueDualPageSpread: settingsModel.trueDualPageSpread,
-    );
-    final l10n = context.l10n;
-    final actions = [
-      AppleGlassToolbarAction(
-        id: 'reader-chapters',
-        symbol: 'list.number',
-        label: l10n.includeChapters,
-        fallbackIcon: FluentIcons.text_number_list_ltr_24_regular,
-        onPressed: onOpenChapters,
+    final style =
+        ref.watch(readerToolbarStyleKeyProvider) ??
+        DBKeys.readerToolbarStyle.initial;
+    final buttons = switch (style) {
+      ReaderToolbarStyle.custom => ref.watch(customReaderToolbarProvider),
+      ReaderToolbarStyle.classic => classicReaderToolbar(
+        floating: floating,
+        paged: paged,
+        doublePages: doublePages,
       ),
-      AppleGlassToolbarAction(
-        id: 'reader-mode',
-        symbol: switch (resolvedReaderMode) {
-          ReaderMode.webtoon || ReaderMode.continuousVertical => 'globe',
-          _ => 'book',
-        },
-        label: l10n.readerMode,
-        fallbackIcon: _readerModeIcon(resolvedReaderMode),
-        onPressed: onOpenReaderMode,
-      ),
-      AppleGlassToolbarAction(
-        id: 'reader-crop',
-        symbol: cropBorders ? 'crop' : 'arrow.up.left.and.arrow.down.right',
-        label: l10n.cropBorders,
-        fallbackIcon: cropBorders
-            ? FluentIcons.crop_24_regular
-            : FluentIcons.full_screen_maximize_24_regular,
-        onPressed: toggleCropBorders,
-      ),
-      if (isPagedMode && !dualPageSplitPaged)
-        AppleGlassToolbarAction(
-          id: 'reader-page-layout',
-          symbol: switch (pageLayout) {
-            PageLayout.singlePage => 'doc',
-            PageLayout.doublePages => 'book',
-            PageLayout.automatic => 'rectangle.expand.vertical',
-          },
-          label: l10n.pageLayout,
-          fallbackIcon: _pageLayoutIcon(pageLayout),
-          onPressed: togglePageLayout,
-        ),
-      if (isPagedMode && wantDouble && !dualPageSplitPaged)
-        AppleGlassToolbarAction(
-          id: 'reader-offset-pages',
-          symbol: 'arrow.left.arrow.right',
-          label: l10n.offsetDoublePages,
-          color: offsetDoublePages ? context.theme.colorScheme.primary : null,
-          fallbackIcon: offsetDoublePages
-              ? FluentIcons.arrow_swap_24_filled
-              : FluentIcons.arrow_swap_24_regular,
-          onPressed: () => ref
-              .read(settingsProvider.notifier)
-              .setOffsetDoublePages(!offsetDoublePages),
-        ),
-      AppleGlassToolbarAction(
-        id: 'reader-settings',
-        symbol: 'gearshape',
-        label: l10n.settings,
-        fallbackIcon: FluentIcons.settings_24_regular,
-        onPressed: onOpenSettings,
-      ),
+      ReaderToolbarStyle.compact => const [
+        ReaderToolbarButton.bookmark,
+        ReaderToolbarButton.settings,
+      ],
+    };
+    final row = [
+      for (final button in buttons)
+        if (!button.besideSeekBar) actionFor(button),
     ];
+    final compact = style == ReaderToolbarStyle.compact && useBottomSeekBar;
+    // Previous sits on the side where the bar starts.
+    final (leading, trailing) = reverseSeekBar
+        ? (ReaderToolbarButton.nextChapter, ReaderToolbarButton.previousChapter)
+        : (
+            ReaderToolbarButton.previousChapter,
+            ReaderToolbarButton.nextChapter,
+          );
+    AppleGlassToolbarAction? beside(ReaderToolbarButton button) =>
+        buttons.contains(button) ? actionFor(button) : null;
 
     return ReaderBottomDock(
       currentIndex: currentIndex,
-      pageCount: pageCount,
+      pageCount: totalPageCount ?? chapterPages.chapter.pageCount,
       useBottomSeekBar: useBottomSeekBar,
       floating: floating,
-      resolvedReaderMode: resolvedReaderMode,
       reverseSeekBar: reverseSeekBar,
       onChanged: onChanged,
-      onNextChapter: onNextChapter,
-      onPreviousChapter: onPreviousChapter,
-      onOpenSettings: onOpenSettings,
-      bookmark: bookmark,
-      actions: actions,
+      leading: compact ? row.first : beside(leading),
+      trailing: compact ? row.last : beside(trailing),
+      actions: compact ? const [] : row,
     );
   }
 }
@@ -280,13 +401,10 @@ class ReaderBottomDock extends ConsumerWidget {
     required this.pageCount,
     required this.useBottomSeekBar,
     required this.floating,
-    required this.resolvedReaderMode,
     required this.reverseSeekBar,
     required this.onChanged,
-    required this.onNextChapter,
-    required this.onPreviousChapter,
-    required this.onOpenSettings,
-    required this.bookmark,
+    required this.leading,
+    required this.trailing,
     required this.actions,
   });
 
@@ -294,49 +412,43 @@ class ReaderBottomDock extends ConsumerWidget {
   final int pageCount;
   final bool useBottomSeekBar;
   final bool floating;
-  final ReaderMode resolvedReaderMode;
   final bool reverseSeekBar;
   final ValueChanged<int> onChanged;
-  final VoidCallback? onNextChapter;
-  final VoidCallback? onPreviousChapter;
-  final VoidCallback onOpenSettings;
-  final Widget bookmark;
+
+  /// Buttons at the ends of the seek bar; null leaves the bar more room.
+  final AppleGlassToolbarAction? leading;
+  final AppleGlassToolbarAction? trailing;
+
+  /// The row of buttons; empty hides it.
   final List<AppleGlassToolbarAction> actions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final systemBottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    // The chapter buttons follow the seek bar: previous on the side where
-    // the bar starts.
-    final isRtl = reverseSeekBar;
-    final l10n = context.l10n;
     final navSurface = readerNavSurface(context.theme.colorScheme);
-    final chapterButtons = chapterNavCallbacks(
-      isRtl: isRtl,
-      onPreviousChapter: onPreviousChapter,
-      onNextChapter: onNextChapter,
-    );
-    final chapterSeek = Row(
-      textDirection: floating ? TextDirection.ltr : null,
-      children: [
-        AppleGlassToolbarButton(
-          id: 'reader-chapter-leading',
-          symbol: floating ? 'chevron.left' : 'backward.end.fill',
-          label: isRtl
-              ? l10n.hotkeyReaderNextChapter
-              : l10n.hotkeyReaderPrevChapter,
-          onPressed: chapterButtons.leading,
-          dark: floating ? true : null,
-          fallback: Card(
-            shape: const CircleBorder(),
-            elevation: 0,
-            color: navSurface,
-            child: IconButton(
-              onPressed: chapterButtons.leading,
-              icon: const Icon(FluentIcons.previous_24_filled),
-            ),
-          ),
+    Widget end(AppleGlassToolbarAction action) => AppleGlassToolbarButton(
+      id: action.id,
+      symbol: action.symbol,
+      label: action.label,
+      color: action.color,
+      onPressed: action.onPressed,
+      dark: floating ? true : null,
+      fallback: Card(
+        shape: const CircleBorder(),
+        elevation: 0,
+        color: navSurface,
+        child: IconButton(
+          tooltip: action.label,
+          color: action.color,
+          onPressed: action.onPressed,
+          icon: Icon(action.fallbackIcon),
         ),
+      ),
+    );
+    final seekRow = Row(
+      textDirection: TextDirection.ltr,
+      children: [
+        if (leading case final action?) end(action),
         Expanded(
           child: floating
               ? Padding(
@@ -362,26 +474,59 @@ class ReaderBottomDock extends ConsumerWidget {
                   capsuleColor: navSurface,
                 ),
         ),
-        AppleGlassToolbarButton(
-          id: 'reader-chapter-trailing',
-          symbol: floating ? 'chevron.right' : 'forward.end.fill',
-          label: isRtl
-              ? l10n.hotkeyReaderPrevChapter
-              : l10n.hotkeyReaderNextChapter,
-          onPressed: chapterButtons.trailing,
-          dark: floating ? true : null,
-          fallback: Card(
-            shape: const CircleBorder(),
-            elevation: 0,
-            color: navSurface,
-            child: IconButton(
-              onPressed: chapterButtons.trailing,
-              icon: const Icon(FluentIcons.next_24_filled),
-            ),
-          ),
-        ),
+        if (trailing case final action?) end(action),
       ],
     );
+
+    final Widget dock;
+    if (floating) {
+      dock = Padding(
+        padding: EdgeInsets.fromLTRB(8, 0, 8, systemBottomInset + 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (actions.isNotEmpty) _FloatingActionRow(actions: actions),
+            if (useBottomSeekBar) ...[
+              if (actions.isNotEmpty) const Gap(6),
+              seekRow,
+            ],
+          ],
+        ),
+      );
+    } else {
+      dock = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (useBottomSeekBar) ...[seekRow, const Gap(8)],
+          if (actions.isEmpty)
+            Gap(systemBottomInset)
+          else
+            Card(
+              color: navSurface,
+              elevation: 0,
+              shape: const RoundedRectangleBorder(),
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding:
+                    KEdgeInsets.h16.size +
+                    EdgeInsets.only(bottom: systemBottomInset),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final action in actions)
+                      IconButton(
+                        icon: Icon(action.fallbackIcon),
+                        tooltip: action.label,
+                        color: action.color,
+                        onPressed: action.onPressed,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      );
+    }
 
     return MeasureSize(
       onChange: (size) {
@@ -393,67 +538,35 @@ class ReaderBottomDock extends ConsumerWidget {
         );
         ref.read(chromeExtentsProvider.notifier).update(next);
       },
-      child: ExcludeFocus(
-        child: floating
-            ? Padding(
-                padding: EdgeInsets.fromLTRB(8, 0, 8, systemBottomInset + 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        bookmark,
-                        AppleGlassToolbarButton(
-                          id: 'reader-settings',
-                          symbol: 'gearshape',
-                          label: l10n.settings,
-                          fallbackIcon: FluentIcons.settings_24_regular,
-                          onPressed: onOpenSettings,
-                          dark: true,
-                        ),
-                      ],
-                    ),
-                    if (useBottomSeekBar) ...[const Gap(6), chapterSeek],
-                  ],
-                ),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (useBottomSeekBar) ...[chapterSeek, const Gap(8)],
-                  Card(
-                    color: navSurface,
-                    elevation: 0,
-                    shape: const RoundedRectangleBorder(),
-                    margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding:
-                          KEdgeInsets.h16.size +
-                          EdgeInsets.only(bottom: systemBottomInset),
-                      child: Center(
-                        child: AppleGlassToolbar(
-                          actions: actions,
-                          fallback: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              for (final action in actions)
-                                IconButton(
-                                  icon: Icon(action.fallbackIcon),
-                                  tooltip: action.label,
-                                  onPressed: action.onPressed,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-      ),
+      child: ExcludeFocus(child: dock),
     );
   }
+}
+
+/// The first and last buttons at the edges, under the thumbs, and the others
+/// joined in one capsule between them.
+class _FloatingActionRow extends StatelessWidget {
+  const _FloatingActionRow({required this.actions});
+
+  final List<AppleGlassToolbarAction> actions;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: actions.length == 1
+        ? MainAxisAlignment.end
+        : MainAxisAlignment.spaceBetween,
+    children: [
+      if (actions.length > 1)
+        AppleGlassToolbar(dark: true, actions: [actions.first]),
+      if (actions.length > 2)
+        AppleGlassToolbar(
+          dark: true,
+          joined: true,
+          actions: actions.sublist(1, actions.length - 1),
+        ),
+      AppleGlassToolbar(dark: true, actions: [actions.last]),
+    ],
+  );
 }
 
 class _FloatingPageSeekBar extends StatelessWidget {

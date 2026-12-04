@@ -75,12 +75,16 @@ class EditCategoriesRoute extends GoRouteData with $EditCategoriesRoute {
 }
 
 class ReaderSettingsRoute extends GoRouteData with $ReaderSettingsRoute {
-  const ReaderSettingsRoute({this.highlight});
+  const ReaderSettingsRoute({this.section, this.highlight});
+
+  /// Null opens the Reader page itself.
+  final ReaderSettingsSection? section;
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
 
-  Widget get _screen => const ReaderSettingsScreen();
+  Widget get _screen =>
+      ReaderSettingsScreen(section: section, highlight: highlight);
 
   @override
   Widget build(context, state) => DetailNavigationShellScreen(child: _screen);

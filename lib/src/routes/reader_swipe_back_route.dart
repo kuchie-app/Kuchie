@@ -30,6 +30,10 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
 
   final _swiping = ValueNotifier<bool>(false);
 
+  /// The reader turns this off when its own settings say so; the edge then
+  /// belongs to the page again.
+  final swipeEnabled = ValueNotifier<bool>(true);
+
   static Widget _slideFromRight(
     BuildContext context,
     Animation<double> animation,
@@ -144,6 +148,7 @@ class ReaderSwipeBackRoute<T> extends PageRoute<T> {
   @override
   void dispose() {
     _swiping.dispose();
+    swipeEnabled.dispose();
     super.dispose();
   }
 }
@@ -212,19 +217,24 @@ class _SwipeBackEdgeState extends State<_SwipeBackEdge> {
       fit: StackFit.expand,
       children: [
         widget.child,
-        Positioned(
-          left: 0,
-          // Below the top bar, so its back button stays fully tappable.
-          top: padding.top + kToolbarHeight,
-          bottom: 0,
-          width: kReaderSwipeBackEdge + padding.left,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            dragStartBehavior: DragStartBehavior.down,
-            onHorizontalDragStart: _onStart,
-            onHorizontalDragUpdate: _onUpdate,
-            onHorizontalDragEnd: _onEnd,
-            onHorizontalDragCancel: _onCancel,
+        ValueListenableBuilder<bool>(
+          valueListenable: widget.route.swipeEnabled,
+          builder: (context, enabled, edge) =>
+              enabled ? edge! : const SizedBox.shrink(),
+          child: Positioned(
+            left: 0,
+            // Below the top bar, so its back button stays fully tappable.
+            top: padding.top + kToolbarHeight,
+            bottom: 0,
+            width: kReaderSwipeBackEdge + padding.left,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              dragStartBehavior: DragStartBehavior.down,
+              onHorizontalDragStart: _onStart,
+              onHorizontalDragUpdate: _onUpdate,
+              onHorizontalDragEnd: _onEnd,
+              onHorizontalDragCancel: _onCancel,
+            ),
           ),
         ),
       ],

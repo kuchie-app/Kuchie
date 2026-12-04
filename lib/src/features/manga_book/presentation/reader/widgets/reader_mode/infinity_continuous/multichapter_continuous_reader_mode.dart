@@ -57,6 +57,7 @@ import 'infinity_continuous_feedback.dart';
 import 'infinity_continuous_utils.dart';
 import 'measure_size.dart';
 import 'strip_resize_correction.dart';
+import 'strip_scroll_indicator.dart';
 import 'tall_page_image.dart';
 
 /// Pixels to advance this auto-scroll frame. [intervalSeconds] is the pace
@@ -411,6 +412,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     );
     useEffect(() => resizeCorrection.dispose, [resizeCorrection]);
     final bool chromeVisible = ref.watch(readerChromeVisibleProvider) ?? false;
+    // Holding a finger down scrolls at the auto scroll pace until it lifts.
+    final bool holdScrolling = ref.watch(readerHoldScrollingProvider);
 
     Future<({String path, Size size})> probePage(String url) {
       final key = serverImageRequest(ref, url).cacheKey;
@@ -962,19 +965,27 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       const [],
     );
 
-    useEffect(() {
-      if (routeIsCurrent &&
-          autoScrollActive &&
-          smoothAutoScroll &&
-          !chromeVisible) {
-        lastAutoScrollTick.value = Duration.zero;
-        autoScrollPausedUntil.value = Duration.zero;
-        if (!autoScrollTicker.isActive) autoScrollTicker.start();
-      } else if (autoScrollTicker.isActive) {
-        autoScrollTicker.stop();
-      }
-      return null;
-    }, [routeIsCurrent, autoScrollActive, smoothAutoScroll, chromeVisible]);
+    useEffect(
+      () {
+        if (routeIsCurrent &&
+            (holdScrolling ||
+                (autoScrollActive && smoothAutoScroll && !chromeVisible))) {
+          lastAutoScrollTick.value = Duration.zero;
+          autoScrollPausedUntil.value = Duration.zero;
+          if (!autoScrollTicker.isActive) autoScrollTicker.start();
+        } else if (autoScrollTicker.isActive) {
+          autoScrollTicker.stop();
+        }
+        return null;
+      },
+      [
+        routeIsCurrent,
+        autoScrollActive,
+        smoothAutoScroll,
+        chromeVisible,
+        holdScrolling,
+      ],
+    );
 
     useEffect(
       () {
@@ -1384,7 +1395,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final mouseScrollSpeed =
         ref.watch(readerMouseScrollSpeedKeyProvider) ??
         DBKeys.readerMouseScrollSpeed.initial;
-    final wheelAware = isKeyboardRuntime
+    final wheelAware = isMouseWheelRuntime
         ? MouseWheelSpeed(
             speed: mouseScrollSpeed,
             axis: scrollDirection,
@@ -1405,7 +1416,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       child: wheelAware,
     );
 
-    final child = AppUtils.wrapOn(
+    final zoomable = AppUtils.wrapOn(
       !kIsWeb &&
               (Platform.isAndroid || Platform.isIOS) &&
               (isPinchToZoomEnabled || isDoubleTapZoomEnabled)
@@ -1426,6 +1437,29 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             )
           : null,
       flingAwareChild,
+    );
+    final visibleChapterId = currentVisibleChapter.value.id;
+    // One tree either way, so the switch never rebuilds the open strip.
+    final child = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        zoomable,
+        if (ref.watch(scrollIndicatorProvider).ifNull())
+          Positioned.fill(
+            child: StripScrollIndicator(
+              positions: positionsListener,
+              axis: scrollDirection,
+              reverse: reverse,
+              firstPage:
+                  InfinityContinuousUtils.convertChapterIndexToGlobalIndex(
+                    0,
+                    loadedChapters.value,
+                    visibleChapterId,
+                  ),
+              pageCount: loadedById(visibleChapterId)?.pages.pages.length ?? 0,
+            ),
+          ),
+      ],
     );
 
     final visibleChapter = currentVisibleChapter.value;

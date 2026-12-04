@@ -719,11 +719,16 @@ class _ChapterSwipeRowState extends State<_ChapterSwipeRow>
           onHorizontalDragCancel: _settle,
           child: Stack(
             children: [
-              Positioned.fill(child: _swipeBackground(cs)),
+              if (_offset != 0) Positioned.fill(child: _swipeBackground(cs)),
               Transform.translate(
                 offset: Offset(_offset, 0),
                 child: Material(
-                  color: widget.isSelected ? cs.secondaryContainer : cs.surface,
+                  // See-through at rest, so the cover behind the page shows.
+                  color: widget.isSelected
+                      ? cs.secondaryContainer
+                      : _offset == 0
+                      ? Colors.transparent
+                      : cs.surface,
                   child: widget.child,
                 ),
               ),
@@ -740,7 +745,7 @@ class _ChapterSwipeRowState extends State<_ChapterSwipeRow>
     final past = _offset.abs() >= _threshold && icon != null;
     return ColoredBox(
       color: past ? cs.primaryContainer : cs.surfaceContainerLowest,
-      child: _offset == 0 || !past
+      child: !past
           ? null
           : Align(
               alignment: toLeft ? Alignment.centerRight : Alignment.centerLeft,

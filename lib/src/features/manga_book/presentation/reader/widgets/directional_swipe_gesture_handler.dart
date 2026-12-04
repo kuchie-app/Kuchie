@@ -23,6 +23,7 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
     required this.child,
     required this.onTap,
     this.onLongPressStart,
+    this.onLongPressEnd,
     required this.scrollDirection,
     required this.readerSwipeChapterToggle,
     required this.lastPageSwipeEnabled,
@@ -45,6 +46,9 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
   /// Null when nothing consumes a long press — [GestureDetector] then skips
   /// the recognizer entirely rather than claiming the gesture for a no-op.
   final void Function(LongPressStartDetails)? onLongPressStart;
+
+  /// Called when the finger that started a long press lifts.
+  final VoidCallback? onLongPressEnd;
   final Axis scrollDirection;
   final bool readerSwipeChapterToggle;
   final bool lastPageSwipeEnabled;
@@ -79,6 +83,7 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
     // Ignores holds that stop a fling or ride a slow scroll.
     return ReaderHoldGestureDetector(
       onLongPressStart: onLongPressStart,
+      onLongPressEnd: onLongPressEnd,
       onTap: onTap,
       child: child,
     );

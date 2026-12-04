@@ -26,12 +26,17 @@ class ReaderHoldGestureDetector extends StatefulWidget {
     super.key,
     this.onTap,
     this.onLongPressStart,
+    this.onLongPressEnd,
     this.behavior = HitTestBehavior.translucent,
     required this.child,
   });
 
   final VoidCallback? onTap;
   final GestureLongPressStartCallback? onLongPressStart;
+
+  /// Called once when the last finger lifts, or the touch is taken away,
+  /// after a long press started.
+  final VoidCallback? onLongPressEnd;
   final HitTestBehavior behavior;
   final Widget child;
 
@@ -51,6 +56,14 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
   /// The content scrolled while the finger was down.
   bool _scrolledDuringTouch = false;
   int _pointersDown = 0;
+
+  bool _holding = false;
+
+  void _endHold() {
+    if (!_holding) return;
+    _holding = false;
+    widget.onLongPressEnd?.call();
+  }
 
   @override
   void dispose() {
@@ -88,6 +101,7 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
 
   void _onPointerUp(PointerEvent event) {
     if (_pointersDown > 0) _pointersDown--;
+    if (_pointersDown == 0) _endHold();
   }
 
   /// The touch belonged to scrolling, not to a tap or a hold.
@@ -100,6 +114,7 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
 
   void _onLongPressStart(LongPressStartDetails details) {
     if (_touchWasScroll) return;
+    _holding = true;
     widget.onLongPressStart?.call(details);
   }
 

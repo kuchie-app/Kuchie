@@ -125,6 +125,7 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
       dark: configuration["dark"] as? Bool == true,
       actionIndices: Set(configuration["actionIndices"] as? [Int] ?? []),
       selectedIndex: selectedIndex,
+      selectedColor: UIColor.kuchieARGB(configuration["selectedColor"]),
       rtl: configuration["rtl"] as? Bool == true,
       reduceMotion: configuration["reduceMotion"] as? Bool == true
     )
@@ -144,6 +145,7 @@ private final class SegmentScrollView: UIScrollView {
   private var rtl = false
   private var reduceMotion = false
   private var selectedIndex: Int?
+  private var selectedColor: UIColor?
   private var viewportSize = CGSize.zero
   private var needsSegmentLayout = true
   private var revealAfterLayout = false
@@ -186,8 +188,10 @@ private final class SegmentScrollView: UIScrollView {
 
   func update(
     labels: [String], symbols: [String], counts: [Int?], dark: Bool,
-    actionIndices: Set<Int>, selectedIndex: Int, rtl: Bool, reduceMotion: Bool
+    actionIndices: Set<Int>, selectedIndex: Int, selectedColor: UIColor?, rtl: Bool,
+    reduceMotion: Bool
   ) {
+    self.selectedColor = selectedColor
     self.reduceMotion = reduceMotion
     self.actionIndices = actionIndices
     if self.labels != labels || self.symbols != symbols || self.counts != counts
@@ -246,6 +250,7 @@ private final class SegmentScrollView: UIScrollView {
       revealAfterLayout = true
     }
     select(selectedIndex)
+    colorLabels()
     if needsSegmentLayout { setNeedsLayout() }
   }
 
@@ -275,9 +280,19 @@ private final class SegmentScrollView: UIScrollView {
     return attachment
   }
 
+  private func colorLabels() {
+    for (index, button) in buttons.enumerated() {
+      let color = index == selectedIndex ? selectedColor ?? .label : .label
+      if button.configuration?.baseForegroundColor != color {
+        button.configuration?.baseForegroundColor = color
+      }
+    }
+  }
+
   @objc private func tapped(_ button: UIButton) {
     if !actionIndices.contains(button.tag) {
       select(button.tag)
+      colorLabels()
     }
     onSelect?(button.tag)
   }

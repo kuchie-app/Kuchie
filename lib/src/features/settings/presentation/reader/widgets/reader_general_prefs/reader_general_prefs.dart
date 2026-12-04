@@ -106,3 +106,49 @@ class FlashColorKey extends _$FlashColorKey
   FlashColor? build() =>
       initialize(DBKeys.flashColor, enumList: FlashColor.values);
 }
+
+/// Holding a finger on a webtoon scrolls it; replaces the long-tap menu there.
+@riverpod
+class HoldToScroll extends _$HoldToScroll
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.holdToScroll);
+}
+
+@riverpod
+class ScrollIndicator extends _$ScrollIndicator
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.scrollIndicator);
+}
+
+/// Off reads every release of a chapter instead of one per chapter.
+@riverpod
+class SkipDuplicateChapters extends _$SkipDuplicateChapters
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.skipDuplicateChapters);
+}
+
+@riverpod
+class FloatingStartButton extends _$FloatingStartButton
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.floatingStartButton);
+}
+
+@riverpod
+class PageTurnAnimationKey extends _$PageTurnAnimationKey
+    with SharedPreferenceEnumClientMixin<PageTurnAnimation> {
+  @override
+  PageTurnAnimation? build() =>
+      initialize(DBKeys.pageTurnAnimation, enumList: PageTurnAnimation.values);
+}
+
+@riverpod
+class ReaderSwipeBackKey extends _$ReaderSwipeBackKey
+    with SharedPreferenceEnumClientMixin<ReaderSwipeBack> {
+  @override
+  ReaderSwipeBack? build() =>
+      initialize(DBKeys.readerSwipeBack, enumList: ReaderSwipeBack.values);
+}

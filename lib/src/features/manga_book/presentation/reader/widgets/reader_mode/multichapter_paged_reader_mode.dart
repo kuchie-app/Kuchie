@@ -19,6 +19,7 @@ import '../../../../../offline/data/offline_download_providers.dart';
 import '../../../../../settings/presentation/incognito/incognito_mode.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_mouse_scroll_speed_slider/reader_mouse_scroll_speed_slider.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/chapter/missing_chapters.dart';
@@ -647,6 +648,20 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         disableZoomIn: settings.disableZoomIn,
         disableZoomOut: settings.pagedDisableZoomOut,
         navigateToPan: settings.navigateToPan,
+        sidePadding:
+            ref.watch(
+              readerSidePaddingProvider(
+                longStrip: false,
+                landscape: context.isLandscape,
+              ),
+            ) ??
+            DBKeys.readerPadding.initial,
+        curlColor:
+            ref.watch(pageTurnAnimationKeyProvider) == PageTurnAnimation.curl &&
+                settings.animatePageTransitions &&
+                !context.reduceMotion
+            ? settings.backgroundColor.color(context)
+            : null,
       ),
     );
   }
@@ -708,7 +723,6 @@ class _PagedChapterTransition extends StatelessWidget {
                       context.theme.scaffoldBackgroundColor,
                 ),
                 rows: context.height >= 1000 ? 2 : 1,
-                sideBySide: context.width > context.height,
                 onTouched: onSuggestionTouched,
               ),
             ],

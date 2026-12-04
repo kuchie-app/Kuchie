@@ -32,6 +32,7 @@ import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'nav_tabs_preference.dart';
 import 'small_screen_navigation_bar.dart';
+import 'top_tabs.dart';
 import 'update_progress_banner.dart';
 
 class NavigationShellScreen extends HookConsumerWidget {
@@ -194,7 +195,21 @@ class NavigationShellScreen extends HookConsumerWidget {
             ),
           )
         : child;
-    final content = UpdatePillOverlay(child: page);
+    // A phone on its side has no height for a bar at the bottom as well.
+    final tabsOnTop = context.isLandscapePhone;
+    final tabs = [
+      for (final tab in phoneTabs) navTabData(tab, labels: navTabs.labels),
+    ];
+    final content = TopTabsScope(
+      tabs: tabsOnTop
+          ? TopTabs(
+              tabs: tabs,
+              selectedIndex: tabSelection,
+              onSelected: switchTo,
+            )
+          : null,
+      child: UpdatePillOverlay(child: page),
+    );
 
     final Widget scaffold;
     if (context.windowSizeClass >= WindowSizeClass.medium) {
@@ -241,31 +256,35 @@ class NavigationShellScreen extends HookConsumerWidget {
     } else {
       scaffold = Scaffold(
         extendBody: glass,
-        body: Column(
-          children: [
-            const AccountStorageRecoveryBanner(insetTop: true),
-            if (glass) const IncognitoBanner(),
-            Expanded(
-              child: glass
-                  ? AppleGlassDockScope(
-                      height: NavigationBarTheme.of(context).height ?? 80,
-                      child: content,
-                    )
-                  : content,
-            ),
-            if (!glass) const IncognitoBanner(),
-          ],
+        // The sensor housing is beside the page when the phone is on its side.
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              const AccountStorageRecoveryBanner(insetTop: true),
+              if (glass) const IncognitoBanner(),
+              Expanded(
+                child: glass && !tabsOnTop
+                    ? AppleGlassDockScope(
+                        height: NavigationBarTheme.of(context).height ?? 80,
+                        child: content,
+                      )
+                    : content,
+              ),
+              if (!glass) const IncognitoBanner(),
+            ],
+          ),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        bottomNavigationBar: SmallScreenNavigationBar(
-          selectedIndex: tabSelection,
-          glassLayout: glass,
-          tabs: [
-            for (final tab in phoneTabs)
-              navTabData(tab, labels: navTabs.labels),
-          ],
-          onDestinationSelected: switchTo,
-        ),
+        bottomNavigationBar: tabsOnTop
+            ? null
+            : SmallScreenNavigationBar(
+                selectedIndex: tabSelection,
+                glassLayout: glass,
+                tabs: tabs,
+                onDestinationSelected: switchTo,
+              ),
       );
     }
 

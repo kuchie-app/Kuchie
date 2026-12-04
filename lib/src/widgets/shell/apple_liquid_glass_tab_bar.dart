@@ -41,14 +41,7 @@ class AppleLiquidGlassTabBar extends StatelessWidget {
       for (final tab in tabs)
         (
           title: tab.label(context),
-          symbol: switch (tab.motion) {
-            NavMotion.library => 'books.vertical.fill',
-            NavMotion.updates => 'bolt.fill',
-            NavMotion.history => 'clock.fill',
-            NavMotion.browse => 'safari',
-            NavMotion.downloads => 'arrow.down.circle',
-            NavMotion.more => 'gearshape.fill',
-          },
+          symbol: tab.symbol,
           badge: switch (tab.motion) {
             NavMotion.browse when extensionUpdates > 0 => '$extensionUpdates',
             NavMotion.downloads || NavMotion.more when downloadsPaused => '',

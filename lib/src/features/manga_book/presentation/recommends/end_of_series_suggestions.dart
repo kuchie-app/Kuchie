@@ -40,7 +40,6 @@ class EndOfSeriesSuggestions extends HookConsumerWidget {
     required this.manga,
     required this.foreground,
     this.rows = 2,
-    this.sideBySide = false,
     this.onTouched,
   });
 
@@ -49,9 +48,6 @@ class EndOfSeriesSuggestions extends HookConsumerWidget {
 
   /// Rows of covers in each list.
   final int rows;
-
-  /// Places the lists next to each other, for a screen wider than tall.
-  final bool sideBySide;
 
   /// Called as soon as a finger lands on something that can be tapped, for
   /// readers that would also turn the page.
@@ -141,24 +137,15 @@ class EndOfSeriesSuggestions extends HookConsumerWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: sideBySide && lists.length > 1
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: lists.first),
-                  const Gap(24),
-                  Expanded(child: lists.last),
-                ],
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (index, list) in lists.indexed) ...[
-                    if (index > 0) const Gap(20),
-                    list,
-                  ],
-                ],
-              ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, list) in lists.indexed) ...[
+              if (index > 0) const Gap(20),
+              list,
+            ],
+          ],
+        ),
       ),
     );
   }

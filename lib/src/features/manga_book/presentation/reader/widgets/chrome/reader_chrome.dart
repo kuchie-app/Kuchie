@@ -137,6 +137,8 @@ class ReaderChrome extends HookConsumerWidget {
             autoScrollLabel: autoScrollLabel,
           ),
       bottomBar: (floating) => ReaderBottomControls(
+        manga: manga,
+        onHideChrome: () => visibility.value = false,
         readerScanlatorGroup: readerScanlatorGroup,
         chapter: chapter,
         chapterPages: chapterPages,

@@ -9,6 +9,18 @@ abstract final class ReaderOverlayColors {
   static const selectedChapterFill = Color(0x23FFFFFF);
   static const chapterPickerButtonSurface = Colors.black54;
   static const pageCounterSurface = Color(0xB8000000);
+  static const toolbarPreviewPage = Color(0xFF17181A);
+  static const toolbarPreviewSurface = Color(0xFF34363A);
+  static const scrollIndicator = Color(0xB3FFFFFF);
+  static const scrollIndicatorEdge = Color(0x66000000);
+
+  /// The back of a page being turned, from its free edge to the fold.
+  static const pageCurlBack = <Color>[
+    Color(0xFFD8D8D6),
+    Color(0xFFF7F7F5),
+    Color(0xFFB4B4B2),
+  ];
+  static const pageCurlShadow = <Color>[Color(0x66000000), Color(0x00000000)];
   static const topBarScrim = <Color>[
     Color(0x80000000),
     Color(0x50000000),

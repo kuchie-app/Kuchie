@@ -16,12 +16,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/crash/diagnostics.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../utils/tap_zones.dart';
 import '../reader_hold_gesture_detector.dart';
 import '../reader_page_loader.dart';
 import '../reader_wrapper.dart';
+import 'curled_page.dart';
 import 'double_page_view.dart';
 import 'paged_display_window.dart';
 import 'paged_spread_mapping.dart';
+
+export '../../utils/tap_zones.dart';
 
 enum _DragOwner { page, pager }
 
@@ -59,8 +63,6 @@ class _StrandRecord {
 }
 
 enum _PanDirection { left, right, up, down }
-
-enum TapAction { previous, next, menu }
 
 class PagedReaderController {
   _PagedReaderViewportState? _state;
@@ -126,8 +128,17 @@ class PagedReaderViewport extends StatefulWidget {
     this.onIdle,
     this.onReachedStartEdge,
     this.onReachedEndEdge,
+    this.sidePadding = 0,
+    this.curlColor,
     this.clock = DateTime.now,
   });
+
+  /// Empty space on each side of a page, as a fraction of the width.
+  final double sidePadding;
+
+  /// Pages lift off like paper when set, over this canvas colour; null
+  /// slides them. Only for the horizontal axis.
+  final Color? curlColor;
 
   /// Injectable wall clock: widget-test timers advance without changing DateTime.now.
   final DateTime Function() clock;
@@ -343,6 +354,7 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
       _clearPendingTap();
     }
     _syncZoomBounds();
+    if (oldWidget.sidePadding != widget.sidePadding) _republishVisibleMetrics();
   }
 
   @override
@@ -1273,15 +1285,35 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  for (final index in _visibleDisplayIndexes())
-                    _PositionedDisplayEntry(
-                      key: ValueKey(index),
-                      axis: widget.axis,
-                      slotOffset:
-                          (index - _displayIndex) * _axisExtent * _axisSign,
-                      dragOffset: _offset,
-                      child: RepaintBoundary(child: _buildDisplayEntry(index)),
-                    ),
+                  if (widget.curlColor case final canvas?
+                      when widget.axis == Axis.horizontal)
+                    // Earlier pages lie on top, as in a book.
+                    for (final index
+                        in _visibleDisplayIndexes().toList().reversed)
+                      CurledPage(
+                        key: ValueKey(index),
+                        extent: _axisExtent,
+                        slotOffset:
+                            (index - _displayIndex) * _axisExtent * _axisSign,
+                        dragOffset: _offset,
+                        forward: _axisSign,
+                        canvas: canvas,
+                        child: RepaintBoundary(
+                          child: _buildDisplayEntry(index),
+                        ),
+                      )
+                  else
+                    for (final index in _visibleDisplayIndexes())
+                      _PositionedDisplayEntry(
+                        key: ValueKey(index),
+                        axis: widget.axis,
+                        slotOffset:
+                            (index - _displayIndex) * _axisExtent * _axisSign,
+                        dragOffset: _offset,
+                        child: RepaintBoundary(
+                          child: _buildDisplayEntry(index),
+                        ),
+                      ),
                 ],
               ),
             ),
@@ -1308,24 +1340,27 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
     return ClipRect(
       child: _ZoomedDisplayEntry(
         controller: _zoomControllerFor(index),
-        child: DoublePageView(
-          entry: spread.entry,
-          pages: widget.window.pagesAt(index)!,
-          pageFit: widget.pageFit,
-          pageSize: widget.pageSize,
-          centerMargin: widget.centerMargin,
-          rotateWide: widget.rotateWide,
-          rotateWideInvert: widget.rotateWideInvert,
-          reversePair: widget.reversePair,
-          onPageWide: (raw, wide) =>
-              widget.onPageWide(spread.chapterId, raw, wide),
-          onNaturalSize: (raw, natural) =>
-              _recordNaturalSize(index, spread, raw, natural),
-          naturalSize: widget.pagesAtNaturalSize,
-          cropBorders: widget.cropBorders,
-          preparePage: widget.preparePage,
-          retryCount: widget.retryCount,
-          localDecodeSize: _decodeBounds(context, spread.entry.isPair),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: _sideInset),
+          child: DoublePageView(
+            entry: spread.entry,
+            pages: widget.window.pagesAt(index)!,
+            pageFit: widget.pageFit,
+            pageSize: widget.pageSize,
+            centerMargin: widget.centerMargin,
+            rotateWide: widget.rotateWide,
+            rotateWideInvert: widget.rotateWideInvert,
+            reversePair: widget.reversePair,
+            onPageWide: (raw, wide) =>
+                widget.onPageWide(spread.chapterId, raw, wide),
+            onNaturalSize: (raw, natural) =>
+                _recordNaturalSize(index, spread, raw, natural),
+            naturalSize: widget.pagesAtNaturalSize,
+            cropBorders: widget.cropBorders,
+            preparePage: widget.preparePage,
+            retryCount: widget.retryCount,
+            localDecodeSize: _decodeBounds(context, spread.entry.isPair),
+          ),
         ),
       ),
     );
@@ -1412,19 +1447,17 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
     }
   }
 
+  double get _sideInset => _viewportSize.width * widget.sidePadding;
+
   Size _slotSize(SpreadDisplay spread) {
-    if (!spread.entry.isPair) {
-      return Size(_viewportSize.width, _viewportSize.height);
-    }
+    final width = _viewportSize.width - _sideInset * 2;
+    if (!spread.entry.isPair) return Size(width, _viewportSize.height);
     final margin =
         widget.centerMargin == CenterMarginType.doublePage ||
             widget.centerMargin == CenterMarginType.doubleAndWide
         ? kCenterMargin
         : 0.0;
-    return Size(
-      math.max(0, _viewportSize.width - margin) / 2,
-      _viewportSize.height,
-    );
+    return Size(math.max(0, width - margin) / 2, _viewportSize.height);
   }
 }
 
@@ -1658,61 +1691,4 @@ class _PageZoomController extends ChangeNotifier {
       value.dy.clamp(-maxPan.dy, maxPan.dy).toDouble(),
     );
   }
-}
-
-@visibleForTesting
-TapAction tapActionForZone({
-  required Offset position,
-  required Size size,
-  required ReaderNavigationLayout layout,
-  required TapInvert tapInvert,
-  required bool smallerTapZones,
-}) {
-  final leftAction = tapInvert.invertsHorizontal
-      ? TapAction.next
-      : TapAction.previous;
-  final rightAction = tapInvert.invertsHorizontal
-      ? TapAction.previous
-      : TapAction.next;
-  final topAction = tapInvert.invertsVertical
-      ? TapAction.next
-      : TapAction.previous;
-  final bottomAction = tapInvert.invertsVertical
-      ? TapAction.previous
-      : TapAction.next;
-  final edgeWidth = size.width * (smallerTapZones ? 0.25 : 1 / 3);
-  final edgeHeight = size.height * (smallerTapZones ? 0.25 : 1 / 3);
-
-  return switch (layout) {
-    ReaderNavigationLayout.rightAndLeft =>
-      position.dx < edgeWidth
-          ? leftAction
-          : position.dx >= size.width - edgeWidth
-          ? rightAction
-          : TapAction.menu,
-    ReaderNavigationLayout.edge =>
-      position.dx < edgeWidth || position.dx >= size.width - edgeWidth
-          ? rightAction
-          : position.dy >= size.height - edgeHeight
-          ? leftAction
-          : TapAction.menu,
-    ReaderNavigationLayout.kindlish =>
-      position.dy < edgeHeight
-          ? TapAction.menu
-          : position.dx < edgeWidth
-          ? leftAction
-          : rightAction,
-    ReaderNavigationLayout.lShaped =>
-      position.dy < edgeHeight
-          ? topAction
-          : position.dy >= size.height - edgeHeight
-          ? bottomAction
-          : position.dx < edgeWidth
-          ? leftAction
-          : position.dx >= size.width - edgeWidth
-          ? rightAction
-          : TapAction.menu,
-    ReaderNavigationLayout.defaultNavigation ||
-    ReaderNavigationLayout.disabled => TapAction.menu,
-  };
 }

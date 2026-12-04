@@ -149,6 +149,19 @@ Widget? detailNavigationBackButton(BuildContext context) {
   return back(press);
 }
 
+/// Keeps a page clear of the sensor housing on a phone on its side.
+class PhonePageFrame extends StatelessWidget {
+  const PhonePageFrame({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: SafeArea(top: false, bottom: false, child: child),
+  );
+}
+
 class DetailNavigationShellScreen extends ConsumerWidget {
   const DetailNavigationShellScreen({
     super.key,
@@ -162,7 +175,9 @@ class DetailNavigationShellScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (context.windowSizeClass == WindowSizeClass.compact) return child;
+    if (context.windowSizeClass == WindowSizeClass.compact) {
+      return framed ? PhonePageFrame(child: child) : child;
+    }
 
     final shell = ref.read(navigationShellStateProvider).shell;
     final selectedIndex = shell?.currentIndex ?? 0;

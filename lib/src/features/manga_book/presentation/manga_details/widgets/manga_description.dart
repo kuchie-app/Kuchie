@@ -382,7 +382,10 @@ class MangaDescription extends HookConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!showBackdrop)
+        // The page draws the cover behind both of its halves there.
+        if (context.isLandscapePhone)
+          compactCoverHeader
+        else if (!showBackdrop)
           SeriesHeader(
             manga: manga,
             onSourcePressed: openSource,

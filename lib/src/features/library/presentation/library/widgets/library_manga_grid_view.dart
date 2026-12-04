@@ -137,7 +137,7 @@ class LibraryMangaSliver extends ConsumerWidget {
         DBKeys.gridMangaCoverMinWidth.initial;
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
-    final iosCoverGrid = !isLandscape && supportsAppleGlass(context);
+    final iosCoverGrid = supportsAppleGlass(context);
     final fixedCols =
         (isLandscape
             ? ref.watch(libraryLandscapeColumnsProvider)
@@ -149,7 +149,10 @@ class LibraryMangaSliver extends ConsumerWidget {
             !ref
                 .watch(sharedPreferencesProvider)
                 .containsKey(DBKeys.gridMangaCoverMinWidth.name)
-        ? iosAutoColumns(MediaQuery.sizeOf(context).width)
+        ? context.isLandscapePhone
+              // Smaller covers, so a whole row fits the short screen.
+              ? (context.width / 160).floor()
+              : iosAutoColumns(context.width)
         : fixedCols;
     final spacing = iosCoverGrid ? 4.0 : 2.0;
 

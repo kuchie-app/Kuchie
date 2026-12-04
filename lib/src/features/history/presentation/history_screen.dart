@@ -158,7 +158,7 @@ class HistoryScreen extends HookConsumerWidget {
       appBar: topBar
           ? null
           : AppBar(
-              centerTitle: compactGlass ? false : null,
+              centerTitle: ApplePageTitle.centered(context),
               leading: backButton,
               title: desktop
                   ? Align(
