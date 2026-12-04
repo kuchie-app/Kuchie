@@ -239,5 +239,34 @@ void main() {
         tester.getCenter(button('reader-next-chapter')).dy,
       );
     });
+
+    for (final leftHanded in [false, true]) {
+      testWidgets(
+        'on a small phone on its side nothing overlaps, left-handed: $leftHanded',
+        (tester) async {
+          await pumpSide(tester, const Size(667, 375), leftHanded: leftHanded);
+          final slider = tester.getRect(find.byType(AppleGlassReaderSlider));
+          expect(slider.height, greaterThan(200));
+          final rects = [
+            slider,
+            for (final id in [
+              'reader-previous-chapter',
+              'reader-next-chapter',
+              'bookmark',
+              'chapters',
+              'settings',
+            ])
+              tester.getRect(button(id)),
+          ];
+          const screen = Rect.fromLTWH(0, 0, 667, 375);
+          for (final (i, rect) in rects.indexed) {
+            expect(screen.expandToInclude(rect), screen);
+            for (final other in rects.skip(i + 1)) {
+              expect(rect.deflate(1).overlaps(other), isFalse);
+            }
+          }
+        },
+      );
+    }
   });
 }

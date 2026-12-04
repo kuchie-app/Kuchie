@@ -811,10 +811,20 @@ String _choiceNote(
     'Keep every series from both.',
     'Simpan semua series dari keduanya.',
   ),
+  ConnectChoice.useServer when a.replaceable == 0 => localText(
+    context,
+    'Nothing leaves the iPhone library.',
+    'Tidak ada yang dihapus dari library iPhone.',
+  ),
   ConnectChoice.useServer => localText(
     context,
     '${a.replaceable} series leave the iPhone library. Downloads stay.',
     '${a.replaceable} series dihapus dari library iPhone. Unduhan tetap ada.',
+  ),
+  ConnectChoice.useLocal when a.onlyRemote == 0 => localText(
+    context,
+    'Nothing leaves the server library.',
+    'Tidak ada yang dihapus dari library server.',
   ),
   ConnectChoice.useLocal => localText(
     context,

@@ -199,6 +199,14 @@ void main() {
       expect(saved, [ConnectChoice.useServer]);
     });
 
+    testWidgets('a choice that removes nothing says so', (tester) async {
+      await pump(
+        tester,
+        _analyze([_local('a')], [_remote(1, 'a'), _remote(2, 'c')]),
+      );
+      expect(find.text('Nothing leaves the iPhone library.'), findsOneWidget);
+    });
+
     testWidgets('merging removes nothing, so it does not ask', (tester) async {
       final saved = await pump(
         tester,
