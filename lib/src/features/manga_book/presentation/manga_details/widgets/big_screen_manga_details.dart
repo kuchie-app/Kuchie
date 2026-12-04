@@ -16,7 +16,6 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
-import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/presentation/offline_settings_format.dart';
@@ -35,6 +34,7 @@ import 'chapter_selection_header.dart';
 import 'manga_chapter_organizer.dart';
 import 'manga_description.dart';
 import 'missing_chapters_tile.dart';
+import 'no_chapters_found.dart';
 import 'recommends_row.dart';
 import 'series_info_column.dart';
 
@@ -420,12 +420,9 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                     ],
                   );
                 } else {
-                  return Emoticons(
-                    title: context.l10n.noChaptersFound,
-                    button: TextButton(
-                      onPressed: () => onListRefresh(true),
-                      child: Text(context.l10n.refresh),
-                    ),
+                  return NoChaptersFound(
+                    mangaId: mangaId,
+                    onRefresh: () => onListRefresh(true),
                   );
                 }
               },

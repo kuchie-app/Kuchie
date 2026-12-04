@@ -2232,6 +2232,13 @@
   },
   "noCategoryMangaFound": "No entries found in this category",
   "noChaptersFound": "No chapters found",
+  "noChaptersMissingExtension": "{name} isn't installed. Install it to see the chapters.",
+  "@noChaptersMissingExtension": {
+    "description": "Under \"No chapters found\" when the title's extension is not installed",
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
   "noDownloads": "No downloads",
   "noMangaFound": "No manga found",
   "noOfChapters": "{count} chapters",

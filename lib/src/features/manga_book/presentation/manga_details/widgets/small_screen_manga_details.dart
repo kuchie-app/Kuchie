@@ -15,7 +15,6 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
-import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
@@ -32,6 +31,7 @@ import 'chapter_list_skeleton.dart';
 import 'chapter_list_tile.dart';
 import 'manga_description.dart';
 import 'missing_chapters_tile.dart';
+import 'no_chapters_found.dart';
 import 'recommends_row.dart';
 
 class SmallScreenMangaDetails extends HookConsumerWidget {
@@ -296,12 +296,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                       );
                     } else {
                       return SliverToBoxAdapter(
-                        child: Emoticons(
-                          title: context.l10n.noChaptersFound,
-                          button: TextButton(
-                            onPressed: () => onDescriptionRefresh(true),
-                            child: Text(context.l10n.refresh),
-                          ),
+                        child: NoChaptersFound(
+                          mangaId: mangaId,
+                          onRefresh: () => onDescriptionRefresh(true),
                         ),
                       );
                     }

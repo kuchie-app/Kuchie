@@ -124,6 +124,23 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
   }
 
+  /// The name of the extension series [mangaId] needs and this device lacks,
+  /// so its page can say why there are no chapters; null when it has it.
+  Future<String?> missingExtension(int mangaId) async {
+    final reference = (await _series(mangaId))?.source;
+    if (reference == null) return null;
+    // A "Needs server" title keeps the server's number for its source.
+    final serverSource = parseServerOnlyLocator(reference.locator).sourceId;
+    for (final installed in await (await _services).sources.sources()) {
+      if (installed.id == reference.sourceId ||
+          (serverSource != null &&
+              suwayomiSourceIdOf(installed.id) == serverSource)) {
+        return null;
+      }
+    }
+    return reference.sourceName;
+  }
+
   // Per-series preferences the Server screens keep as manga meta (sort,
   // reader mode, scanlators), kept on this iPhone.
   String _metaKey(String seriesId) => 'local.mangaMeta.$seriesId';
@@ -707,3 +724,14 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
   }
 }
+
+/// See [LocalMangaBookRepository.missingExtension]; null in Server mode.
+final missingExtensionProvider = FutureProvider.autoDispose
+    .family<String?, int>((ref, mangaId) async {
+      // Asked again once an extension is installed.
+      ref.watch(localLibraryIndexProvider);
+      final repository = ref.watch(mangaBookRepositoryProvider);
+      return repository is LocalMangaBookRepository
+          ? repository.missingExtension(mangaId)
+          : null;
+    });

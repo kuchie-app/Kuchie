@@ -4,11 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_thumbnail_viewer/cover_viewer.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-class _Paths extends Fake
-    with MockPlatformInterfaceMixin
-    implements PathProviderPlatform {
+class _Paths extends PathProviderPlatform {
   _Paths(this.folder);
 
   final String folder;

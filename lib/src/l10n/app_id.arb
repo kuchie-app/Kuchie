@@ -531,6 +531,7 @@
     "soon": "Segera",
     "smartUpdate": "Pembauan pintar",
     "noChaptersFound": "Tidak ada bab yang ditemukan",
+    "noChaptersMissingExtension": "{name} belum dipasang. Pasang dulu untuk melihat daftar bab.",
     "noDownloads": "Tidak ada unduhan",
     "noResultFound": "Hasil tidak ditemukan",
     "none": "Kosong",
