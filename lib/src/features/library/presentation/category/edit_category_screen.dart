@@ -10,9 +10,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
-import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/lifted_reorder_proxy.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../data/default_category.dart';
 import '../../domain/category/category_model.dart';
@@ -70,21 +70,7 @@ class EditCategoryScreen extends HookConsumerWidget {
                   padding: settingsPagePadding(context),
                   // CategoryTile owns drag handles; the default category must have none.
                   buildDefaultDragHandles: false,
-                  // The default proxy paints an opaque dark sheet behind the
-                  // rounded card; lift the card itself instead.
-                  proxyDecorator: (child, _, animation) => AnimatedBuilder(
-                    animation: animation,
-                    child: child,
-                    builder: (context, child) => Transform.scale(
-                      scale: context.reduceMotion
-                          ? 1
-                          : 1 + .03 * Curves.easeOut.transform(animation.value),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: child,
-                      ),
-                    ),
-                  ),
+                  proxyDecorator: liftedReorderProxy(),
                   itemCount: data!.length,
                   itemBuilder: (context, index) {
                     final category = data[index];

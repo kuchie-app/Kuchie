@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/custom_checkbox_list_tile.dart';
+import '../../../../../widgets/lifted_reorder_proxy.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../widgets/organizer_heading.dart';
 
@@ -52,11 +53,13 @@ class LibraryMangaBadges extends ConsumerWidget {
           provider: downloadedBadgeProvider,
           onChanged: ref.read(downloadedBadgeProvider.notifier).update,
         ),
-        CustomCheckboxListTile(
-          title: context.l10n.onDevice,
-          provider: onDeviceBadgeProvider,
-          onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
-        ),
+        // Only with a server or sync: otherwise every saved title is on device.
+        if (ref.watch(onDeviceBadgeMeaningfulProvider))
+          CustomCheckboxListTile(
+            title: context.l10n.onDevice,
+            provider: onDeviceBadgeProvider,
+            onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
+          ),
         CustomCheckboxListTile(
           title: context.l10n.readProgressBar,
           provider: readProgressBarProvider,
@@ -92,12 +95,22 @@ class BadgeLayoutList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final layout = ref.watch(libraryBadgeLayoutProvider);
+    final all = ref.watch(libraryBadgeLayoutProvider);
+    final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
+    final layout = [
+      for (final placement in all)
+        if (onDeviceShown || placement.badge != LibraryBadge.onDevice)
+          placement,
+    ];
 
     // onReorderItem already adjusts for removal; newIndex is the final slot.
     void move(int oldIndex, int newIndex) {
       final ids = layout.map((p) => p.badge.id).toList();
       ids.insert(newIndex, ids.removeAt(oldIndex));
+      // A badge left out of the list keeps a place at the end.
+      for (final placement in all) {
+        if (!ids.contains(placement.badge.id)) ids.add(placement.badge.id);
+      }
       ref.read(badgeOrderProvider.notifier).update(ids);
     }
 
@@ -111,6 +124,12 @@ class BadgeLayoutList extends ConsumerWidget {
       } else {
         right.add(badge.id);
       }
+      // Hidden badges keep their side.
+      for (final placement in all) {
+        if (!layout.contains(placement) && placement.side == BadgeSide.right) {
+          right.add(placement.badge.id);
+        }
+      }
       ref.read(badgeRightSideProvider.notifier).update(right.toList());
     }
 
@@ -119,6 +138,9 @@ class BadgeLayoutList extends ConsumerWidget {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       buildDefaultDragHandles: false,
+      proxyDecorator: liftedReorderProxy(
+        color: context.theme.colorScheme.surfaceContainerHigh,
+      ),
       onReorderItem: move,
       children: [
         for (var i = 0; i < layout.length; i++)
