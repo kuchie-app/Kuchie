@@ -4567,6 +4567,10 @@
     }
   },
   "readerPageSlow": "Taking longer than usual",
+  "recommendationSources": "Recommendation sources",
+  "@recommendationSources": {
+    "description": "Heading over one switch per site recommendations come from"
+  },
   "recommendAfterLastChapter": "Suggestions after the last chapter",
   "recommendAfterLastChapterSubtitle": "Shows similar manga when there is no next chapter to read.",
   "similarInSource": "Similar on {source}",

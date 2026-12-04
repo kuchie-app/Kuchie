@@ -6,6 +6,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -15,6 +16,7 @@ import '../../../auth/data/auth_credentials_store.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../offline/data/offline_server_identity_repository.dart';
 import '../../../settings/data/server_connection/server_url.dart';
+import '../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import '../../../tracking/controller/manga_track_records_controller.dart';
 import '../../../tracking/data/graphql/__generated__/query.graphql.dart';
 import '../../../tracking/data/tracker_repository.dart';
@@ -35,6 +37,12 @@ const _allProviders = <RecommendationProvider>[
   MyAnimeListProvider(),
   MangaDexProvider(),
   ComickProvider(),
+];
+
+/// Every source this build can ask, in the order settings list them.
+List<RecommendationProvider> get recommendationSources => [
+  for (final p in _allProviders)
+    if ((!kIsWeb || p.supportsWeb) && p.available) p,
 ];
 
 Duration? _noRecommendationRetry(int retryCount, Object error) => null;
@@ -59,6 +67,8 @@ recommendationSetup(Ref ref, int mangaId) async {
     if (name != null) remoteIdByTracker[name] = rec.remoteId;
   }
 
+  // Sources the user switched off are never asked.
+  final off = ref.watch(disabledRecommendationSourcesProvider) ?? const [];
   final client = http.Client();
   ref.onDispose(client.close);
   final ctx = RecommendationContext(
@@ -70,7 +80,10 @@ recommendationSetup(Ref ref, int mangaId) async {
   );
   return (
     ctx: ctx,
-    providers: _allProviders.where((p) => appliesOnPlatform(p, ctx)).toList(),
+    providers: [
+      for (final p in _allProviders)
+        if (!off.contains(p.key) && appliesOnPlatform(p, ctx)) p,
+    ],
   );
 }
 

@@ -50,6 +50,8 @@ enum DBKeys<T> {
   showNSFW(true),
   showRecommendations(true),
   recommendsInOverflow(false),
+  // Provider keys the user turned off; every source is on by default.
+  disabledRecommendationSources(<String>[]),
   mangaThumbnailBackdrop(null),
   downloadedBadge(false),
   onDeviceBadge(true),

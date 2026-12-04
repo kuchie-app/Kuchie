@@ -12,6 +12,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../manga_book/data/recommendations/recommendation_repository.dart';
 
 part 'show_recommendations_tile.g.dart';
 
@@ -27,6 +28,20 @@ class RecommendsInOverflow extends _$RecommendsInOverflow
     with SharedPreferenceClientMixin<bool> {
   @override
   bool? build() => initialize(DBKeys.recommendsInOverflow);
+}
+
+/// Recommendation provider keys the user switched off.
+@riverpod
+class DisabledRecommendationSources extends _$DisabledRecommendationSources
+    with SharedPreferenceClientMixin<List<String>> {
+  @override
+  List<String>? build() => initialize(DBKeys.disabledRecommendationSources);
+
+  void setEnabled(String key, bool enabled) => update([
+    for (final k in state ?? const <String>[])
+      if (k != key) k,
+    if (!enabled) key,
+  ]);
 }
 
 class ShowRecommendationsTile extends ConsumerWidget {
@@ -57,6 +72,46 @@ class RecommendsInOverflowTile extends ConsumerWidget {
       subtitle: Text(context.l10n.recommendsInOverflowSubtitle),
       onChanged: ref.read(recommendsInOverflowProvider.notifier).update,
       value: ref.watch(recommendsInOverflowProvider).ifNull(false),
+    );
+  }
+}
+
+/// One switch per recommendation source, all on until the user turns one off.
+class RecommendationSourceTiles extends ConsumerWidget {
+  const RecommendationSourceTiles({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(showRecommendationsProvider).ifNull(true)) {
+      return const SizedBox.shrink();
+    }
+    final off = ref.watch(disabledRecommendationSourcesProvider) ?? const [];
+    final notifier = ref.read(disabledRecommendationSourcesProvider.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(32, 12, 16, 0),
+          child: Text(
+            context.l10n.recommendationSources,
+            style: context.textTheme.labelLarge?.copyWith(
+              color: context.theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        for (final source in recommendationSources)
+          CompactSwitchListTile(
+            key: ValueKey(source.key),
+            controlAffinity: ListTileControlAffinity.trailing,
+            contentPadding: const EdgeInsetsDirectional.only(
+              start: 32,
+              end: 16,
+            ),
+            title: Text(source.name),
+            subtitle: Text(source.category),
+            value: !off.contains(source.key),
+            onChanged: (on) => notifier.setEnabled(source.key, on),
+          ),
+      ],
     );
   }
 }

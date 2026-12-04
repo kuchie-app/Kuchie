@@ -30,7 +30,10 @@ class MyAnimeListProvider extends TrackerRecommendationProvider {
   String get trackerKey => 'myanimelist';
 
   @override
-  bool appliesTo(RecommendationContext ctx) => _clientId.isNotEmpty;
+  bool get available => _clientId.isNotEmpty;
+
+  @override
+  bool appliesTo(RecommendationContext ctx) => available;
 
   @override
   Future<List<Recommendation>> fetchById(

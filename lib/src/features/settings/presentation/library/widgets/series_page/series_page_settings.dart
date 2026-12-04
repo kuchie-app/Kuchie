@@ -39,6 +39,11 @@ class SeriesPageSettings extends ConsumerWidget {
                 id: 'recommendsInOverflow',
                 child: RecommendsInOverflowTile(),
               ),
+            if (showRecommendations.ifNull(true))
+              const SettingsHighlightTarget(
+                id: 'recommendationSources',
+                child: RecommendationSourceTiles(),
+              ),
           ],
         ),
       ],

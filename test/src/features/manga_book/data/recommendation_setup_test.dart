@@ -3,9 +3,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/data/recommendations/recommendation_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
+import 'package:kuchie/src/features/settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import 'package:kuchie/src/features/tracking/controller/manga_track_records_controller.dart';
 import 'package:kuchie/src/features/tracking/data/graphql/__generated__/query.graphql.dart';
 import 'package:kuchie/src/features/tracking/data/tracker_repository.dart';
+import 'package:kuchie/src/global_providers/global_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../reader/reader_test_fixtures.dart';
 
@@ -33,6 +36,54 @@ class _Manga extends MangaWithId {
 }
 
 void main() {
+  late SharedPreferences prefs;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(const {});
+    prefs = await SharedPreferences.getInstance();
+  });
+
+  test('every source is asked until the user turns one off', () async {
+    final container = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        mangaWithIdProvider(mangaId: 1).overrideWith(() => _Manga(testManga())),
+        trackersProvider.overrideWith((ref) async => const []),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(recommendationSetupProvider(1), (_, _) {});
+    Future<List<String>> asked() async => [
+      for (final p in (await container.read(
+        recommendationSetupProvider(1).future,
+      ))!.providers)
+        p.key,
+    ];
+
+    final all = await asked();
+    expect(all, contains('AniList|Community recommendations'));
+    expect([for (final s in recommendationSources) s.key], containsAll(all));
+
+    container
+        .read(disabledRecommendationSourcesProvider.notifier)
+        .setEnabled('AniList|Community recommendations', false);
+    await container.pump();
+    expect(await asked(), [
+      for (final key in all)
+        if (key != 'AniList|Community recommendations') key,
+    ]);
+    // The choice outlives the app.
+    expect(prefs.getStringList('disabledRecommendationSources'), [
+      'AniList|Community recommendations',
+    ]);
+
+    container
+        .read(disabledRecommendationSourcesProvider.notifier)
+        .setEnabled('AniList|Community recommendations', true);
+    await container.pump();
+    expect(await asked(), all);
+  });
+
   test(
     'setup follows authoritative tracker relinking and unlinking while manga DTO stays cached',
     () async {
@@ -54,6 +105,7 @@ void main() {
       final container = ProviderContainer(
         retry: (_, _) => null,
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
           mangaWithIdProvider(mangaId: 1).overrideWith(() => _Manga(manga)),
           trackersProvider.overrideWith(
             (ref) async => [

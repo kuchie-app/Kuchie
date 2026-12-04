@@ -219,6 +219,14 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
     visible: (ref, _) => ref.watch(showRecommendationsProvider).ifNull(true),
   ),
   SettingsSearchEntry(
+    id: 'recommendationSources',
+    title: (l) => l.recommendationSources,
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'recommendationSources').push(c),
+    visible: (ref, _) => ref.watch(showRecommendationsProvider).ifNull(true),
+  ),
+  SettingsSearchEntry(
     id: 'removeMangaFromCategories',
     title: (l) => l.removeMangaFromCategories,
     breadcrumb: (l) => '${l.library} › ${l.categories}',
