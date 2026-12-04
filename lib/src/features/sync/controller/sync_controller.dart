@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../../library/presentation/library/controller/reload_server_library.dart';
+import '../../library/data/server_library_changes.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -180,7 +180,7 @@ class SyncController extends Notifier<SyncOverview> {
   /// Local mode reads its own catalog, so this costs it nothing.
   void _onCycleEnd(SyncReport report) {
     if (report.pushed == 0) return;
-    reloadServerLibrary(ref.invalidate);
+    ref.read(serverLibraryChangesProvider.notifier).changed();
   }
 
   /// Runs a full cycle now: Sync now, the Library icon, pull-to-refresh.

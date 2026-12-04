@@ -20,6 +20,7 @@ import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../data/category_repository.dart';
 import '../../../data/default_category.dart';
+import '../../../data/server_library_changes.dart';
 import '../../../domain/category/category_model.dart';
 import '../../../domain/category/graphql/__generated__/fragment.graphql.dart';
 import '../../library/controller/category_library_options.dart';
@@ -47,6 +48,7 @@ class CategoryController extends _$CategoryController {
               : category.copyWith(defaultCategory: category.id == chosen),
       ];
     }
+    reloadOnServerLibraryChange(ref);
     // Capture dependencies before awaiting: this provider may auto-dispose mid-build.
     final offlineDb = ref.watch(offlineReadDatabaseProvider);
     final viewOffline =
