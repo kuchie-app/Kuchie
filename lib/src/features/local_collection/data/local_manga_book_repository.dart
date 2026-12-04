@@ -38,6 +38,14 @@ class LocalMangaBookRepository extends MangaBookRepository {
       <String, ({LocalExtension extension, LocalSourceManga manga})>{};
   final _chapters = <String, List<LocalSourceChapter>>{};
 
+  /// Series whose list came from the copy saved on an earlier visit, not
+  /// from the source this session; the series page checks them behind it.
+  final _savedListings = <int>{};
+
+  /// Whether [mangaId]'s chapters are the saved copy, still to be checked
+  /// with the source.
+  bool showsSavedChapters(int mangaId) => _savedListings.contains(mangaId);
+
   /// The source's full details (author, status, description), per series.
   final _details = <String, LocalSourceManga>{};
 
@@ -223,12 +231,25 @@ class LocalMangaBookRepository extends MangaBookRepository {
     final saved = {for (final chapter in series.chapters) chapter.id: chapter};
     final source = await _source(services, series, fresh: fresh);
     List<LocalSourceChapter>? listed = fresh ? null : _chapters[series.id];
+    if (source != null && listed == null && !fresh) {
+      // A series opened before shows its saved list at once; the source can
+      // take seconds to list hundreds of chapters.
+      final lastListing = await services.sources.savedChapters(
+        source.extension.id,
+        source.manga,
+      );
+      if (lastListing != null) {
+        listed = _chapters[series.id] = lastListing;
+        _savedListings.add(mangaId);
+      }
+    }
     if (source != null && listed == null) {
       try {
         listed = _chapters[series.id] = await services.sources.chapters(
           source.extension.id,
           source.manga,
         );
+        _savedListings.remove(mangaId);
       } on Object {
         listed = _chapters[series.id];
       }

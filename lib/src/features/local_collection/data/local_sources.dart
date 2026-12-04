@@ -235,6 +235,8 @@ class LocalSources {
   static const _maxPackages = 1000;
   static const _maxInstalled = 512;
   static const _maxCacheEntries = 24;
+  // Chapter lists kept for opening a series at once; the oldest go first.
+  static const _maxSavedChapterLists = 200;
   static const _extensionFormats = {'kuchie.extension.v1', 'kuchie.mihon.v1'};
   static final _digestPattern = RegExp(r'^[a-f0-9]{64}$');
   static final _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$');
@@ -1072,12 +1074,103 @@ class LocalSources {
     );
   }
 
+  File _savedChaptersFile(LocalExtension source, LocalSourceManga manga) {
+    final key = _sha256(Uint8List.fromList(utf8.encode(manga.id)));
+    return File('${_directory.path}/cache/chapters/${source.id}-$key.json');
+  }
+
+  /// The chapter list [chapters] last fetched for [manga], so a series opens
+  /// with it at once; null when there is none, or the extension has been
+  /// updated since (its chapters would no longer open).
+  Future<List<LocalSourceChapter>?> savedChapters(
+    String id,
+    LocalSourceManga manga,
+  ) async {
+    try {
+      final source = await _enabled(id);
+      _checkSelection(source, manga._sourceId, manga._sourceVersion);
+      final file = _savedChaptersFile(source, manga);
+      if (!await file.exists() || await file.length() > _maxFeedBytes) {
+        return null;
+      }
+      final data = jsonDecode(await file.readAsString()) as Map;
+      if (data['v'] != 1 ||
+          data['manga'] != manga.id ||
+          data['sourceVersion'] != source.version) {
+        return null;
+      }
+      return [
+        for (final raw in data['chapters'] as List)
+          LocalSourceChapter._(
+            id: (raw as Map)['id'] as String,
+            title: raw['title'] as String,
+            feed: Uri.parse(raw['feed'] as String),
+            sourceId: source.id,
+            sourceVersion: source.version,
+            runtimeLocator: raw['locator'] as String?,
+            uploadDate: switch (raw['uploaded']) {
+              final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+              _ => null,
+            },
+            number: (raw['number'] as num?)?.toDouble(),
+          ),
+      ];
+    } on Object {
+      // Unreadable or from another version: the source lists them again.
+      return null;
+    }
+  }
+
+  Future<void> _saveChapters(
+    LocalExtension source,
+    LocalSourceManga manga,
+    List<LocalSourceChapter> chapters,
+  ) async {
+    try {
+      final bytes = utf8.encode(
+        jsonEncode({
+          'v': 1,
+          'manga': manga.id,
+          'sourceVersion': source.version,
+          'chapters': [
+            for (final chapter in chapters)
+              {
+                'id': chapter.id,
+                'title': chapter.title,
+                'feed': '${chapter._feed}',
+                'locator': ?chapter.runtimeLocator,
+                'uploaded': ?chapter.uploadDate?.millisecondsSinceEpoch,
+                'number': ?chapter.number,
+              },
+          ],
+        }),
+      );
+      if (bytes.length > _maxFeedBytes) return;
+      await _writeCache(
+        _savedChaptersFile(source, manga),
+        Uint8List.fromList(bytes),
+        maxEntries: _maxSavedChapterLists,
+      );
+    } on Object {
+      // Only a head start for the next visit; the list itself is fine.
+    }
+  }
+
   Future<List<LocalSourceChapter>> chapters(
     String id,
     LocalSourceManga manga,
   ) async {
     final source = await _enabled(id);
     _checkSelection(source, manga._sourceId, manga._sourceVersion);
+    final listed = await _listChapters(source, manga);
+    unawaited(_saveChapters(source, manga, listed));
+    return listed;
+  }
+
+  Future<List<LocalSourceChapter>> _listChapters(
+    LocalExtension source,
+    LocalSourceManga manga,
+  ) async {
     if (source._runtimeSource case final runtimeSource?) {
       final runtimeManga = manga._runtimeManga!;
       final chapters = await _runtime.chapters(
@@ -1636,7 +1729,11 @@ class LocalSources {
     return File('${_directory.path}/cache/${source.id}-$key.json');
   }
 
-  Future<void> _writeCache(File file, Uint8List bytes) => _serial(() async {
+  Future<void> _writeCache(
+    File file,
+    Uint8List bytes, {
+    int maxEntries = _maxCacheEntries,
+  }) => _serial(() async {
     await file.parent.create(recursive: true);
     await _atomicWrite(file, bytes);
     final entries = await file.parent
@@ -1644,13 +1741,13 @@ class LocalSources {
         .where((entry) => entry is File)
         .cast<File>()
         .toList();
-    if (entries.length <= _maxCacheEntries) return;
+    if (entries.length <= maxEntries) return;
     final modified = await Future.wait([
       for (final entry in entries) entry.lastModified(),
     ]);
     final byAge = List.generate(entries.length, (i) => i)
       ..sort((left, right) => modified[left].compareTo(modified[right]));
-    for (final index in byAge.take(entries.length - _maxCacheEntries)) {
+    for (final index in byAge.take(entries.length - maxEntries)) {
       await entries[index].delete();
     }
   });

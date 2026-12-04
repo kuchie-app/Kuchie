@@ -157,10 +157,15 @@ class MangaChapterList extends _$MangaChapterList {
   Future<List<ChapterDto>?> build({required int mangaId}) async {
     // Local mode: the extension's chapters with this iPhone's marks.
     if (ref.watch(localLibraryActiveProvider)) {
-      final chapters = await ref
-          .watch(mangaBookRepositoryProvider)
-          .getStoredChapterList(mangaId);
+      final repo = ref.watch(mangaBookRepositoryProvider);
+      final chapters = await repo.getStoredChapterList(mangaId);
       if (ref.mounted) ref.keepAlive();
+      // Saved on an earlier visit: shown now, checked with the source behind
+      // it, as Server mode does with its stored chapters.
+      if (repo is LocalMangaBookRepository &&
+          repo.showsSavedChapters(mangaId)) {
+        unawaited(Future.microtask(_checkSavedListing));
+      }
       return chapters;
     }
     final sessionCurrent = watchAuthSession(ref);
@@ -253,6 +258,16 @@ class MangaChapterList extends _$MangaChapterList {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Swaps the saved chapter list for the source's own once it answers;
+  /// on failure the saved list stays.
+  Future<void> _checkSavedListing() async {
+    if (!ref.mounted) return;
+    final result = await AsyncValue.guard(
+      () => ref.read(mangaBookRepositoryProvider).getChapterList(mangaId),
+    );
+    if (ref.mounted && result.value != null) state = result;
   }
 
   /// Shows a chapter as saved the moment its download finishes, before the

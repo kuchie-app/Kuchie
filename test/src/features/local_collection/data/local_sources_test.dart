@@ -333,6 +333,32 @@ void main() {
     },
   );
 
+  test('keeps the last chapter list for the next visit', () async {
+    final repo = await sources.addRepository(index);
+    await sources.install(repo.packages.single);
+    final manga = (await sources.browse('qa.sample', query: 'lantern')).single;
+    expect(await sources.savedChapters('qa.sample', manga), isNull);
+    final listed = await sources.chapters('qa.sample', manga);
+    // Saved in the background; a fresh instance stands for an app restart.
+    final restored = LocalSources(root, client: client);
+    List<LocalSourceChapter>? saved;
+    for (var i = 0; i < 50 && saved == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      saved = await restored.savedChapters('qa.sample', manga);
+    }
+    expect(saved?.map((c) => c.id), listed.map((c) => c.id));
+    expect(saved?.single.title, 'Chapter 1');
+    // The saved chapter opens like the listed one.
+    final before = requests.length;
+    expect(await restored.pages('qa.sample', saved!.single), [
+      Uri.parse('$host/1.png'),
+      Uri.parse('$host/2.png'),
+    ]);
+    expect(requests.length, greaterThan(before));
+    await restored.clearCache();
+    expect(await restored.savedChapters('qa.sample', manga), isNull);
+  });
+
   test(
     'update preserves enablement and bad downloads preserve the old package',
     () async {
