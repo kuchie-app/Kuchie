@@ -17,6 +17,7 @@ import '../utils/launch_url_in_web.dart';
 import '../utils/misc/toast/toast.dart';
 import 'ios/apple_glass_capability.dart';
 import 'ios/apple_glass_toolbar.dart';
+import 'ios/route_glass_view.dart';
 
 const _viewType = 'kuchie/in_app_web_view';
 
@@ -294,23 +295,25 @@ class _InAppWebViewState extends State<_InAppWebView> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: UiKitView(
-                      viewType: _viewType,
-                      layoutDirection: Directionality.of(context),
-                      creationParams: {
-                        'url': widget.initial.toString(),
-                        'bottomInset': _bottomInset,
-                        'userAgent': ?widget.userAgent,
-                      },
-                      gestureBlockingPolicy:
-                          UiKitViewGestureBlockingPolicy.doNotBlockGesture,
-                      creationParamsCodec: const StandardMessageCodec(),
-                      onPlatformViewCreated: _onCreated,
-                      gestureRecognizers: {
-                        Factory<OneSequenceGestureRecognizer>(
-                          EagerGestureRecognizer.new,
-                        ),
-                      },
+                    child: RouteGlassView(
+                      child: UiKitView(
+                        viewType: _viewType,
+                        layoutDirection: Directionality.of(context),
+                        creationParams: {
+                          'url': widget.initial.toString(),
+                          'bottomInset': _bottomInset,
+                          'userAgent': ?widget.userAgent,
+                        },
+                        gestureBlockingPolicy:
+                            UiKitViewGestureBlockingPolicy.doNotBlockGesture,
+                        creationParamsCodec: const StandardMessageCodec(),
+                        onPlatformViewCreated: _onCreated,
+                        gestureRecognizers: {
+                          Factory<OneSequenceGestureRecognizer>(
+                            EagerGestureRecognizer.new,
+                          ),
+                        },
+                      ),
                     ),
                   ),
                   if (_failed)

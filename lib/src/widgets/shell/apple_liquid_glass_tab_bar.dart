@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/navigation_bar_data.dart';
-import '../ios/hide_when_route_covered.dart';
+import '../ios/route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/tab_bar';
 
@@ -160,7 +160,7 @@ class _NativeTabBarState extends State<_NativeTabBar> {
         MediaQuery.viewPaddingOf(context).bottom,
     child: BottomTouchArea(
       height: _barHeight,
-      child: HideWhenRouteCovered(
+      child: RouteGlassView(
         child: UiKitView(
           viewType: _viewType,
           layoutDirection: widget.direction,

@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -20,6 +21,7 @@ import '../../../../constants/db_keys.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
+import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
@@ -756,6 +758,18 @@ class UpdatesScreen extends HookConsumerWidget {
                 ),
               );
       });
+    });
+    // A check nobody answered changes nothing on screen, so say why.
+    ref.listen(localUpdatesProvider, (previous, next) {
+      if (local &&
+          (previous?.running ?? false) &&
+          !next.running &&
+          next.failed > 0 &&
+          next.checkedAt == previous?.checkedAt) {
+        ref
+            .read(toastProvider)
+            ?.showError(localErrorMessage(context, const SocketException('')));
+      }
     });
     ref.listen(localLibraryIndexProvider, (_, next) {
       if (local && next.hasValue && !next.isLoading) {

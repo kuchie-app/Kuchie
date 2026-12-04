@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../../widgets/ios/route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/reader_slider';
 
@@ -131,16 +132,18 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 46,
-    child: UiKitView(
-      viewType: _viewType,
-      layoutDirection: TextDirection.ltr,
-      gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
-      creationParams: _configuration,
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _created,
-      gestureRecognizers: {
-        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-      },
+    child: RouteGlassView(
+      child: UiKitView(
+        viewType: _viewType,
+        layoutDirection: TextDirection.ltr,
+        gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
+        creationParams: _configuration,
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _created,
+        gestureRecognizers: {
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
+      ),
     ),
   );
 }

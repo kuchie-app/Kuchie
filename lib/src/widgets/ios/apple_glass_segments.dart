@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'apple_glass_capability.dart';
-import 'hide_when_route_covered.dart';
+import 'route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_glass_segments/control';
 
@@ -201,7 +201,7 @@ class _NativeSegmentsState extends State<_NativeSegments> {
   }
 
   @override
-  Widget build(BuildContext context) => HideWhenRouteCovered(
+  Widget build(BuildContext context) => RouteGlassView(
     child: UiKitView(
       viewType: _viewType,
       layoutDirection: widget.direction,
