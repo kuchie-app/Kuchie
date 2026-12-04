@@ -315,13 +315,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final bool isZoomOutDisabled = ref
         .watch(longStripDisableZoomOutProvider)
         .ifNull();
-    // Reset zoom state on mount/unmount so a previous session cannot disable chapter swipes.
-    useEffect(() {
-      // Capture the notifier before teardown; ref is unsafe during hook disposal.
-      final notifier = ref.read(readerIsZoomedInProvider.notifier);
-      notifier.state = false;
-      return () => notifier.state = false;
-    }, const []);
+    useZoomStateReset(ref);
     final textureLimit = kIsWeb ? null : ref.watch(textureLimitProvider).value;
     final splitTallImages =
         !kIsWeb &&
