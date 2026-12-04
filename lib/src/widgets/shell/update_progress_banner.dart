@@ -139,7 +139,7 @@ class UpdateProgressBanner extends HookConsumerWidget {
               color: scheme.inverseSurface,
               shape: const StadiumBorder(),
               elevation: 3,
-              shadowColor: Colors.black54,
+              shadowColor: scheme.shadow.withValues(alpha: 0.54),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   vertical: 8,
