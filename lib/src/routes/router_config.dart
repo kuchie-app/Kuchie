@@ -533,16 +533,15 @@ class QuickSearchRoute extends ShellRouteData {
   @override
   Widget builder(context, state, navigator) =>
       AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle(
-          systemNavigationBarColor: Theme.of(
-            context,
-          ).colorScheme.surface.withValues(alpha: 0.60),
-          systemNavigationBarIconBrightness:
-              Theme.of(context).brightness == Brightness.dark
-              ? Brightness.light
-              : Brightness.dark,
-          systemNavigationBarDividerColor: Colors.transparent,
-        ),
+        // Pages without an AppBar, as on iPad, take the status bar from here.
+        value:
+            (Theme.of(context).appBarTheme.systemOverlayStyle ??
+                    const SystemUiOverlayStyle())
+                .copyWith(
+                  systemNavigationBarColor: Theme.of(
+                    context,
+                  ).colorScheme.surface.withValues(alpha: 0.60),
+                ),
         child: GlobalShortcutHost(child: SearchStackScreen(child: navigator)),
       );
 
