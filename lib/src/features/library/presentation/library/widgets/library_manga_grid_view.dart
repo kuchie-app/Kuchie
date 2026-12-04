@@ -17,6 +17,7 @@ import '../../../../../global_providers/global_providers.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
@@ -66,19 +67,23 @@ class LibraryMangaGridView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final coverInset = LibraryCoverInset.paddingOf(context);
-    return CustomScrollView(
-      slivers: [
-        if (coverInset > 0)
-          SliverToBoxAdapter(child: SizedBox(height: coverInset)),
-        LibraryMangaSliver(
-          items: items,
-          onOpen: onOpen,
-          onLongPress: onLongPress,
-          selection: selection,
-          linkLocationFor: linkLocationFor,
-        ),
-        const SliverBottomInset(),
-      ],
+    // The inset already reaches below the title bar and category track.
+    return FastScroller(
+      top: coverInset > 0 ? coverInset : null,
+      child: CustomScrollView(
+        slivers: [
+          if (coverInset > 0)
+            SliverToBoxAdapter(child: SizedBox(height: coverInset)),
+          LibraryMangaSliver(
+            items: items,
+            onOpen: onOpen,
+            onLongPress: onLongPress,
+            selection: selection,
+            linkLocationFor: linkLocationFor,
+          ),
+          const SliverBottomInset(),
+        ],
+      ),
     );
   }
 }

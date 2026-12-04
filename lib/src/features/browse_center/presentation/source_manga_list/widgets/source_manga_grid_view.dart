@@ -18,6 +18,7 @@ import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
+import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/inline_retry_row.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/kuchie_character_motion.dart';
@@ -165,8 +166,13 @@ class SourceMangaGridView extends ConsumerWidget {
             : mangaCoverGridDelegate(gridWidth),
       ),
     );
+    final scroller = FastScroller(
+      // Below the filter bar that stays pinned once the title collapses.
+      topInset: topPadding > 0 ? kSourceFastScrollTopInset : 0,
+      child: view,
+    );
     return glassGrid
-        ? view
-        : DesktopBoxBleed(start: kMangaCoverCardInset / 2, child: view);
+        ? scroller
+        : DesktopBoxBleed(start: kMangaCoverCardInset / 2, child: scroller);
   }
 }

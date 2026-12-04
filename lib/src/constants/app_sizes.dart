@@ -15,8 +15,10 @@ const kAppBarBottomHeight = 46.0;
 const kDrawerWidth = 384.0;
 
 Size kCalculateAppBarBottomSize(List<bool> checks) {
-  final multiplier =
-      checks.map((e) => e ? 1 : 0).toList().fold(0, (v1, v2) => v1 + v2);
+  final multiplier = checks
+      .map((e) => e ? 1 : 0)
+      .toList()
+      .fold(0, (v1, v2) => v1 + v2);
   return Size.fromHeight(kAppBarBottomHeight * multiplier);
 }
 
@@ -36,8 +38,7 @@ enum KEdgeInsets {
   v16(EdgeInsets.symmetric(vertical: 16)),
   v4(EdgeInsets.symmetric(vertical: 4)),
   h4(EdgeInsets.symmetric(horizontal: 4)),
-  ol4(EdgeInsets.only(left: 4)),
-  ;
+  ol4(EdgeInsets.only(left: 4));
 
   const KEdgeInsets(this.size);
 
@@ -49,8 +50,7 @@ enum KBorderRadius {
   r12(BorderRadius.all(Radius.circular(12))),
   r16(BorderRadius.all(Radius.circular(16))),
   rT16(BorderRadius.vertical(top: Radius.circular(16))),
-  r32(BorderRadius.all(Radius.circular(32))),
-  ;
+  r32(BorderRadius.all(Radius.circular(32)));
 
   const KBorderRadius(this.radius);
   final BorderRadius radius;
@@ -61,8 +61,7 @@ enum KRadius {
   r12(Radius.circular(12)),
   r16(Radius.circular(16)),
   rT16(Radius.circular(16)),
-  r32(Radius.circular(32)),
-  ;
+  r32(Radius.circular(32));
 
   const KRadius(this.radius);
   final Radius radius;
@@ -89,8 +88,7 @@ const kListTilePadding = 8.0;
 double mangaCoverBoxHeight(
   double width, {
   double coverInset = kMangaCoverCardInset,
-}) =>
-    max(0.0, width - coverInset) / kMangaCoverAspectRatio + coverInset;
+}) => max(0.0, width - coverInset) / kMangaCoverAspectRatio + coverInset;
 
 /// Derive height from resolved cover width to preserve 2:3 at every column count.
 SliverGridRegularTileLayout _coverTileLayout(
@@ -181,24 +179,24 @@ class MangaCoverGridDelegate extends SliverGridDelegate {
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) => _coverTileLayout(
-        constraints,
-        crossAxisCount: maxCrossAxisExtent == null
-            ? _automaticCoverColumns(
-                constraints.crossAxisExtent,
-                minCrossAxisExtent,
-                crossAxisSpacing,
-              )
-            : max(
-                1,
-                (constraints.crossAxisExtent /
-                        (maxCrossAxisExtent! + crossAxisSpacing))
-                    .ceil(),
-              ),
-        crossAxisSpacing: crossAxisSpacing,
-        mainAxisSpacing: mainAxisSpacing,
-        titleExtent: titleExtent,
-        coverInset: coverInset,
-      );
+    constraints,
+    crossAxisCount: maxCrossAxisExtent == null
+        ? _automaticCoverColumns(
+            constraints.crossAxisExtent,
+            minCrossAxisExtent,
+            crossAxisSpacing,
+          )
+        : max(
+            1,
+            (constraints.crossAxisExtent /
+                    (maxCrossAxisExtent! + crossAxisSpacing))
+                .ceil(),
+          ),
+    crossAxisSpacing: crossAxisSpacing,
+    mainAxisSpacing: mainAxisSpacing,
+    titleExtent: titleExtent,
+    coverInset: coverInset,
+  );
 
   @override
   bool shouldRelayout(MangaCoverGridDelegate oldDelegate) =>
@@ -225,13 +223,13 @@ class MangaCoverFixedCountGridDelegate extends SliverGridDelegate {
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) => _coverTileLayout(
-        constraints,
-        crossAxisCount: crossAxisCount,
-        crossAxisSpacing: crossAxisSpacing,
-        mainAxisSpacing: mainAxisSpacing,
-        titleExtent: titleExtent,
-        coverInset: kMangaCoverCardInset,
-      );
+    constraints,
+    crossAxisCount: crossAxisCount,
+    crossAxisSpacing: crossAxisSpacing,
+    mainAxisSpacing: mainAxisSpacing,
+    titleExtent: titleExtent,
+    coverInset: kMangaCoverCardInset,
+  );
 
   @override
   bool shouldRelayout(MangaCoverFixedCountGridDelegate oldDelegate) =>
@@ -250,30 +248,31 @@ SliverGridDelegate mangaCoverGridDelegate(
   double? size, {
   bool titleBelow = false,
   double extraTitleExtent = 0.0,
-}) =>
-    MangaCoverGridDelegate(
-      minCrossAxisExtent: size ?? DBKeys.gridMangaCoverMinWidth.initial,
-      crossAxisSpacing: 2.0,
-      mainAxisSpacing: 2.0,
-      titleExtent: (titleBelow ? kGridTitleExtent : 0.0) + extraTitleExtent,
-    );
+}) => MangaCoverGridDelegate(
+  minCrossAxisExtent: size ?? DBKeys.gridMangaCoverMinWidth.initial,
+  crossAxisSpacing: 2.0,
+  mainAxisSpacing: 2.0,
+  titleExtent: (titleBelow ? kGridTitleExtent : 0.0) + extraTitleExtent,
+);
 
 SliverGridDelegate mangaCoverUniformGridDelegate(
   double? gridWidth,
   int fixedColumns, {
   bool titleBelow = false,
   double extraTitleExtent = 0.0,
-}) =>
-    fixedColumns > 0
-        ? MangaCoverFixedCountGridDelegate(
-            crossAxisCount: fixedColumns,
-            crossAxisSpacing: 2.0,
-            mainAxisSpacing: 2.0,
-            titleExtent:
-                (titleBelow ? kGridTitleExtent : 0.0) + extraTitleExtent,
-          )
-        : mangaCoverGridDelegate(
-            gridWidth,
-            titleBelow: titleBelow,
-            extraTitleExtent: extraTitleExtent,
-          );
+}) => fixedColumns > 0
+    ? MangaCoverFixedCountGridDelegate(
+        crossAxisCount: fixedColumns,
+        crossAxisSpacing: 2.0,
+        mainAxisSpacing: 2.0,
+        titleExtent: (titleBelow ? kGridTitleExtent : 0.0) + extraTitleExtent,
+      )
+    : mangaCoverGridDelegate(
+        gridWidth,
+        titleBelow: titleBelow,
+        extraTitleExtent: extraTitleExtent,
+      );
+
+/// Clears the source list's filter bar (48) that stays pinned under the
+/// title bar, so the fast scroll handle never covers it.
+const kSourceFastScrollTopInset = 52.0;
