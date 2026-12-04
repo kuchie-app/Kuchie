@@ -28,6 +28,7 @@ class ReaderHoldGestureDetector extends StatefulWidget {
     this.onLongPressStart,
     this.onLongPressEnd,
     this.behavior = HitTestBehavior.translucent,
+    this.scrollsByItself = false,
     required this.child,
   });
 
@@ -38,6 +39,10 @@ class ReaderHoldGestureDetector extends StatefulWidget {
   /// after a long press started.
   final VoidCallback? onLongPressEnd;
   final HitTestBehavior behavior;
+
+  /// The page moves without a finger, as auto scroll does: a tap then counts
+  /// while it moves, or the controls could not be opened to stop it.
+  final bool scrollsByItself;
   final Widget child;
 
   @override
@@ -108,7 +113,7 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
   bool get _touchWasScroll => _touchStoppedMotion || _scrolledDuringTouch;
 
   void _onTap() {
-    if (_touchWasScroll) return;
+    if (_touchWasScroll && !widget.scrollsByItself) return;
     widget.onTap?.call();
   }
 
