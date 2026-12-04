@@ -12,9 +12,14 @@ import 'app_theme_providers.dart';
 /// A row of theme cards the reader swipes through; the last visible card is
 /// cut in half to show that the row scrolls. [title] goes above the cards.
 class ThemeSelector extends ConsumerWidget {
-  const ThemeSelector({super.key, this.title});
+  const ThemeSelector({super.key, this.title, this.bleed = 0});
 
   final Widget? title;
+
+  /// How far the row reaches past its column on each side, so a page with
+  /// side padding scrolls the cards to the screen edge instead of cutting
+  /// them off mid-air; the first card still lines up with the column.
+  final double bleed;
 
   static const _cardsHeight = 132.0;
 
@@ -27,13 +32,14 @@ class ThemeSelector extends ConsumerWidget {
         builder: (context, constraints) {
           // A half-visible card signals that the row scrolls.
           const slot = 104.0;
-          const inset = 10.0;
-          final width = constraints.maxWidth - inset;
+          final inset = bleed > 0 ? bleed : 10.0;
+          final full = constraints.maxWidth + 2 * bleed;
+          final width = full - inset;
           final whole = (width / slot - 0.5).floor().clamp(1, 100);
           final cardWidth = width / (whole + 0.5) - 12;
-          return ListView(
+          final row = ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: inset),
+            padding: EdgeInsets.symmetric(horizontal: inset),
             children: [
               // Enum indices are persisted; keep display order independent.
               for (final theme in [
@@ -49,6 +55,8 @@ class ThemeSelector extends ConsumerWidget {
                 ),
             ],
           );
+          if (bleed == 0) return row;
+          return OverflowBox(minWidth: full, maxWidth: full, child: row);
         },
       ),
     );

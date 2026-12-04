@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/account/data/account_providers.dart';
 import 'package:kuchie/src/features/account/domain/account_access.dart';
@@ -11,6 +12,7 @@ import 'package:kuchie/src/features/library/presentation/library/controller/libr
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/routes/router_config.dart';
 
 /// A category made in the web UI never showed: the empty category's
 /// Refresh only sorted the list the app already had.
@@ -62,6 +64,48 @@ void main() {
     await tester.pump();
     expect(categoryAsks, 1);
     expect(libraryAsks, 1);
+  });
+
+  testWidgets('an empty library points at Browse', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        localLibraryActiveProvider.overrideWithValue(true),
+        settledAccountAccessProvider.overrideWithValue(
+          AccountAccess(capability: AccountCapability.unsupported),
+        ),
+        categoryMangaListWithQueryAndFilterProvider(
+          categoryId: 0,
+        ).overrideWith(_EmptyCategory.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    final browse = const BrowseSourceRoute().location;
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (_, _) =>
+              const Scaffold(body: CategoryMangaList(categoryId: 0)),
+        ),
+        GoRoute(path: browse, builder: (_, _) => const Text('Browse page')),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Refresh'), findsOneWidget);
+    await tester.tap(find.text('Browse'));
+    await tester.pumpAndSettle();
+    expect(find.text('Browse page'), findsOneWidget);
   });
 }
 

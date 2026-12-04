@@ -208,19 +208,35 @@ class CategoryMangaList extends HookConsumerWidget {
       context,
       (data) {
         if (data.isBlank) {
+          final searching = ref.watch(libraryQueryProvider).isNotBlank;
+          final reload = TextButton(
+            // Re-bucketing the cached list cannot find a category made
+            // elsewhere; ask the server again.
+            onPressed: local
+                ? refresh
+                : () => reloadServerLibrary(ref.invalidate),
+            child: Text(context.l10n.refresh),
+          );
           return Emoticons(
-            illustration: ref.watch(libraryQueryProvider).isNotBlank
+            illustration: searching
                 ? KuchieCharacterPhase.noResults
                 : KuchieCharacterPhase.empty,
             title: context.l10n.noCategoryMangaFound,
-            button: TextButton(
-              // Re-bucketing the cached list cannot find a category made
-              // elsewhere; ask the server again.
-              onPressed: local
-                  ? refresh
-                  : () => reloadServerLibrary(ref.invalidate),
-              child: Text(context.l10n.refresh),
-            ),
+            // Outside a search the way forward is adding series, so a new
+            // library points at Browse first.
+            button: searching
+                ? reload
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton.tonal(
+                        onPressed: () => const BrowseSourceRoute().go(context),
+                        child: Text(context.l10n.browse),
+                      ),
+                      const SizedBox(height: 4),
+                      reload,
+                    ],
+                  ),
           );
         }
         final items = data!;
