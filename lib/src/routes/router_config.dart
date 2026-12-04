@@ -201,6 +201,14 @@ const localAppearanceLocation = '/local-appearance';
 
 const localReaderSettingsLocation = '/local-reader-settings';
 
+/// A settings page Local mode opens by its own path. It sits in the detail
+/// shell like its Server mode route, so a wide screen keeps its tabs or
+/// sidebar and the top bar that carries the page's title and back button.
+GoRoute localSettingsRoute(String path, Widget screen) => GoRoute(
+  path: path,
+  pageBuilder: (context, state) => detailNavigationPage(context, state, screen),
+);
+
 String localCollectionLocation([String? section, int? request]) => Uri(
   path: Routes.local,
   queryParameters: section == null
@@ -244,18 +252,10 @@ GoRouter routerConfig(Ref ref) {
                 final section => serverCollectionLocation(section),
               },
         ),
-        GoRoute(
-          path: localAppearanceLocation,
-          pageBuilder: (context, state) =>
-              _detailNavigationPage(context, state, const AppearanceScreen()),
-        ),
-        GoRoute(
-          path: localReaderSettingsLocation,
-          pageBuilder: (context, state) => _detailNavigationPage(
-            context,
-            state,
-            const ReaderSettingsScreen(),
-          ),
+        localSettingsRoute(localAppearanceLocation, const AppearanceScreen()),
+        localSettingsRoute(
+          localReaderSettingsLocation,
+          const ReaderSettingsScreen(),
         ),
       ],
     ],
