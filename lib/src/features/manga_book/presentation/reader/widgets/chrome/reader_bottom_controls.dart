@@ -30,6 +30,7 @@ import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
@@ -51,6 +52,7 @@ import 'apple_glass_reader_slider.dart';
 import 'chrome_extents.dart';
 import 'reader_bookmark_button.dart';
 import 'reader_chapter_link.dart';
+import 'reader_side_seekbar.dart';
 
 /// The reader's bottom toolbar: the seek bar and the buttons chosen in
 /// Settings › Reader › Bottom toolbar. Server and Local series share it.
@@ -386,6 +388,7 @@ class ReaderBottomControls extends ConsumerWidget {
       currentIndex: currentIndex,
       pageCount: totalPageCount ?? chapterPages.chapter.pageCount,
       floating: floating,
+      seekBarAtSide: !useBottomSeekBar,
       reverseSeekBar: reverseSeekBar,
       onChanged: onChanged,
       layout: ReaderToolbarLayout(
@@ -408,6 +411,7 @@ class ReaderBottomDock extends ConsumerWidget {
     required this.onChanged,
     required this.layout,
     required this.actionFor,
+    this.seekBarAtSide = false,
   });
 
   final int currentIndex;
@@ -417,6 +421,9 @@ class ReaderBottomDock extends ConsumerWidget {
   final ValueChanged<int> onChanged;
   final ReaderToolbarLayout layout;
   final AppleGlassToolbarAction Function(ReaderToolbarButton) actionFor;
+
+  /// The seek bar runs down the side of the page instead of along the bottom.
+  final bool seekBarAtSide;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -511,6 +518,64 @@ class ReaderBottomDock extends ConsumerWidget {
       ),
     );
 
+    Widget measured(Widget child) => MeasureSize(
+      onChange: (size) {
+        if (!context.mounted) return;
+        final current = ref.read(chromeExtentsProvider);
+        ref
+            .read(chromeExtentsProvider.notifier)
+            .update(
+              ChromeExtents(
+                topInset: current.topInset,
+                bottomInset: size.height,
+              ),
+            );
+      },
+      child: ExcludeFocus(child: child),
+    );
+
+    // The side seek bar reaches down to this line, so the buttons gather in the
+    // corner across from it.
+    if (floating && seekBarAtSide) {
+      final barAtLeft = ref.watch(leftHandedVerticalSeekbarProvider).ifNull();
+      final corner = ReaderCornerInset.of(context);
+      final edge = corner + ReaderSideSeekBar.inset + 4;
+      final clear =
+          corner +
+          2 * ReaderSideSeekBar.inset +
+          (context.isLandscapePhone
+              ? ReaderSideSeekBar.shortWidth
+              : ReaderSideSeekBar.width);
+      return measured(
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            barAtLeft ? clear : edge,
+            0,
+            barAtLeft ? edge : clear,
+            systemBottomInset + 8,
+          ),
+          child: Align(
+            alignment: barAtLeft ? Alignment.bottomRight : Alignment.bottomLeft,
+            heightFactor: 1,
+            child: Wrap(
+              textDirection: TextDirection.ltr,
+              alignment: barAtLeft ? WrapAlignment.end : WrapAlignment.start,
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final slot in layout.buttons.keys.toList()..sort())
+                  SizedBox.square(
+                    key: ValueKey(layout.buttons[slot]),
+                    dimension: kReaderToolbarButtonSize,
+                    child: buttonFor(layout.buttons[slot]!, onBar: false),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     // A phone on its side has little height: both rows share one line, the
     // seek bar's row inside and the other row's buttons at the ends.
     final screen = MediaQuery.sizeOf(context);
@@ -574,24 +639,10 @@ class ReaderBottomDock extends ConsumerWidget {
           ],
         ),
       );
-      return MeasureSize(
-        onChange: (size) {
-          if (!context.mounted) return;
-          final current = ref.read(chromeExtentsProvider);
-          ref
-              .read(chromeExtentsProvider.notifier)
-              .update(
-                ChromeExtents(
-                  topInset: current.topInset,
-                  bottomInset: size.height,
-                ),
-              );
-        },
-        child: ExcludeFocus(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(5, 0, 5, systemBottomInset + 8),
-            child: line,
-          ),
+      return measured(
+        Padding(
+          padding: EdgeInsets.fromLTRB(5, 0, 5, systemBottomInset + 8),
+          child: line,
         ),
       );
     }
@@ -627,18 +678,7 @@ class ReaderBottomDock extends ConsumerWidget {
       ],
     );
 
-    return MeasureSize(
-      onChange: (size) {
-        if (!context.mounted) return;
-        final current = ref.read(chromeExtentsProvider);
-        final next = ChromeExtents(
-          topInset: current.topInset,
-          bottomInset: size.height,
-        );
-        ref.read(chromeExtentsProvider.notifier).update(next);
-      },
-      child: ExcludeFocus(child: dock),
-    );
+    return measured(dock);
   }
 }
 

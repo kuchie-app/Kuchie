@@ -23,6 +23,7 @@ import '../../../manga_details/widgets/chapter_context_menu.dart';
 import '../../utils/koreader_progress_actions.dart';
 import 'reader_bookmark_button.dart';
 import 'reader_chapter_link.dart';
+import 'reader_side_seekbar.dart';
 
 /// Measure this bar together with ReaderUtilsBar so expanded controls are included in the top inset.
 /// Server adapter: derives titles, links, bookmark and KOReader actions from
@@ -302,6 +303,7 @@ class FloatingReaderTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final corner = ReaderCornerInset.of(context);
     final systemTopInset = MediaQuery.viewPaddingOf(context).top;
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -313,7 +315,12 @@ class FloatingReaderTopBar extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, systemTopInset + 4, 14, 14),
+        padding: EdgeInsets.fromLTRB(
+          14 + corner,
+          systemTopInset + 4,
+          14 + corner,
+          14,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final pillWidth = (constraints.maxWidth - 108).clamp(48.0, 174.0);

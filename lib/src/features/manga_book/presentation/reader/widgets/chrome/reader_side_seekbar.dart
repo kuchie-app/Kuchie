@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:gap/gap.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,7 +26,25 @@ class ReaderSideSeekBar extends StatelessWidget {
     required this.onChanged,
     required this.onPreviousChapter,
     required this.onNextChapter,
+    this.short = false,
+    this.atLeft = false,
   });
+
+  static const double width = 56;
+
+  /// Room for the two chapter buttons of a [short] bar.
+  static const double shortWidth = 110;
+
+  /// Room between the bar and the edge of the screen. It centres the bar on the
+  /// top bar's outer button.
+  static const double inset = 10;
+
+  /// How much further in the corner buttons and the bar sit on a phone on its
+  /// side, whose camera cutout reaches into the middle of an edge.
+  static double cornerInsetOf(BuildContext context) {
+    final safe = MediaQuery.viewPaddingOf(context);
+    return math.max(0, math.max(safe.left, safe.right) - inset);
+  }
 
   final int currentIndex;
 
@@ -36,61 +56,114 @@ class ReaderSideSeekBar extends StatelessWidget {
   final VoidCallback? onPreviousChapter;
   final VoidCallback? onNextChapter;
 
+  /// With little height, the chapter buttons share one line under the bar.
+  final bool short;
+
+  /// Which side the bar is on; only matters when [short].
+  final bool atLeft;
+
   @override
   Widget build(BuildContext context) {
     final navSurface = readerNavSurface(context.theme.colorScheme);
 
-    return Column(
-      children: [
-        AppleGlassToolbarButton(
-          id: 'reader-previous-chapter',
-          symbol: 'chevron.up',
-          label: context.l10n.hotkeyReaderPrevChapter,
-          dark: true,
-          shade: ReaderOverlayColors.glassShade,
-          onPressed: onPreviousChapter,
-          fallback: BrandFilledCircleButton(
-            icon: FluentIcons.previous_24_filled,
-            quarterTurns: 1,
-            color: navSurface,
-            onPressed: onPreviousChapter,
-          ),
+    Widget chapterButton({required bool next}) {
+      final onPressed = next ? onNextChapter : onPreviousChapter;
+      return AppleGlassToolbarButton(
+        id: next ? 'reader-next-chapter' : 'reader-previous-chapter',
+        symbol: switch ((short, next)) {
+          (true, true) => 'chevron.right',
+          (true, false) => 'chevron.left',
+          (false, true) => 'chevron.down',
+          (false, false) => 'chevron.up',
+        },
+        label: next
+            ? context.l10n.hotkeyReaderNextChapter
+            : context.l10n.hotkeyReaderPrevChapter,
+        dark: true,
+        shade: ReaderOverlayColors.glassShade,
+        onPressed: onPressed,
+        fallback: BrandFilledCircleButton(
+          icon: next
+              ? FluentIcons.next_24_filled
+              : FluentIcons.previous_24_filled,
+          quarterTurns: short ? 0 : 1,
+          color: navSurface,
+          onPressed: onPressed,
         ),
-        const Gap(8),
-        Expanded(
-          // Liquid Glass like the chapter buttons around it, when glass is on.
-          child: AppleGlassReaderSlider(
-            vertical: true,
-            currentIndex: currentIndex,
-            pageCount: pageCount,
-            reversed: false,
-            shade: ReaderOverlayColors.glassShade,
-            onChanged: onChanged,
-            fallback: BrandPageSeekBar(
-              currentValue: currentIndex,
-              maxValue: pageCount,
-              onChanged: onChanged,
-              axis: Axis.vertical,
-              capsuleColor: navSurface,
+      );
+    }
+
+    // Liquid Glass like the chapter buttons around it, when glass is on.
+    final slider = AppleGlassReaderSlider(
+      vertical: true,
+      currentIndex: currentIndex,
+      pageCount: pageCount,
+      reversed: false,
+      shade: ReaderOverlayColors.glassShade,
+      onChanged: onChanged,
+      fallback: BrandPageSeekBar(
+        currentValue: currentIndex,
+        maxValue: pageCount,
+        onChanged: onChanged,
+        axis: Axis.vertical,
+        capsuleColor: navSurface,
+      ),
+    );
+
+    if (short) {
+      return Column(
+        crossAxisAlignment: atLeft
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: SizedBox(width: width - 10, child: slider),
             ),
           ),
-        ),
-        const Gap(8),
-        AppleGlassToolbarButton(
-          id: 'reader-next-chapter',
-          symbol: 'chevron.down',
-          label: context.l10n.hotkeyReaderNextChapter,
-          dark: true,
-          shade: ReaderOverlayColors.glassShade,
-          onPressed: onNextChapter,
-          fallback: BrandFilledCircleButton(
-            icon: FluentIcons.next_24_filled,
-            quarterTurns: 1,
-            color: navSurface,
-            onPressed: onNextChapter,
+          const Gap(8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              textDirection: TextDirection.ltr,
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [chapterButton(next: false), chapterButton(next: true)],
+            ),
           ),
-        ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        chapterButton(next: false),
+        const Gap(8),
+        Expanded(child: slider),
+        const Gap(8),
+        chapterButton(next: true),
       ],
     );
   }
+}
+
+/// Tells the corner buttons how far in to sit, so they line up with the side
+/// seek bar.
+class ReaderCornerInset extends InheritedWidget {
+  const ReaderCornerInset({
+    super.key,
+    required this.extra,
+    required super.child,
+  });
+
+  final double extra;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReaderCornerInset>()?.extra ??
+      0;
+
+  @override
+  bool updateShouldNotify(ReaderCornerInset oldWidget) =>
+      extra != oldWidget.extra;
 }
