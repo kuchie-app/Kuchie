@@ -8,9 +8,13 @@ abstract final class ReaderOverlayColors {
   static const chapterPickerSurface = Color(0xC4000000);
   static const selectedChapterFill = Color(0x23FFFFFF);
   static const chapterPickerButtonSurface = Colors.black54;
+
+  /// Tints the glass over a page. Untinted glass turns light or dark with
+  /// the artwork behind it, each button on its own, and shows through any
+  /// tint that isn't opaque.
+  static const glassShade = Color(0xFF4A4B50);
   static const pageCounterSurface = Color(0xB8000000);
   static const toolbarPreviewPage = Color(0xFFE3E4EA);
-  static const toolbarPreviewGlass = Color(0xFF4A4B50);
   static const toolbarPreviewBadge = Color(0xFF1B1C1E);
   static const scrollIndicator = Color(0xB3FFFFFF);
   static const scrollIndicatorEdge = Color(0x66000000);

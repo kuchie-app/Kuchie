@@ -369,7 +369,7 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
                                 currentIndex: 2,
                                 pageCount: 12,
                                 reversed: false,
-                                shade: ReaderOverlayColors.toolbarPreviewGlass,
+                                shade: ReaderOverlayColors.glassShade,
                                 onChanged: (_) {},
                                 fallback: const SizedBox.shrink(),
                               )
@@ -499,7 +499,7 @@ class _EmptySlot extends StatelessWidget {
         child: Icon(
           Icons.add_rounded,
           size: 22,
-          color: ReaderOverlayColors.toolbarPreviewGlass,
+          color: ReaderOverlayColors.glassShade,
         ),
       ),
     ),
@@ -516,7 +516,7 @@ class _DashedCircle extends CustomPainter {
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
-      ..color = ReaderOverlayColors.toolbarPreviewGlass;
+      ..color = ReaderOverlayColors.glassShade;
     final circle = (Offset.zero & size).deflate(4);
     for (var i = 0; i < dashes; i++) {
       canvas.drawArc(circle, i * turn, turn * .55, false, paint);
@@ -540,7 +540,7 @@ class _Face extends StatelessWidget {
           symbol: button.symbol,
           label: button.toLocale(context),
           dark: true,
-          shade: ReaderOverlayColors.toolbarPreviewGlass,
+          shade: ReaderOverlayColors.glassShade,
           fallbackIcon: button.icon,
           onPressed: () {},
         )

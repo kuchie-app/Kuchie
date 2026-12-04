@@ -23,7 +23,8 @@ final class AppleGlassSheetFactory: NSObject, FlutterPlatformViewFactory {
     let configuration = args as? [String: Any]
     return AppleGlassSheet(
       frame: frame, dark: configuration?["dark"] as? Bool == true,
-      capsule: configuration?["capsule"] as? Bool == true)
+      capsule: configuration?["capsule"] as? Bool == true,
+      shade: UIColor.kuchieARGB(configuration?["shade"]))
   }
 }
 
@@ -31,8 +32,13 @@ final class AppleGlassSheetFactory: NSObject, FlutterPlatformViewFactory {
 private final class AppleGlassSheet: NSObject, FlutterPlatformView {
   private let surface = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
 
-  init(frame: CGRect, dark: Bool, capsule: Bool) {
+  init(frame: CGRect, dark: Bool, capsule: Bool, shade: UIColor?) {
     super.init()
+    if let shade {
+      let glass = UIGlassEffect(style: .regular)
+      glass.tintColor = shade
+      surface.effect = glass
+    }
     surface.frame = frame
     surface.cornerConfiguration =
       capsule ? .capsule() : .uniformCorners(radius: .fixed(32))

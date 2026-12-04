@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/apple_glass_reader_slider.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_bottom_controls.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_prefs.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/theme/reader_overlay_colors.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_toolbar.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -83,5 +85,22 @@ void main() {
       at(tester, ReaderToolbarButton.bookmark).dy,
       lessThan(at(tester, ReaderToolbarButton.previousChapter).dy),
     );
+  });
+
+  testWidgets('every control has the same glass colour', (tester) async {
+    await pumpDock(tester, const Size(402, 874));
+    final buttons = tester.widgetList<AppleGlassToolbarButton>(
+      find.byType(AppleGlassToolbarButton),
+    );
+    final slider = tester.widget<AppleGlassReaderSlider>(
+      find.byType(AppleGlassReaderSlider),
+    );
+    expect(buttons, hasLength(5));
+    expect(
+      {for (final button in buttons) button.shade, slider.shade},
+      {ReaderOverlayColors.glassShade},
+    );
+    // A see-through tint lets each button's own light or dark glass show.
+    expect(ReaderOverlayColors.glassShade.a, 1);
   });
 }

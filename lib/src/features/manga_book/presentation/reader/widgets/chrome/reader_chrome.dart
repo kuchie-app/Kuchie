@@ -507,6 +507,7 @@ class _PageNumberIndicator extends StatelessWidget {
         data: ThemeData.dark(useMaterial3: true),
         child: AppleGlassSurface(
           capsule: true,
+          shade: ReaderOverlayColors.glassShade,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             child: Text(

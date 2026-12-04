@@ -328,6 +328,7 @@ class FloatingReaderTopBar extends StatelessWidget {
                   label: '${context.l10n.includeChapters}: $chapterTitle',
                   width: pillWidth,
                   dark: true,
+                  shade: ReaderOverlayColors.glassShade,
                   onPressed: onOpenChapters,
                   fallback: SizedBox(
                     width: pillWidth,
@@ -387,6 +388,7 @@ class ReaderToolbarBack extends StatelessWidget {
       label: context.l10n.back,
       onPressed: onBack,
       dark: floating ? true : null,
+      shade: floating ? ReaderOverlayColors.glassShade : null,
       fallback: IconButton(
         onPressed: onBack,
         color: floating ? OnImage.text : null,
@@ -415,6 +417,7 @@ class ReaderToolbarMore extends StatelessWidget {
             symbol: 'ellipsis',
             label: context.l10n.more,
             dark: true,
+            shade: ReaderOverlayColors.glassShade,
             onPressed: null,
             fallbackIcon: FluentIcons.more_horizontal_24_regular,
             menu: menu,

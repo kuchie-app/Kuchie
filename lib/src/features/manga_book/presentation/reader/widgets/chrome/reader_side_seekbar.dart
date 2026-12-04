@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/theme/brand.dart';
+import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../brand_page_seekbar.dart';
 import 'apple_glass_reader_slider.dart';
@@ -45,6 +46,8 @@ class ReaderSideSeekBar extends StatelessWidget {
           id: 'reader-previous-chapter',
           symbol: 'chevron.up',
           label: context.l10n.hotkeyReaderPrevChapter,
+          dark: true,
+          shade: ReaderOverlayColors.glassShade,
           onPressed: onPreviousChapter,
           fallback: BrandFilledCircleButton(
             icon: FluentIcons.previous_24_filled,
@@ -61,6 +64,7 @@ class ReaderSideSeekBar extends StatelessWidget {
             currentIndex: currentIndex,
             pageCount: pageCount,
             reversed: false,
+            shade: ReaderOverlayColors.glassShade,
             onChanged: onChanged,
             fallback: BrandPageSeekBar(
               currentValue: currentIndex,
@@ -76,6 +80,8 @@ class ReaderSideSeekBar extends StatelessWidget {
           id: 'reader-next-chapter',
           symbol: 'chevron.down',
           label: context.l10n.hotkeyReaderNextChapter,
+          dark: true,
+          shade: ReaderOverlayColors.glassShade,
           onPressed: onNextChapter,
           fallback: BrandFilledCircleButton(
             icon: FluentIcons.next_24_filled,

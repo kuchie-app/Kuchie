@@ -447,6 +447,7 @@ class ReaderBottomDock extends ConsumerWidget {
         color: action.color,
         onPressed: action.onPressed,
         dark: floating ? true : null,
+        shade: floating ? ReaderOverlayColors.glassShade : null,
         fallback: Card(
           shape: const CircleBorder(),
           elevation: 0,
@@ -461,6 +462,7 @@ class ReaderBottomDock extends ConsumerWidget {
             currentIndex: currentIndex,
             pageCount: pageCount,
             reversed: reverseSeekBar,
+            shade: ReaderOverlayColors.glassShade,
             onChanged: onChanged,
             fallback: _FloatingPageSeekBar(
               currentIndex: currentIndex,

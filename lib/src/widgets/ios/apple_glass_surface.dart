@@ -14,6 +14,7 @@ class AppleGlassSurface extends StatelessWidget {
     super.key,
     required this.child,
     this.capsule = false,
+    this.shade,
   });
 
   static const double radius = 32;
@@ -22,6 +23,9 @@ class AppleGlassSurface extends StatelessWidget {
 
   /// Rounds the short sides fully, for pills shorter than [radius] * 2.
   final bool capsule;
+
+  /// Keeps the glass this colour whatever lies behind it.
+  final Color? shade;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +42,7 @@ class AppleGlassSurface extends StatelessWidget {
               creationParams: {
                 'dark': brightness == Brightness.dark,
                 if (capsule) 'capsule': true,
+                if (shade != null) 'shade': shade!.toARGB32(),
               },
               creationParamsCodec: const StandardMessageCodec(),
             ),
