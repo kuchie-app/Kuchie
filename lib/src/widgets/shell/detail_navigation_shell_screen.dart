@@ -9,6 +9,7 @@ import '../desktop/desktop_top_bar.dart';
 import '../ios/apple_glass_capability.dart';
 import '../ios/apple_glass_toolbar.dart';
 import 'big_screen_navigation_bar.dart';
+import 'top_tabs.dart';
 
 /// A detail page's plain app bar with its back button.
 ///
@@ -211,16 +212,22 @@ class DetailNavigationShellScreen extends ConsumerWidget {
       child: SafeArea(
         child: Column(
           children: [
+            if (context.usesTopTabBar)
+              WideTopTabs(
+                selectedBranch: selectedIndex,
+                onSelected: goToBranch,
+              ),
             if (showsMergedTopBar(context)) const DesktopTopBar(),
             // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
             Expanded(
               key: const ValueKey('shellBody'),
               child: Row(
                 children: [
-                  BigScreenNavigationBar(
-                    selectedIndex: selectedIndex,
-                    onDestinationSelected: goToBranch,
-                  ),
+                  if (!context.usesTopTabBar)
+                    BigScreenNavigationBar(
+                      selectedIndex: selectedIndex,
+                      onDestinationSelected: goToBranch,
+                    ),
                   Expanded(
                     child: Scaffold(
                       body: framed ? DesktopPageFrame(child: child) : child,

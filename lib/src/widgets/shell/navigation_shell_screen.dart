@@ -219,16 +219,22 @@ class NavigationShellScreen extends HookConsumerWidget {
         child: SafeArea(
           child: Column(
             children: [
+              if (context.usesTopTabBar)
+                WideTopTabs(
+                  selectedBranch: child.currentIndex,
+                  onSelected: (branch) => switchTo(branchOrder.indexOf(branch)),
+                ),
               if (showsMergedTopBar(context)) const DesktopTopBar(),
               // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
               Expanded(
                 key: const ValueKey('shellBody'),
                 child: Row(
                   children: [
-                    BigScreenNavigationBar(
-                      selectedIndex: child.currentIndex,
-                      onDestinationSelected: switchTo,
-                    ),
+                    if (!context.usesTopTabBar)
+                      BigScreenNavigationBar(
+                        selectedIndex: child.currentIndex,
+                        onDestinationSelected: switchTo,
+                      ),
                     // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
                     Expanded(
                       child: Scaffold(

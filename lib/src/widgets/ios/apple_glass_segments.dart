@@ -34,10 +34,15 @@ class AppleGlassSegments extends StatelessWidget
     this.position,
     this.selectedColor,
     this.margin = 16,
+    this.hug,
   });
 
   /// Room left and right of the control.
   final double margin;
+
+  /// Only as wide as its labels, in the middle. Defaults to a phone on its
+  /// side.
+  final bool? hug;
 
   final List<String> labels;
   final List<String> symbols;
@@ -91,7 +96,7 @@ class AppleGlassSegments extends StatelessWidget
         ),
       ),
     );
-    if (!context.isLandscapePhone) return bar;
+    if (!(hug ?? context.isLandscapePhone)) return bar;
     // Only as wide as its labels, in the middle of the wide screen.
     return Align(
       widthFactor: 1,

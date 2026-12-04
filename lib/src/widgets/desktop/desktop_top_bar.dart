@@ -52,8 +52,7 @@ String _activeLeafLocation(BuildContext context) {
   if (router != null) {
     try {
       return router.state.matchedLocation;
-    } catch (_) {
-    }
+    } catch (_) {}
   }
   return _matchedLocationOrNull(context) ?? '';
 }
@@ -97,9 +96,7 @@ String _resolveSlotKey(
     );
     if (ownIndex >= 0) {
       final ownKey = ownPages[ownIndex].key;
-      final flatIndex = flat.lastIndexWhere(
-        (match) => match.pageKey == ownKey,
-      );
+      final flatIndex = flat.lastIndexWhere((match) => match.pageKey == ownKey);
       if (flatIndex >= 0) start = flatIndex;
       beneathVisible =
           ownIndex < ownPages.length - 1 &&
@@ -235,9 +232,7 @@ Widget desktopToolbarRow({
         child: Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: kDesktopSearchMaxWidth,
-            ),
+            constraints: const BoxConstraints(maxWidth: kDesktopSearchMaxWidth),
             child: _desktopToolbarIconTheme(search),
           ),
         ),
@@ -699,8 +694,9 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     return ValueListenableBuilder<LinuxButtonLayout>(
       valueListenable: linuxButtonLayoutNotifier,
       builder: (context, layout, _) {
-        final linuxLeading =
-            linuxButtons ? layout.leading : const <LinuxWindowButton>[];
+        final linuxLeading = linuxButtons
+            ? layout.leading
+            : const <LinuxWindowButton>[];
         // macOS traffic lights and Linux leading buttons free the brand block.
         final brandInSidebar = isMacOS || linuxLeading.isNotEmpty;
         final brandWidth = DesktopSidebar.widthFor(
@@ -720,11 +716,14 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _BrandBlock(
-                    width: brandWidth,
-                    brandInSidebar: brandInSidebar,
-                    linuxLeading: linuxLeading,
-                  ),
+                  // The tabs sit above the bar on an iPad, with no sidebar to
+                  // line up with.
+                  if (!context.usesTopTabBar)
+                    _BrandBlock(
+                      width: brandWidth,
+                      brandInSidebar: brandInSidebar,
+                      linuxLeading: linuxLeading,
+                    ),
                   const SizedBox(width: kDesktopTopBarGap),
                   Expanded(
                     child: _slotContent(
@@ -770,10 +769,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
       child: LimitedBox(
         key: ValueKey(key),
         maxWidth: entry.minWidth,
-        child: Container(
-          alignment: Alignment.center,
-          child: entry.content,
-        ),
+        child: Container(alignment: Alignment.center, child: entry.content),
       ),
     );
   }

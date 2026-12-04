@@ -97,6 +97,13 @@ extension ContextExtensions on BuildContext {
       windowSizeClass >= WindowSizeClass.medium &&
       mediaQueryShortestSide >= 600;
 
+  /// An iPad keeps the shell's tabs at the top, as iPadOS does, rather than in
+  /// a sidebar.
+  bool get usesTopTabBar =>
+      usesDesktopShell &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.iOS;
+
   AppLocalizations get l10n => AppLocalizations.of(this)!;
 
   Locale get currentLocale => Localizations.localeOf(this);
