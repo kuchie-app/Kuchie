@@ -278,13 +278,15 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
           _resize(details.globalPosition, fromStart: fromStart),
       onHorizontalDragEnd: (_) => _drop(),
       onHorizontalDragCancel: _drop,
-      child: const Center(
+      // At the very edge, clear of the page numbers.
+      child: Align(
+        alignment: Alignment(fromStart ? -.8 : .8, 0),
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: ReaderOverlayColors.toolbarPreviewBadge,
-            shape: StadiumBorder(),
+            color: glass ? OnImage.text : context.theme.colorScheme.onSurface,
+            shape: const StadiumBorder(),
           ),
-          child: SizedBox(width: 6, height: 26),
+          child: const SizedBox(width: 3, height: 18),
         ),
       ),
     );
