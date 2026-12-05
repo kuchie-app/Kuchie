@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
@@ -31,12 +33,12 @@ class _FakeChannel extends PageTranslationChannel {
   /// iOS 16 and 17 read text but have no Apple Translation.
   bool appleTranslation = true;
 
+  /// The device's own reading: 'none' where it has none.
+  String ocr = 'documents';
+
   @override
   Future<PageTranslationCapabilities> capabilities() async =>
-      PageTranslationCapabilities(
-        ocr: 'documents',
-        translate: appleTranslation,
-      );
+      PageTranslationCapabilities(ocr: ocr, translate: appleTranslation);
 
   @override
   Future<RecognizedPage> recognizeFile(String path) async {
@@ -293,7 +295,11 @@ void main() {
     test('is kept apart from Apple Translation in the cache', () async {
       await aiService.translate(_request('ja', ai: _ai));
       expect(
-        aiService.cached('https://example.test/ja', 'en', ai: _ai),
+        aiService.cached(
+          'https://example.test/ja',
+          'en',
+          engineTag: _ai.cacheTag,
+        ),
         isNotNull,
       );
       expect(aiService.cached('https://example.test/ja', 'en'), isNull);
@@ -309,6 +315,140 @@ void main() {
     test('a page already in the target language never goes out', () async {
       await aiService.translate(_request('en', ai: _ai));
       expect(asked, isEmpty);
+    });
+  });
+
+  group('Google Cloud', () {
+    late List<Uri> calls;
+    late PageTranslationService googleService;
+    late String pagePath;
+    const google = GoogleCloudConfig(apiKey: 'test-key');
+
+    setUp(() async {
+      calls = [];
+      final directory = await Directory.systemTemp.createTemp('gcloud');
+      addTearDown(() => directory.delete(recursive: true));
+      pagePath = '${directory.path}/page.png';
+      await File(
+        pagePath,
+      ).writeAsBytes(img.encodePng(img.Image(width: 200, height: 300)));
+      googleService = PageTranslationService(
+        channel: channel,
+        cacheDirectory: () async => null,
+        retryDelay: Duration.zero,
+        google: GoogleCloudTranslator(
+          client: MockClient((request) async {
+            calls.add(request.url);
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final Object answer;
+            if (request.url.host.startsWith('vision')) {
+              Map<String, Object?> paragraph(String text, int top) => {
+                'boundingBox': {
+                  'vertices': [
+                    {'x': 20, 'y': top},
+                    {'x': 180, 'y': top},
+                    {'x': 180, 'y': top + 30},
+                    {'x': 20, 'y': top + 30},
+                  ],
+                },
+                'words': [
+                  {
+                    'symbols': [
+                      {'text': text},
+                    ],
+                  },
+                ],
+              };
+              answer = {
+                'responses': [
+                  {
+                    'textAnnotations': [
+                      {'locale': 'ja'},
+                    ],
+                    'fullTextAnnotation': {
+                      'pages': [
+                        {
+                          'width': 200,
+                          'height': 300,
+                          'blocks': [
+                            {
+                              'paragraphs': [
+                                paragraph('一緒に学校に行こう!', 30),
+                                paragraph('待って!', 200),
+                              ],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              };
+            } else {
+              answer = {
+                'data': {
+                  'translations': [
+                    for (final q in body['q'] as List)
+                      {'translatedText': '${body['target']}:$q'},
+                  ],
+                },
+              };
+            }
+            return http.Response(
+              jsonEncode(answer),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        ),
+      );
+    });
+
+    PageTranslationRequest request({String target = 'id'}) =>
+        PageTranslationRequest(
+          key: 'https://example.test/cloud',
+          filePath: pagePath,
+          target: target,
+          seriesLanguage: null,
+          google: google,
+        );
+
+    test('reads and translates where the device can do neither', () async {
+      channel
+        ..ocr = 'none'
+        ..appleTranslation = false;
+      final result = await googleService.translate(request());
+      // Nothing read on the device.
+      expect(channel.recognized, isEmpty);
+      expect(channel.translated, isEmpty);
+      expect(calls.map((u) => u.host), [
+        'vision.googleapis.com',
+        'translation.googleapis.com',
+      ]);
+      expect(result!.size, const Size(200, 300));
+      expect(result.bubbles.map((b) => b.text), ['id:一緒に学校に行こう!', 'id:待って!']);
+      expect(result.bubbles.first.rect.top, closeTo(0.1, 0.001));
+    });
+
+    test('is kept apart from the other translators in the cache', () async {
+      await googleService.translate(request());
+      expect(
+        googleService.cached(
+          'https://example.test/cloud',
+          'id',
+          engineTag: google.cacheTag,
+        ),
+        isNotNull,
+      );
+      expect(googleService.cached('https://example.test/cloud', 'id'), isNull);
+      // A second visit costs nothing.
+      await googleService.translate(request());
+      expect(calls, hasLength(2));
+    });
+
+    test('a page already in the target language is not translated', () async {
+      await googleService.translate(request(target: 'ja'));
+      expect(calls.map((u) => u.host), ['vision.googleapis.com']);
     });
   });
 
@@ -376,6 +516,7 @@ void main() {
           pageTranslationTargetProvider.overrideWithValue('en'),
           pageTranslationSourceProvider.overrideWithValue(null),
           pageTranslationAiProvider.overrideWithValue(null),
+          pageTranslationGoogleProvider.overrideWithValue(null),
         ],
       );
       addTearDown(container.dispose);

@@ -39,9 +39,8 @@ String aiTranslateFailureText(
   final reason = switch (error.failure) {
     AiTranslateFailure.key => localText(
       context,
-      'The API key was refused. Check it in Settings › Translation › AI '
-          'Translate.',
-      'API key ditolak. Periksa di Pengaturan › Terjemahan › AI Translate.',
+      'The API key was refused. Check it in Settings › Translation.',
+      'API key ditolak. Periksa di Pengaturan › Terjemahan.',
     ),
     AiTranslateFailure.limit => localText(
       context,
@@ -67,7 +66,13 @@ String aiTranslateFailureText(
     ),
   };
   final detail = error.detail;
-  return detail == null || detail.isEmpty ? reason : '$reason\n$detail';
+  final text = detail == null || detail.isEmpty ? reason : '$reason\n$detail';
+  // A Google Cloud key limited to Vision and Translation, tried on Gemini.
+  if (error.failure == AiTranslateFailure.key &&
+      (detail?.contains('generativelanguage') ?? false)) {
+    return '$text\n${localText(context, 'A key for Cloud Vision and Translation belongs under Translator › Google Cloud.', 'Key untuk Cloud Vision dan Translation dipasang di Penerjemah › Google Cloud.')}';
+  }
+  return text;
 }
 
 /// Lines a test translates: short, and like a page's bubbles.
@@ -573,6 +578,20 @@ List<(String, String)> aiTranslateFaq(BuildContext context) => [
           'and paste its address.',
       'Layanan apa pun dengan format chat OpenAI. Tidak ada di daftar? Pilih '
           'Lainnya lalu tempel alamatnya.',
+    ),
+  ),
+  (
+    localText(
+      context,
+      'I have a Google Cloud key for Vision and Translation',
+      'Aku punya key Google Cloud untuk Vision dan Translation',
+    ),
+    localText(
+      context,
+      'Choose Google Cloud under Translator instead. AI Translate is for '
+          'chat models such as Gemini, which that key cannot reach.',
+      'Pilih Google Cloud di Penerjemah. AI Translate untuk model chat '
+          'seperti Gemini, yang tidak bisa dijangkau key itu.',
     ),
   ),
   (

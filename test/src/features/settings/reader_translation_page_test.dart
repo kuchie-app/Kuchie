@@ -4,6 +4,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/db_keys.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate_screen.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_screen.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_translation/reader_translation_page.dart';
@@ -121,14 +123,47 @@ void main() {
       findsOneWidget,
     );
     // Long explanations sit in the questions at the bottom.
-    await tester.tap(find.text('What is sent?'));
+    await tester.tap(find.text('What do AI Translate and Google Cloud send?'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Never the images'), findsOneWidget);
+    expect(find.textContaining('only the text read'), findsOneWidget);
 
     // Apple Translation can be chosen again.
     await tester.tap(find.byKey(const ValueKey('translation-apple')));
     await tester.pump();
     expect(container.read(pageTranslationAiProvider), isNull);
+  });
+
+  testWidgets('Google Cloud takes a key and becomes the translator', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // No reading or translating on this device at all.
+    final container = await pump(
+      tester,
+      PageTranslationCapabilities.none,
+      enabled: true,
+    );
+    expect(container.read(pageTranslationPossibleProvider), isFalse);
+    await tester.tap(find.byKey(const ValueKey('translation-google')));
+    await tester.pumpAndSettle();
+    expect(find.byType(GoogleCloudScreen), findsOneWidget);
+    FilledButton save() =>
+        tester.widget(find.byKey(const ValueKey('google-save')));
+    expect(save().onPressed, isNull);
+    await tester.enterText(find.byKey(const ValueKey('google-api-key')), 'k');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('google-save')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(pageTranslationEngineProvider), 'google');
+    expect(await container.read(googleCloudApiKeyProvider.future), 'k');
+    expect(container.read(pageTranslationGoogleProvider), isNotNull);
+    expect(container.read(pageTranslationPossibleProvider), isTrue);
+    expect(container.read(pageTranslationActiveProvider), isTrue);
+    expect(find.byType(GoogleCloudScreen), findsNothing);
+    expect(find.text('Edit'), findsOneWidget);
   });
 
   testWidgets('iOS 16 and 17: AI Translate makes translation possible', (

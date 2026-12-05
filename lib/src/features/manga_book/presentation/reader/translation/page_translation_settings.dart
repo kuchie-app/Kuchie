@@ -12,6 +12,7 @@ import '../../../../../constants/db_keys.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import 'ai_translate.dart';
+import 'google_cloud_translate.dart';
 import 'page_translation_service.dart';
 import 'page_translation_text.dart';
 
@@ -68,6 +69,8 @@ bool? pageTranslationPossible(Ref ref) {
   final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
   if (capabilities == null) return null;
   if (capabilities.available) return true;
+  // Google Cloud reads and translates the page itself.
+  if (ref.watch(pageTranslationGoogleProvider) != null) return true;
   return capabilities.ocr != 'none' &&
       ref.watch(pageTranslationAiProvider) != null;
 }

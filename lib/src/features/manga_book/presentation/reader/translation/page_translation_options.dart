@@ -17,6 +17,8 @@ import '../../../../../widgets/compact_switch.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
+import 'google_cloud_screen.dart';
+import 'google_cloud_translate.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
@@ -224,6 +226,9 @@ class PageTranslationEngineTiles extends ConsumerWidget {
     final apple = capabilities?.translate ?? false;
     final config = ref.watch(aiTranslateConfigProvider);
     final aiChosen = ref.watch(pageTranslationAiProvider) != null;
+    final google = ref.watch(googleCloudConfigProvider);
+    final googleChosen = ref.watch(pageTranslationGoogleProvider) != null;
+    final appleChosen = !aiChosen && !googleChosen;
     void choose(String engine) =>
         ref.read(pageTranslationEngineProvider.notifier).update(engine);
 
@@ -241,11 +246,11 @@ class PageTranslationEngineTiles extends ConsumerWidget {
       children: [
         Semantics(
           inMutuallyExclusiveGroup: true,
-          checked: !aiChosen,
+          checked: appleChosen,
           child: ListTile(
             key: const ValueKey('translation-apple'),
             enabled: apple,
-            leading: radio(!aiChosen && apple, apple),
+            leading: radio(appleChosen && apple, apple),
             title: const Text('Apple Translation'),
             subtitle: Text(
               apple || capabilities == null
@@ -261,6 +266,34 @@ class PageTranslationEngineTiles extends ConsumerWidget {
                     ),
             ),
             onTap: () => choose('apple'),
+          ),
+        ),
+        Semantics(
+          inMutuallyExclusiveGroup: true,
+          checked: googleChosen,
+          child: ListTile(
+            key: const ValueKey('translation-google'),
+            leading: radio(googleChosen, true),
+            title: const Text('Google Cloud'),
+            subtitle: Text(
+              localText(
+                context,
+                'Cloud Vision + Translation, with your own key',
+                'Cloud Vision + Translation, dengan key milikmu',
+              ),
+            ),
+            trailing: TextButton(
+              key: const ValueKey('translation-google-setup'),
+              onPressed: () => openGoogleCloudSetup(context),
+              child: Text(
+                google == null
+                    ? localText(context, 'Set up', 'Atur')
+                    : localText(context, 'Edit', 'Ubah'),
+              ),
+            ),
+            onTap: () => google == null
+                ? openGoogleCloudSetup(context)
+                : choose('google'),
           ),
         ),
         Semantics(

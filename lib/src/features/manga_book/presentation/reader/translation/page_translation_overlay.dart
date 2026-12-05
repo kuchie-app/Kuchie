@@ -17,6 +17,7 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
+import 'google_cloud_translate.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
@@ -109,6 +110,8 @@ class _TranslatedPage extends HookConsumerWidget {
     final target = ref.watch(pageTranslationTargetProvider);
     final source = ref.watch(pageTranslationSourceProvider);
     final ai = ref.watch(pageTranslationAiProvider);
+    final google = ref.watch(pageTranslationGoogleProvider);
+    final engineTag = google?.cacheTag ?? ai?.cacheTag;
     final series = seriesLanguage(PageTranslationScope.languageOf(context));
     final service = ref.watch(pageTranslationServiceProvider);
     // A rebuilt page may bring a new provider for the same image; the
@@ -121,7 +124,7 @@ class _TranslatedPage extends HookConsumerWidget {
       imageUrl,
       target,
       source,
-      ai?.cacheTag,
+      engineTag,
     ]);
     final tries = useValueListenable(triesNotifier);
     final job = useMemoized(() {
@@ -133,15 +136,21 @@ class _TranslatedPage extends HookConsumerWidget {
         seriesLanguage: series,
         source: source,
         ai: ai,
+        google: google,
       );
       return (request, service.translate(request));
-    }, [imageUrl, target, source, ai?.cacheTag, series, tries]);
+    }, [imageUrl, target, source, engineTag, series, tries]);
     useEffect(() {
       return () => job.$1.cancelled = true;
     }, [job]);
     final snapshot = useFuture(
       job.$2,
-      initialData: service.cached(imageUrl, target, source: source, ai: ai),
+      initialData: service.cached(
+        imageUrl,
+        target,
+        source: source,
+        engineTag: engineTag,
+      ),
     );
     final showOriginal =
         ref.watch(pageTranslationShowOriginalProvider) ||

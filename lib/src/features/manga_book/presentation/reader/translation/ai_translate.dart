@@ -211,9 +211,6 @@ class AiTranslator {
   /// How long one answer may take: thinking models are slow.
   static const answerTimeout = Duration(seconds: 90);
 
-  /// A free plan's "too many requests" is waited out this many times.
-  static const _limitRetries = 2;
-
   /// [texts] are one page's bubbles in reading order, translated with each
   /// other and the [previous] page's lines in mind.
   Future<List<String>> translate(
@@ -292,40 +289,52 @@ class AiTranslator {
     return _json(response);
   }
 
-  Future<http.Response> _send(Future<http.Response> Function() request) async {
-    for (var attempt = 0; ; attempt++) {
-      final http.Response response;
-      try {
-        response = await request();
-      } on TimeoutException {
-        throw const AiTranslateException(
-          AiTranslateFailure.service,
-          'no answer in time',
-        );
-      } on SocketException catch (error) {
-        throw AiTranslateException(AiTranslateFailure.service, error.message);
-      } on http.ClientException catch (error) {
-        throw AiTranslateException(AiTranslateFailure.service, error.message);
-      }
-      final status = response.statusCode;
-      if (status >= 200 && status < 300) return response;
-      final detail = _errorMessage(response);
-      if (status == 429 && attempt < _limitRetries) {
-        await _wait(_retryAfter(response));
-        continue;
-      }
-      throw AiTranslateException(switch (status) {
-        401 || 403 => AiTranslateFailure.key,
-        429 => AiTranslateFailure.limit,
-        404 => AiTranslateFailure.notFound,
-        _ => AiTranslateFailure.service,
-      }, detail);
-    }
-  }
+  Future<http.Response> _send(Future<http.Response> Function() request) =>
+      sendWithLimitRetries(request, wait: _wait);
 
   void close() {
     _client?.close();
     _client = null;
+  }
+}
+
+/// Sends [request], waiting out a free plan's "too many requests" up to
+/// twice, and turns a refusal into an [AiTranslateException] that says why.
+/// Shared by AI Translate and Google Cloud.
+Future<http.Response> sendWithLimitRetries(
+  Future<http.Response> Function() request, {
+  required Future<void> Function(Duration) wait,
+  int retries = 2,
+}) async {
+  for (var attempt = 0; ; attempt++) {
+    final http.Response response;
+    try {
+      response = await request();
+    } on TimeoutException {
+      throw const AiTranslateException(
+        AiTranslateFailure.service,
+        'no answer in time',
+      );
+    } on SocketException catch (error) {
+      throw AiTranslateException(AiTranslateFailure.service, error.message);
+    } on http.ClientException catch (error) {
+      throw AiTranslateException(AiTranslateFailure.service, error.message);
+    }
+    final status = response.statusCode;
+    if (status >= 200 && status < 300) return response;
+    final detail = _errorMessage(response);
+    if (status == 429 && attempt < retries) {
+      await wait(_retryAfter(response));
+      continue;
+    }
+    throw AiTranslateException(switch (status) {
+      401 || 403 => AiTranslateFailure.key,
+      // Google answers a key it does not know with 400.
+      400 when detail?.contains('API key') ?? false => AiTranslateFailure.key,
+      429 => AiTranslateFailure.limit,
+      404 => AiTranslateFailure.notFound,
+      _ => AiTranslateFailure.service,
+    }, detail);
   }
 }
 

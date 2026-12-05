@@ -13,7 +13,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/faq_card.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
-import '../../../../../manga_book/presentation/reader/translation/ai_translate_screen.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_options.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_search_registry.dart';
@@ -86,7 +85,24 @@ class ReaderTranslationPage extends ConsumerWidget {
                     'izin mengunduhnya.',
               ),
             ),
-            ...aiTranslateFaq(context).take(2),
+            (
+              localText(
+                context,
+                'What do AI Translate and Google Cloud send?',
+                'Apa yang dikirim AI Translate dan Google Cloud?',
+              ),
+              localText(
+                context,
+                'AI Translate: only the text read from the page. Google '
+                    'Cloud: the page image to Cloud Vision and its text to '
+                    'Cloud Translation. Both go straight from this device '
+                    'with your key.',
+                'AI Translate: hanya teks yang dibaca dari halaman. Google '
+                    'Cloud: gambar halaman ke Cloud Vision dan teksnya ke '
+                    'Cloud Translation. Keduanya langsung dari perangkat ini '
+                    'dengan key milikmu.',
+              ),
+            ),
           ],
         ),
       ],

@@ -17,6 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'ai_translate.dart';
+import 'google_cloud_translate.dart';
 import 'page_translation_bubbles.dart';
 import 'page_translation_text.dart';
 
@@ -241,6 +242,7 @@ class PageTranslationRequest {
     required this.seriesLanguage,
     this.source,
     this.ai,
+    this.google,
   });
 
   /// The page's address; with [target] it names the cached result.
@@ -257,6 +259,12 @@ class PageTranslationRequest {
 
   /// AI Translate's connection, or null for Apple Translation.
   final AiTranslateConfig? ai;
+
+  /// Google Cloud Vision and Translation, which read the page as well.
+  final GoogleCloudConfig? google;
+
+  /// Names the engine in the cache; Apple Translation has none.
+  String? get engineTag => google?.cacheTag ?? ai?.cacheTag;
   bool cancelled = false;
 }
 
@@ -269,11 +277,14 @@ class PageTranslationService {
     Future<Directory?> Function()? cacheDirectory,
     this.retryDelay = const Duration(seconds: 2),
     AiTranslator? ai,
+    GoogleCloudTranslator? google,
   }) : _channel = channel,
        _ai = ai ?? AiTranslator(),
+       _google = google ?? GoogleCloudTranslator(),
        _cacheDirectory = cacheDirectory ?? _defaultCacheDirectory;
 
   final AiTranslator _ai;
+  final GoogleCloudTranslator _google;
 
   /// The last page AI Translate read, as context for the next: a sentence
   /// often runs on from the page before.
@@ -332,15 +343,15 @@ class PageTranslationService {
     String key,
     String target, {
     String? source,
-    AiTranslateConfig? ai,
-  }) => _memory[_cacheKey(key, target, source, ai)];
+    String? engineTag,
+  }) => _memory[_cacheKey(key, target, source, engineTag)];
 
   Future<PageTranslation?> translate(PageTranslationRequest request) {
     final hit = cached(
       request.key,
       request.target,
       source: request.source,
-      ai: request.ai,
+      engineTag: request.engineTag,
     );
     if (hit != null) return SynchronousFuture(hit);
     final completer = Completer<PageTranslation?>();
@@ -372,16 +383,26 @@ class PageTranslationService {
 
   Future<PageTranslation?> _run(PageTranslationRequest request) async {
     final ai = request.ai;
-    final key = _cacheKey(request.key, request.target, request.source, ai);
+    final google = request.google;
+    final key = _cacheKey(
+      request.key,
+      request.target,
+      request.source,
+      request.engineTag,
+    );
     final hit = _memory[key] ?? await _readDisk(key);
     if (hit != null) return _remember(key, hit);
-    final can = await capabilities;
-    // AI Translate needs only the reading; Apple Translation needs iOS 18.
-    if (can.ocr == 'none' || (ai == null && !can.translate)) return null;
 
     final RecognizedPage page;
     (Uint8List, int, int)? pixels;
-    if (request.filePath case final path?) {
+    if (google != null) {
+      // Google Cloud reads the page itself: no reading on the device.
+      final read = await _readWithGoogle(google, request);
+      if (read == null) return null;
+      (page, pixels) = read;
+    } else if (!await _canTranslateHere(ai != null)) {
+      return null;
+    } else if (request.filePath case final path?) {
       page = await _channel.recognizeFile(path).timeout(stepTimeout);
     } else if (request.image case final image?) {
       pixels = await _pixels(image).timeout(stepTimeout, onTimeout: () => null);
@@ -418,6 +439,15 @@ class PageTranslationService {
       return _store(key, PageTranslation(size: size, bubbles: const []));
     }
     if (request.cancelled) return null;
+    if (google != null) {
+      final translated = await _google.translate(
+        [for (final b in bubbles) b.text],
+        config: google,
+        source: request.source,
+        target: target,
+      );
+      return _store(key, _withTranslations(size, bubbles, translated));
+    }
     if (ai != null) {
       return _store(
         key,
@@ -477,6 +507,72 @@ class PageTranslationService {
     );
     return _store(key, result);
   }
+
+  /// AI Translate needs only the device's reading; Apple Translation also
+  /// needs iOS 18.
+  Future<bool> _canTranslateHere(bool ai) async {
+    final can = await capabilities;
+    return can.ocr != 'none' && (ai || can.translate);
+  }
+
+  /// The page sent to Cloud Vision, in slices for long strips, and its
+  /// pixels when the page was decoded here (they show each bubble's reach).
+  Future<(RecognizedPage, (Uint8List, int, int)?)?> _readWithGoogle(
+    GoogleCloudConfig google,
+    PageTranslationRequest request,
+  ) async {
+    (Uint8List, int, int)? pixels;
+    final GoogleCloudImage input;
+    if (request.filePath case final path?) {
+      final bytes = await File(path).readAsBytes().timeout(stepTimeout);
+      input = GoogleCloudImage.encoded(bytes, maxPixels: _maxPixels);
+    } else if (request.image case final image?) {
+      pixels = await _pixels(image).timeout(stepTimeout, onTimeout: () => null);
+      if (pixels == null) return null;
+      final (rgba, width, height) = pixels;
+      input = GoogleCloudImage.pixels(
+        rgba,
+        width: width,
+        height: height,
+        maxPixels: _maxPixels,
+      );
+    } else {
+      return null;
+    }
+    if (request.cancelled) return null;
+    final tiles = await compute(prepareGoogleCloudTiles, input);
+    if (tiles == null || request.cancelled) return null;
+    final reading = await _google.read(
+      tiles,
+      config: google,
+      languageHint: request.source,
+    );
+    return (
+      RecognizedPage(
+        blocks: reading.blocks,
+        language: reading.language,
+        paragraphs: true,
+        size: ui.Size(tiles.width.toDouble(), tiles.height.toDouble()),
+      ),
+      pixels,
+    );
+  }
+
+  /// [bubbles] with their translations; one left as it was is dropped.
+  static PageTranslation _withTranslations(
+    ui.Size size,
+    List<TextBubble> bubbles,
+    List<String> translated,
+  ) => PageTranslation(
+    size: size,
+    bubbles: [
+      for (var i = 0; i < bubbles.length; i++)
+        if (i < translated.length &&
+            translated[i].trim().isNotEmpty &&
+            translated[i].trim() != bubbles[i].text.trim())
+          bubbles[i].copyWith(text: translated[i].trim()),
+    ],
+  );
 
   Future<PageTranslation> _translateWithAi(
     AiTranslateConfig ai,
@@ -619,16 +715,16 @@ class PageTranslationService {
   }
 
   /// A stable file name for a page and target language (FNV-1a, 64 bit).
-  /// AI Translate's results are kept apart per service, model and
-  /// instructions; Apple Translation's keep their old names.
+  /// AI Translate's and Google Cloud's results are kept apart per engine
+  /// (and model); Apple Translation's keep their old names.
   static String _cacheKey(
     String page,
     String target,
     String? source, [
-    AiTranslateConfig? ai,
+    String? engineTag,
   ]) {
     var hash = 0xcbf29ce484222325;
-    final engine = ai == null ? '' : '${ai.cacheTag}#';
+    final engine = engineTag == null ? '' : '$engineTag#';
     for (final byte in utf8.encode('$engine${source ?? ''}>$target|$page')) {
       hash ^= byte;
       // Wraps at 64 bits on the device.
