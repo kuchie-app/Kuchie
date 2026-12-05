@@ -2,7 +2,7 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [2.3.0] - 2026-12-05
 
 A new reader toolbar and reader settings, an iPhone layout for reading on its side, tabs on top for iPad, suggestions after the last chapter, and a safer first sync. The extension runtime uses less memory, for 2 GB devices.
 
