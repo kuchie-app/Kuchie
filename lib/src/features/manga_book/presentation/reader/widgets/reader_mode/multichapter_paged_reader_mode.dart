@@ -539,6 +539,8 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       return _PagedChapterTransition(
         chapterName: t.isStart ? name : nameForChapter(t.fromChapterId),
         nextChapterName: t.isStart ? null : to?.name,
+        chapterGroup: t.isStart ? null : from?.scanlator,
+        nextChapterGroup: t.isStart ? null : to?.scanlator,
         isChapterStart: t.isStart,
         note: t.isEnd && tailAdjacency != null && to == null
             ? context.l10n.noMoreChaptersAhead
@@ -680,6 +682,8 @@ class _PagedChapterTransition extends StatelessWidget {
     required this.isChapterStart,
     required this.gapCount,
     this.nextChapterName,
+    this.chapterGroup,
+    this.nextChapterGroup,
     this.note,
     this.loadingNext = false,
     this.suggestionsFor,
@@ -690,6 +694,8 @@ class _PagedChapterTransition extends StatelessWidget {
   final bool isChapterStart;
   final int gapCount;
   final String? nextChapterName;
+  final String? chapterGroup;
+  final String? nextChapterGroup;
   final String? note;
   final bool loadingNext;
   final MangaDto? suggestionsFor;
@@ -701,6 +707,8 @@ class _PagedChapterTransition extends StatelessWidget {
       chapterName: chapterName,
       isChapterStart: isChapterStart,
       nextChapterName: nextChapterName,
+      chapterGroup: chapterGroup,
+      nextChapterGroup: nextChapterGroup,
       note: note,
       gapCount: gapCount,
       loadingNext: loadingNext,

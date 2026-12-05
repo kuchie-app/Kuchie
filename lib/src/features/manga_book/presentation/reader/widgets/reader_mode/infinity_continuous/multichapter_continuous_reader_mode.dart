@@ -1084,6 +1084,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         chapterName: loadedChapters.value.last.chapter.name,
         // The next chapter, if any, loads in quietly behind this marker.
         nextChapterName: pair?.first?.name,
+        chapterGroup: loadedChapters.value.last.chapter.scanlator,
+        nextChapterGroup: pair?.first?.scanlator,
         isChapterStart: false,
         note: atSeriesEnd ? context.l10n.noMoreChaptersAhead : null,
         loadingNext: pair?.first != null && loadingNext.value,
@@ -1285,6 +1287,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       return InfinityContinuousChapterSeparator(
         chapterName: info.chapterName,
         nextChapterName: info.nextChapterName,
+        chapterGroup: info.chapterGroup,
+        nextChapterGroup: info.nextChapterGroup,
         isChapterStart: info.isChapterStart,
         alwaysShow: alwaysShowTransition,
         gapCount: info.gapCount,
