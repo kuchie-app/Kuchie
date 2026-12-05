@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -333,6 +334,32 @@ class PageTranslationService {
   /// memory on small devices.
   static const _maxPixels = 24 * 1000 * 1000;
 
+  /// Pixels a page is looked at with on a device with 2 or 3 GB: a larger
+  /// page is scaled down to this, not left untranslated.
+  static const _smallDevicePixels = 8 * 1000 * 1000;
+
+  /// Devices below this much memory get [_smallDevicePixels].
+  static const _smallDeviceMemory = 3500 * 1000 * 1000;
+
+  Future<int>? _pixelBudget;
+
+  /// The most pixels a page is looked at with on this device.
+  Future<int> get pixelBudget => _pixelBudget ??= () async {
+    try {
+      final memory = await const MethodChannel(
+        'kuchie/apple_liquid_glass',
+      ).invokeMethod<int>('physicalMemory');
+      if (memory != null && memory < _smallDeviceMemory) {
+        return _smallDevicePixels;
+      }
+    } on MissingPluginException {
+      // Not on iOS: the usual size.
+    } on PlatformException {
+      // The usual size.
+    }
+    return _maxPixels;
+  }();
+
   Future<PageTranslationCapabilities> get capabilities =>
       _capabilities ??= _channel.capabilities();
 
@@ -526,7 +553,21 @@ class PageTranslationService {
     final GoogleCloudImage input;
     if (request.filePath case final path?) {
       final bytes = await File(path).readAsBytes().timeout(stepTimeout);
-      input = GoogleCloudImage.encoded(bytes, maxPixels: _maxPixels);
+      // Decoded by the system, already scaled: faster and lighter than in
+      // Dart, and its pixels show each bubble's reach.
+      pixels = await _decodeScaled(
+        bytes,
+      ).timeout(stepTimeout, onTimeout: () => null);
+      if (pixels case (final rgba, final width, final height)) {
+        input = GoogleCloudImage.pixels(
+          rgba,
+          width: width,
+          height: height,
+          maxPixels: _maxPixels,
+        );
+      } else {
+        input = GoogleCloudImage.encoded(bytes, maxPixels: await pixelBudget);
+      }
     } else if (request.image case final image?) {
       pixels = await _pixels(image).timeout(stepTimeout, onTimeout: () => null);
       if (pixels == null) return null;
@@ -657,12 +698,72 @@ class PageTranslationService {
     if (info == null) return null;
     try {
       final image = info.image;
-      if (image.width * image.height > _maxPixels) return null;
+      final budget = await pixelBudget;
+      if (image.width * image.height <= budget) {
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        if (data == null) return null;
+        return (data.buffer.asUint8List(), image.width, image.height);
+      }
+      // Too large for this device: a smaller copy, drawn by the GPU.
+      final scale = math.sqrt(budget / (image.width * image.height));
+      final width = math.max(1, (image.width * scale).floor());
+      final height = math.max(1, (image.height * scale).floor());
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawImageRect(
+        image,
+        ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Paint()..filterQuality = ui.FilterQuality.medium,
+      );
+      final picture = recorder.endRecording();
+      final small = await picture.toImage(width, height);
+      picture.dispose();
+      try {
+        final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+        if (data == null) return null;
+        return (data.buffer.asUint8List(), width, height);
+      } finally {
+        small.dispose();
+      }
+    } finally {
+      info.dispose();
+    }
+  }
+
+  /// [bytes] decoded by the system at no more than Cloud Vision's width and
+  /// this device's [pixelBudget]; null when the system cannot read them.
+  Future<(Uint8List, int, int)?> _decodeScaled(Uint8List bytes) async {
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final w = descriptor.width, h = descriptor.height;
+      if (w <= 0 || h <= 0) return null;
+      var scale = math.min(1.0, GoogleCloudTiles.maxWidth / w);
+      final budget = await pixelBudget;
+      if (w * h * scale * scale > budget) {
+        scale = math.sqrt(budget / (w * h));
+      }
+      final width = math.max(1, (w * scale).floor());
+      final height = math.max(1, (h * scale).floor());
+      codec = await descriptor.instantiateCodec(
+        targetWidth: width,
+        targetHeight: height,
+      );
+      image = (await codec.getNextFrame()).image;
       final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (data == null) return null;
       return (data.buffer.asUint8List(), image.width, image.height);
+    } catch (_) {
+      return null;
     } finally {
-      info.dispose();
+      image?.dispose();
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer?.dispose();
     }
   }
 

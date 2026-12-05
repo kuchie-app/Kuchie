@@ -25,6 +25,7 @@ Translate pages: the text of manga, manhwa, manhua and comics is written over th
 - One type size for a page's dialogue, as a letterer would, instead of a different size in every bubble. A title or sound effect with plenty of room is only a little larger.
 - Google Cloud translates with the page's language instead of guessing it per line, so short lines such as "Ha..." or "Oke" are no longer taken for another language. A sound effect in another script is still detected on its own.
 - A page mostly in one script, such as an English page with one sound effect in kana, is no longer taken for the other language.
+- Lighter on 2 and 3 GB devices: a very large page or long strip is scaled down before it is read, instead of using hundreds of megabytes or being skipped. Google Cloud pages are decoded by the system, faster than before, and downloaded pages now get their speech bubbles filled in their own colour too.
 
 ## [2.3.1] - 2026-12-05
 

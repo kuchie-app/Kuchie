@@ -321,6 +321,7 @@ void main() {
   group('Google Cloud', () {
     late List<Uri> calls;
     late List<String> sources;
+    late List<img.Image> sent;
     late List<String> pageTexts;
     late String pageLocale;
     late PageTranslationService googleService;
@@ -330,14 +331,32 @@ void main() {
     setUp(() async {
       calls = [];
       sources = [];
+      sent = [];
       pageTexts = ['一緒に学校に行こう!', '待って!'];
       pageLocale = 'ja';
       final directory = await Directory.systemTemp.createTemp('gcloud');
       addTearDown(() => directory.delete(recursive: true));
       pagePath = '${directory.path}/page.png';
-      await File(
-        pagePath,
-      ).writeAsBytes(img.encodePng(img.Image(width: 200, height: 300)));
+      // A dark page with two white speech bubbles around the two lines.
+      final picture = img.Image(width: 200, height: 300)
+        ..clear(img.ColorRgb8(20, 20, 20));
+      img.fillRect(
+        picture,
+        x1: 10,
+        y1: 20,
+        x2: 190,
+        y2: 70,
+        color: img.ColorRgb8(255, 255, 255),
+      );
+      img.fillRect(
+        picture,
+        x1: 10,
+        y1: 190,
+        x2: 190,
+        y2: 240,
+        color: img.ColorRgb8(255, 255, 255),
+      );
+      await File(pagePath).writeAsBytes(img.encodePng(picture));
       googleService = PageTranslationService(
         channel: channel,
         cacheDirectory: () async => null,
@@ -348,6 +367,10 @@ void main() {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             final Object answer;
             if (request.url.host.startsWith('vision')) {
+              for (final r in body['requests'] as List) {
+                final content = ((r as Map)['image'] as Map)['content'];
+                sent.add(img.decodeJpg(base64Decode(content as String))!);
+              }
               Map<String, Object?> paragraph(String text, int top) => {
                 'boundingBox': {
                   'vertices': [
@@ -367,27 +390,28 @@ void main() {
               };
               answer = {
                 'responses': [
-                  {
-                    'textAnnotations': [
-                      {'locale': pageLocale},
-                    ],
-                    'fullTextAnnotation': {
-                      'pages': [
-                        {
-                          'width': 200,
-                          'height': 300,
-                          'blocks': [
-                            {
-                              'paragraphs': [
-                                paragraph(pageTexts[0], 30),
-                                paragraph(pageTexts[1], 200),
-                              ],
-                            },
-                          ],
-                        },
+                  for (final _ in body['requests'] as List)
+                    {
+                      'textAnnotations': [
+                        {'locale': pageLocale},
                       ],
+                      'fullTextAnnotation': {
+                        'pages': [
+                          {
+                            'width': 200,
+                            'height': 300,
+                            'blocks': [
+                              {
+                                'paragraphs': [
+                                  paragraph(pageTexts[0], 30),
+                                  paragraph(pageTexts[1], 200),
+                                ],
+                              },
+                            ],
+                          },
+                        ],
+                      },
                     },
-                  },
                 ],
               };
             } else {
@@ -437,8 +461,36 @@ void main() {
       expect(result!.size, const Size(200, 300));
       expect(result.bubbles.map((b) => b.text), ['id:一緒に学校に行こう!', 'id:待って!']);
       expect(result.bubbles.first.rect.top, closeTo(0.1, 0.001));
+      // The page's own pixels show each bubble and its colour.
+      expect(result.bubbles.first.fill, 0xFFFFFFFF);
+      expect(result.bubbles.first.area, isNotNull);
       // The page's language, not a guess per bubble.
       expect(sources, ['ja: 一緒に学校に行こう! | 待って!']);
+    });
+
+    test('a 2 GB device sends a large page scaled down', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const memory = MethodChannel('kuchie/apple_liquid_glass');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            memory,
+            (call) async =>
+                call.method == 'physicalMemory' ? 2 * 1000 * 1000 * 1000 : null,
+          );
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(memory, null),
+      );
+      final big = img.Image(width: 1800, height: 6000)
+        ..clear(img.ColorRgb8(255, 255, 255));
+      await File(pagePath).writeAsBytes(img.encodePng(big));
+      channel.ocr = 'none';
+      expect(await googleService.pixelBudget, 8 * 1000 * 1000);
+      await googleService.translate(request());
+      expect(sent, isNotEmpty);
+      // Slices of a strip scaled to the budget: 1800 × 6000 is 10.8 MP.
+      expect(sent.first.width, lessThan(1800));
+      expect(sent.first.width * 6000 * sent.first.width / 1800, lessThan(8e6));
     });
 
     test('a line in another script is left for Google to detect', () async {
