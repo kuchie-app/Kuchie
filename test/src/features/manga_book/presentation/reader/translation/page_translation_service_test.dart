@@ -237,6 +237,18 @@ void main() {
       expect(find.text('en:なんでここにいるの？'), findsNothing);
     });
 
+    testWidgets('a failed translation leaves the page without a spinner', (
+      tester,
+    ) async {
+      channel.translateError = Exception('unsupported device');
+      await tester.pumpWidget(overlay(container()));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.textContaining('en:'), findsNothing);
+    });
+
     testWidgets('is only the page when translation is off', (tester) async {
       await tester.pumpWidget(overlay(container(active: false)));
       await tester.pump();

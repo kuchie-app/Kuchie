@@ -354,7 +354,7 @@ final class PageTranslator: ObservableObject {
         let requests = job.texts.enumerated().map { offset, text in
           TranslationSession.Request(sourceText: text, clientIdentifier: String(offset))
         }
-        let responses = try await session.translations(from: requests)
+        let responses = try await translations(session, requests, source: source, target: target)
         var translated = job.texts
         for response in responses {
           if let id = response.clientIdentifier, let offset = Int(id), offset < translated.count {
@@ -375,6 +375,40 @@ final class PageTranslator: ObservableObject {
     kick()
   }
 
+  /// The framework's call can wait forever after it fails (seen in the
+  /// Simulator: "Translation isn't supported on the current device"), which
+  /// would hold every later page. A pair already installed answers within
+  /// seconds; otherwise the person may be looking at the download prompt.
+  private func translations(
+    _ session: TranslationSession,
+    _ requests: [TranslationSession.Request],
+    source: Locale.Language?,
+    target: Locale.Language?
+  ) async throws -> [TranslationSession.Response] {
+    var limit: Duration = .seconds(180)
+    if let source, let target,
+       await LanguageAvailability().status(from: source, to: target) == .installed {
+      limit = .seconds(30)
+    }
+    return try await withCheckedThrowingContinuation { continuation in
+      let reply = OnceReply(continuation)
+      let work = Task { @MainActor in
+        do {
+          reply.answer(.success(try await session.translations(from: requests)))
+        } catch {
+          reply.answer(.failure(error))
+        }
+      }
+      Task { @MainActor in
+        try? await Task.sleep(for: limit)
+        guard !reply.answered else { return }
+        NSLog("PageTranslator: no answer after %@, giving up", "\(limit)")
+        work.cancel()
+        reply.answer(.failure(TranslatorError.timedOut))
+      }
+    }
+  }
+
   private func attachHost() {
     if let host, host.view.window != nil { return }
     let root = UIApplication.shared.connectedScenes
@@ -393,7 +427,26 @@ final class PageTranslator: ObservableObject {
     host = controller
   }
 
-  enum TranslatorError: Error { case noWindow }
+  enum TranslatorError: Error { case noWindow, timedOut }
+}
+
+/// Resumes a continuation once: the translation or the timeout, whichever
+/// comes first. Only used on the main actor.
+@available(iOS 18.0, *)
+@MainActor
+private final class OnceReply {
+  private let continuation: CheckedContinuation<[TranslationSession.Response], Error>
+  private(set) var answered = false
+
+  init(_ continuation: CheckedContinuation<[TranslationSession.Response], Error>) {
+    self.continuation = continuation
+  }
+
+  func answer(_ outcome: Result<[TranslationSession.Response], Error>) {
+    guard !answered else { return }
+    answered = true
+    continuation.resume(with: outcome)
+  }
 }
 
 @available(iOS 18.0, *)
