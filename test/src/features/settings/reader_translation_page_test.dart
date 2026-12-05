@@ -120,7 +120,10 @@ void main() {
       find.textContaining('Google Gemini · gemini-2.5-flash'),
       findsOneWidget,
     );
-    expect(find.textContaining('Only their text goes'), findsOneWidget);
+    // Long explanations sit in the questions at the bottom.
+    await tester.tap(find.text('What is sent?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Never the images'), findsOneWidget);
 
     // Apple Translation can be chosen again.
     await tester.tap(find.byKey(const ValueKey('translation-apple')));

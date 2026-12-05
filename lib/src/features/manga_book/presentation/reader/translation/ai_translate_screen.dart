@@ -17,6 +17,7 @@ import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../../widgets/faq_card.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -277,9 +278,6 @@ class AiTranslateScreen extends HookConsumerWidget {
     }
 
     final theme = context.theme;
-    final note = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
     Widget field(Widget child) =>
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: child);
     final keyUrl = provider.value.keyUrl;
@@ -295,24 +293,7 @@ class AiTranslateScreen extends HookConsumerWidget {
             padding: settingsPagePadding(context),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 8, 16, 16),
-                child: Text(
-                  localText(
-                    context,
-                    'Translate pages with any AI service that speaks the '
-                        'OpenAI format: ChatGPT, Claude, Gemini, DeepSeek and '
-                        'more. You use your own API key; the service bills '
-                        'you, Kuchie takes nothing.',
-                    'Terjemahkan halaman dengan layanan AI apa pun yang '
-                        'memakai format OpenAI: ChatGPT, Claude, Gemini, '
-                        'DeepSeek dan lainnya. Kamu memakai API key sendiri; '
-                        'tagihan dari layanannya, Kuchie tidak mengambil apa '
-                        'pun.',
-                  ),
-                  style: note,
-                ),
-              ),
+              const SizedBox(height: 8),
               SettingsGroupCard(
                 children: [
                   ListTile(
@@ -459,10 +440,8 @@ class AiTranslateScreen extends HookConsumerWidget {
                       decoration: InputDecoration(
                         hintText: localText(
                           context,
-                          'Optional. E.g. keep honorifics like -san; casual '
-                              'tone; "Sensei" stays "Sensei".',
-                          'Opsional. Mis. pertahankan honorifik seperti -san; '
-                              'gaya santai; "Sensei" tetap "Sensei".',
+                          'Optional, e.g. keep honorifics like -san',
+                          'Opsional, mis. pertahankan honorifik seperti -san',
                         ),
                         border: InputBorder.none,
                       ),
@@ -487,6 +466,21 @@ class AiTranslateScreen extends HookConsumerWidget {
                               )
                             : const Icon(FluentIcons.play_24_regular),
                         label: Text(localText(context, 'Test', 'Coba')),
+                        // The theme draws a disabled outline like an enabled
+                        // one: dim it so it does not look tappable.
+                        style: complete
+                            ? null
+                            : OutlinedButton.styleFrom(
+                                disabledForegroundColor: theme
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.38),
+                                side: BorderSide(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                ),
+                              ),
                         onPressed: complete && !testing.value ? test : null,
                       ),
                     ),
@@ -528,24 +522,14 @@ class AiTranslateScreen extends HookConsumerWidget {
                     ),
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 16, 16, 0),
-                child: Text(
-                  localText(
-                    context,
-                    'Pages are still read on this device. Only the text found '
-                        'on them goes to the service you chose, straight from '
-                        'this device with your key; never the images. The key '
-                        'stays in this device\'s keychain.',
-                    'Halaman tetap dibaca di perangkat ini. Hanya teks yang '
-                        'ditemukan yang dikirim ke layanan pilihanmu, langsung '
-                        'dari perangkat ini dengan key milikmu; gambarnya '
-                        'tidak pernah. Key tersimpan di keychain perangkat '
-                        'ini.',
-                  ),
-                  style: note,
+              SettingsGroupHeading(
+                label: localText(
+                  context,
+                  'Common questions',
+                  'Pertanyaan umum',
                 ),
               ),
+              FaqCard(items: aiTranslateFaq(context)),
               if (savedKey != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -578,3 +562,59 @@ class AiTranslateScreen extends HookConsumerWidget {
     );
   }
 }
+
+/// What people ask about AI Translate, answered at the bottom of its page.
+List<(String, String)> aiTranslateFaq(BuildContext context) => [
+  (
+    localText(context, 'Which services work?', 'Layanan apa saja yang bisa?'),
+    localText(
+      context,
+      'Any service with the OpenAI chat format. Not in the list? Pick Other '
+          'and paste its address.',
+      'Layanan apa pun dengan format chat OpenAI. Tidak ada di daftar? Pilih '
+          'Lainnya lalu tempel alamatnya.',
+    ),
+  ),
+  (
+    localText(context, 'What is sent?', 'Apa yang dikirim?'),
+    localText(
+      context,
+      'Only the text read from the page, straight to the service you chose. '
+          'Never the images.',
+      'Hanya teks yang dibaca dari halaman, langsung ke layanan pilihanmu. '
+          'Gambarnya tidak pernah.',
+    ),
+  ),
+  (
+    localText(context, 'Where is my key kept?', 'Key-ku disimpan di mana?'),
+    localText(
+      context,
+      "In this device's keychain. Kuchie has no server in between.",
+      'Di keychain perangkat ini. Tidak ada server Kuchie di tengahnya.',
+    ),
+  ),
+  (
+    localText(context, 'Does it cost anything?', 'Apakah berbayar?'),
+    localText(
+      context,
+      'The service bills you for what you use; many have a free plan. Kuchie '
+          'takes nothing.',
+      'Layanan menagih sesuai pemakaian; banyak yang punya paket gratis. '
+          'Kuchie tidak mengambil apa pun.',
+    ),
+  ),
+  (
+    localText(
+      context,
+      'A page says "too many requests"?',
+      'Halaman bilang "terlalu banyak permintaan"?',
+    ),
+    localText(
+      context,
+      "Free plans allow only a few requests a minute. Kuchie waits and tries "
+          'again; tap the retry button on the page later.',
+      'Paket gratis hanya mengizinkan sedikit permintaan per menit. Kuchie '
+          'menunggu lalu mencoba lagi; ketuk tombol ulang di halaman nanti.',
+    ),
+  ),
+];

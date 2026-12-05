@@ -43,10 +43,8 @@ class PageTranslationSwitchTile extends ConsumerWidget {
           ? Text(
               localText(
                 context,
-                'Text on pages in another language is shown in yours, '
-                    'over the original.',
-                'Teks di halaman berbahasa lain ditampilkan dalam bahasamu, '
-                    'menutupi teks aslinya.',
+                'Written over the page in your language',
+                'Ditulis di atas halaman dalam bahasamu',
               ),
             )
           : null,
@@ -253,10 +251,8 @@ class PageTranslationEngineTiles extends ConsumerWidget {
               apple || capabilities == null
                   ? localText(
                       context,
-                      'On this device. Free, works offline, nothing leaves '
-                          'your phone.',
-                      'Di perangkat ini. Gratis, bisa offline, tidak ada yang '
-                          'keluar dari ponselmu.',
+                      'On this device, free, offline',
+                      'Di perangkat ini, gratis, offline',
                     )
                   : localText(
                       context,
@@ -278,10 +274,8 @@ class PageTranslationEngineTiles extends ConsumerWidget {
               config == null
                   ? localText(
                       context,
-                      'ChatGPT, Claude, Gemini, DeepSeek or any '
-                          'OpenAI-compatible service, with your own API key',
-                      'ChatGPT, Claude, Gemini, DeepSeek atau layanan apa pun '
-                          'yang kompatibel OpenAI, dengan API key milikmu',
+                      'ChatGPT, Claude, Gemini and more, with your own key',
+                      'ChatGPT, Claude, Gemini dll., dengan key milikmu',
                     )
                   : '${config.provider == AiProvider.custom ? Uri.tryParse(config.baseUrl)?.host ?? config.baseUrl : config.provider.name} · ${config.model}',
             ),

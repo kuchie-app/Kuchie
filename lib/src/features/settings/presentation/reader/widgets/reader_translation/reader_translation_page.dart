@@ -11,8 +11,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../widgets/faq_card.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
-import '../../../../../manga_book/presentation/reader/translation/ai_translate.dart';
+import '../../../../../manga_book/presentation/reader/translation/ai_translate_screen.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_options.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_search_registry.dart';
@@ -25,10 +26,6 @@ class ReaderTranslationPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final possible = ref.watch(pageTranslationPossibleProvider);
-    final ai = ref.watch(pageTranslationAiProvider);
-    final note = context.theme.textTheme.bodySmall?.copyWith(
-      color: context.theme.colorScheme.onSurfaceVariant,
-    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -51,48 +48,46 @@ class ReaderTranslationPage extends ConsumerWidget {
         ),
         SettingsGroupHeading(label: localText(context, 'Languages', 'Bahasa')),
         const SettingsGroupCard(children: [PageTranslationLanguageTiles()]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 8, 16, 0),
-          child: Text(
-            localText(
-              context,
-              'Pick the language only when detection gets a series wrong. '
-                  'Pages already in your language are left as they are.',
-              'Pilih bahasanya hanya jika deteksi salah mengenali sebuah '
-                  'seri. Halaman yang sudah berbahasamu dibiarkan apa adanya.',
-            ),
-            style: note,
-          ),
-        ),
         SettingsGroupHeading(
           label: localText(context, 'Translator', 'Penerjemah'),
         ),
         const SettingsGroupCard(children: [PageTranslationEngineTiles()]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(28, 8, 16, 0),
-          child: Text(
-            ai == null
-                ? localText(
-                    context,
-                    'Pages are read and translated on this device; nothing is '
-                        'sent anywhere. The first time a language is needed, '
-                        'iOS asks to download it.',
-                    'Halaman dibaca dan diterjemahkan di perangkat ini; tidak '
-                        'ada yang dikirim ke mana pun. Saat sebuah bahasa '
-                        'pertama kali dibutuhkan, iOS meminta izin '
-                        'mengunduhnya.',
-                  )
-                : localText(
-                    context,
-                    'Pages are read on this device. Only their text goes to '
-                        'the AI service you chose, with your key; it may bill '
-                        'you for what you use.',
-                    'Halaman dibaca di perangkat ini. Hanya teksnya yang '
-                        'dikirim ke layanan AI pilihanmu, dengan key milikmu; '
-                        'layanan itu bisa menagih sesuai pemakaian.',
-                  ),
-            style: note,
-          ),
+        SettingsGroupHeading(
+          label: localText(context, 'Common questions', 'Pertanyaan umum'),
+        ),
+        FaqCard(
+          items: [
+            (
+              localText(
+                context,
+                'When should I pick the page language?',
+                'Kapan perlu memilih bahasa halaman?',
+              ),
+              localText(
+                context,
+                'Only when detection gets a series wrong. Pages already in '
+                    'your language are left as they are.',
+                'Hanya jika deteksi salah mengenali sebuah seri. Halaman yang '
+                    'sudah berbahasamu dibiarkan apa adanya.',
+              ),
+            ),
+            (
+              localText(
+                context,
+                'Does Apple Translation send anything?',
+                'Apakah Apple Translation mengirim sesuatu?',
+              ),
+              localText(
+                context,
+                'No, pages are read and translated on this device. The first '
+                    'time a language is needed, iOS asks to download it.',
+                'Tidak, halaman dibaca dan diterjemahkan di perangkat ini. '
+                    'Saat sebuah bahasa pertama kali dibutuhkan, iOS meminta '
+                    'izin mengunduhnya.',
+              ),
+            ),
+            ...aiTranslateFaq(context).take(2),
+          ],
         ),
       ],
     );
