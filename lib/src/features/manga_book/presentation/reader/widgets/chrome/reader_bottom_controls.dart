@@ -47,7 +47,6 @@ import '../../../manga_details/controller/scanlator_dedup.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
 import '../../translation/page_translation_options.dart';
-import '../../translation/page_translation_service.dart';
 import '../../translation/page_translation_settings.dart';
 import '../../utils/reader_mode_kind.dart';
 import '../brand_page_seekbar.dart';
@@ -369,9 +368,7 @@ class ReaderBottomControls extends ConsumerWidget {
       }
     }
 
-    final translation =
-        ref.watch(pageTranslationCapabilitiesProvider).value?.available ??
-        false;
+    final translation = ref.watch(pageTranslationPossibleProvider) ?? false;
     final style =
         ref.watch(readerToolbarStyleKeyProvider) ??
         DBKeys.readerToolbarStyle.initial;

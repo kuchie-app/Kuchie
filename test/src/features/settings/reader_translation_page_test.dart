@@ -1,6 +1,9 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/db_keys.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_translation/reader_translation_page.dart';
@@ -15,9 +18,17 @@ void main() {
     WidgetTester tester,
     PageTranslationCapabilities capabilities, {
     bool enabled = false,
+    bool ai = false,
   }) async {
+    FlutterSecureStorage.setMockInitialValues({
+      if (ai) 'ai_translate_api_key': 'abc',
+    });
     SharedPreferences.setMockInitialValues({
       if (enabled) DBKeys.pageTranslation.name: true,
+      if (ai) ...{
+        DBKeys.pageTranslationEngine.name: 'ai',
+        DBKeys.aiTranslateModel.name: 'gemini-2.5-flash',
+      },
     });
     final prefs = await SharedPreferences.getInstance();
     final container = ProviderContainer(
@@ -63,21 +74,75 @@ void main() {
     expect(container.read(pageTranslationActiveProvider), isFalse);
   });
 
-  testWidgets('AI Translate is shown as coming soon and only explains itself', (
-    tester,
-  ) async {
+  testWidgets('AI Translate, not set up yet, opens its setup', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final container = await pump(
       tester,
       const PageTranslationCapabilities(ocr: 'text', translate: true),
     );
     expect(find.text('AI Translate'), findsOneWidget);
-    expect(find.text('Coming soon'), findsOneWidget);
+    expect(find.text('Coming soon'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('translation-ai')));
     await tester.pumpAndSettle();
-    // A preview, with nothing to fill in yet.
-    expect(find.textContaining('your own API key'), findsWidgets);
-    expect(find.byType(TextField), findsNothing);
-    expect(container.read(pageTranslationEnabledProvider), isNot(isTrue));
+    expect(find.byType(AiTranslateScreen), findsOneWidget);
+    // Gemini is the first preset: its address and an example model are in.
+    expect(find.text('Google Gemini'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('ai-base-url')))
+          .controller!
+          .text,
+      contains('generativelanguage.googleapis.com'),
+    );
+    // Nothing to save without a key.
+    FilledButton save() => tester.widget(find.byKey(const ValueKey('ai-save')));
+    expect(save().onPressed, isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('ai-api-key')), 'abc');
+    await tester.pump();
+    expect(save().onPressed, isNotNull);
+    await tester.ensureVisible(find.byKey(const ValueKey('ai-save')));
+    await tester.tap(find.byKey(const ValueKey('ai-save')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(pageTranslationEngineProvider), 'ai');
+    expect(container.read(aiTranslateModelProvider), 'gemini-2.5-flash');
+    expect(await container.read(aiTranslateApiKeyProvider.future), 'abc');
+    expect(
+      container.read(pageTranslationAiProvider)?.model,
+      'gemini-2.5-flash',
+    );
+    // Back on the page, AI Translate is chosen and names its model.
+    expect(find.byType(AiTranslateScreen), findsNothing);
+    expect(
+      find.textContaining('Google Gemini · gemini-2.5-flash'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Only their text goes'), findsOneWidget);
+
+    // Apple Translation can be chosen again.
+    await tester.tap(find.byKey(const ValueKey('translation-apple')));
+    await tester.pump();
+    expect(container.read(pageTranslationAiProvider), isNull);
+  });
+
+  testWidgets('iOS 16 and 17: AI Translate makes translation possible', (
+    tester,
+  ) async {
+    final container = await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: false),
+      enabled: true,
+      ai: true,
+    );
+    expect(container.read(pageTranslationPossibleProvider), isTrue);
+    expect(container.read(pageTranslationActiveProvider), isTrue);
+    expect(tile(tester).onChanged, isNotNull);
+    expect(find.textContaining('needs iOS 18 or later'), findsNothing);
+    // Apple Translation is shown but cannot be picked.
+    expect(find.text('Needs iOS 18 or later.'), findsOneWidget);
   });
 
   testWidgets('the page language can be chosen and set back to detect', (

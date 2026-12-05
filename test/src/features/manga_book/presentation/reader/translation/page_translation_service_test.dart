@@ -1,9 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
@@ -24,9 +28,15 @@ class _FakeChannel extends PageTranslationChannel {
   /// Like a translator that runs a page's paragraphs into one.
   bool mergesParagraphs = false;
 
+  /// iOS 16 and 17 read text but have no Apple Translation.
+  bool appleTranslation = true;
+
   @override
   Future<PageTranslationCapabilities> capabilities() async =>
-      const PageTranslationCapabilities(ocr: 'documents', translate: true);
+      PageTranslationCapabilities(
+        ocr: 'documents',
+        translate: appleTranslation,
+      );
 
   @override
   Future<RecognizedPage> recognizeFile(String path) async {
@@ -84,11 +94,20 @@ PageTranslationRequest _request(
   String path, {
   String target = 'en',
   String? series,
+  AiTranslateConfig? ai,
 }) => PageTranslationRequest(
   key: 'https://example.test/$path',
   filePath: path,
   target: target,
   seriesLanguage: series,
+  ai: ai,
+);
+
+const _ai = AiTranslateConfig(
+  provider: AiProvider.custom,
+  baseUrl: 'https://ai.example.test/v1',
+  model: 'some-model',
+  apiKey: 'test-key',
 );
 
 /// The reader's spinner, whichever library draws it.
@@ -218,6 +237,81 @@ void main() {
     expect(channel.translated, hasLength(2));
   });
 
+  group('AI Translate', () {
+    late List<Map<String, dynamic>> asked;
+    late PageTranslationService aiService;
+
+    setUp(() {
+      asked = [];
+      aiService = PageTranslationService(
+        channel: channel,
+        cacheDirectory: () async => null,
+        retryDelay: Duration.zero,
+        ai: AiTranslator(
+          client: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final page =
+                jsonDecode((body['messages'] as List).last['content'] as String)
+                    as Map<String, dynamic>;
+            asked.add(page);
+            return http.Response(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {
+                      'content': jsonEncode([
+                        for (final item in page['items'] as List) 'ai:$item',
+                      ]),
+                    },
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        ),
+      );
+    });
+
+    test(
+      'translates where Apple Translation is missing, item by item',
+      () async {
+        channel.appleTranslation = false;
+        final result = await aiService.translate(_request('ja', ai: _ai));
+        expect(channel.translated, isEmpty);
+        expect(asked.single['items'], ['なんでここにいるの？', 'お前を待っていたんだ']);
+        expect(result!.bubbles.map((b) => b.text), [
+          'ai:なんでここにいるの？',
+          'ai:お前を待っていたんだ',
+        ]);
+        // Without AI, that device translates nothing.
+        expect(await aiService.translate(_request('ja2')), isNull);
+      },
+    );
+
+    test('is kept apart from Apple Translation in the cache', () async {
+      await aiService.translate(_request('ja', ai: _ai));
+      expect(
+        aiService.cached('https://example.test/ja', 'en', ai: _ai),
+        isNotNull,
+      );
+      expect(aiService.cached('https://example.test/ja', 'en'), isNull);
+    });
+
+    test('the page before is sent along as context', () async {
+      await aiService.translate(_request('ja', ai: _ai));
+      await aiService.translate(_request('ja2', ai: _ai));
+      expect(asked.first.containsKey('previous_page'), isFalse);
+      expect(asked.last['previous_page'], ['なんでここにいるの？', 'お前を待っていたんだ']);
+    });
+
+    test('a page already in the target language never goes out', () async {
+      await aiService.translate(_request('en', ai: _ai));
+      expect(asked, isEmpty);
+    });
+  });
+
   test('results are kept on disk for later visits', () async {
     final directory = await Directory.systemTemp.createTemp('page_tr_');
     addTearDown(() => directory.delete(recursive: true));
@@ -281,6 +375,7 @@ void main() {
           pageTranslationActiveProvider.overrideWithValue(active),
           pageTranslationTargetProvider.overrideWithValue('en'),
           pageTranslationSourceProvider.overrideWithValue(null),
+          pageTranslationAiProvider.overrideWithValue(null),
         ],
       );
       addTearDown(container.dispose);

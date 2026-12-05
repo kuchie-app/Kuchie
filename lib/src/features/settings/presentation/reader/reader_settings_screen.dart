@@ -24,7 +24,6 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/presentation/local_ui.dart';
-import '../../../manga_book/presentation/reader/translation/page_translation_service.dart';
 import '../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../manga_book/presentation/reader/translation/page_translation_text.dart';
 import '../../search/settings_search_registry.dart';
@@ -785,9 +784,12 @@ class TranslationSettingsRow extends ConsumerWidget {
 }
 
 String translationRowSubtitle(BuildContext context, WidgetRef ref) {
-  final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
-  if (capabilities != null && !capabilities.available) {
-    return localText(context, 'Needs iOS 18', 'Butuh iOS 18');
+  if (ref.watch(pageTranslationPossibleProvider) == false) {
+    return localText(
+      context,
+      'Needs iOS 18 or AI Translate',
+      'Butuh iOS 18 atau AI Translate',
+    );
   }
   if (!(ref.watch(pageTranslationEnabledProvider) ?? false)) {
     return localText(context, 'Off', 'Mati');

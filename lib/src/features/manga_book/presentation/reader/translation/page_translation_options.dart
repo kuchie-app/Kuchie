@@ -13,9 +13,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
-import '../../../../../widgets/coming_soon_badge.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
+import 'ai_translate.dart';
+import 'ai_translate_screen.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
@@ -32,9 +33,7 @@ class PageTranslationSwitchTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final available =
-        ref.watch(pageTranslationCapabilitiesProvider).value?.available ??
-        false;
+    final available = ref.watch(pageTranslationPossibleProvider) ?? false;
     final enabled = ref.watch(pageTranslationEnabledProvider) ?? false;
     return CompactSwitchListTile(
       controlAffinity: ListTileControlAffinity.trailing,
@@ -68,9 +67,7 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final available =
-        ref.watch(pageTranslationCapabilitiesProvider).value?.available ??
-        false;
+    final available = ref.watch(pageTranslationPossibleProvider) ?? false;
     final source = ref.watch(pageTranslationSourceProvider);
     final target = ref.watch(pageTranslationTargetProvider);
     final followsApp = !translationTargets.containsKey(
@@ -217,151 +214,94 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
   }
 }
 
-/// Which translator is used: Apple Translation now, AI Translate later.
-/// Laid out like Sync's methods: a choice, and what is coming.
-class PageTranslationEngineTiles extends StatelessWidget {
+/// Which translator is used: Apple Translation on the device, or AI
+/// Translate with the person's own key. Laid out like Sync's methods.
+class PageTranslationEngineTiles extends ConsumerWidget {
   const PageTranslationEngineTiles({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.theme.colorScheme;
+    final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
+    final apple = capabilities?.translate ?? false;
+    final config = ref.watch(aiTranslateConfigProvider);
+    final aiChosen = ref.watch(pageTranslationAiProvider) != null;
+    void choose(String engine) =>
+        ref.read(pageTranslationEngineProvider.notifier).update(engine);
+
+    Widget radio(bool on, bool enabled) => Icon(
+      on
+          ? Icons.radio_button_checked_rounded
+          : Icons.radio_button_unchecked_rounded,
+      color: on
+          ? colors.primary
+          : colors.onSurfaceVariant.withValues(alpha: enabled ? 1 : 0.4),
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
           inMutuallyExclusiveGroup: true,
-          checked: true,
+          checked: !aiChosen,
           child: ListTile(
-            leading: Icon(
-              Icons.radio_button_checked_rounded,
-              color: colors.primary,
-            ),
+            key: const ValueKey('translation-apple'),
+            enabled: apple,
+            leading: radio(!aiChosen && apple, apple),
             title: const Text('Apple Translation'),
             subtitle: Text(
-              localText(
-                context,
-                'On this device. Free, works offline, nothing leaves your '
-                    'phone.',
-                'Di perangkat ini. Gratis, bisa offline, tidak ada yang '
-                    'keluar dari ponselmu.',
-              ),
+              apple || capabilities == null
+                  ? localText(
+                      context,
+                      'On this device. Free, works offline, nothing leaves '
+                          'your phone.',
+                      'Di perangkat ini. Gratis, bisa offline, tidak ada yang '
+                          'keluar dari ponselmu.',
+                    )
+                  : localText(
+                      context,
+                      'Needs iOS 18 or later.',
+                      'Butuh iOS 18 atau lebih baru.',
+                    ),
             ),
+            onTap: () => choose('apple'),
           ),
         ),
         Semantics(
           inMutuallyExclusiveGroup: true,
-          checked: false,
+          checked: aiChosen,
           child: ListTile(
             key: const ValueKey('translation-ai'),
-            leading: Icon(
-              Icons.radio_button_unchecked_rounded,
-              color: colors.onSurfaceVariant,
-            ),
+            leading: radio(aiChosen, true),
             title: const Text('AI Translate'),
             subtitle: Text(
-              localText(
-                context,
-                'Claude, ChatGPT or Gemini with your own API key',
-                'Claude, ChatGPT atau Gemini dengan API key milikmu',
+              config == null
+                  ? localText(
+                      context,
+                      'ChatGPT, Claude, Gemini, DeepSeek or any '
+                          'OpenAI-compatible service, with your own API key',
+                      'ChatGPT, Claude, Gemini, DeepSeek atau layanan apa pun '
+                          'yang kompatibel OpenAI, dengan API key milikmu',
+                    )
+                  : '${config.provider == AiProvider.custom ? Uri.tryParse(config.baseUrl)?.host ?? config.baseUrl : config.provider.name} · ${config.model}',
+            ),
+            trailing: TextButton(
+              key: const ValueKey('translation-ai-setup'),
+              onPressed: () => openAiTranslateSetup(context),
+              child: Text(
+                config == null
+                    ? localText(context, 'Set up', 'Atur')
+                    : localText(context, 'Edit', 'Ubah'),
               ),
             ),
-            trailing: const ComingSoonBadge(),
-            onTap: () => _showAiTranslatePreview(context),
+            onTap: () =>
+                config == null ? openAiTranslateSetup(context) : choose('ai'),
           ),
         ),
       ],
     );
   }
 }
-
-/// What AI Translate will do, before it can be chosen.
-Future<void> _showAiTranslatePreview(BuildContext context) =>
-    showAppBottomSheet<void>(
-      context: context,
-      builder: (sheet) {
-        final theme = sheet.theme;
-        Widget point(IconData icon, String text) => ListTile(
-          leading: Icon(icon, color: theme.colorScheme.primary),
-          title: Text(text),
-        );
-        return SingleChildScrollView(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.paddingOf(sheet).bottom + 8,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSheetHeader(
-                title: 'AI Translate',
-                trailing: const ComingSoonBadge(),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  localText(
-                    sheet,
-                    'Translate pages with a large language model instead of '
-                        'Apple Translation.',
-                    'Terjemahkan halaman dengan model AI, bukan Apple '
-                        'Translation.',
-                  ),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              point(
-                FluentIcons.chat_multiple_24_regular,
-                localText(
-                  sheet,
-                  'Dialogue that reads naturally, with names, honorifics '
-                      'and jokes kept.',
-                  'Dialog yang luwes, nama, honorifik dan candaan tetap '
-                      'terjaga.',
-                ),
-              ),
-              point(
-                FluentIcons.key_24_regular,
-                localText(
-                  sheet,
-                  'Pick Claude, ChatGPT or Gemini and paste your own API '
-                      'key. The key stays on this device.',
-                  'Pilih Claude, ChatGPT atau Gemini lalu tempel API key '
-                      'milikmu. Key tetap tersimpan di perangkat ini.',
-                ),
-              ),
-              point(
-                FluentIcons.receipt_24_regular,
-                localText(
-                  sheet,
-                  'The provider bills you for what you use; Kuchie takes '
-                      'nothing. Page text is sent to the provider you pick.',
-                  'Biaya ditagih provider sesuai pemakaian; Kuchie tidak '
-                      'mengambil apa pun. Teks halaman dikirim ke provider '
-                      'yang kamu pilih.',
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                child: Text(
-                  localText(
-                    sheet,
-                    'Until then, Apple Translation does the work on this '
-                        'device.',
-                    'Sampai saat itu, Apple Translation yang menerjemahkan '
-                        'di perangkat ini.',
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
 
 /// The reader's Translate button: on or off, the languages, the original
 /// for a moment, and a way to every translation setting.
@@ -385,7 +325,7 @@ class _PageTranslationSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
+    final possible = ref.watch(pageTranslationPossibleProvider);
     final active = ref.watch(pageTranslationActiveProvider);
     final showingOriginal = ref.watch(pageTranslationShowOriginalProvider);
     return SingleChildScrollView(
@@ -397,14 +337,16 @@ class _PageTranslationSheet extends ConsumerWidget {
           AppSheetHeader(
             title: localText(context, 'Translation', 'Terjemahan'),
           ),
-          if (capabilities != null && !capabilities.available)
+          if (possible == false)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Text(
                 localText(
                   context,
-                  'Translating pages needs iOS 18 or later.',
-                  'Menerjemahkan halaman butuh iOS 18 atau lebih baru.',
+                  'Translating pages needs iOS 18, or AI Translate set up in '
+                      'all translation settings.',
+                  'Menerjemahkan halaman butuh iOS 18, atau AI Translate yang '
+                      'diatur di semua pengaturan terjemahan.',
                 ),
                 style: TextStyle(color: context.theme.colorScheme.error),
               ),

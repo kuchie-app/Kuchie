@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'ai_translate.dart';
 import 'page_translation_bubbles.dart';
 import 'page_translation_text.dart';
 
@@ -239,6 +240,7 @@ class PageTranslationRequest {
     required this.target,
     required this.seriesLanguage,
     this.source,
+    this.ai,
   });
 
   /// The page's address; with [target] it names the cached result.
@@ -252,6 +254,9 @@ class PageTranslationRequest {
 
   /// The language the person said pages are in; null detects it.
   final String? source;
+
+  /// AI Translate's connection, or null for Apple Translation.
+  final AiTranslateConfig? ai;
   bool cancelled = false;
 }
 
@@ -263,8 +268,19 @@ class PageTranslationService {
     PageTranslationChannel channel = const PageTranslationChannel(),
     Future<Directory?> Function()? cacheDirectory,
     this.retryDelay = const Duration(seconds: 2),
+    AiTranslator? ai,
   }) : _channel = channel,
+       _ai = ai ?? AiTranslator(),
        _cacheDirectory = cacheDirectory ?? _defaultCacheDirectory;
+
+  final AiTranslator _ai;
+
+  /// The last page AI Translate read, as context for the next: a sentence
+  /// often runs on from the page before.
+  (DateTime, List<String>)? _previousPage;
+
+  /// Only a page read this recently is the page before.
+  static const _previousPageWindow = Duration(minutes: 10);
 
   /// How long a page that could not reach the translator waits before it
   /// asks once more.
@@ -312,11 +328,20 @@ class PageTranslationService {
   /// Asks again for the language pairs that failed.
   void resetFailures() => _failedPairs.clear();
 
-  PageTranslation? cached(String key, String target, {String? source}) =>
-      _memory[_cacheKey(key, target, source)];
+  PageTranslation? cached(
+    String key,
+    String target, {
+    String? source,
+    AiTranslateConfig? ai,
+  }) => _memory[_cacheKey(key, target, source, ai)];
 
   Future<PageTranslation?> translate(PageTranslationRequest request) {
-    final hit = cached(request.key, request.target, source: request.source);
+    final hit = cached(
+      request.key,
+      request.target,
+      source: request.source,
+      ai: request.ai,
+    );
     if (hit != null) return SynchronousFuture(hit);
     final completer = Completer<PageTranslation?>();
     _queue.add((request, completer));
@@ -346,10 +371,13 @@ class PageTranslationService {
   }
 
   Future<PageTranslation?> _run(PageTranslationRequest request) async {
-    final key = _cacheKey(request.key, request.target, request.source);
+    final ai = request.ai;
+    final key = _cacheKey(request.key, request.target, request.source, ai);
     final hit = _memory[key] ?? await _readDisk(key);
     if (hit != null) return _remember(key, hit);
-    if (!(await capabilities).available) return null;
+    final can = await capabilities;
+    // AI Translate needs only the reading; Apple Translation needs iOS 18.
+    if (can.ocr == 'none' || (ai == null && !can.translate)) return null;
 
     final RecognizedPage page;
     (Uint8List, int, int)? pixels;
@@ -390,6 +418,18 @@ class PageTranslationService {
       return _store(key, PageTranslation(size: size, bubbles: const []));
     }
     if (request.cancelled) return null;
+    if (ai != null) {
+      return _store(
+        key,
+        await _translateWithAi(
+          ai,
+          bubbles,
+          size,
+          source: source,
+          target: target,
+        ),
+      );
+    }
     final from = source == null ? null : translationLanguage(source);
     final to = translationLanguage(target);
     final pair = '$from>$to';
@@ -436,6 +476,39 @@ class PageTranslationService {
       ],
     );
     return _store(key, result);
+  }
+
+  Future<PageTranslation> _translateWithAi(
+    AiTranslateConfig ai,
+    List<TextBubble> bubbles,
+    ui.Size size, {
+    required String? source,
+    required String target,
+  }) async {
+    final texts = [for (final b in bubbles) b.text];
+    final previous = switch (_previousPage) {
+      (final at, final lines)
+          when DateTime.now().difference(at) < _previousPageWindow =>
+        lines,
+      _ => const <String>[],
+    };
+    final translated = await _ai.translate(
+      texts,
+      config: ai,
+      source: source,
+      target: target,
+      previous: previous,
+    );
+    _previousPage = (DateTime.now(), texts);
+    return PageTranslation(
+      size: size,
+      bubbles: [
+        for (var i = 0; i < bubbles.length; i++)
+          if (translated[i].trim().isNotEmpty &&
+              translated[i].trim() != bubbles[i].text.trim())
+            bubbles[i].copyWith(text: translated[i].trim()),
+      ],
+    );
   }
 
   /// The page's texts translated together, one paragraph per bubble in
@@ -546,9 +619,17 @@ class PageTranslationService {
   }
 
   /// A stable file name for a page and target language (FNV-1a, 64 bit).
-  static String _cacheKey(String page, String target, String? source) {
+  /// AI Translate's results are kept apart per service, model and
+  /// instructions; Apple Translation's keep their old names.
+  static String _cacheKey(
+    String page,
+    String target,
+    String? source, [
+    AiTranslateConfig? ai,
+  ]) {
     var hash = 0xcbf29ce484222325;
-    for (final byte in utf8.encode('${source ?? ''}>$target|$page')) {
+    final engine = ai == null ? '' : '${ai.cacheTag}#';
+    for (final byte in utf8.encode('$engine${source ?? ''}>$target|$page')) {
       hash ^= byte;
       // Wraps at 64 bits on the device.
       hash *= 0x100000001b3;

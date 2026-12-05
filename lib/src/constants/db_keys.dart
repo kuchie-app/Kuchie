@@ -111,6 +111,13 @@ enum DBKeys<T> {
   pageTranslation(false),
   pageTranslationTarget(null),
   pageTranslationSource(null),
+  // Which translator: 'apple' (Apple Translation) or 'ai' (AI Translate).
+  pageTranslationEngine(null),
+  // AI Translate's connection; the API key lives in the keychain.
+  aiTranslateProvider(null),
+  aiTranslateBaseUrl(null),
+  aiTranslateModel(null),
+  aiTranslateInstructions(null),
   hideEmptyCategory(false),
   showUpdateProgressBanner(true),
   sidebarExpanded(true),

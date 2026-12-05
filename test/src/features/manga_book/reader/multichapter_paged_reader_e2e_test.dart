@@ -23,6 +23,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/contro
 import 'package:kuchie/src/features/manga_book/presentation/reader/controller/auto_scroll_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/controller/reader_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/reader_screen.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_chapter_gap_warning.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_display_window.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_reader_viewport.dart';
@@ -35,6 +36,19 @@ import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Reader pages ask whether translation is on: here it is off.
+class _Ltr extends StatelessWidget {
+  const _Ltr({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    overrides: [pageTranslationActiveProvider.overrideWithValue(false)],
+    child: Directionality(textDirection: TextDirection.ltr, child: child),
+  );
+}
 
 const _png1x1 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
@@ -588,12 +602,7 @@ void main() {
       chapters: [_windowChapter(2, 3)],
       forceTransition: false,
     );
-    await tester.pumpWidget(
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: viewportWith(window1),
-      ),
-    );
+    await tester.pumpWidget(_Ltr(child: viewportWith(window1)));
     await tester.pump();
 
     // Turn a page and swap the window while that turn is still settling.
@@ -609,12 +618,7 @@ void main() {
       chapters: [_windowChapter(1, 3), _windowChapter(2, 3)],
       forceTransition: false,
     );
-    await tester.pumpWidget(
-      Directionality(
-        textDirection: TextDirection.ltr,
-        child: viewportWith(window2),
-      ),
-    );
+    await tester.pumpWidget(_Ltr(child: viewportWith(window2)));
     await tester.pumpAndSettle();
 
     // The in-flight turn was aimed at the old window; committing it now would

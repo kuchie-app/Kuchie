@@ -417,6 +417,7 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     breadcrumb: (l) => l.reader,
     open: (c) => const ReaderSettingsRoute(
       section: ReaderSettingsSection.translation,
+      highlight: 'readerTranslation',
     ).push(c),
     visible: (_, _) => AppleAppIcon.isIOS,
   ),

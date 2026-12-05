@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import 'ai_translate.dart';
 import 'page_translation_service.dart';
 import 'page_translation_text.dart';
 
@@ -59,13 +60,24 @@ String pageTranslationTarget(Ref ref) {
   return defaultTranslationTarget(locale);
 }
 
+/// Pages can be translated here: by Apple Translation (iOS 18), or by AI
+/// Translate once it is set up and chosen, which needs only the reading of
+/// the text (iOS 16). Null until the device has been asked.
+@riverpod
+bool? pageTranslationPossible(Ref ref) {
+  final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
+  if (capabilities == null) return null;
+  if (capabilities.available) return true;
+  return capabilities.ocr != 'none' &&
+      ref.watch(pageTranslationAiProvider) != null;
+}
+
 /// Translation is on and the device can do it.
 @riverpod
 bool pageTranslationActive(Ref ref) {
   final enabled = ref.watch(pageTranslationEnabledProvider) ?? false;
   if (!enabled) return false;
-  final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
-  return capabilities?.available ?? false;
+  return ref.watch(pageTranslationPossibleProvider) ?? false;
 }
 
 /// "Show original" in the reader's translation sheet: hides the

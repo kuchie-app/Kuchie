@@ -13,7 +13,10 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
+import 'ai_translate.dart';
+import 'ai_translate_screen.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
@@ -39,8 +42,9 @@ class PageTranslationScope extends InheritedWidget {
 }
 
 /// Lays the translation of a reader page over [child], the page's image,
-/// drawn with [fit] and [alignment]. Without translation it is [child].
-class PageTranslationOverlay extends HookConsumerWidget {
+/// drawn with [fit] and [alignment]. Without translation it is [child], and
+/// costs a page nothing more.
+class PageTranslationOverlay extends ConsumerWidget {
   const PageTranslationOverlay({
     super.key,
     required this.imageUrl,
@@ -68,9 +72,43 @@ class PageTranslationOverlay extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final active = ref.watch(pageTranslationActiveProvider);
+    if (!ref.watch(pageTranslationActiveProvider)) return child;
+    return _TranslatedPage(
+      imageUrl: imageUrl,
+      pageUrl: pageUrl,
+      imageProvider: imageProvider,
+      filePath: filePath,
+      fit: fit,
+      alignment: alignment,
+      child: child,
+    );
+  }
+}
+
+class _TranslatedPage extends HookConsumerWidget {
+  const _TranslatedPage({
+    required this.imageUrl,
+    required this.pageUrl,
+    required this.imageProvider,
+    required this.filePath,
+    required this.fit,
+    required this.alignment,
+    required this.child,
+  });
+
+  final String imageUrl;
+  final String? pageUrl;
+  final ImageProvider? imageProvider;
+  final String? filePath;
+  final BoxFit fit;
+  final Alignment alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final target = ref.watch(pageTranslationTargetProvider);
     final source = ref.watch(pageTranslationSourceProvider);
+    final ai = ref.watch(pageTranslationAiProvider);
     final series = seriesLanguage(PageTranslationScope.languageOf(context));
     final service = ref.watch(pageTranslationServiceProvider);
     // A rebuilt page may bring a new provider for the same image; the
@@ -80,14 +118,13 @@ class PageTranslationOverlay extends HookConsumerWidget {
     // ready yet, translator busy, a timeout) tries again by itself.
     // Counted afresh for each page, language and switch-on.
     final triesNotifier = useMemoized(() => ValueNotifier(0), [
-      active,
       imageUrl,
       target,
       source,
+      ai?.cacheTag,
     ]);
     final tries = useValueListenable(triesNotifier);
     final job = useMemoized(() {
-      if (!active) return null;
       final request = PageTranslationRequest(
         key: imageUrl,
         image: latestImage.value,
@@ -95,17 +132,16 @@ class PageTranslationOverlay extends HookConsumerWidget {
         target: target,
         seriesLanguage: series,
         source: source,
+        ai: ai,
       );
       return (request, service.translate(request));
-    }, [active, imageUrl, target, source, series, tries]);
+    }, [imageUrl, target, source, ai?.cacheTag, series, tries]);
     useEffect(() {
-      return () => job?.$1.cancelled = true;
+      return () => job.$1.cancelled = true;
     }, [job]);
     final snapshot = useFuture(
-      job?.$2,
-      initialData: active
-          ? service.cached(imageUrl, target, source: source)
-          : null,
+      job.$2,
+      initialData: service.cached(imageUrl, target, source: source, ai: ai),
     );
     final showOriginal =
         ref.watch(pageTranslationShowOriginalProvider) ||
@@ -116,20 +152,15 @@ class PageTranslationOverlay extends HookConsumerWidget {
         );
     final translation = snapshot.data;
     final failed =
-        translation == null &&
-        job != null &&
-        snapshot.connectionState == ConnectionState.done;
+        translation == null && snapshot.connectionState == ConnectionState.done;
     final willRetry = failed && tries < _retryDelays.length;
-    // Before any early return: hooks run in the same order every build.
     useEffect(() {
       if (!willRetry) return null;
       final timer = Timer(_retryDelays[tries], () => triesNotifier.value++);
       return timer.cancel;
     }, [willRetry, job]);
-    if (!active) return child;
 
-    final pending =
-        translation == null && (!failed || willRetry) && job != null;
+    final pending = translation == null && (!failed || willRetry);
     return Stack(
       // The page keeps the constraints it had without the overlay.
       fit: StackFit.passthrough,
@@ -155,6 +186,13 @@ class PageTranslationOverlay extends HookConsumerWidget {
             right: 8,
             child: _RetryBadge(
               onTap: () {
+                // Say why AI Translate failed: a refused key or a used-up
+                // quota is for the person to fix.
+                if (snapshot.error case final AiTranslateException error) {
+                  ref
+                      .read(toastProvider)
+                      ?.showError(aiTranslateFailureText(context, error));
+                }
                 service.resetFailures();
                 triesNotifier.value++;
               },

@@ -5,7 +5,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
-import '../../../../../manga_book/presentation/reader/translation/page_translation_service.dart';
+import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_highlight_target.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../reader_setting_tiles.dart';
@@ -26,9 +26,7 @@ class ReaderToolbarPage extends ConsumerWidget {
     final edit = ref.read(readerToolbarDraftProvider.notifier).edit;
     final free = custom.freeSlots;
     final editing = style == ReaderToolbarStyle.custom;
-    final translation =
-        ref.watch(pageTranslationCapabilitiesProvider).value?.available ??
-        false;
+    final translation = ref.watch(pageTranslationPossibleProvider) ?? false;
 
     Widget caption(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(28, 8, 28, 8),
