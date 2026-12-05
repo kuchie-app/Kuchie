@@ -218,7 +218,10 @@ class ExtensionScreen extends HookConsumerWidget {
         ],
       );
       return RefreshIndicator(
-        onRefresh: refresh,
+        // Pulling asks the stores again; opening the tab may use recent
+        // listings.
+        onRefresh: () =>
+            ref.read(extensionActionsProvider).refreshList(force: true),
         edgeOffset: headerInset,
         child: desktop
             ? Padding(

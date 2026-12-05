@@ -141,6 +141,35 @@ void main() {
     },
   );
 
+  test(
+    'a refresh the person asks for makes the stores be asked again',
+    () async {
+      final repository = _GatedExtensionRepository();
+      final refreshing = ProviderContainer(
+        overrides: [
+          settledAccountAccessProvider.overrideWithValue(legacyAccountAccess),
+          authCredentialsStoreProvider.overrideWith(ActionTestCredentials.new),
+          extensionRepositoryProvider.overrideWithValue(repository),
+          sourceRepositoryProvider.overrideWithValue(sources),
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+        ],
+      );
+      addTearDown(refreshing.dispose);
+      await refreshing.read(authCredentialsStoreProvider.future);
+      final actions = refreshing.read(extensionActionsProvider);
+
+      // Opening the tab may use recent store listings.
+      await actions.refreshList();
+      expect(repository.storeRefreshesForgotten, 0);
+
+      // The refresh button and pulling down ask the stores now.
+      await actions.refreshList(force: true);
+      expect(repository.storeRefreshesForgotten, 1);
+    },
+  );
+
   test('reinstalling removes the extension before putting it back', () async {
     final actions = container.read(extensionActionsProvider);
     final refetches = await sourceFetchesAfter(
@@ -165,6 +194,10 @@ class _GatedExtensionRepository extends FakeExtensionRepository {
   final Map<String, Completer<void>> _gates = {};
   final Set<String> failing = {};
   bool autoOpen = false;
+  int storeRefreshesForgotten = 0;
+
+  @override
+  void forgetStoreRefresh() => storeRefreshesForgotten++;
 
   void open(String pkgName) => _gates[pkgName]!.complete();
 

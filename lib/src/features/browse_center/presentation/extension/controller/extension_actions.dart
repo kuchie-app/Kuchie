@@ -108,11 +108,15 @@ class ExtensionActions {
     }
   }
 
-  Future<void> refreshList() async {
+  /// Reloads the extension list. [force] is for a refresh the person asked
+  /// for: Local mode then asks every store again instead of using the
+  /// listings it fetched in the last 30 minutes.
+  Future<void> refreshList({bool force = false}) async {
     final session = _ref
         .read(authCredentialsStoreProvider.notifier)
         .captureSession();
     if (!_ref.mounted || !session()) return;
+    if (force) _repository.forgetStoreRefresh();
     _ref.invalidate(extensionProvider);
     await _ref.read(extensionProvider.future);
     if (!_ref.mounted || !session()) return;

@@ -123,6 +123,11 @@ class ExtensionRepository {
     if (failure != null) Error.throwWithStackTrace(failure, failureTrace!);
   }
 
+  /// Makes the next extension list ask every store again, for a refresh the
+  /// person asked for. The server always asks; Local mode otherwise keeps
+  /// store listings for a while.
+  void forgetStoreRefresh() {}
+
   /// Queries the update count without triggering the server repository refresh mutation.
   Future<int> getExtensionUpdateCount() => client
       .query$ExtensionUpdateCount(

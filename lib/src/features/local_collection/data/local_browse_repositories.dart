@@ -371,6 +371,9 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
   }
 
   @override
+  void forgetStoreRefresh() => _refreshedAt = null;
+
+  @override
   Future<List<Extension>?> getExtensionListStream() async {
     final sources = (await _servicesOf(_ref)).sources;
     await _refreshStores(sources);
