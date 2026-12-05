@@ -105,11 +105,22 @@ test('vision passes through with the key, never from the app', async () => {
   assert.equal(call.url, '/vision');
 });
 
-test('translate drops the model: standard only', async () => {
-  const res = await translate(deviceA, ['hi'], { model: 'projects/x/models/llm' });
+test('standard by default; Translation LLM only in the owner project', async () => {
+  const res = await translate(deviceA, ['hi']);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).data.translations[0].translatedText, 'T:hi');
   assert.equal(seen.at(-1).body.model, undefined);
+
+  assert.equal((await translate(deviceA, ['a'], { model: 'translation-llm' })).status, 200);
+  assert.equal(
+    seen.at(-1).body.model,
+    'projects/kuchie/locations/us-central1/models/general/translation-llm',
+  );
+  // The app cannot name another project.
+  const other = await translate(deviceA, ['a'], {
+    model: 'projects/x/locations/us-central1/models/general/translation-llm',
+  });
+  assert.equal(other.status, 400);
 });
 
 test('a device over its limit is refused, others still get through', async () => {
@@ -168,6 +179,13 @@ test('image addresses are refused', () => {
       requests: [{ image: { content: 'A' }, features: [{ type: 'LABEL_DETECTION' }] }],
     }),
     'Only text detection',
+  );
+});
+
+test('without LLM_PROJECT, Translation LLM is refused', () => {
+  assert.equal(
+    checkTranslate({ q: ['a'], target: 'en', model: 'translation-llm' }, {}),
+    'Translation LLM is not available',
   );
 });
 

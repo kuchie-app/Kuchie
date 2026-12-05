@@ -56,7 +56,9 @@ export default {
       return googleError(400, 'Not JSON');
     }
     const checked =
-      url.pathname === VISION_PATH ? checkVision(body) : checkTranslate(body);
+      url.pathname === VISION_PATH
+        ? checkVision(body)
+        : checkTranslate(body, env);
     if (typeof checked === 'string') return googleError(400, checked);
 
     const quota = env.QUOTA.get(env.QUOTA.idFromName('quota'));

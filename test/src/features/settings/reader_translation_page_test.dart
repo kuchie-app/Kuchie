@@ -232,7 +232,6 @@ void main() {
     await tester.pumpAndSettle();
     // A first setup starts on free: no key asked for.
     expect(find.byKey(const ValueKey('google-api-key')), findsNothing);
-    expect(find.text('Needs your own key'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('google-save')));
     await tester.pumpAndSettle();
 
@@ -243,9 +242,7 @@ void main() {
     expect(find.textContaining('Free from Kuchie until'), findsOneWidget);
   });
 
-  testWidgets('Translation LLM on free switches to your own key', (
-    tester,
-  ) async {
+  testWidgets('Translation LLM is free too, without a project', (tester) async {
     tester.view.physicalSize = const Size(1200, 2600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -259,15 +256,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('google-translator-llm')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('google-api-key')), findsOneWidget);
-    expect(find.byKey(const ValueKey('google-project')), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('google-api-key')), 'k');
-    await tester.enterText(find.byKey(const ValueKey('google-project')), 'p');
-    await tester.pump();
+    expect(find.byKey(const ValueKey('google-api-key')), findsNothing);
+    expect(find.byKey(const ValueKey('google-project')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('google-save')));
     await tester.pumpAndSettle();
-    expect(container.read(googleCloudKeySourceProvider), 'own');
-    expect(container.read(pageTranslationGoogleProvider)?.free, isFalse);
+    expect(container.read(googleCloudKeySourceProvider), 'free');
+    expect(container.read(googleCloudTranslatorChoiceProvider), 'llm');
+    final config = container.read(pageTranslationGoogleProvider);
+    expect(config?.free, isTrue);
+    // The free server picks the project.
+    expect(config?.llmModel, 'translation-llm');
+    expect(config?.standard.llmModel, isNull);
   });
 
   testWidgets('someone with a key keeps it when free starts', (tester) async {

@@ -63,9 +63,11 @@ export function checkVision(body) {
   return { body: { requests: clean }, images: clean.length, chars: 0 };
 }
 
-/// The standard model only: Translation LLM costs more and stays with
-/// people's own keys.
-export function checkTranslate(body) {
+/// The standard model, or Translation LLM in the owner's project
+/// (LLM_PROJECT) when the app asks for it: the app never names a project.
+/// Without LLM_PROJECT a request for it is refused, and the app falls back
+/// to the standard model.
+export function checkTranslate(body, env = {}) {
   const q = typeof body?.q === 'string' ? [body.q] : body?.q;
   if (!Array.isArray(q) || q.length === 0 || q.length > 128) {
     return 'Send 1 to 128 texts';
@@ -79,6 +81,15 @@ export function checkTranslate(body) {
   const clean = { q, target: body.target, format: 'text' };
   if (typeof body.source === 'string' && body.source.length <= 16) {
     clean.source = body.source;
+  }
+  if (body.model !== undefined) {
+    const project = env.LLM_PROJECT ?? '';
+    if (body.model !== 'translation-llm' || !/^[a-z][a-z0-9-]{4,29}$/.test(project)) {
+      return 'Translation LLM is not available';
+    }
+    const location = env.LLM_LOCATION || 'us-central1';
+    clean.model =
+      `projects/${project}/locations/${location}/models/general/translation-llm`;
   }
   return { body: clean, images: 0, chars };
 }

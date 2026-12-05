@@ -3,7 +3,7 @@
 A Cloudflare Worker that lets Kuchie use Google Cloud Vision and Translation
 with the owner's key for a limited time. The app never holds the key.
 
-- Only text detection and the standard translation model.
+- Only text detection, the standard model and Translation LLM in `LLM_PROJECT`.
 - Daily limits for the whole service, per device and per address (`wrangler.toml`).
 - Ends after `FREE_UNTIL`; `ENABLED = "false"` turns it off at once.
 - Pages and text are passed to Google and never stored.

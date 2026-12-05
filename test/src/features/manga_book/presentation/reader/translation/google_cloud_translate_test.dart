@@ -593,6 +593,34 @@ void main() {
       expect(free.cacheTag, _config.cacheTag);
     });
 
+    test('Translation LLM asks the free server for its own project', () async {
+      final bodies = <Map<Object?, Object?>>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map;
+          bodies.add(body);
+          return _json({
+            'data': {
+              'translations': [
+                for (final _ in body['q'] as List) {'translatedText': 'x'},
+              ],
+            },
+          });
+        }),
+      );
+      await google.translate(
+        ['a'],
+        config: const GoogleCloudConfig.free(device: 'd', llm: true),
+        source: null,
+        target: 'en',
+      );
+      expect(bodies.single['model'], 'translation-llm');
+      expect(
+        const GoogleCloudConfig.free(device: 'd', llm: true).cacheTag,
+        const GoogleCloudConfig(apiKey: 'k', project: 'p').cacheTag,
+      );
+    });
+
     test("today's limit is said at once, without waiting to retry", () async {
       var calls = 0;
       final google = GoogleCloudTranslator(

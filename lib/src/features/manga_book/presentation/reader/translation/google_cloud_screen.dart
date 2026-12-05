@@ -76,13 +76,14 @@ class GoogleCloudScreen extends HookConsumerWidget {
     final llm = choice.value == 'llm';
     final ai = choice.value == 'ai';
     final complete = free
-        ? !llm && (!ai || aiReady)
+        ? !ai || aiReady
         : key.text.trim().isNotEmpty &&
               (!llm || project.text.trim().isNotEmpty) &&
               (!ai || aiReady);
     GoogleCloudConfig config() => free
         ? GoogleCloudConfig.free(
             device: kuchieFreeDevice(ref.read(sharedPreferencesProvider)),
+            llm: llm,
           )
         : GoogleCloudConfig(
             apiKey: key.text.trim(),
@@ -132,7 +133,7 @@ class GoogleCloudScreen extends HookConsumerWidget {
       ref
           .read(googleCloudTranslatorChoiceProvider.notifier)
           .update(choice.value);
-      if (llm) {
+      if (llm && !free) {
         ref
             .read(googleCloudProjectProvider.notifier)
             .update(project.text.trim());
@@ -186,8 +187,8 @@ class GoogleCloudScreen extends HookConsumerWidget {
                         localText(context, 'Your own key', 'Key milikmu'),
                         localText(
                           context,
-                          'No daily limit, Translation LLM',
-                          'Tanpa batas harian, Translation LLM',
+                          'No daily limit',
+                          'Tanpa batas harian',
                         ),
                       ),
                     ])
@@ -205,7 +206,6 @@ class GoogleCloudScreen extends HookConsumerWidget {
                         ),
                         onTap: () {
                           source.value = id;
-                          if (id == 'free' && llm) choice.value = 'nmt';
                           testResult.value = null;
                         },
                       ),
@@ -294,17 +294,11 @@ class GoogleCloudScreen extends HookConsumerWidget {
                     (
                       'llm',
                       'Translation LLM',
-                      free
-                          ? localText(
-                              context,
-                              'Needs your own key',
-                              'Perlu key milikmu',
-                            )
-                          : localText(
-                              context,
-                              'More natural, reads the whole page',
-                              'Lebih natural, membaca satu halaman',
-                            ),
+                      localText(
+                        context,
+                        'More natural, reads the whole page',
+                        'Lebih natural, membaca satu halaman',
+                      ),
                     ),
                     (
                       'ai',
@@ -339,13 +333,11 @@ class GoogleCloudScreen extends HookConsumerWidget {
                           openAiTranslateSetup(context);
                           return;
                         }
-                        // Translation LLM is not free.
-                        if (id == 'llm' && free) source.value = 'own';
                         choice.value = id;
                         testResult.value = null;
                       },
                     ),
-                    if (id == 'llm' && llm)
+                    if (id == 'llm' && llm && !free)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         child: TextField(
@@ -547,13 +539,13 @@ List<(String, String)> googleCloudFaq(
       context,
       'Standard translates each line on its own. Translation LLM gets the '
           "whole page at once, so lines follow each other and sound natural; "
-          "it needs your project's ID (next to its name in Google Cloud). AI "
-          'Translate uses the service set up under Translator › AI Translate, '
+          "with your own key it needs your project's ID (next to its name in "
+          'Google Cloud). AI Translate uses the service set up under Translator › AI Translate, '
           'with the page before as context.',
       'Standar menerjemahkan tiap baris sendiri-sendiri. Translation LLM '
           'menerima satu halaman sekaligus, jadi antarbaris nyambung dan '
-          'terdengar natural; perlu ID proyekmu (di samping namanya di Google '
-          'Cloud). AI Translate memakai layanan yang diatur di Penerjemah › AI '
+          'terdengar natural; dengan key milikmu perlu ID proyekmu (di samping '
+          'namanya di Google Cloud). AI Translate memakai layanan yang diatur di Penerjemah › AI '
           'Translate, dengan halaman sebelumnya sebagai konteks.',
     ),
   ),

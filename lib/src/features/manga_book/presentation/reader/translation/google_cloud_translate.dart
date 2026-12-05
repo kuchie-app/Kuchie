@@ -31,11 +31,15 @@ part 'google_cloud_translate.g.dart';
 class GoogleCloudConfig {
   const GoogleCloudConfig({required this.apiKey, this.project}) : device = null;
 
-  /// Kuchie's free translation: its server holds the key and counts each
-  /// [device]'s daily use. The standard model only.
-  const GoogleCloudConfig.free({required String this.device})
+  /// Kuchie's free translation: its server holds the key, counts each
+  /// [device]'s daily use and runs Translation LLM ([llm]) in its own
+  /// project.
+  const GoogleCloudConfig.free({required String this.device, bool llm = false})
     : apiKey = '',
-      project = null;
+      project = llm ? _freeLlm : null;
+
+  /// What the free server takes as "Translation LLM in my project".
+  static const _freeLlm = 'translation-llm';
 
   final String apiKey;
 
@@ -52,17 +56,19 @@ class GoogleCloudConfig {
   /// model with an API key; null for the standard model.
   String? get llmModel {
     final id = project?.trim();
-    if (free || id == null || id.isEmpty) return null;
+    if (id == null || id.isEmpty) return null;
+    if (free) return _freeLlm;
     return 'projects/$id/locations/$googleCloudLlmLocation/models/general/'
         'translation-llm';
   }
 
   /// The same key with the standard model.
-  GoogleCloudConfig get standard =>
-      free ? this : GoogleCloudConfig(apiKey: apiKey);
+  GoogleCloudConfig get standard => free
+      ? GoogleCloudConfig.free(device: device!)
+      : GoogleCloudConfig(apiKey: apiKey);
 
   /// Names the translations this engine makes, for the cache. Never the key.
-  /// The free server gives what the standard model gives.
+  /// The free server gives what the same model gives with a key.
   String get cacheTag =>
       llmModel == null ? 'gcloud|vision1|translate2' : 'gcloud|vision1|llm1';
 
@@ -771,14 +777,15 @@ GoogleCloudConfig? googleCloudConfig(Ref ref) {
   final key = ref.watch(googleCloudApiKeyProvider).value;
   final hasKey = key != null && key.isNotEmpty;
   // After the free period, a saved key takes over.
+  final llm = ref.watch(googleCloudTranslatorChoiceProvider) == 'llm';
   if (ref.watch(googleCloudKeySourceProvider) == 'free' &&
       ref.watch(kuchieFreeTranslationProvider) != null) {
     return GoogleCloudConfig.free(
       device: kuchieFreeDevice(ref.watch(sharedPreferencesProvider)),
+      llm: llm,
     );
   }
   if (!hasKey) return null;
-  final llm = ref.watch(googleCloudTranslatorChoiceProvider) == 'llm';
   return GoogleCloudConfig(
     apiKey: key,
     project: llm ? ref.watch(googleCloudProjectProvider) : null,
