@@ -8,8 +8,6 @@
   An iPhone reader for manga and webtoons, with Apple Liquid Glass controls on iOS 26.
 </p>
 
-<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d2df2f42-8966-4d7b-a0a3-b2f3d2be9670" />
-
 <p align="center">
   <a href="https://github.com/kuchie-app/Kuchie/actions/workflows/ci.yml"><img src="https://github.com/kuchie-app/Kuchie/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/kuchie-app/Kuchie/releases/latest"><img src="https://img.shields.io/github/v/release/kuchie-app/Kuchie" alt="Latest release"></a>
@@ -18,6 +16,7 @@
 </p>
 
 ---
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d2df2f42-8966-4d7b-a0a3-b2f3d2be9670" />
 
 Kuchie keeps your library, history and downloads on your iPhone. Import CBZ/ZIP archives and image folders from Files, add Kuchie extension repositories, or add any [Mihon extension store](docs/local-extensions.md#mihon-extension-stores).
 
