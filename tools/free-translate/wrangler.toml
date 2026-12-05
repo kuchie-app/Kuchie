@@ -1,0 +1,35 @@
+# Kuchie's free Google Cloud translation. Deploy: see README.md.
+name = "kuchie-free-translate"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# "false" turns free translation off at once (redeploy, or edit in the dashboard).
+ENABLED = "true"
+# The last free day, inclusive, in UTC. Set it to the day before the Google
+# Cloud free trial ends.
+FREE_UNTIL = "2027-03-01"
+# Daily limits. About $3 a day after Google's monthly free tier: 1,000
+# images ($1.50) and 90,000 characters ($1.80).
+DAILY_IMAGES = "1000"
+DAILY_CHARS = "90000"
+DEVICE_DAILY_IMAGES = "200"
+DEVICE_DAILY_CHARS = "20000"
+IP_DAILY_IMAGES = "400"
+IP_DAILY_CHARS = "40000"
+# The Google Cloud project that runs Translation LLM for free readers;
+# empty keeps them on the standard model.
+LLM_PROJECT = "kuchie"
+LLM_LOCATION = "us-central1"
+VISION_URL = "https://vision.googleapis.com/v1/images:annotate"
+TRANSLATE_URL = "https://translation.googleapis.com/language/translate/v2"
+# GOOGLE_API_KEY is a secret: npx wrangler secret put GOOGLE_API_KEY
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]

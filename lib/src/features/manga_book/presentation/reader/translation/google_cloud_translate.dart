@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -12,8 +13,10 @@ import 'dart:ui' as ui;
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../../constants/db_keys.dart';
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../auth/data/secure_credentials_provider.dart';
 import 'ai_translate.dart';
@@ -21,12 +24,22 @@ import 'page_translation_text.dart';
 
 part 'google_cloud_translate.g.dart';
 
-/// Google Cloud with the person's own API key: Cloud Vision reads the page,
-/// Cloud Translation (Basic, v2) translates its bubbles, with Google's
-/// Translation LLM when [project] is set. The key is sent in a header,
-/// never in an address.
+/// Google Cloud: Cloud Vision reads the page, Cloud Translation (Basic, v2)
+/// translates its bubbles, with Google's Translation LLM when [project] is
+/// set. With the person's own key, sent in a header and never in an
+/// address, or through Kuchie's free translation ([GoogleCloudConfig.free]).
 class GoogleCloudConfig {
-  const GoogleCloudConfig({required this.apiKey, this.project});
+  const GoogleCloudConfig({required this.apiKey, this.project}) : device = null;
+
+  /// Kuchie's free translation: its server holds the key, counts each
+  /// [device]'s daily use and runs Translation LLM ([llm]) in its own
+  /// project.
+  const GoogleCloudConfig.free({required String this.device, bool llm = false})
+    : apiKey = '',
+      project = llm ? _freeLlm : null;
+
+  /// What the free server takes as "Translation LLM in my project".
+  static const _freeLlm = 'translation-llm';
 
   final String apiKey;
 
@@ -34,29 +47,55 @@ class GoogleCloudConfig {
   /// with the standard model.
   final String? project;
 
+  /// This device's random id, for the free server's limits.
+  final String? device;
+
+  bool get free => device != null;
+
   /// Translation LLM's full name, which Cloud Translation Basic takes as its
   /// model with an API key; null for the standard model.
   String? get llmModel {
     final id = project?.trim();
     if (id == null || id.isEmpty) return null;
+    if (free) return _freeLlm;
     return 'projects/$id/locations/$googleCloudLlmLocation/models/general/'
         'translation-llm';
   }
 
   /// The same key with the standard model.
-  GoogleCloudConfig get standard => GoogleCloudConfig(apiKey: apiKey);
+  GoogleCloudConfig get standard => free
+      ? GoogleCloudConfig.free(device: device!)
+      : GoogleCloudConfig(apiKey: apiKey);
 
   /// Names the translations this engine makes, for the cache. Never the key.
+  /// The free server gives what the same model gives with a key.
   String get cacheTag =>
       llmModel == null ? 'gcloud|vision1|translate2' : 'gcloud|vision1|llm1';
 
+  Uri get visionUrl =>
+      free ? Uri.parse('$kuchieFreeTranslateUrl$_visionPath') : _visionUrl;
+
+  Uri get translateUrl => free
+      ? Uri.parse('$kuchieFreeTranslateUrl$_translatePath')
+      : _translateUrl;
+
   Map<String, String> get headers => {
     'Content-Type': 'application/json; charset=utf-8',
-    'X-Goog-Api-Key': apiKey,
-    // A key limited to iOS apps only answers requests that name the app.
-    'X-Ios-Bundle-Identifier': googleCloudBundleId,
+    if (device case final device?)
+      'X-Kuchie-Device': device
+    else ...{
+      'X-Goog-Api-Key': apiKey,
+      // A key limited to iOS apps only answers requests that name the app.
+      'X-Ios-Bundle-Identifier': googleCloudBundleId,
+    },
   };
 }
+
+/// Kuchie's free translation server (tools/free-translate); empty hides the
+/// free choice.
+const kuchieFreeTranslateUrl = String.fromEnvironment(
+  'KUCHIE_FREE_TRANSLATE_URL',
+);
 
 /// Kuchie's bundle id, for keys restricted to it in Google Cloud.
 const googleCloudBundleId = 'app.kuchie.reader';
@@ -64,11 +103,11 @@ const googleCloudBundleId = 'app.kuchie.reader';
 /// Where Translation LLM runs.
 const googleCloudLlmLocation = 'us-central1';
 
-final _visionUrl = Uri.parse(
-  'https://vision.googleapis.com/v1/images:annotate',
-);
+const _visionPath = '/v1/images:annotate';
+const _translatePath = '/language/translate/v2';
+final _visionUrl = Uri.parse('https://vision.googleapis.com$_visionPath');
 final _translateUrl = Uri.parse(
-  'https://translation.googleapis.com/language/translate/v2',
+  'https://translation.googleapis.com$_translatePath',
 );
 
 /// A page made ready for Cloud Vision: JPEG slices of its width, top to
@@ -273,7 +312,7 @@ class GoogleCloudTranslator {
       });
       final response = await sendWithLimitRetries(
         () => _http
-            .post(_visionUrl, headers: config.headers, body: body)
+            .post(config.visionUrl, headers: config.headers, body: body)
             .timeout(_timeout),
         wait: _wait,
       );
@@ -388,7 +427,7 @@ class GoogleCloudTranslator {
       try {
         response = await sendWithLimitRetries(
           () => _http
-              .post(_translateUrl, headers: config.headers, body: body)
+              .post(config.translateUrl, headers: config.headers, body: body)
               .timeout(_timeout),
           wait: _wait,
         );
@@ -654,12 +693,99 @@ class GoogleCloudProject extends _$GoogleCloudProject
   String? build() => initialize(DBKeys.googleCloudProject);
 }
 
-/// Google Cloud as set up, or null without a key.
+/// 'free' (Kuchie's free translation) or 'own' (the person's key, also
+/// when unset).
+@riverpod
+class GoogleCloudKeySource extends _$GoogleCloudKeySource
+    with SharedPreferenceClientMixin<String> {
+  @override
+  String? build() => initialize(DBKeys.googleCloudKeySource);
+}
+
+/// The last day of Kuchie's free translation, or null when it does not run.
+/// Answers at once from what its server last said, and asks it again once
+/// per launch in the background.
+@Riverpod(keepAlive: true)
+class KuchieFreeTranslation extends _$KuchieFreeTranslation {
+  @override
+  DateTime? build() {
+    if (kuchieFreeTranslateUrl.isEmpty) return null;
+    final prefs = ref.watch(sharedPreferencesProvider);
+    unawaited(Future.microtask(refresh));
+    return kuchieFreeActiveUntil(
+      prefs.getString(DBKeys.kuchieFreeUntil.name),
+      DateTime.now(),
+    );
+  }
+
+  bool _asked = false;
+
+  Future<void> refresh() async {
+    if (_asked) return;
+    _asked = true;
+    final client = http.Client();
+    try {
+      final response = await client
+          .get(Uri.parse('$kuchieFreeTranslateUrl/status'))
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) return;
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      final until = json is Map && json['active'] == true
+          ? json['until']
+          : null;
+      final value = until is String ? until : '';
+      await ref
+          .read(sharedPreferencesProvider)
+          .setString(DBKeys.kuchieFreeUntil.name, value);
+      state = kuchieFreeActiveUntil(value, DateTime.now());
+    } catch (_) {
+      // Offline: what the server last said stands.
+      _asked = false;
+    } finally {
+      client.close();
+    }
+  }
+}
+
+/// [until] (yyyy-mm-dd, the last free day) when [now] is on or before it.
+DateTime? kuchieFreeActiveUntil(String? until, DateTime now) {
+  final day = until == null || until.isEmpty ? null : DateTime.tryParse(until);
+  if (day == null) return null;
+  final today = DateTime(now.year, now.month, now.day);
+  return today.isAfter(DateTime(day.year, day.month, day.day)) ? null : day;
+}
+
+/// This device's random id for the free server's daily limits; nothing
+/// else about the person or device.
+String kuchieFreeDevice(SharedPreferences prefs) {
+  final saved = prefs.getString(DBKeys.kuchieFreeDevice.name);
+  if (saved != null && RegExp(r'^[0-9a-f]{32}$').hasMatch(saved)) {
+    return saved;
+  }
+  final random = math.Random.secure();
+  final id = [
+    for (var i = 0; i < 16; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+  unawaited(prefs.setString(DBKeys.kuchieFreeDevice.name, id));
+  return id;
+}
+
+/// Google Cloud as set up, or null without a key or free translation.
 @riverpod
 GoogleCloudConfig? googleCloudConfig(Ref ref) {
   final key = ref.watch(googleCloudApiKeyProvider).value;
-  if (key == null || key.isEmpty) return null;
+  final hasKey = key != null && key.isNotEmpty;
+  // After the free period, a saved key takes over.
   final llm = ref.watch(googleCloudTranslatorChoiceProvider) == 'llm';
+  if (ref.watch(googleCloudKeySourceProvider) == 'free' &&
+      ref.watch(kuchieFreeTranslationProvider) != null) {
+    return GoogleCloudConfig.free(
+      device: kuchieFreeDevice(ref.watch(sharedPreferencesProvider)),
+      llm: llm,
+    );
+  }
+  if (!hasKey) return null;
   return GoogleCloudConfig(
     apiKey: key,
     project: llm ? ref.watch(googleCloudProjectProvider) : null,

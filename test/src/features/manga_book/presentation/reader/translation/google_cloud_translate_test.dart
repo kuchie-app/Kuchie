@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _config = GoogleCloudConfig(apiKey: 'test-key');
 
@@ -557,6 +558,136 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group("Kuchie's free translation", () {
+    const free = GoogleCloudConfig.free(
+      device: '0123456789abcdef0123456789abcdef',
+    );
+
+    test('goes to the free server with the device id, never a key', () async {
+      final requests = <http.Request>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          requests.add(request);
+          return _json({
+            'data': {
+              'translations': [
+                {'translatedText': 'b'},
+              ],
+            },
+          });
+        }),
+      );
+      expect(
+        await google.translate(['a'], config: free, source: null, target: 'en'),
+        ['b'],
+      );
+      final request = requests.single;
+      expect(request.url.path, endsWith('/language/translate/v2'));
+      expect(request.url.host, isNot(contains('googleapis')));
+      expect(request.headers['X-Kuchie-Device'], free.device);
+      expect(request.headers.containsKey('X-Goog-Api-Key'), isFalse);
+      expect((jsonDecode(request.body) as Map).containsKey('model'), isFalse);
+      expect(free.cacheTag, _config.cacheTag);
+    });
+
+    test('Translation LLM asks the free server for its own project', () async {
+      final bodies = <Map<Object?, Object?>>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map;
+          bodies.add(body);
+          return _json({
+            'data': {
+              'translations': [
+                for (final _ in body['q'] as List) {'translatedText': 'x'},
+              ],
+            },
+          });
+        }),
+      );
+      await google.translate(
+        ['a'],
+        config: const GoogleCloudConfig.free(device: 'd', llm: true),
+        source: null,
+        target: 'en',
+      );
+      expect(bodies.single['model'], 'translation-llm');
+      expect(
+        const GoogleCloudConfig.free(device: 'd', llm: true).cacheTag,
+        const GoogleCloudConfig(apiKey: 'k', project: 'p').cacheTag,
+      );
+    });
+
+    test("today's limit is said at once, without waiting to retry", () async {
+      var calls = 0;
+      final google = GoogleCloudTranslator(
+        client: MockClient((_) async {
+          calls++;
+          return http.Response(
+            jsonEncode({
+              'error': {'code': 429, 'message': 'used up'},
+            }),
+            429,
+            headers: {'x-kuchie-free': 'limit'},
+          );
+        }),
+        wait: (_) async => fail('waited to retry'),
+      );
+      await expectLater(
+        google.translate(['a'], config: free, source: null, target: 'en'),
+        throwsA(
+          isA<AiTranslateException>().having(
+            (e) => e.failure,
+            'failure',
+            AiTranslateFailure.freeLimit,
+          ),
+        ),
+      );
+      expect(calls, 1);
+    });
+
+    test('the end is its own failure, not a refused key', () async {
+      final google = GoogleCloudTranslator(
+        client: MockClient(
+          (_) async => http.Response(
+            '{"error":{"code":403,"message":"ended"}}',
+            403,
+            headers: {'x-kuchie-free': 'ended'},
+          ),
+        ),
+      );
+      await expectLater(
+        google.read(_onePage(10, 10), config: free),
+        throwsA(
+          isA<AiTranslateException>().having(
+            (e) => e.failure,
+            'failure',
+            AiTranslateFailure.freeEnded,
+          ),
+        ),
+      );
+    });
+
+    test('runs through its last day', () {
+      final day = DateTime(2027, 3, 1);
+      expect(
+        kuchieFreeActiveUntil('2027-03-01', DateTime(2027, 3, 1, 23)),
+        day,
+      );
+      expect(kuchieFreeActiveUntil('2027-03-01', DateTime(2027, 3, 2)), isNull);
+      expect(kuchieFreeActiveUntil('', DateTime(2027)), isNull);
+      expect(kuchieFreeActiveUntil(null, DateTime(2027)), isNull);
+    });
+
+    test('the device id is random once, then kept', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final id = kuchieFreeDevice(prefs);
+      expect(id, matches(RegExp(r'^[0-9a-f]{32}$')));
+      expect(kuchieFreeDevice(prefs), id);
     });
   });
 }

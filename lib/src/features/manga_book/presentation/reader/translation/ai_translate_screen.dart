@@ -64,7 +64,26 @@ String aiTranslateFailureText(
       'Could not reach the AI service.',
       'Tidak bisa menghubungi layanan AI.',
     ),
+    AiTranslateFailure.freeLimit => localText(
+      context,
+      "Today's free translation is used up. It comes back tomorrow, or use "
+          'your own key in Settings › Translation › Google Cloud.',
+      'Terjemahan gratis hari ini sudah habis. Besok tersedia lagi, atau '
+          'pakai key milikmu di Pengaturan › Terjemahan › Google Cloud.',
+    ),
+    AiTranslateFailure.freeEnded => localText(
+      context,
+      "Kuchie's free translation has ended. Add your own key in Settings › "
+          'Translation › Google Cloud.',
+      'Terjemahan gratis dari Kuchie sudah berakhir. Pasang key milikmu di '
+          'Pengaturan › Terjemahan › Google Cloud.',
+    ),
   };
+  // The free server's own words repeat the reason in English.
+  if (error.failure
+      case AiTranslateFailure.freeLimit || AiTranslateFailure.freeEnded) {
+    return reason;
+  }
   final detail = error.detail;
   final text = detail == null || detail.isEmpty ? reason : '$reason\n$detail';
   // A Google Cloud key limited to Vision and Translation, tried on Gemini.

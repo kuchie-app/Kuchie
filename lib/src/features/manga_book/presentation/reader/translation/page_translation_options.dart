@@ -8,6 +8,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../global_providers/global_providers.dart';
@@ -228,6 +229,12 @@ class PageTranslationEngineTiles extends ConsumerWidget {
     final aiChosen = ref.watch(pageTranslationAiProvider) != null;
     final google = ref.watch(googleCloudConfigProvider);
     final googleChosen = ref.watch(pageTranslationGoogleProvider) != null;
+    final freeUntil = ref.watch(kuchieFreeTranslationProvider);
+    final freeEnded =
+        freeUntil == null && ref.watch(googleCloudKeySourceProvider) == 'free';
+    String day(DateTime value) => DateFormat.yMMMd(
+      Localizations.localeOf(context).toString(),
+    ).format(value);
     final appleChosen = !aiChosen && !googleChosen;
     void choose(String engine) =>
         ref.read(pageTranslationEngineProvider.notifier).update(engine);
@@ -275,13 +282,28 @@ class PageTranslationEngineTiles extends ConsumerWidget {
             key: const ValueKey('translation-google'),
             leading: radio(googleChosen, true),
             title: const Text('Google Cloud'),
-            subtitle: Text(
-              localText(
+            subtitle: Text(switch ((google?.free ?? false, freeUntil)) {
+              (true, final until?) => localText(
+                context,
+                'Free from Kuchie until ${day(until)}',
+                'Gratis dari Kuchie sampai ${day(until)}',
+              ),
+              _ when google == null && freeUntil != null => localText(
+                context,
+                'Free until ${day(freeUntil)}, or with your own key',
+                'Gratis sampai ${day(freeUntil)}, atau dengan key milikmu',
+              ),
+              _ when google == null && freeEnded => localText(
+                context,
+                'Free translation has ended. Add your own key.',
+                'Terjemahan gratis sudah berakhir. Pasang key milikmu.',
+              ),
+              _ => localText(
                 context,
                 'Cloud Vision + Translation, with your own key',
                 'Cloud Vision + Translation, dengan key milikmu',
               ),
-            ),
+            }),
             trailing: TextButton(
               key: const ValueKey('translation-google-setup'),
               onPressed: () => openGoogleCloudSetup(context),

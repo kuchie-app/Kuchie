@@ -9,8 +9,10 @@ import 'dart:async';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
@@ -44,7 +46,16 @@ class GoogleCloudScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final key = useTextEditingController();
     final keyTouched = useRef(false);
-    final savedKey = ref.watch(googleCloudApiKeyProvider).value;
+    final savedKeyState = ref.watch(googleCloudApiKeyProvider);
+    final savedKey = savedKeyState.value;
+    final freeUntil = ref.watch(kuchieFreeTranslationProvider);
+    final savedSource = ref.watch(googleCloudKeySourceProvider);
+    // Someone setting up Google Cloud for the first time starts on free.
+    final source = useState(
+      savedSource ??
+          (savedKeyState.hasValue && savedKey == null ? 'free' : 'own'),
+    );
+    final free = freeUntil != null && source.value == 'free';
     useEffect(() {
       if (!keyTouched.value && savedKey != null) key.text = savedKey;
       return null;
@@ -64,14 +75,20 @@ class GoogleCloudScreen extends HookConsumerWidget {
     useEffect(() => translator.close, [translator]);
     final llm = choice.value == 'llm';
     final ai = choice.value == 'ai';
-    final complete =
-        key.text.trim().isNotEmpty &&
-        (!llm || project.text.trim().isNotEmpty) &&
-        (!ai || aiReady);
-    GoogleCloudConfig config() => GoogleCloudConfig(
-      apiKey: key.text.trim(),
-      project: llm ? project.text.trim() : null,
-    );
+    final complete = free
+        ? !ai || aiReady
+        : key.text.trim().isNotEmpty &&
+              (!llm || project.text.trim().isNotEmpty) &&
+              (!ai || aiReady);
+    GoogleCloudConfig config() => free
+        ? GoogleCloudConfig.free(
+            device: kuchieFreeDevice(ref.read(sharedPreferencesProvider)),
+            llm: llm,
+          )
+        : GoogleCloudConfig(
+            apiKey: key.text.trim(),
+            project: llm ? project.text.trim() : null,
+          );
 
     Future<void> test() async {
       testing.value = true;
@@ -106,11 +123,17 @@ class GoogleCloudScreen extends HookConsumerWidget {
     }
 
     Future<void> save() async {
-      await ref.read(googleCloudApiKeyProvider.notifier).save(key.text);
+      // Free keeps a saved key for when the free period ends.
+      if (!free) {
+        await ref.read(googleCloudApiKeyProvider.notifier).save(key.text);
+      }
+      ref
+          .read(googleCloudKeySourceProvider.notifier)
+          .update(free ? 'free' : 'own');
       ref
           .read(googleCloudTranslatorChoiceProvider.notifier)
           .update(choice.value);
-      if (llm) {
+      if (llm && !free) {
         ref
             .read(googleCloudProjectProvider.notifier)
             .update(project.text.trim());
@@ -140,64 +163,115 @@ class GoogleCloudScreen extends HookConsumerWidget {
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
               const SizedBox(height: 8),
-              SettingsGroupCard(
-                children: [
-                  Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                        child: TextField(
-                          key: const ValueKey('google-api-key'),
-                          controller: key,
-                          obscureText: !showKey.value,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          onChanged: (_) {
-                            keyTouched.value = true;
-                            testResult.value = null;
-                          },
-                          decoration: InputDecoration(
-                            labelText: 'API key',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              tooltip: showKey.value
-                                  ? localText(context, 'Hide', 'Sembunyikan')
-                                  : localText(context, 'Show', 'Tampilkan'),
-                              icon: Icon(
-                                showKey.value
-                                    ? FluentIcons.eye_off_24_regular
-                                    : FluentIcons.eye_24_regular,
+              if (freeUntil != null) ...[
+                SettingsGroupCard(
+                  children: [
+                    for (final (id, title, subtitle) in [
+                      (
+                        'free',
+                        localText(
+                          context,
+                          'Free from Kuchie',
+                          'Gratis dari Kuchie',
+                        ),
+                        localText(
+                          context,
+                          'Until ${_day(context, freeUntil)}, with a daily '
+                              'limit',
+                          'Sampai ${_day(context, freeUntil)}, dengan batas '
+                              'harian',
+                        ),
+                      ),
+                      (
+                        'own',
+                        localText(context, 'Your own key', 'Key milikmu'),
+                        localText(
+                          context,
+                          'No daily limit',
+                          'Tanpa batas harian',
+                        ),
+                      ),
+                    ])
+                      ListTile(
+                        key: ValueKey('google-source-$id'),
+                        title: Text(title),
+                        subtitle: Text(subtitle),
+                        trailing: Icon(
+                          source.value == id
+                              ? FluentIcons.checkmark_circle_24_filled
+                              : FluentIcons.circle_24_regular,
+                          color: source.value == id
+                              ? theme.colorScheme.primary
+                              : null,
+                        ),
+                        onTap: () {
+                          source.value = id;
+                          testResult.value = null;
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (!free)
+                SettingsGroupCard(
+                  children: [
+                    Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                          child: TextField(
+                            key: const ValueKey('google-api-key'),
+                            controller: key,
+                            obscureText: !showKey.value,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            onChanged: (_) {
+                              keyTouched.value = true;
+                              testResult.value = null;
+                            },
+                            decoration: InputDecoration(
+                              labelText: 'API key',
+                              border: const OutlineInputBorder(),
+                              suffixIcon: IconButton(
+                                tooltip: showKey.value
+                                    ? localText(context, 'Hide', 'Sembunyikan')
+                                    : localText(context, 'Show', 'Tampilkan'),
+                                icon: Icon(
+                                  showKey.value
+                                      ? FluentIcons.eye_off_24_regular
+                                      : FluentIcons.eye_24_regular,
+                                ),
+                                onPressed: () => showKey.value = !showKey.value,
                               ),
-                              onPressed: () => showKey.value = !showKey.value,
                             ),
                           ),
                         ),
-                      ),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                          child: TextButton.icon(
-                            icon: const Icon(FluentIcons.key_24_regular),
-                            label: Text(
-                              localText(
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                            child: TextButton.icon(
+                              icon: const Icon(FluentIcons.key_24_regular),
+                              label: Text(
+                                localText(
+                                  context,
+                                  'Open Google Cloud credentials',
+                                  'Buka kredensial Google Cloud',
+                                ),
+                              ),
+                              onPressed: () => launchUrlInWeb(
                                 context,
-                                'Open Google Cloud credentials',
-                                'Buka kredensial Google Cloud',
+                                _credentialsUrl,
+                                ref.read(toastProvider),
                               ),
-                            ),
-                            onPressed: () => launchUrlInWeb(
-                              context,
-                              _credentialsUrl,
-                              ref.read(toastProvider),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                      ],
+                    ),
+                  ],
+                ),
               SettingsGroupHeading(
                 label: localText(
                   context,
@@ -263,7 +337,7 @@ class GoogleCloudScreen extends HookConsumerWidget {
                         testResult.value = null;
                       },
                     ),
-                    if (id == 'llm' && llm)
+                    if (id == 'llm' && llm && !free)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                         child: TextField(
@@ -356,7 +430,7 @@ class GoogleCloudScreen extends HookConsumerWidget {
                     ),
                   ),
                 ),
-              if (savedKey != null)
+              if (savedKey != null && !free)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: TextButton(
@@ -375,7 +449,7 @@ class GoogleCloudScreen extends HookConsumerWidget {
                   'Pertanyaan umum',
                 ),
               ),
-              FaqCard(items: googleCloudFaq(context)),
+              FaqCard(items: googleCloudFaq(context, freeUntil: freeUntil)),
               const SizedBox(height: 24),
             ],
           ),
@@ -391,8 +465,46 @@ class GoogleCloudScreen extends HookConsumerWidget {
   }
 }
 
+String _day(BuildContext context, DateTime day) =>
+    DateFormat.yMMMd(Localizations.localeOf(context).toString()).format(day);
+
 /// What people ask about Google Cloud, answered at the bottom of its page.
-List<(String, String)> googleCloudFaq(BuildContext context) => [
+List<(String, String)> googleCloudFaq(
+  BuildContext context, {
+  DateTime? freeUntil,
+}) => [
+  if (freeUntil != null) ...[
+    (
+      localText(
+        context,
+        'Is free translation really free?',
+        'Terjemahan gratis benar-benar gratis?',
+      ),
+      localText(
+        context,
+        'Yes, Kuchie pays until ${_day(context, freeUntil)}, with a daily '
+            'limit shared by everyone. After that, add your own key; a saved '
+            'key takes over by itself.',
+        'Ya, Kuchie yang bayar sampai ${_day(context, freeUntil)}, dengan '
+            'batas harian untuk semua orang. Setelah itu, pasang key milikmu; '
+            'key yang tersimpan langsung dipakai.',
+      ),
+    ),
+    (
+      localText(
+        context,
+        'What does free translation send?',
+        'Apa yang dikirim terjemahan gratis?',
+      ),
+      localText(
+        context,
+        "The page image and its text go through Kuchie's server to Google, "
+            'which reads and translates them. Neither is kept.',
+        'Gambar halaman dan teksnya lewat server Kuchie ke Google untuk '
+            'dibaca dan diterjemahkan. Keduanya tidak disimpan.',
+      ),
+    ),
+  ],
   (
     localText(context, 'What does the key need?', 'Key-nya butuh apa?'),
     localText(
@@ -427,13 +539,13 @@ List<(String, String)> googleCloudFaq(BuildContext context) => [
       context,
       'Standard translates each line on its own. Translation LLM gets the '
           "whole page at once, so lines follow each other and sound natural; "
-          "it needs your project's ID (next to its name in Google Cloud). AI "
-          'Translate uses the service set up under Translator › AI Translate, '
+          "with your own key it needs your project's ID (next to its name in "
+          'Google Cloud). AI Translate uses the service set up under Translator › AI Translate, '
           'with the page before as context.',
       'Standar menerjemahkan tiap baris sendiri-sendiri. Translation LLM '
           'menerima satu halaman sekaligus, jadi antarbaris nyambung dan '
-          'terdengar natural; perlu ID proyekmu (di samping namanya di Google '
-          'Cloud). AI Translate memakai layanan yang diatur di Penerjemah › AI '
+          'terdengar natural; dengan key milikmu perlu ID proyekmu (di samping '
+          'namanya di Google Cloud). AI Translate memakai layanan yang diatur di Penerjemah › AI '
           'Translate, dengan halaman sebelumnya sebagai konteks.',
     ),
   ),
