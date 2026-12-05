@@ -370,10 +370,10 @@ class _PageTranslationSheet extends ConsumerWidget {
               child: Text(
                 localText(
                   context,
-                  'Translating pages needs iOS 18, or AI Translate set up in '
-                      'all translation settings.',
-                  'Menerjemahkan halaman butuh iOS 18, atau AI Translate yang '
-                      'diatur di semua pengaturan terjemahan.',
+                  'Translating pages needs iOS 18, or Google Cloud or AI '
+                      'Translate set up in all translation settings.',
+                  'Menerjemahkan halaman butuh iOS 18, atau Google Cloud atau '
+                      'AI Translate yang diatur di semua pengaturan terjemahan.',
                 ),
                 style: TextStyle(color: context.theme.colorScheme.error),
               ),

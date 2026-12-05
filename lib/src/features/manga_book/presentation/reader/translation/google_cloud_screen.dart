@@ -128,7 +128,7 @@ class GoogleCloudScreen extends HookConsumerWidget {
     }
 
     final theme = context.theme;
-    final topBar = showsMergedTopBar(context);
+    final topBar = pageShowsMergedTopBar(context);
     const title = Text('Google Cloud');
     final scaffold = Scaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
