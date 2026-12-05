@@ -362,9 +362,16 @@ final class PageTranslator: ObservableObject {
     }
     // SwiftUI starts the action at once; if it never does (the host view
     // left the window), the queue would otherwise wait for Dart's timeout
-    // and every later page behind it.
+    // and every later page behind it. A host still in the window gets more
+    // time, so a slow start is not taken for a stuck one.
     Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .seconds(15))
+      for _ in 0..<4 {
+        try? await Task.sleep(for: .seconds(15))
+        guard let self, self.serving, !self.sessionActive, request == self.sessionRequests else {
+          return
+        }
+        if self.host?.view.window == nil { break }
+      }
       guard let self, self.serving, !self.sessionActive, request == self.sessionRequests else {
         return
       }

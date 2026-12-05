@@ -207,8 +207,13 @@ class PageTranslationService {
   PageTranslationService({
     PageTranslationChannel channel = const PageTranslationChannel(),
     Future<Directory?> Function()? cacheDirectory,
+    this.retryDelay = const Duration(seconds: 2),
   }) : _channel = channel,
        _cacheDirectory = cacheDirectory ?? _defaultCacheDirectory;
+
+  /// How long a page that could not reach the translator waits before it
+  /// asks once more.
+  final Duration retryDelay;
 
   final PageTranslationChannel _channel;
   final Future<Directory?> Function() _cacheDirectory;
@@ -309,25 +314,35 @@ class PageTranslationService {
     if (_failedPairs.contains(pair)) {
       throw PageTranslationException(pair);
     }
-    final List<String> translated;
-    try {
-      translated = await _channel
-          .translate(
-            [for (final b in bubbles) b.text],
-            source: from,
-            target: to,
-          )
-          // The first page of a new language waits for the person to allow
-          // the download.
-          .timeout(const Duration(minutes: 3));
-    } on PlatformException catch (error) {
-      // The native side could not reach Apple Translation this time (no
-      // window, its view went away): the page may ask again later.
-      if (error.code != 'translate_retry') _failedPairs.add(pair);
-      rethrow;
-    } catch (_) {
-      _failedPairs.add(pair);
-      rethrow;
+    List<String> translated;
+    var attempt = 0;
+    while (true) {
+      try {
+        translated = await _channel
+            .translate(
+              [for (final b in bubbles) b.text],
+              source: from,
+              target: to,
+            )
+            // The first page of a new language waits for the person to
+            // allow the download.
+            .timeout(const Duration(minutes: 3));
+        break;
+      } on PlatformException catch (error) {
+        // The native side could not reach Apple Translation this time (no
+        // window, its view went away). That says nothing about the pair: a
+        // page still on screen asks once more, others when seen again.
+        if (error.code != 'translate_retry') {
+          _failedPairs.add(pair);
+          rethrow;
+        }
+        if (attempt++ > 0 || request.cancelled) rethrow;
+        await Future<void>.delayed(retryDelay);
+        if (request.cancelled) return null;
+      } catch (_) {
+        _failedPairs.add(pair);
+        rethrow;
+      }
     }
     final result = PageTranslation(
       size: size,

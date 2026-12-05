@@ -18,6 +18,9 @@ class _FakeChannel extends PageTranslationChannel {
   final translated = <(String?, String, List<String>)>[];
   Object? translateError;
 
+  /// Thrown by the next call only.
+  Object? translateErrorOnce;
+
   @override
   Future<PageTranslationCapabilities> capabilities() async =>
       const PageTranslationCapabilities(ocr: 'documents', translate: true);
@@ -35,6 +38,10 @@ class _FakeChannel extends PageTranslationChannel {
     required String target,
   }) async {
     translated.add((source, target, texts));
+    if (translateErrorOnce case final error?) {
+      translateErrorOnce = null;
+      throw error;
+    }
     if (translateError case final error?) throw error;
     return [for (final text in texts) '$target:$text'];
   }
@@ -86,6 +93,7 @@ void main() {
     service = PageTranslationService(
       channel: channel,
       cacheDirectory: () async => null,
+      retryDelay: Duration.zero,
     );
   });
 
@@ -164,9 +172,18 @@ void main() {
       service.translate(_request('ja')),
       throwsA(isA<PlatformException>()),
     );
+    // Asked once more, then gave up for now.
+    expect(channel.translated, hasLength(2));
 
     channel.translateError = null;
     final result = await service.translate(_request('ja2'));
+    expect(result!.bubbles, hasLength(2));
+    expect(channel.translated, hasLength(3));
+  });
+
+  test('a page on screen recovers when the translator comes back', () async {
+    channel.translateErrorOnce = PlatformException(code: 'translate_retry');
+    final result = await service.translate(_request('ja'));
     expect(result!.bubbles, hasLength(2));
     expect(channel.translated, hasLength(2));
   });
