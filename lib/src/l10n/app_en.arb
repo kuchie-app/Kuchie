@@ -3692,7 +3692,7 @@
   "@recommendsInOverflow": {
     "description": "Setting to move the recommendations button into the overflow menu"
   },
-  "recommendsInOverflowSubtitle": "Show them from the ⋮ menu instead of as a row on the manga page",
+  "recommendsInOverflowSubtitle": "Show them in the series page's menu instead of as a row on the page",
   "@recommendsInOverflowSubtitle": {
     "description": "Subtitle for the recommendations-in-overflow setting"
   },

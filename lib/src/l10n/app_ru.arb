@@ -2798,7 +2798,7 @@
     "@recommendsInOverflow": {
         "description": "Setting to move the recommendations button into the overflow menu"
     },
-    "recommendsInOverflowSubtitle": "Показывать их в меню ⋮, а не строкой на странице манги",
+    "recommendsInOverflowSubtitle": "Показывать их в меню, а не строкой на странице манги",
     "@recommendsInOverflowSubtitle": {
         "description": "Subtitle for the recommendations-in-overflow setting"
     },

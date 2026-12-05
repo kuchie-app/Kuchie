@@ -3174,7 +3174,7 @@
     "@recommendsInOverflow": {
         "description": "Setting to move the recommendations button into the overflow menu"
     },
-    "recommendsInOverflowSubtitle": "Mostra-les al menú ⋮ en lloc de mostrar-les com a fila a la pàgina del manga",
+    "recommendsInOverflowSubtitle": "Mostra-les al menú en lloc de mostrar-les com a fila a la pàgina del manga",
     "@recommendsInOverflowSubtitle": {
         "description": "Subtitle for the recommendations-in-overflow setting"
     },
