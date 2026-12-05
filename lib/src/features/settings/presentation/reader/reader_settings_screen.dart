@@ -23,6 +23,9 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../local_collection/presentation/local_ui.dart';
+import '../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
+import '../../../manga_book/presentation/reader/translation/page_translation_text.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
@@ -45,6 +48,7 @@ import 'widgets/reader_swipe_toggle_tile/reader_swipe_chapter_toggle_tile.dart';
 import 'widgets/reader_tap_zones/reader_tap_zones_page.dart';
 import 'widgets/reader_toolbar/reader_toolbar_page.dart';
 import 'widgets/reader_toolbar/reader_toolbar_prefs.dart';
+import 'widgets/reader_translation/reader_translation_page.dart';
 import 'widgets/reader_volume_tap_invert_tile/reader_volume_tap_invert_tile.dart';
 import 'widgets/reader_volume_tap_tile/reader_volume_tap_tile.dart';
 import 'widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
@@ -57,6 +61,7 @@ enum ReaderSettingsSection {
   sidePadding(FluentIcons.auto_fit_width_24_regular),
   paged(FluentIcons.book_open_24_regular),
   webtoon(FluentIcons.phone_24_regular),
+  translation(FluentIcons.translate_24_regular),
   advanced(FluentIcons.settings_24_regular);
 
   const ReaderSettingsSection(this.icon);
@@ -69,6 +74,7 @@ enum ReaderSettingsSection {
     sidePadding => context.l10n.sidePadding,
     paged => context.l10n.readerGroupPagerViewer,
     webtoon => context.l10n.readerGroupWebtoonViewer,
+    translation => localText(context, 'Translation', 'Terjemahan'),
     advanced => context.l10n.advanced,
   };
 }
@@ -124,19 +130,24 @@ class ReaderSettingsScreen extends ConsumerWidget {
       SettingsGroupCard(
         children: [
           for (final page in ReaderSettingsSection.values)
-            SettingsGroupRow(
-              icon: page.icon,
-              title: page.title(context),
-              subtitle: page == ReaderSettingsSection.advanced
-                  ? context.l10n.readerGesturesAndDisplay
-                  : page == ReaderSettingsSection.toolbar
-                  ? (enumOf(readerToolbarStyleKeyProvider) ??
-                            ReaderToolbarStyle.classic)
-                        .toLocale(context)
-                  : null,
-              trailing: const Icon(FluentIcons.chevron_right_24_regular),
-              onTap: () => ReaderSettingsRoute(section: page).push(context),
-            ),
+            // Page translation runs on Apple's on-device frameworks.
+            if (page != ReaderSettingsSection.translation ||
+                translationOnThisPlatform)
+              SettingsGroupRow(
+                icon: page.icon,
+                title: page.title(context),
+                subtitle: page == ReaderSettingsSection.advanced
+                    ? context.l10n.readerGesturesAndDisplay
+                    : page == ReaderSettingsSection.translation
+                    ? translationRowSubtitle(context, ref)
+                    : page == ReaderSettingsSection.toolbar
+                    ? (enumOf(readerToolbarStyleKeyProvider) ??
+                              ReaderToolbarStyle.classic)
+                          .toLocale(context)
+                    : null,
+                trailing: const Icon(FluentIcons.chevron_right_24_regular),
+                onTap: () => ReaderSettingsRoute(section: page).push(context),
+              ),
         ],
       ),
       SettingsGroupHeading(label: context.l10n.readerGroupDisplay),
@@ -728,6 +739,9 @@ class ReaderSettingsScreen extends ConsumerWidget {
                   ],
                   ReaderSettingsSection.paged => pagedPage(),
                   ReaderSettingsSection.webtoon => webtoonPage(),
+                  ReaderSettingsSection.translation => const [
+                    ReaderTranslationPage(),
+                  ],
                   ReaderSettingsSection.advanced => advancedPage(),
                 },
                 const Gap(128),
@@ -745,4 +759,41 @@ class ReaderSettingsScreen extends ConsumerWidget {
       child: scaffold,
     );
   }
+}
+
+/// Off, on (with the language) or "Needs iOS 18" on older iPhones.
+/// Page translation uses Apple's Vision and Translation: iPhone and iPad.
+bool get translationOnThisPlatform => !kIsWeb && Platform.isIOS;
+
+/// More › Translation, right under Reader in Server and Local mode alike:
+/// an important setting, not one to dig for.
+class TranslationSettingsRow extends ConsumerWidget {
+  const TranslationSettingsRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingsGroupRow(
+    key: const ValueKey('more-translation'),
+    icon: ReaderSettingsSection.translation.icon,
+    title: ReaderSettingsSection.translation.title(context),
+    subtitle: translationRowSubtitle(context, ref),
+    trailing: const Icon(FluentIcons.chevron_right_24_regular),
+    onTap: () => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.translation,
+    ).push(context),
+  );
+}
+
+String translationRowSubtitle(BuildContext context, WidgetRef ref) {
+  if (ref.watch(pageTranslationPossibleProvider) == false) {
+    return localText(
+      context,
+      'Needs iOS 18 or AI Translate',
+      'Butuh iOS 18 atau AI Translate',
+    );
+  }
+  if (!(ref.watch(pageTranslationEnabledProvider) ?? false)) {
+    return localText(context, 'Off', 'Mati');
+  }
+  final target = ref.watch(pageTranslationTargetProvider);
+  return translationTargets[target] ?? target;
 }

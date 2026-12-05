@@ -5,6 +5,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_highlight_target.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../reader_setting_tiles.dart';
@@ -25,6 +26,7 @@ class ReaderToolbarPage extends ConsumerWidget {
     final edit = ref.read(readerToolbarDraftProvider.notifier).edit;
     final free = custom.freeSlots;
     final editing = style == ReaderToolbarStyle.custom;
+    final translation = ref.watch(pageTranslationPossibleProvider) ?? false;
 
     Widget caption(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(28, 8, 28, 8),
@@ -66,12 +68,14 @@ class ReaderToolbarPage extends ConsumerWidget {
         ),
         ReaderToolbarPreview(
           onChanged: editing ? edit : null,
+          translation: translation,
           layout: switch (style) {
             ReaderToolbarStyle.custom => custom,
             ReaderToolbarStyle.classic => classicReaderToolbar(
               floating: appleGlassEnabled(context),
               paged: false,
               doublePages: false,
+              translation: translation,
             ),
             ReaderToolbarStyle.compact => ReaderToolbarLayout.compact,
           },
@@ -91,16 +95,17 @@ class ReaderToolbarPage extends ConsumerWidget {
                     : custom.addSeekBar(),
               ),
               for (final button in ReaderToolbarButton.values)
-                tile(
-                  button.icon,
-                  button.toLocale(context),
-                  used: custom.contains(button),
-                  next: custom.contains(button)
-                      ? custom.remove(button)
-                      : free.isEmpty
-                      ? null
-                      : custom.place(button, free.first),
-                ),
+                if (button.availableWith(translation: translation))
+                  tile(
+                    button.icon,
+                    button.toLocale(context),
+                    used: custom.contains(button),
+                    next: custom.contains(button)
+                        ? custom.remove(button)
+                        : free.isEmpty
+                        ? null
+                        : custom.place(button, free.first),
+                  ),
             ],
           ),
           const SizedBox(height: 16),

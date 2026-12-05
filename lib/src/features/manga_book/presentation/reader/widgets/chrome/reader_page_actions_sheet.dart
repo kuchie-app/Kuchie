@@ -25,8 +25,10 @@ import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/cover_cache/cover_cache.dart';
 import '../../../../../../widgets/server_image.dart';
 import '../../../../../auth/data/auth_credentials_store.dart';
+import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../security/app_security.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
+import '../../translation/page_translation_settings.dart';
 import 'image_clipboard.dart';
 
 Future<void> showReaderPageActionsSheet({
@@ -292,6 +294,40 @@ Future<void> showReaderImageActionsSheet({
               if (!current()) return;
               Navigator.pop(sheetContext);
               launchUrlInWeb(context, openUrl, ref.read(toastProvider));
+            },
+          ),
+        ]);
+      }
+
+      if (ref.read(pageTranslationActiveProvider)) {
+        // Every page's original is shown from the translation sheet; this
+        // menu shows the original of this page (or spread) only.
+        final allPages = ref.read(pageTranslationShowOriginalProvider);
+        final thesePages = [
+          for (final index in pageActionIndexes) pages[index],
+        ];
+        final showingOriginal =
+            allPages ||
+            thesePages.every(
+              ref.read(pageTranslationOriginalPagesProvider).contains,
+            );
+        rows.add([
+          _PageAction(
+            key: const ValueKey('reader-page-action-translation'),
+            icon: FluentIcons.translate_24_regular,
+            label: showingOriginal
+                ? localText(context, 'Show translation', 'Tampilkan terjemahan')
+                : localText(context, 'Show original', 'Tampilkan teks asli'),
+            onTap: () {
+              if (!current()) return;
+              Navigator.pop(sheetContext);
+              if (allPages) {
+                ref.read(pageTranslationShowOriginalProvider.notifier).toggle();
+              } else {
+                ref
+                    .read(pageTranslationOriginalPagesProvider.notifier)
+                    .toggle(thesePages);
+              }
             },
           ),
         ]);

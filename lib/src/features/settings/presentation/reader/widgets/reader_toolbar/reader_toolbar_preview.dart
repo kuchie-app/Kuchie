@@ -25,9 +25,17 @@ const kReaderToolbarResizeIcon =
 /// uses that, the full-width bar elsewhere. With [onChanged] its buttons can be
 /// dragged anywhere on it and removed, and its empty slots filled.
 class ReaderToolbarPreview extends StatefulWidget {
-  const ReaderToolbarPreview({super.key, required this.layout, this.onChanged});
+  const ReaderToolbarPreview({
+    super.key,
+    required this.layout,
+    this.onChanged,
+    this.translation = false,
+  });
 
   final ReaderToolbarLayout layout;
+
+  /// Whether the Translation button can be added on this device.
+  final bool translation;
   final ValueChanged<ReaderToolbarLayout>? onChanged;
 
   @override
@@ -157,7 +165,8 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
                   onTap: () => Navigator.pop(sheet, withSeekBar),
                 ),
               for (final button in ReaderToolbarButton.values)
-                if (!layout.contains(button))
+                if (!layout.contains(button) &&
+                    button.availableWith(translation: widget.translation))
                   ListTile(
                     leading: Icon(button.icon),
                     title: Text(button.toLocale(sheet)),

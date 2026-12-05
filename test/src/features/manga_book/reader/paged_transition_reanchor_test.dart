@@ -8,11 +8,26 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/enum.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_display_window.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_reader_viewport.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_spread_mapping.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Reader pages ask whether translation is on: here it is off.
+class _Ltr extends StatelessWidget {
+  const _Ltr({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    overrides: [pageTranslationActiveProvider.overrideWithValue(false)],
+    child: Directionality(textDirection: TextDirection.ltr, child: child),
+  );
+}
 
 void main() {
   const axis = Axis.horizontal;
@@ -58,8 +73,7 @@ void main() {
     final progress = <(int, int)>[];
     Future<void> pump(PagedDisplayWindow window) async {
       await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
+        _Ltr(
           child: Center(
             child: SizedBox(
               width: 600,
@@ -209,8 +223,7 @@ void main() {
         forceTransition: false,
       );
       await tester.pumpWidget(
-        Directionality(
-          textDirection: TextDirection.ltr,
+        _Ltr(
           child: Center(
             child: SizedBox(
               width: 600,

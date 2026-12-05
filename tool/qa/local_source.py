@@ -28,6 +28,9 @@ SERIES = {
     "reader-benchmark": ("QA Reader Benchmark", (87, 60, 111)),
 }
 CHAPTERS = ("chapter-01", "chapter-02")
+# --pages-dir: PNGs named page-NN.png that replace the drawn pages of
+# "QA Paper Signal", for testing real-looking pages (page translation).
+PAGES_DIR = None
 PAGE_PATH = re.compile(r"/series/([^/]+)/([^/]+)/page-(\d{2})\.png")
 
 
@@ -91,6 +94,10 @@ def feeds(port):
 
 @lru_cache(maxsize=len(SERIES) * len(CHAPTERS) * PAGE_COUNT)
 def page_png(series, chapter, page):
+    if PAGES_DIR and series == "paper-signal":
+        override = PAGES_DIR / f"page-{page:02}.png"
+        if override.is_file():
+            return override.read_bytes()
     return test_page(CHAPTERS.index(chapter) + 1, page, SERIES[series][1])
 
 
@@ -144,7 +151,10 @@ def main():
     parser.add_argument("--export-cbz", type=Path, help="Export a sample CBZ archive.")
     parser.add_argument("--export-extension", type=Path, help="Export a package for the same port.")
     parser.add_argument("--export-only", action="store_true", help="Export files and exit.")
+    parser.add_argument("--pages-dir", type=Path, help="page-NN.png files that replace QA Paper Signal's pages.")
     args = parser.parse_args()
+    global PAGES_DIR
+    PAGES_DIR = args.pages_dir
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
     if not 0 <= args.delay <= 30:

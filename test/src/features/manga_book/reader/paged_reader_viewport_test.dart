@@ -8,7 +8,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/enum.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_hold_gesture_detector.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/double_page_view.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_display_window.dart';
@@ -16,6 +18,19 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reade
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_spread_mapping.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_wrapper.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Reader pages ask whether translation is on: here it is off.
+class _Ltr extends StatelessWidget {
+  const _Ltr({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ProviderScope(
+    overrides: [pageTranslationActiveProvider.overrideWithValue(false)],
+    child: Directionality(textDirection: TextDirection.ltr, child: child),
+  );
+}
 
 const _png1x1 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
@@ -103,9 +118,7 @@ Future<void> _pumpViewport(
       ),
     ),
   );
-  await tester.pumpWidget(
-    Directionality(textDirection: TextDirection.ltr, child: viewport),
-  );
+  await tester.pumpWidget(_Ltr(child: viewport));
   await tester.pump();
 }
 

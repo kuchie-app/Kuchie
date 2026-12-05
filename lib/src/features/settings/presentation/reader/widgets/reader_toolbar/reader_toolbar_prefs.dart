@@ -7,6 +7,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../../local_collection/presentation/local_ui.dart';
 
 part 'reader_toolbar_prefs.g.dart';
 
@@ -31,6 +32,7 @@ enum ReaderToolbarButton {
     FluentIcons.auto_fit_width_24_regular,
     'arrow.left.and.right.square',
   ),
+  translation(FluentIcons.translate_24_regular, 'translate'),
   webView(FluentIcons.globe_24_regular, 'globe'),
   share(FluentIcons.share_24_regular, 'square.and.arrow.up'),
   close(FluentIcons.dismiss_24_regular, 'xmark');
@@ -45,6 +47,11 @@ enum ReaderToolbarButton {
   bool get changesChapter =>
       this == ReaderToolbarButton.previousChapter ||
       this == ReaderToolbarButton.nextChapter;
+
+  /// Whether this device can use the button: Translation needs Apple's
+  /// on-device translation.
+  bool availableWith({required bool translation}) =>
+      this != ReaderToolbarButton.translation || translation;
 
   String toLocale(BuildContext context) {
     final l10n = context.l10n;
@@ -64,6 +71,11 @@ enum ReaderToolbarButton {
       ReaderToolbarButton.tapZones => l10n.readerSectionTapZones,
       ReaderToolbarButton.background => l10n.readerBackgroundColor,
       ReaderToolbarButton.sidePadding => l10n.sidePadding,
+      ReaderToolbarButton.translation => localText(
+        context,
+        'Translation',
+        'Terjemahan',
+      ),
       ReaderToolbarButton.webView => l10n.openChapterInWebView,
       ReaderToolbarButton.share => l10n.shareChapterLink,
       ReaderToolbarButton.close => l10n.closeReader,
@@ -357,13 +369,20 @@ class ReaderToolbarDraft extends _$ReaderToolbarDraft {
 }
 
 /// The Classic toolbar. The full-width bar on devices without Liquid Glass has
-/// no other place for the quick actions, so it carries them too.
+/// no other place for the quick actions, so it carries them too. Translation
+/// joins where the device can translate.
 ReaderToolbarLayout classicReaderToolbar({
   required bool floating,
   required bool paged,
   required bool doublePages,
+  bool translation = false,
 }) => floating
-    ? ReaderToolbarLayout.standard
+    ? translation
+          ? ReaderToolbarLayout({
+              ...ReaderToolbarLayout.standard.buttons,
+              4: ReaderToolbarButton.translation,
+            }, seekBar: ReaderToolbarLayout.standard.seekBar)
+          : ReaderToolbarLayout.standard
     : ReaderToolbarLayout(
         {
           0: ReaderToolbarButton.previousChapter,
@@ -372,7 +391,10 @@ ReaderToolbarLayout classicReaderToolbar({
           7: ReaderToolbarButton.readingMode,
           8: ReaderToolbarButton.cropBorders,
           if (paged) 9: ReaderToolbarButton.pageLayout,
-          if (doublePages) 10: ReaderToolbarButton.offsetPages,
+          if (doublePages)
+            10: ReaderToolbarButton.offsetPages
+          else if (translation)
+            10: ReaderToolbarButton.translation,
           11: ReaderToolbarButton.settings,
         },
         seekBar: (start: 1, length: 4),

@@ -106,6 +106,18 @@ enum DBKeys<T> {
   volumeTap(false),
   volumeTapInvert(false),
   keepScreenOn(false),
+  // Reader page translation: on or off, and the language to translate to
+  // (null follows the app language).
+  pageTranslation(false),
+  pageTranslationTarget(null),
+  pageTranslationSource(null),
+  // Which translator: 'apple' (Apple Translation) or 'ai' (AI Translate).
+  pageTranslationEngine(null),
+  // AI Translate's connection; the API key lives in the keychain.
+  aiTranslateProvider(null),
+  aiTranslateBaseUrl(null),
+  aiTranslateModel(null),
+  aiTranslateInstructions(null),
   hideEmptyCategory(false),
   showUpdateProgressBanner(true),
   sidebarExpanded(true),

@@ -11,6 +11,7 @@ import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../utils/avif/avif_codec.dart';
+import '../../../translation/page_translation_overlay.dart';
 import 'measure_size.dart';
 
 const _stripChannel = MethodChannel('kuchie/page_strips');
@@ -214,6 +215,7 @@ class TallPageImage extends HookWidget {
   const TallPageImage({
     super.key,
     required this.cacheKey,
+    this.pageUrl,
     required this.probe,
     required this.limit,
     required this.crossAxisExtent,
@@ -225,6 +227,9 @@ class TallPageImage extends HookWidget {
   });
 
   final String cacheKey;
+
+  /// The page's address in its chapter, for its translation.
+  final String? pageUrl;
   final Future<({String path, Size size})> Function() probe;
   final int limit;
   final double crossAxisExtent;
@@ -288,7 +293,16 @@ class TallPageImage extends HookWidget {
     );
     final child = Stack(
       children: [
-        Opacity(opacity: ready.value ? 1 : 0, child: column),
+        Opacity(
+          opacity: ready.value ? 1 : 0,
+          child: PageTranslationOverlay(
+            imageUrl: cacheKey,
+            pageUrl: pageUrl,
+            filePath: source.path,
+            fit: BoxFit.fill,
+            child: column,
+          ),
+        ),
         if (!ready.value) Positioned.fill(child: placeholder),
       ],
     );

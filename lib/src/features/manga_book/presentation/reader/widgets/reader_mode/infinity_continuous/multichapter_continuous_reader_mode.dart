@@ -43,6 +43,7 @@ import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
 import '../../../controller/reader_settings_model.dart';
+import '../../../translation/page_translation_overlay.dart';
 import '../../../utils/download_ahead.dart';
 import '../../../utils/reader_initial_page.dart';
 import '../../../utils/reader_progress.dart';
@@ -1218,7 +1219,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             },
           );
           // Center loosens cross-axis constraints so scaleDown can shrink to native size.
-          return pagesAtNaturalSize ? Center(child: image) : image;
+          if (pagesAtNaturalSize) return Center(child: image);
+          return PageTranslationOverlay(
+            imageUrl: loc.imageUrl,
+            imageProvider: imageProvider,
+            fit: fit,
+            child: image,
+          );
         },
       );
       // Local mode's online pages download on demand in the shared reader.
@@ -1233,6 +1240,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         page = TallPageImage(
           key: ValueKey(cacheKey),
           cacheKey: cacheKey,
+          pageUrl: loc.imageUrl,
           probe: () => probePage(loc.imageUrl),
           limit: textureLimit,
           crossAxisExtent: crossAxisExtent,

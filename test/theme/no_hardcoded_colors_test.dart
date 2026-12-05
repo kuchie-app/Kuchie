@@ -35,6 +35,8 @@ const _allowlist = <String, String>{
       'reader canvas and overlays over pages',
   'lib/src/features/manga_book/presentation/reader/widgets/reader_navigation_layout/reader_navigation_layout.dart':
       'reader canvas and overlays over pages',
+  'lib/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart':
+      'translations drawn on the page in its own ink and paper',
   'lib/src/widgets/manga_cover/grid/manga_cover_grid_tile.dart':
       'progress bar over cover',
   'lib/src/features/migration/presentation/screens/migration_bulk_run_screen.dart':

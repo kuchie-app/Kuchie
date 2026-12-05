@@ -1,0 +1,140 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../widgets/faq_card.dart';
+import '../../../../../local_collection/presentation/local_ui.dart';
+import '../../../../../manga_book/presentation/reader/translation/page_translation_options.dart';
+import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
+import '../../../../search/settings_search_registry.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
+
+/// Settings › Reader › Translation (also More › Translation).
+class ReaderTranslationPage extends ConsumerWidget {
+  const ReaderTranslationPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final possible = ref.watch(pageTranslationPossibleProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (possible == false)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 0, 16, 16),
+            child: Text(
+              translationUnavailableText(context),
+              style: TextStyle(color: context.theme.colorScheme.error),
+            ),
+          ),
+        const SettingsGroupCard(
+          children: [
+            SettingsHighlightTarget(
+              id: 'readerTranslation',
+              child: PageTranslationSwitchTile(),
+            ),
+          ],
+        ),
+        SettingsGroupHeading(label: localText(context, 'Languages', 'Bahasa')),
+        const SettingsGroupCard(children: [PageTranslationLanguageTiles()]),
+        SettingsGroupHeading(
+          label: localText(context, 'Translator', 'Penerjemah'),
+        ),
+        const SettingsGroupCard(children: [PageTranslationEngineTiles()]),
+        SettingsGroupHeading(
+          label: localText(context, 'Common questions', 'Pertanyaan umum'),
+        ),
+        FaqCard(
+          items: [
+            (
+              localText(
+                context,
+                'When should I pick the page language?',
+                'Kapan perlu memilih bahasa halaman?',
+              ),
+              localText(
+                context,
+                'Only when detection gets a series wrong. Pages already in '
+                    'your language are left as they are.',
+                'Hanya jika deteksi salah mengenali sebuah seri. Halaman yang '
+                    'sudah berbahasamu dibiarkan apa adanya.',
+              ),
+            ),
+            (
+              localText(
+                context,
+                'Does Apple Translation send anything?',
+                'Apakah Apple Translation mengirim sesuatu?',
+              ),
+              localText(
+                context,
+                'No, pages are read and translated on this device. The first '
+                    'time a language is needed, iOS asks to download it.',
+                'Tidak, halaman dibaca dan diterjemahkan di perangkat ini. '
+                    'Saat sebuah bahasa pertama kali dibutuhkan, iOS meminta '
+                    'izin mengunduhnya.',
+              ),
+            ),
+            (
+              localText(
+                context,
+                'What do AI Translate and Google Cloud send?',
+                'Apa yang dikirim AI Translate dan Google Cloud?',
+              ),
+              localText(
+                context,
+                'AI Translate: only the text read from the page. Google '
+                    'Cloud: the page image to Cloud Vision and its text to '
+                    'Cloud Translation. Both go straight from this device '
+                    'with your key.',
+                'AI Translate: hanya teks yang dibaca dari halaman. Google '
+                    'Cloud: gambar halaman ke Cloud Vision dan teksnya ke '
+                    'Cloud Translation. Keduanya langsung dari perangkat ini '
+                    'dengan key milikmu.',
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Why translation is off on this device: Apple Translation needs iOS 18.
+String translationUnavailableText(BuildContext context) {
+  final version = iosVersion();
+  if (version == null) {
+    return localText(
+      context,
+      'Apple Translation needs iOS 18 or later. Set up AI Translate below to '
+          'translate on this device.',
+      'Apple Translation butuh iOS 18 atau lebih baru. Atur AI Translate di '
+          'bawah untuk menerjemahkan di perangkat ini.',
+    );
+  }
+  return localText(
+    context,
+    'Apple Translation needs iOS 18 or later; this device has iOS $version. '
+        'Set up AI Translate below to translate here.',
+    'Apple Translation butuh iOS 18 atau lebih baru; perangkat ini memakai '
+        'iOS $version. Atur AI Translate di bawah untuk menerjemahkan di sini.',
+  );
+}
+
+/// "16.4" from iOS's "Version 16.4 (Build 20E247)"; null elsewhere.
+String? iosVersion() {
+  if (kIsWeb || !Platform.isIOS) return null;
+  return RegExp(
+    r'(\d+(\.\d+)*)',
+  ).firstMatch(Platform.operatingSystemVersion)?.group(1);
+}

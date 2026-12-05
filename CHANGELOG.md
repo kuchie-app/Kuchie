@@ -2,6 +2,31 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+## [2.4.0] - 2026-12-05
+
+Translate pages: the text of manga, manhwa, manhua and comics is written over the page in your language, on the device with Apple Translation, or with your own key for Google Cloud or an AI service.
+
+### Reader
+- **Translate pages**: Settings → Reader → Translation reads the text on each page and writes it over the page in your language, for manga, manhwa, manhua, webtoons and comics in any language. It runs on the device with Apple's Vision and Translation; nothing leaves the iPhone. Pages already in your language stay as they are. Long press a page → Show original shows that page's original text (both pages of a spread), and the Translation button's Show original does it for every page.
+- Apple Translation needs iOS 18 or later. On iOS 16 and 17 pages can still be translated with Google Cloud or AI Translate; without it the option is shown but switched off, with the iOS version it needs.
+- **More → Translation**, right under Reader, and a **Translation** button on the reader's bottom toolbar: switch it on or off, pick the languages, or show the original for a moment.
+- **Translate from** detects each page's language, or can be set to one language when detection gets a series wrong. **Translate to** follows the app language or any language you pick.
+- **AI Translate**: Settings → Reader → Translation → Translator can use an AI service with your own API key instead of Apple Translation. It works with any service that speaks the OpenAI chat format: Google Gemini, OpenAI (ChatGPT), Anthropic (Claude), DeepSeek, OpenRouter, Groq, Mistral and xAI are ready to pick, and **Other** takes any address (Ollama, LM Studio and more). Paste the key, pick a model from the service's own list, add your wishes (keep honorifics, a casual tone) and press **Test** to see a sample before saving. Each page goes out as one request with the page before it as context, so names and sentences that run across pages stay consistent. Only the text read from the page is sent, straight from the device to the service you chose; never the images. The key stays in the device's keychain. A free plan's "too many requests" is waited out; when a page still fails, its retry button says why (key refused, quota used up, model not found).
+- **Google Cloud**: Settings → Reader → Translation → Translator can also use Google Cloud Vision to read each page and Cloud Translation (Basic, v2) to translate it, with your own API key. The key may be limited to just those two APIs. Long strips are read in slices, the key goes in a request header (never in the address) and stays in the device's keychain. It works on any iOS version, also without on-device text recognition. Google's free monthly quota covers 1,000 images and 500,000 characters; a long strip counts as several images, and a translated page is never sent again. **Test** checks both services and names the one that refuses the key.
+- A Google Cloud key for Vision and Translation entered under AI Translate → Google Gemini is refused by Gemini; the error now says such a key belongs under Translator → Google Cloud.
+- Translations fill the whole speech bubble or caption box in its own colour, so no original text shows through. Lines of one bubble are translated together, words are never split, and translations never cover each other.
+- Text written straight over the art, such as vertical Japanese captions, gets a small label just around its words. The original letters underneath are frosted so they cannot be read, while the drawing still shows. Columns of one caption are translated as one sentence, and labels of columns standing close together step aside instead of covering each other.
+- A page's bubbles are translated together, in reading order, so each line is translated with the lines around it (who is speaking, what came before). If the result can't be matched back to the bubbles, each bubble is translated on its own.
+- A page whose translation fails tries again by itself, then shows a retry button instead of a spinner that disappears with nothing on the page. A failed language no longer stays blocked until translation is switched off and on.
+- Fewer missed lines: the last lines of a bubble are no longer skipped.
+- Translations no longer cover each other where speech bubbles or caption boxes are drawn over one another, or where a long translation finds no free room: the space between them is split and the type gets smaller only there.
+- One type size for a page's dialogue, as a letterer would, instead of a different size in every bubble. A title or sound effect with plenty of room is only a little larger.
+- Google Cloud translates with the page's language instead of guessing it per line, so short lines such as "Ha..." or "Oke" are no longer taken for another language. A sound effect in another script is still detected on its own.
+- A page mostly in one script, such as an English page with one sound effect in kana, is no longer taken for the other language.
+- Lighter on 2 and 3 GB devices: a very large page or long strip is scaled down before it is read, instead of using hundreds of megabytes or being skipped. Google Cloud pages are decoded by the system, faster than before, and downloaded pages now get their speech bubbles filled in their own colour too.
+
 ## [2.3.1] - 2026-12-05
 
 Fixes for 2.3.0: going back from More, the incognito banner on iPhones with a Dynamic Island, and the progress of Update all.

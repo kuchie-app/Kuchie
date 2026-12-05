@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../../widgets/faq_card.dart';
 import '../domain/diagram/sync_methods.dart';
 import 'sync_hero_card.dart';
 
@@ -70,28 +70,10 @@ class SyncFaq extends StatelessWidget {
   const SyncFaq({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SettingsGroupCard(
-      children: [
-        for (final (question, answer) in syncFaq)
-          Theme(
-            data: theme.copyWith(dividerColor: Colors.transparent),
-            child: ExpansionTile(
-              title: Text(syncCopy(context, question)),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-              expandedAlignment: Alignment.centerLeft,
-              children: [
-                Text(
-                  syncCopy(context, answer),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => FaqCard(
+    items: [
+      for (final (question, answer) in syncFaq)
+        (syncCopy(context, question), syncCopy(context, answer)),
+    ],
+  );
 }
