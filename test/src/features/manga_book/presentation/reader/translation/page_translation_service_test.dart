@@ -79,6 +79,11 @@ PageTranslationRequest _request(
   seriesLanguage: series,
 );
 
+/// The reader's spinner, whichever library draws it.
+final _spinner = find.byWidgetPredicate(
+  (widget) => widget.runtimeType.toString() == 'CircularProgressIndicator',
+);
+
 void main() {
   late _FakeChannel channel;
   late PageTranslationService service;
@@ -221,7 +226,7 @@ void main() {
                   imageUrl: 'https://example.test/ja',
                   filePath: 'ja',
                   fit: BoxFit.contain,
-                  child: ColoredBox(color: Colors.grey),
+                  child: ColoredBox(key: Key('page'), color: Colors.grey),
                 ),
               ),
             ),
@@ -259,7 +264,7 @@ void main() {
             )
             .first,
       );
-      final page = tester.getRect(find.byType(ColoredBox).last);
+      final page = tester.getRect(find.byKey(const Key('page')));
       expect(box.top, greaterThan(page.top + 50));
       expect(box.center.dx, greaterThan(page.center.dx));
 
@@ -269,16 +274,51 @@ void main() {
       expect(find.text('en:なんでここにいるの？'), findsNothing);
     });
 
-    testWidgets('a failed translation leaves the page without a spinner', (
+    testWidgets('a failed page tries again, then offers a retry button', (
       tester,
     ) async {
-      channel.translateError = Exception('unsupported device');
+      channel.translateError = Exception('translator not ready');
       await tester.pumpWidget(overlay(container()));
       for (var i = 0; i < 5; i++) {
         await tester.pump();
       }
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      // Still working on it: the spinner stays while it tries again.
+      expect(_spinner, findsOneWidget);
+      expect(find.byKey(const Key('translation-retry')), findsNothing);
+
+      for (final wait in const [2, 5, 10]) {
+        await tester.pump(Duration(seconds: wait));
+        await tester.pump();
+      }
+      // Given up for now: no endless spinner, a button instead.
+      expect(_spinner, findsNothing);
+      expect(find.byKey(const Key('translation-retry')), findsOneWidget);
       expect(find.textContaining('en:'), findsNothing);
+
+      // The translator is back: one tap brings the page in.
+      channel.translateError = null;
+      await tester.tap(find.byKey(const Key('translation-retry')));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+      expect(find.byKey(const Key('translation-retry')), findsNothing);
+    });
+
+    testWidgets('a page that failed once comes in on its own', (tester) async {
+      channel.translateErrorOnce = Exception('translator busy');
+      await tester.pumpWidget(overlay(container()));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.textContaining('en:'), findsNothing);
+      // The pair rests after a failure; the next try after the rest works.
+      service.resetFailures();
+      await tester.pump(const Duration(seconds: 2));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
     });
 
     testWidgets('is only the page when translation is off', (tester) async {

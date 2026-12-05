@@ -4,12 +4,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../local_collection/presentation/local_ui.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
@@ -67,6 +71,16 @@ class PageTranslationOverlay extends HookConsumerWidget {
     // A rebuilt page may bring a new provider for the same image; the
     // address is what names the page.
     final latestImage = useRef(imageProvider)..value = imageProvider;
+    // Each try asks the service again; a page that got nothing (image not
+    // ready yet, translator busy, a timeout) tries again by itself.
+    // Counted afresh for each page, language and switch-on.
+    final triesNotifier = useMemoized(() => ValueNotifier(0), [
+      active,
+      imageUrl,
+      target,
+      source,
+    ]);
+    final tries = useValueListenable(triesNotifier);
     final job = useMemoized(() {
       if (!active) return null;
       final request = PageTranslationRequest(
@@ -78,7 +92,7 @@ class PageTranslationOverlay extends HookConsumerWidget {
         source: source,
       );
       return (request, service.translate(request));
-    }, [active, imageUrl, target, source, series]);
+    }, [active, imageUrl, target, source, series, tries]);
     useEffect(() {
       return () => job?.$1.cancelled = true;
     }, [job]);
@@ -89,13 +103,22 @@ class PageTranslationOverlay extends HookConsumerWidget {
           : null,
     );
     final showOriginal = ref.watch(pageTranslationShowOriginalProvider);
+    final translation = snapshot.data;
+    final failed =
+        translation == null &&
+        job != null &&
+        snapshot.connectionState == ConnectionState.done;
+    final willRetry = failed && tries < _retryDelays.length;
+    // Before any early return: hooks run in the same order every build.
+    useEffect(() {
+      if (!willRetry) return null;
+      final timer = Timer(_retryDelays[tries], () => triesNotifier.value++);
+      return timer.cancel;
+    }, [willRetry, job]);
     if (!active) return child;
 
-    final translation = snapshot.data;
     final pending =
-        translation == null &&
-        !snapshot.hasError &&
-        snapshot.connectionState != ConnectionState.done;
+        translation == null && (!failed || willRetry) && job != null;
     return Stack(
       // The page keeps the constraints it had without the overlay.
       fit: StackFit.passthrough,
@@ -114,7 +137,18 @@ class PageTranslationOverlay extends HookConsumerWidget {
             ),
           ),
         if (pending)
-          const Positioned(top: 8, right: 8, child: _TranslatingBadge()),
+          const Positioned(top: 8, right: 8, child: _TranslatingBadge())
+        else if (failed)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: _RetryBadge(
+              onTap: () {
+                service.resetFailures();
+                triesNotifier.value++;
+              },
+            ),
+          ),
       ],
     );
   }
@@ -139,15 +173,26 @@ class _Bubbles extends StatelessWidget {
         if (!size.isFinite || size.isEmpty) return const SizedBox.shrink();
         final image = pageImageRect(translation.size, size, fit, alignment);
         final layouts = layoutBubbles(translation.bubbles, image);
-        return Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            for (final layout in layouts)
-              Positioned.fromRect(
-                rect: layout.rect,
-                child: _Bubble(layout: layout),
-              ),
-          ],
+        // One shared backdrop for every mask of the page: cheap enough for
+        // small devices.
+        return BackdropGroup(
+          child: Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              // Every original first, so no label is covered by a mask.
+              for (final layout in layouts)
+                if (layout.mask != layout.rect)
+                  Positioned.fromRect(
+                    rect: layout.mask,
+                    child: _FrostedMask(layout: layout),
+                  ),
+              for (final layout in layouts)
+                Positioned.fromRect(
+                  rect: layout.rect,
+                  child: _Bubble(layout: layout),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -162,10 +207,17 @@ class BubbleLayout {
     required this.padding,
     required this.fontSize,
     required this.fill,
-  });
+    Rect? mask,
+  }) : mask = mask ?? rect;
 
   final String text;
+
+  /// Where the translation is written.
   final Rect rect;
+
+  /// Covers the original text, which [rect] may not: a column of vertical
+  /// text is narrower than its translation, and a moved label leaves it.
+  final Rect mask;
   final double padding;
   final double fontSize;
   final Color fill;
@@ -216,14 +268,29 @@ List<BubbleLayout> layoutBubbles(List<TextBubble> bubbles, Rect image) {
     final padding = paddings[i];
     // A word longer than the box even in the smallest type: widen the box
     // rather than break the word.
-    final word = widestWord(bubbles[i].text, sizes[i]) + padding * 2;
-    if (word > box.width) {
-      final width = math.min(word + 2, image.width);
-      final double left = (box.center.dx - width / 2).clamp(
-        image.left,
-        image.right - width,
+    final perPoint = widestWord(bubbles[i].text, 1);
+    if (perPoint * sizes[i] + padding * 2 > box.width) {
+      final others = [
+        for (var j = 0; j < placed.length; j++)
+          if (j != i) placed[j],
+      ];
+      Rect widened(double size) => _widenAside(
+        box,
+        math.min(perPoint * size + padding * 2 + 2, image.width),
+        image,
+        others,
       );
-      box = placed[i] = Rect.fromLTWH(left, box.top, width, box.height);
+      final wide = widened(sizes[i]);
+      final smaller = (box.width - padding * 2 - 2) / perPoint;
+      if (!_coversAny(wide, others)) {
+        box = placed[i] = wide;
+      } else if (smaller >= _crowdedFontSize) {
+        // Crowded: smaller type rather than a box over a neighbour.
+        sizes[i] = smaller;
+      } else {
+        sizes[i] = _crowdedFontSize;
+        box = placed[i] = widened(_crowdedFontSize);
+      }
     }
     final needed = textHeight(
       bubbles[i].text,
@@ -245,16 +312,71 @@ List<BubbleLayout> layoutBubbles(List<TextBubble> bubbles, Rect image) {
       padding,
     );
   }
-  return [
-    for (var i = 0; i < bubbles.length; i++)
+  bool tightLabel(int i) => bubbles[i].vertical || bubbles[i].area == null;
+  final labels = <Rect>[];
+  final layouts = <BubbleLayout>[];
+  for (var i = 0; i < bubbles.length; i++) {
+    final box = placed[i];
+    final padding = paddings[i];
+    // Text over art (a vertical column, a caption without a bubble) gets a
+    // label just around its words, centred where the text was; a speech
+    // bubble stays filled to its outline.
+    final tight = tightLabel(i);
+    var label = box;
+    if (tight) {
+      final (:width, :height) = textBox(
+        bubbles[i].text,
+        sizes[i],
+        box.width - padding * 2,
+      );
+      label = _slideClear(
+        Rect.fromCenter(
+          center: box.center,
+          width: math.min(box.width, width + padding * 2 + 2),
+          height: math.min(box.height, height + padding * 2),
+        ),
+        box,
+        [
+          ...labels,
+          // Later labels make room for this one; speech bubbles keep theirs.
+          for (var j = i + 1; j < placed.length; j++)
+            if (!tightLabel(j)) placed[j],
+        ],
+      );
+    }
+    labels.add(label);
+    layouts.add(
       BubbleLayout(
         text: bubbles[i].text,
-        rect: placed[i],
-        padding: paddings[i],
+        rect: label,
+        mask: own[i].expandToInclude(label) == label ? label : own[i],
+        padding: padding,
         fontSize: sizes[i],
         fill: Color(bubbles[i].fill ?? 0xFFFFFFFF),
       ),
-  ];
+    );
+  }
+  return layouts;
+}
+
+/// [label] moved up or down inside [box] to the nearest place clear of
+/// [others]: labels of tall columns side by side stagger instead of
+/// covering each other. Stays put when no place is clear.
+Rect _slideClear(Rect label, Rect box, List<Rect> others) {
+  if (!_coversAny(label, others)) return label;
+  final room = box.height - label.height;
+  if (room <= 0) return label;
+  final step = math.max(2.0, label.height / 4);
+  for (var d = step; d <= room; d += step) {
+    for (final dy in [-d, d]) {
+      final moved = label.shift(Offset(0, dy));
+      if (moved.top < box.top - 0.01 || moved.bottom > box.bottom + 0.01) {
+        continue;
+      }
+      if (!_coversAny(moved, others)) return moved;
+    }
+  }
+  return label;
 }
 
 /// [wide] around [box], narrowed so it stays clear of the other bubbles
@@ -265,18 +387,55 @@ Rect _widenClear(Rect box, Rect wide, List<Rect> own, int index) {
     if (j == index) continue;
     final other = own[j];
     if (other.bottom <= wide.top || other.top >= wide.bottom) continue;
-    // Neighbours share the gap between them: half each.
-    if (other.right <= box.left) {
+    // Neighbours share the gap between them: half each. Columns close
+    // together have margins that already overlap: they split those too.
+    if (other.center.dx < box.center.dx) {
       left = math.max(left, (other.right + box.left) / 2 + 1);
-    }
-    if (other.left >= box.right) {
+    } else {
       right = math.min(right, (box.right + other.left) / 2 - 1);
     }
   }
-  left = math.min(left, box.left);
-  right = math.max(right, box.right);
+  // Never narrower than the column's own text (the middle of [box]).
+  final text = box.deflate(math.min(box.width, box.height) * 0.1);
+  left = math.min(left, text.left);
+  right = math.max(right, text.right);
   return Rect.fromLTRB(left, wide.top, right, wide.bottom);
 }
+
+/// [box] made [width] wide: around its centre, or reaching out to one side
+/// when that side is free. Where every way covers a neighbour, the way that
+/// covers the least.
+Rect _widenAside(Rect box, double width, Rect image, List<Rect> others) {
+  Rect at(double left) => Rect.fromLTWH(
+    left.clamp(image.left, image.right - width),
+    box.top,
+    width,
+    box.height,
+  );
+  final ways = [
+    at(box.center.dx - width / 2),
+    at(box.right - width),
+    at(box.left),
+  ];
+  double covered(Rect rect) {
+    var area = 0.0;
+    for (final other in others) {
+      final overlap = rect.intersect(other);
+      if (overlap.width > 0.5 && overlap.height > 0.5) {
+        area += overlap.width * overlap.height;
+      }
+    }
+    return area;
+  }
+
+  return ways.reduce((a, b) => covered(b) < covered(a) ? b : a);
+}
+
+bool _coversAny(Rect rect, List<Rect> others) =>
+    others.any((other) => rect.deflate(0.5).overlaps(other));
+
+/// Type may go this small where columns stand close together.
+const _crowdedFontSize = 7.0;
 
 /// [box] made [height] tall around its centre, moved and widened into the
 /// space other bubbles leave free. Overlaps only when the page has no room.
@@ -394,8 +553,26 @@ double textHeight(String text, double size, double width) {
   return height;
 }
 
-/// The largest font size, from [max] down to [min], at which [text] fits in
-/// [box] with no word broken across lines.
+/// Longest line and height of [text] at [size] wrapped to [maxWidth].
+({double width, double height}) textBox(
+  String text,
+  double size,
+  double maxWidth,
+) {
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: _bubbleStyle.copyWith(fontSize: size),
+    ),
+    textAlign: TextAlign.center,
+    textDirection: TextDirection.ltr,
+    textWidthBasis: TextWidthBasis.longestLine,
+  )..layout(maxWidth: math.max(1, maxWidth));
+  final result = (width: painter.width, height: painter.height);
+  painter.dispose();
+  return result;
+}
+
 /// Width of the longest word of [text] at [size].
 double widestWord(String text, double size, {TextStyle style = _bubbleStyle}) {
   var widest = 0.0;
@@ -408,6 +585,8 @@ double widestWord(String text, double size, {TextStyle style = _bubbleStyle}) {
   return widest * size;
 }
 
+/// The largest font size, from [max] down to [min], at which [text] fits in
+/// [box] with no word broken across lines.
 double fitFontSize(
   String text,
   Size box, {
@@ -439,6 +618,29 @@ double fitFontSize(
     }
   }
   return low;
+}
+
+/// Hides the original text where the translation's label does not reach
+/// (text over art): the art shows through blurred and lightly tinted, the
+/// letters do not, and no solid block covers the drawing.
+class _FrostedMask extends StatelessWidget {
+  const _FrostedMask({required this.layout});
+
+  final BubbleLayout layout;
+
+  @override
+  Widget build(BuildContext context) {
+    final mask = layout.mask;
+    final short = math.min(mask.width, mask.height);
+    final sigma = (short * 0.18).clamp(3.0, 9.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(math.min(6, short / 2)),
+      child: BackdropFilter.grouped(
+        filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        child: ColoredBox(color: layout.fill.withValues(alpha: 0.5)),
+      ),
+    );
+  }
 }
 
 class _Bubble extends StatelessWidget {
@@ -474,6 +676,46 @@ class _Bubble extends StatelessWidget {
                 fontSize: layout.fontSize,
                 color: layout.ink,
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Waits before each automatic try again.
+const _retryDelays = [
+  Duration(seconds: 2),
+  Duration(seconds: 5),
+  Duration(seconds: 10),
+];
+
+/// The page could not be translated after its tries: tap to try again.
+class _RetryBadge extends StatelessWidget {
+  const _RetryBadge({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: localText(context, 'Translate again', 'Terjemahkan lagi'),
+      child: GestureDetector(
+        key: const ValueKey('translation-retry'),
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Padding(
+            padding: EdgeInsets.all(6),
+            child: Icon(
+              FluentIcons.arrow_clockwise_24_regular,
+              size: 16,
+              color: Colors.white,
             ),
           ),
         ),

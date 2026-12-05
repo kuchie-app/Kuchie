@@ -271,10 +271,27 @@ class PageTranslationService {
   final _memory = <String, PageTranslation>{};
   final _queue = Queue<(PageTranslationRequest, Completer<PageTranslation?>)>();
   bool _working = false;
-  // Language pairs that failed (download declined, pair unsupported) are not
-  // asked again until the settings change, so the prompt does not return on
-  // every page.
-  final _failedPairs = <String>{};
+  // Language pairs that just failed (download declined, pair unsupported)
+  // rest for [failureCooldown], so the prompt does not return on every page;
+  // after that, or when the settings change, they are asked again. Never
+  // for good: one bad moment must not leave every later page untranslated.
+  final _failedPairs = <String, DateTime>{};
+
+  /// How long a failed language pair rests.
+  static const failureCooldown = Duration(seconds: 30);
+
+  /// Reading a page's pixels or text never holds up the pages after it for
+  /// longer than this.
+  static const stepTimeout = Duration(seconds: 30);
+
+  bool _resting(String pair) {
+    final since = _failedPairs[pair];
+    if (since == null) return false;
+    if (DateTime.now().difference(since) < failureCooldown) return true;
+    _failedPairs.remove(pair);
+    return false;
+  }
+
   Future<PageTranslationCapabilities>? _capabilities;
 
   /// Pages kept in memory; each is a few hundred bytes of text.
@@ -332,12 +349,14 @@ class PageTranslationService {
     final RecognizedPage page;
     (Uint8List, int, int)? pixels;
     if (request.filePath case final path?) {
-      page = await _channel.recognizeFile(path);
+      page = await _channel.recognizeFile(path).timeout(stepTimeout);
     } else if (request.image case final image?) {
-      pixels = await _pixels(image);
+      pixels = await _pixels(image).timeout(stepTimeout, onTimeout: () => null);
       if (pixels == null || request.cancelled) return null;
       final (rgba, width, height) = pixels;
-      page = await _channel.recognize(rgba, width: width, height: height);
+      page = await _channel
+          .recognize(rgba, width: width, height: height)
+          .timeout(stepTimeout);
     } else {
       return null;
     }
@@ -369,7 +388,7 @@ class PageTranslationService {
     final from = source == null ? null : translationLanguage(source);
     final to = translationLanguage(target);
     final pair = '$from>$to';
-    if (_failedPairs.contains(pair)) {
+    if (_resting(pair)) {
       throw PageTranslationException(pair);
     }
     List<String> translated;
@@ -391,14 +410,17 @@ class PageTranslationService {
         // window, its view went away). That says nothing about the pair: a
         // page still on screen asks once more, others when seen again.
         if (error.code != 'translate_retry') {
-          _failedPairs.add(pair);
+          _failedPairs[pair] = DateTime.now();
           rethrow;
         }
         if (attempt++ > 0 || request.cancelled) rethrow;
         await Future<void>.delayed(retryDelay);
         if (request.cancelled) return null;
+      } on TimeoutException {
+        // Nobody answered the download prompt: not the pair's fault.
+        rethrow;
       } catch (_) {
-        _failedPairs.add(pair);
+        _failedPairs[pair] = DateTime.now();
         rethrow;
       }
     }

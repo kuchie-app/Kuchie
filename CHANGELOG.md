@@ -11,6 +11,8 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 - **Translate from** detects each page's language, or can be set to one language when detection gets a series wrong. **Translate to** follows the app language or any language you pick.
 - **AI Translate** (Claude, ChatGPT or Gemini with your own API key) is listed as coming soon.
 - Translations fill the whole speech bubble or caption box in its own colour, so no original text shows through. Lines of one bubble are translated together, words are never split, and translations never cover each other.
+- Text written straight over the art, such as vertical Japanese captions, gets a small label just around its words. The original letters underneath are frosted so they cannot be read, while the drawing still shows. Columns of one caption are translated as one sentence, and labels of columns standing close together step aside instead of covering each other.
+- A page whose translation fails tries again by itself, then shows a retry button instead of a spinner that disappears with nothing on the page. A failed language no longer stays blocked until translation is switched off and on.
 - Fewer missed lines: the last lines of a bubble are no longer skipped.
 
 ## [2.3.1] - 2026-12-05

@@ -263,4 +263,64 @@ void main() {
     final word = widestWord('sebenarnya.', layout.fontSize);
     expect(layout.rect.width - layout.padding * 2, greaterThanOrEqualTo(word));
   });
+  test('crowded columns take smaller type instead of covering each other', () {
+    const image = Rect.fromLTWH(0, 0, 600, 900);
+    // Three narrow columns with little room between them.
+    const bubbles = [
+      TextBubble(
+        text: 'Dipilih untuk melahirkan',
+        rect: Rect.fromLTWH(0.30, 0.1, 0.03, 0.2),
+        vertical: true,
+      ),
+      TextBubble(
+        text: 'secara alami dan seperti ini',
+        rect: Rect.fromLTWH(0.34, 0.1, 0.03, 0.2),
+        vertical: true,
+      ),
+      TextBubble(
+        text: 'Dari zaman kuno',
+        rect: Rect.fromLTWH(0.38, 0.1, 0.03, 0.2),
+        vertical: true,
+      ),
+    ];
+    final layouts = layoutBubbles(bubbles, image);
+    for (var i = 0; i < layouts.length; i++) {
+      for (var j = i + 1; j < layouts.length; j++) {
+        expect(
+          layouts[i].rect.deflate(0.5).overlaps(layouts[j].rect),
+          isFalse,
+          reason: '${layouts[i].text} / ${layouts[j].text}',
+        );
+      }
+      // Every word still fits on its line.
+      final layout = layouts[i];
+      expect(
+        widestWord(layout.text, layout.fontSize),
+        lessThanOrEqualTo(layout.rect.width - layout.padding * 2 + 0.5),
+        reason: layout.text,
+      );
+    }
+  });
+
+  test(
+    'text over art: the label hugs the words, the mask hides the original',
+    () {
+      const image = Rect.fromLTWH(0, 0, 600, 900);
+      const bubble = TextBubble(
+        text: 'Anehnya',
+        rect: Rect.fromLTWH(0.8, 0.1, 0.04, 0.25),
+        vertical: true,
+      );
+      final layout = layoutBubbles([bubble], image).single;
+      final original = bubbleRect(bubble, image, widen: false);
+      // Not the whole widened column: just around the word.
+      expect(layout.rect.height, lessThan(original.height * 0.5));
+      // The original column is still covered.
+      expect(layout.mask.contains(original.topLeft), isTrue);
+      expect(
+        layout.mask.contains(original.bottomRight - const Offset(1, 1)),
+        isTrue,
+      );
+    },
+  );
 }

@@ -113,6 +113,32 @@ void main() {
     expect(bubbles.last.vertical, isFalse);
   });
 
+  test('paragraph columns of one caption become one bubble', () {
+    final bubbles = groupBubbles(
+      const [
+        // One caption's columns, each read as its own paragraph.
+        TextBlock('自然とこのような', Rect.fromLTWH(0.20, 0.10, 0.04, 0.30)),
+        TextBlock('女達が子産みに', Rect.fromLTWH(0.15, 0.16, 0.04, 0.26)),
+        // Another caption across the page, and lines of a speech bubble
+        // stacked close together, which stay as Vision read them.
+        TextBlock('ゆえに', Rect.fromLTWH(0.80, 0.05, 0.04, 0.10)),
+        TextBlock('WHAT ARE YOU', Rect.fromLTWH(0.3, 0.6, 0.3, 0.03)),
+        TextBlock('DOING HERE?', Rect.fromLTWH(0.31, 0.635, 0.28, 0.03)),
+      ],
+      aspect: 0.7,
+      paragraphs: true,
+    );
+    expect(bubbles.map((b) => b.text), [
+      '自然とこのような女達が子産みに',
+      'ゆえに',
+      'WHAT ARE YOU',
+      'DOING HERE?',
+    ]);
+    expect(bubbles.first.vertical, isTrue);
+    expect(bubbles.first.rect.left, closeTo(0.15, 1e-9));
+    expect(bubbles.first.rect.right, closeTo(0.24, 1e-9));
+  });
+
   test('TextBubble survives the disk cache round trip', () {
     const bubble = TextBubble(
       text: 'Hi',

@@ -103,18 +103,22 @@ List<TextBubble> groupBubbles(
 }) {
   final usable = [
     for (final block in blocks)
-      if (_worthTranslating(block.text)) block,
+      if (_worthTranslating(block.text))
+        paragraphs
+            ? TextBlock(
+                block.text.replaceAll(RegExp(r'\s*\n\s*'), _join(block.text)),
+                block.rect,
+              )
+            : block,
   ];
-  if (paragraphs) {
-    return [
-      for (final block in usable)
-        TextBubble(
-          text: block.text.replaceAll(RegExp(r'\s*\n\s*'), _join(block.text)),
-          rect: block.rect,
-          vertical: _isVertical(block.rect, aspect, block.text),
-        ),
-    ];
-  }
+  // Paragraphs are already whole bubbles, except vertical text: one
+  // caption's columns often come back as a paragraph each, and translated
+  // apart they read as broken sentences that crowd each other.
+  bool join(TextBlock a, TextBlock b) =>
+      (!paragraphs ||
+          (_isVertical(a.rect, aspect, a.text) &&
+              _isVertical(b.rect, aspect, b.text))) &&
+      _belongTogether(a, b, aspect);
 
   // Union-find over lines: two lines belong together when they overlap
   // across the reading direction and the gap between them is under about
@@ -130,7 +134,7 @@ List<TextBubble> groupBubbles(
 
   for (var i = 0; i < usable.length; i++) {
     for (var j = i + 1; j < usable.length; j++) {
-      if (_belongTogether(usable[i], usable[j], aspect)) {
+      if (join(usable[i], usable[j])) {
         parent[find(i)] = find(j);
       }
     }
@@ -160,7 +164,8 @@ List<TextBubble> groupBubbles(
       ),
     );
   }
-  bubbles.sort(_readingOrder);
+  // Paragraphs keep the order they were read in.
+  if (!paragraphs) bubbles.sort(_readingOrder);
   return bubbles;
 }
 
