@@ -320,6 +320,11 @@ class PageTranslationService {
           // The first page of a new language waits for the person to allow
           // the download.
           .timeout(const Duration(minutes: 3));
+    } on PlatformException catch (error) {
+      // The native side could not reach Apple Translation this time (no
+      // window, its view went away): the page may ask again later.
+      if (error.code != 'translate_retry') _failedPairs.add(pair);
+      rethrow;
     } catch (_) {
       _failedPairs.add(pair);
       rethrow;

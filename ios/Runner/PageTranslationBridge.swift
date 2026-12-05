@@ -290,7 +290,10 @@ final class PageTranslationBridge {
               switch outcome {
               case .success(let translated): result(translated)
               case .failure(let error):
-                result(FlutterError(code: "translate_failed", message: "\(error)", details: nil))
+                // A page that could not reach Apple Translation this time
+                // may ask again; any other failure stops its language pair.
+                let code = PageTranslator.isTransient(error) ? "translate_retry" : "translate_failed"
+                result(FlutterError(code: code, message: "\(error)", details: nil))
               }
             }))
       }
@@ -326,8 +329,15 @@ final class PageTranslator: ObservableObject {
     set { storedConfiguration = newValue }
   }
   private var queue: [Job] = []
+  /// A session was asked for and the queue waits for it.
   private var serving = false
+  /// The `.translationTask` action is running.
+  private var sessionActive = false
+  /// Counts session requests, so a late check for an old one does nothing.
+  private var sessionRequests = 0
   private var host: UIViewController?
+  /// Names the current host view, so an old one leaving does nothing.
+  private var hostGeneration = 0
 
   func submit(_ job: Job) {
     queue.append(job)
@@ -339,23 +349,57 @@ final class PageTranslator: ObservableObject {
     guard !serving, let next = queue.first else { return }
     guard host?.view.window != nil else {
       // No window to present in yet (app starting or in the background).
-      let jobs = queue
-      queue.removeAll()
-      for job in jobs { job.reply(.failure(TranslatorError.noWindow)) }
+      failQueue(TranslatorError.noWindow)
       return
     }
     serving = true
+    sessionRequests += 1
+    let request = sessionRequests
     if configuration?.source == next.source && configuration?.target == next.target {
       configuration?.invalidate()
     } else {
       configuration = TranslationSession.Configuration(source: next.source, target: next.target)
     }
+    // SwiftUI starts the action at once; if it never does (the host view
+    // left the window), the queue would otherwise wait for Dart's timeout
+    // and every later page behind it.
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(15))
+      guard let self, self.serving, !self.sessionActive, request == self.sessionRequests else {
+        return
+      }
+      NSLog("PageTranslator: the translation session never started")
+      self.failQueue(TranslatorError.notStarted)
+    }
+  }
+
+  /// The host view left the window. A running session ends by itself (its
+  /// task is cancelled); a session not started yet never will.
+  func hostDisappeared(_ generation: Int) {
+    guard generation == hostGeneration, !sessionActive, serving else { return }
+    failQueue(TranslatorError.hostGone)
+  }
+
+  private func failQueue(_ error: Error) {
+    let jobs = queue
+    queue.removeAll()
+    serving = false
+    for job in jobs { job.reply(.failure(error)) }
+  }
+
+  /// Failures that say nothing about the language pair.
+  nonisolated static func isTransient(_ error: Error) -> Bool {
+    if error is CancellationError { return true }
+    if let error = error as? TranslatorError { return error != .timedOut }
+    return false
   }
 
   func serve(_ session: TranslationSession) async {
+    sessionActive = true
     let source = configuration?.source
     let target = configuration?.target
-    while let index = queue.firstIndex(where: { $0.source == source && $0.target == target }) {
+    while !Task.isCancelled,
+          let index = queue.firstIndex(where: { $0.source == source && $0.target == target }) {
       let job = queue.remove(at: index)
       do {
         let requests = job.texts.enumerated().map { offset, text in
@@ -370,6 +414,8 @@ final class PageTranslator: ObservableObject {
         }
         job.reply(.success(translated))
       } catch {
+        // A session cancelled with its view says nothing about the pair.
+        let error = Task.isCancelled ? CancellationError() : error
         // The same pair would fail the same way (declined download,
         // unsupported pair): answer its other pages now.
         let failed = queue.filter { $0.source == source && $0.target == target }
@@ -378,6 +424,12 @@ final class PageTranslator: ObservableObject {
         for other in failed { other.reply(.failure(error)) }
       }
     }
+    if Task.isCancelled {
+      let left = queue.filter { $0.source == source && $0.target == target }
+      queue.removeAll { $0.source == source && $0.target == target }
+      for job in left { job.reply(.failure(CancellationError())) }
+    }
+    sessionActive = false
     serving = false
     kick()
   }
@@ -424,7 +476,9 @@ final class PageTranslator: ObservableObject {
     guard let root else { return }
     host?.view.removeFromSuperview()
     host?.removeFromParent()
-    let controller = UIHostingController(rootView: PageTranslatorHost(translator: self))
+    hostGeneration += 1
+    let controller = UIHostingController(
+      rootView: PageTranslatorHost(translator: self, generation: hostGeneration))
     controller.view.backgroundColor = .clear
     controller.view.isUserInteractionEnabled = false
     controller.view.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -434,7 +488,7 @@ final class PageTranslator: ObservableObject {
     host = controller
   }
 
-  enum TranslatorError: Error { case noWindow, timedOut }
+  enum TranslatorError: Error { case noWindow, timedOut, notStarted, hostGone }
 }
 
 /// Resumes a continuation once: the translation or the timeout, whichever
@@ -459,6 +513,7 @@ private final class OnceReply<Value> {
 @available(iOS 18.0, *)
 private struct PageTranslatorHost: View {
   @ObservedObject var translator: PageTranslator
+  let generation: Int
 
   var body: some View {
     Color.clear
@@ -466,6 +521,7 @@ private struct PageTranslatorHost: View {
       .translationTask(translator.configuration) { session in
         await translator.serve(session)
       }
+      .onDisappear { translator.hostDisappeared(generation) }
   }
 }
 #endif

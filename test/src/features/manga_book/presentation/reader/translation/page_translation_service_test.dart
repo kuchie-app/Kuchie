@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart';
@@ -155,6 +156,19 @@ void main() {
     service.resetFailures();
     final result = await service.translate(_request('ja2'));
     expect(result!.bubbles, hasLength(2));
+  });
+
+  test('a page that could not reach the translator may ask again', () async {
+    channel.translateError = PlatformException(code: 'translate_retry');
+    await expectLater(
+      service.translate(_request('ja')),
+      throwsA(isA<PlatformException>()),
+    );
+
+    channel.translateError = null;
+    final result = await service.translate(_request('ja2'));
+    expect(result!.bubbles, hasLength(2));
+    expect(channel.translated, hasLength(2));
   });
 
   test('results are kept on disk for later visits', () async {
