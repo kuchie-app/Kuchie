@@ -128,7 +128,7 @@ git tag v1.0.0 && git push origin v1.0.0
 
 - **Mihon APK extensions** run in an embedded JVM, not on Android. Kuchie was tested against 80 public stores and 211 random extensions, with Suwayomi-Server as a reference: every failure left is one the extension, its site or its store has elsewhere too (dead sites, corrupt APKs, extensions built for Mihon forks). See the [compatibility report](docs/extension-compatibility.md).
 - Some extensions apply a changed setting only after Kuchie restarts, as in Mihon.
-- Apple Translation needs iOS 18 and does not run in the iOS Simulator. On iOS 15 to 17, translate pages with Google Cloud or AI Translate.
+- Apple Translation needs iOS 18 and does not run in the iOS Simulator. On earlier iOS versions, translate pages with Google Cloud or AI Translate.
 - Android and web launch projects can be added to the shared Flutter source later; the checked-in target is iOS.
 
 ## Contributing
