@@ -247,12 +247,21 @@ class MoreScreen extends ConsumerWidget {
                       context.l10n.extensions,
                       () => const BrowseSettingsRoute().push(context),
                     ),
-                  ] else
+                  ] else ...[
                     routeRow(
                       FluentIcons.tag_24_regular,
                       context.l10n.categories,
                       () => const EditCategoriesRoute().push(context),
                     ),
+                    // An iPad, or an iPhone without glass, has no other way
+                    // to pause or disconnect.
+                    if (supportsLocalCollection)
+                      routeRow(
+                        FluentIcons.cloud_sync_24_regular,
+                        context.l10n.sync,
+                        () => openSyncSettings(context),
+                      ),
+                  ],
                   routeRow(
                     FluentIcons.arrow_counterclockwise_24_regular,
                     context.l10n.backup,

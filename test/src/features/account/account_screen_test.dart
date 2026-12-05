@@ -1,4 +1,5 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -176,6 +177,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('More without glass opens Kuchie Sync only on iOS '
+        '(${platform.name})', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      await pump(tester, more: true);
+      expect(
+        find.text('Sync'),
+        platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
+      );
+      debugDefaultTargetPlatformOverride = null;
+    });
   }
 
   testWidgets('permissions display and sign-out confirmation', (tester) async {
