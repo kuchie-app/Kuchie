@@ -2,6 +2,17 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.3.1] - 2026-12-05
+
+Fixes for 2.3.0: going back from More, the incognito banner on iPhones with a Dynamic Island, and the progress of Update all.
+
+### Fixed
+- More → Downloads opens a page with a back button to More, instead of the Downloads tab with no way back.
+- General → Customize tabs goes back to General again, not straight to More.
+- The incognito banner on an iPhone with a Dynamic Island sits below the island instead of under it.
+- **Update all** shows its progress until the end: each extension says Queued, Updating or Updated, the button counts "Updating 2/5", and it stays shown after switching tabs. If one fails, the others still update.
+- The refresh button in Extension stores and pulling down in Extensions ask every store again, so a new version shows without restarting Kuchie.
+
 ## [2.3.0] - 2026-12-05
 
 A new reader toolbar and reader settings, an iPhone layout for reading on its side, tabs on top for iPad, suggestions after the last chapter, and a safer first sync. The extension runtime uses less memory, for 2 GB devices.
