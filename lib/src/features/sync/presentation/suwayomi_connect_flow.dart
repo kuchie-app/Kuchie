@@ -666,7 +666,8 @@ class ConnectReport extends StatelessWidget {
   }
 }
 
-/// Asks before a first sync that takes series out of a library.
+/// Asks before a first sync that takes series out of a library or replaces
+/// reading progress.
 Future<bool> _confirmRemoval(
   BuildContext context,
   ConnectChoice choice,
@@ -701,12 +702,21 @@ Future<bool> _confirmRemoval(
       ),
     ),
   };
-  if (count == 0) return true;
+  final progress = _progressNote(context, choice, a);
+  if (count == 0 && progress == null) return true;
   return await showAppDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: Text(title),
-          content: Text(body),
+          title: Text(
+            count > 0
+                ? title
+                : localText(
+                    context,
+                    'Replace reading progress?',
+                    'Ganti progres baca?',
+                  ),
+          ),
+          content: Text([if (count > 0) body, ?progress].join(' ')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
@@ -717,7 +727,11 @@ Future<bool> _confirmRemoval(
                 foregroundColor: Theme.of(dialog).colorScheme.error,
               ),
               onPressed: () => Navigator.pop(dialog, true),
-              child: Text(localText(dialog, 'Remove', 'Hapus')),
+              child: Text(
+                count > 0
+                    ? localText(dialog, 'Remove', 'Hapus')
+                    : localText(dialog, 'Replace', 'Ganti'),
+              ),
             ),
           ],
         ),
@@ -802,6 +816,35 @@ String _choiceTitle(BuildContext context, ConnectChoice choice) =>
     };
 
 String _choiceNote(
+  BuildContext context,
+  ConnectChoice choice,
+  ConnectAnalysis a,
+) => [
+  _libraryNote(context, choice, a),
+  ?_progressNote(context, choice, a),
+].join(' ');
+
+/// Whose reading progress is lost, or null when none is.
+String? _progressNote(
+  BuildContext context,
+  ConnectChoice choice,
+  ConnectAnalysis a,
+) => switch (choice) {
+  ConnectChoice.useServer when a.matched > 0 => localText(
+    context,
+    "The server's reading progress replaces this iPhone's.",
+    'Progres baca di iPhone diganti dengan progres di server.',
+  ),
+  // The server can also have progress for a series outside its library.
+  ConnectChoice.useLocal when a.matched + a.sendable > 0 => localText(
+    context,
+    "This iPhone's reading progress replaces the server's.",
+    'Progres baca di server diganti dengan progres di iPhone.',
+  ),
+  _ => null,
+};
+
+String _libraryNote(
   BuildContext context,
   ConnectChoice choice,
   ConnectAnalysis a,
@@ -1112,11 +1155,16 @@ class ConnectProgress extends ConsumerWidget {
     final mirror = ref.watch(serverMirrorProvider);
     // What the server holds now: the count read before connecting stays 0
     // for an empty server while this iPhone's library is being sent.
-    final shared = ref.watch(syncLibrarySizesProvider).value?.server ?? 0;
-    final serverSeries = math.max(analysis.remoteCount, shared);
+    final shared = ref.watch(syncLibrarySizesProvider).value?.server;
     return ValueListenableBuilder<MirrorProgress>(
       valueListenable: mirror.progress,
       builder: (context, progress, _) {
+        // Until the first sync ends only part of the library is counted.
+        // After it, the server can have fewer series than before.
+        final serverSeries =
+            shared != null && progress.library == MirrorStep.done
+            ? shared
+            : math.max(analysis.remoteCount, shared ?? 0);
         SyncStepState state(MirrorStep step) => switch (step) {
           MirrorStep.waiting => SyncStepState.waiting,
           MirrorStep.running => SyncStepState.running,

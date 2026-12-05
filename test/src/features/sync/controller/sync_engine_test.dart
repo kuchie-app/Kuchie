@@ -607,6 +607,32 @@ void main() {
       expect(server.mangas.values.every((manga) => manga.inLibrary), isTrue);
     });
 
+    test('merge keeps a series removed here before connecting', () async {
+      await addLocal('/a');
+      await addLocal('/b');
+      await catalog.setInLibrary(
+        seriesId: _seriesId('/b'),
+        title: 'Local /b',
+        inLibrary: false,
+      );
+      server.addManga('/a');
+      server.addManga('/b').inLibraryAt = DateTime.utc(2020);
+      await engine().sync();
+      expect(server.mangas.values.every((manga) => manga.inLibrary), isTrue);
+      expect(await libraryHere(), {_seriesId('/a'), _seriesId('/b')});
+    });
+
+    test('an empty server library keeps its reading progress', () async {
+      await addLocal('/a');
+      final a = server.addManga('/a', inLibrary: false);
+      server.addChapter(a, '/a/1');
+      server.chapter('/a/1').state = const ChapterState(read: true);
+      await engine().sync();
+      expect(a.inLibrary, isTrue);
+      expect(server.chapter('/a/1').state.read, isTrue);
+      expect((await stateHere('/a', '/a/1'))?.read, isTrue);
+    });
+
     test('use the server library: the iPhone follows the server', () async {
       await store.setConnectChoice(ConnectChoice.useServer);
       await addLocal('/a');
