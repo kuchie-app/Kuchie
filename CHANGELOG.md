@@ -4,9 +4,13 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-05
+
+Translate pages: the text of manga, manhwa, manhua and comics is written over the page in your language, on the device with Apple Translation, or with your own key for Google Cloud or an AI service.
+
 ### Reader
 - **Translate pages**: Settings → Reader → Translation reads the text on each page and writes it over the page in your language, for manga, manhwa, manhua, webtoons and comics in any language. It runs on the device with Apple's Vision and Translation; nothing leaves the iPhone. Pages already in your language stay as they are. Long press a page → Show original shows that page's original text (both pages of a spread), and the Translation button's Show original does it for every page.
-- Apple Translation needs iOS 18 or later. On iOS 16 and 17 pages can still be translated with AI Translate; without it the option is shown but switched off, with the iOS version it needs.
+- Apple Translation needs iOS 18 or later. On iOS 16 and 17 pages can still be translated with Google Cloud or AI Translate; without it the option is shown but switched off, with the iOS version it needs.
 - **More → Translation**, right under Reader, and a **Translation** button on the reader's bottom toolbar: switch it on or off, pick the languages, or show the original for a moment.
 - **Translate from** detects each page's language, or can be set to one language when detection gets a series wrong. **Translate to** follows the app language or any language you pick.
 - **AI Translate**: Settings → Reader → Translation → Translator can use an AI service with your own API key instead of Apple Translation. It works with any service that speaks the OpenAI chat format: Google Gemini, OpenAI (ChatGPT), Anthropic (Claude), DeepSeek, OpenRouter, Groq, Mistral and xAI are ready to pick, and **Other** takes any address (Ollama, LM Studio and more). Paste the key, pick a model from the service's own list, add your wishes (keep honorifics, a casual tone) and press **Test** to see a sample before saving. Each page goes out as one request with the page before it as context, so names and sentences that run across pages stay consistent. Only the text read from the page is sent, straight from the device to the service you chose; never the images. The key stays in the device's keychain. A free plan's "too many requests" is waited out; when a page still fails, its retry button says why (key refused, quota used up, model not found).
