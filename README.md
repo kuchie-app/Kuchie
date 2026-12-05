@@ -16,6 +16,7 @@
 </p>
 
 ---
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d2df2f42-8966-4d7b-a0a3-b2f3d2be9670" />
 
 Kuchie keeps your library, history and downloads on your iPhone. Import CBZ/ZIP archives and image folders from Files, add Kuchie extension repositories, or add any [Mihon extension store](docs/local-extensions.md#mihon-extension-stores).
 
