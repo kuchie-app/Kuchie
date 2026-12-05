@@ -21,11 +21,19 @@ void main() {
     PageTranslationCapabilities capabilities, {
     bool enabled = false,
     bool ai = false,
+    DateTime? freeUntil,
+    String? googleKey,
+    String? keySource,
   }) async {
     FlutterSecureStorage.setMockInitialValues({
       if (ai) 'ai_translate_api_key': 'abc',
+      'google_cloud_api_key': ?googleKey,
     });
     SharedPreferences.setMockInitialValues({
+      if (keySource != null) ...{
+        DBKeys.googleCloudKeySource.name: keySource,
+        DBKeys.pageTranslationEngine.name: 'google',
+      },
       if (enabled) DBKeys.pageTranslation.name: true,
       if (ai) ...{
         DBKeys.pageTranslationEngine.name: 'ai',
@@ -40,6 +48,7 @@ void main() {
           (ref) async => capabilities,
         ),
         pageTranslationTargetProvider.overrideWithValue('en'),
+        kuchieFreeTranslationProvider.overrideWithBuild((ref, _) => freeUntil),
       ],
     );
     addTearDown(container.dispose);
@@ -204,6 +213,102 @@ void main() {
     );
     // AI Translate is not set up, so it is not used.
     expect(container.read(pageTranslationAiProvider), isNull);
+  });
+
+  testWidgets('free from Kuchie needs no key and becomes the translator', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = await pump(
+      tester,
+      PageTranslationCapabilities.none,
+      enabled: true,
+      freeUntil: DateTime(2099, 3, 1),
+    );
+    expect(find.textContaining('Free until'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('translation-google')));
+    await tester.pumpAndSettle();
+    // A first setup starts on free: no key asked for.
+    expect(find.byKey(const ValueKey('google-api-key')), findsNothing);
+    expect(find.text('Needs your own key'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('google-save')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(googleCloudKeySourceProvider), 'free');
+    expect(container.read(pageTranslationGoogleProvider)?.free, isTrue);
+    expect(container.read(pageTranslationActiveProvider), isTrue);
+    expect(await container.read(googleCloudApiKeyProvider.future), isNull);
+    expect(find.textContaining('Free from Kuchie until'), findsOneWidget);
+  });
+
+  testWidgets('Translation LLM on free switches to your own key', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = await pump(
+      tester,
+      PageTranslationCapabilities.none,
+      enabled: true,
+      freeUntil: DateTime(2099, 3, 1),
+    );
+    await tester.tap(find.byKey(const ValueKey('translation-google')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('google-translator-llm')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('google-api-key')), findsOneWidget);
+    expect(find.byKey(const ValueKey('google-project')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('google-api-key')), 'k');
+    await tester.enterText(find.byKey(const ValueKey('google-project')), 'p');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('google-save')));
+    await tester.pumpAndSettle();
+    expect(container.read(googleCloudKeySourceProvider), 'own');
+    expect(container.read(pageTranslationGoogleProvider)?.free, isFalse);
+  });
+
+  testWidgets('someone with a key keeps it when free starts', (tester) async {
+    final container = await pump(
+      tester,
+      PageTranslationCapabilities.none,
+      freeUntil: DateTime(2099, 3, 1),
+      googleKey: 'k',
+      keySource: 'own',
+    );
+    await container.read(googleCloudApiKeyProvider.future);
+    expect(container.read(googleCloudConfigProvider)?.apiKey, 'k');
+  });
+
+  testWidgets('after the free period a saved key takes over', (tester) async {
+    final container = await pump(
+      tester,
+      PageTranslationCapabilities.none,
+      googleKey: 'k',
+      keySource: 'free',
+    );
+    await container.read(googleCloudApiKeyProvider.future);
+    final config = container.read(googleCloudConfigProvider);
+    expect(config?.free, isFalse);
+    expect(config?.apiKey, 'k');
+  });
+
+  testWidgets('after the free period without a key it says to add one', (
+    tester,
+  ) async {
+    final container = await pump(
+      tester,
+      PageTranslationCapabilities.none,
+      keySource: 'free',
+    );
+    await tester.pump();
+    expect(container.read(googleCloudConfigProvider), isNull);
+    expect(
+      find.text('Free translation has ended. Add your own key.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('iOS 16 and 17: AI Translate makes translation possible', (

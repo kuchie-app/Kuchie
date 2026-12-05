@@ -181,6 +181,12 @@ enum AiTranslateFailure {
 
   /// No connection, or the service failed.
   service,
+
+  /// Kuchie's free translation is used up for today.
+  freeLimit,
+
+  /// Kuchie's free translation has ended.
+  freeEnded,
 }
 
 class AiTranslateException implements Exception {
@@ -324,6 +330,13 @@ Future<http.Response> sendWithLimitRetries(
     final status = response.statusCode;
     if (status >= 200 && status < 300) return response;
     final detail = _errorMessage(response);
+    // Kuchie's free translation: waiting would not help.
+    switch (response.headers['x-kuchie-free']) {
+      case 'limit':
+        throw AiTranslateException(AiTranslateFailure.freeLimit, detail);
+      case 'ended':
+        throw AiTranslateException(AiTranslateFailure.freeEnded, detail);
+    }
     if (status == 429 && attempt < retries) {
       await wait(_retryAfter(response));
       continue;

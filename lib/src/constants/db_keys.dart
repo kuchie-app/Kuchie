@@ -119,6 +119,13 @@ enum DBKeys<T> {
   // Translate), and the Google Cloud project Translation LLM runs in.
   googleCloudTranslator(null),
   googleCloudProject(null),
+  // Google Cloud with 'free' (Kuchie's free translation while it runs) or
+  // 'own' (the person's key, also when unset).
+  googleCloudKeySource(null),
+  // The last day of Kuchie's free translation, as its server last said
+  // ('' when it has ended), and this device's random id for its limits.
+  kuchieFreeUntil(null),
+  kuchieFreeDevice(null),
   // AI Translate's connection; the API key lives in the keychain.
   aiTranslateProvider(null),
   aiTranslateBaseUrl(null),
