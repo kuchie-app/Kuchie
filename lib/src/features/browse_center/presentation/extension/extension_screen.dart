@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,7 +84,7 @@ class ExtensionScreen extends HookConsumerWidget {
 
     refresh() => ref.read(extensionActionsProvider).refreshList();
 
-    final updatingAll = useState(false);
+    final bulkUpdate = ref.watch(extensionBulkUpdateProgressProvider);
 
     useEffect(() {
       // Effect bodies run during build; invalidating a provider there throws.
@@ -168,19 +170,26 @@ class ExtensionScreen extends HookConsumerWidget {
               extensions: update,
               desktop: desktop,
               headerTrailing: TextButton(
-                onPressed: updatingAll.value
+                onPressed: bulkUpdate.running
                     ? null
-                    : () async {
-                        updatingAll.value = true;
-                        await AppUtils.guard(
-                          () => ref.read(extensionActionsProvider).updateAll([
-                            for (final e in [...?update]) e.pkgName,
-                          ]),
-                          ref.read(toastProvider),
+                    : () {
+                        final toast = ref.read(toastProvider);
+                        final actions = ref.read(extensionActionsProvider);
+                        unawaited(
+                          AppUtils.guard(
+                            () => actions.updateAll([
+                              for (final e in [...?update]) e.pkgName,
+                            ]),
+                            toast,
+                          ),
                         );
-                        if (context.mounted) updatingAll.value = false;
                       },
-                child: Text(context.l10n.updateAll),
+                child: Text(
+                  bulkUpdate.running
+                      ? '${context.l10n.updating} '
+                            '${bulkUpdate.position}/${bulkUpdate.total}'
+                      : context.l10n.updateAll,
+                ),
               ),
             ),
           if (installed.isNotBlank)

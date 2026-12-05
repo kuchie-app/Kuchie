@@ -122,6 +122,9 @@ abstract class Routes {
 
   static const history = 'history';
 
+  /// Downloads under More, which keeps back to More.
+  static const moreDownloads = 'downloads';
+
   static const extensionRoute = '/extension';
   static const migrate = '/migrate';
   static const source = '/source';
@@ -374,6 +377,7 @@ GoRouter routerConfig(Ref ref) {
               path: Routes.more,
               routes: [
                 TypedGoRoute<HistoryRoute>(path: Routes.history),
+                TypedGoRoute<MoreDownloadsRoute>(path: Routes.moreDownloads),
                 TypedShellRoute<SettingsWindowShellRoute>(
                   routes: [
                     TypedGoRoute<AboutRoute>(path: Routes.about),

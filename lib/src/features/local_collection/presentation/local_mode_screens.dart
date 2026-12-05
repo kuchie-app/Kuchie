@@ -146,11 +146,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       _moreRow(
         FluentIcons.arrow_download_24_regular,
         context.l10n.downloads,
-        () => detailNavigator(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => const LocalDownloadsScreen(standalone: true),
-          ),
-        ),
+        () => const MoreDownloadsRoute().push<void>(context),
       ),
       const SizedBox(height: 16),
       _moreRow(

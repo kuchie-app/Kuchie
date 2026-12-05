@@ -12,13 +12,17 @@ import '../../features/settings/presentation/incognito/incognito_mode.dart';
 import '../../utils/extensions/custom_extensions.dart';
 
 class IncognitoBanner extends ConsumerWidget {
-  const IncognitoBanner({super.key});
+  const IncognitoBanner({super.key, this.insetTop = false});
+
+  /// True when the banner is the top of the screen: its colour then runs up
+  /// behind the status bar and its text sits below the Dynamic Island.
+  final bool insetTop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(incognitoModeProvider)) return const SizedBox.shrink();
     final scheme = context.theme.colorScheme;
-    return Material(
+    final banner = Material(
       color: scheme.secondaryContainer,
       child: InkWell(
         onTap: () => ref.read(incognitoModeProvider.notifier).set(false),
@@ -45,5 +49,11 @@ class IncognitoBanner extends ConsumerWidget {
         ),
       ),
     );
+    return insetTop
+        ? ColoredBox(
+            color: scheme.secondaryContainer,
+            child: SafeArea(bottom: false, child: banner),
+          )
+        : banner;
   }
 }

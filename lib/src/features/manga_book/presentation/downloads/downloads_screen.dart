@@ -19,6 +19,7 @@ import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_collection/presentation/local_ui.dart';
@@ -294,23 +295,35 @@ class DownloadsScreen extends HookConsumerWidget {
         ),
       ],
     );
+    final PreferredSizeWidget? barBottom = !desktop && persistentBox
+        ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)
+        : null;
     final scaffold = Scaffold(
       appBar: topBar
           ? null
-          : AppBar(
-              title: desktop
-                  ? Align(
-                      alignment: Alignment.centerLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 720),
-                        child: search,
-                      ),
-                    )
-                  : ApplePageTitle(context.l10n.downloads),
-              bottom: !desktop && persistentBox
-                  ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)
-                  : null,
-              actions: actions,
+          : PreferredSize(
+              preferredSize: Size.fromHeight(
+                (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight) +
+                    (barBottom?.preferredSize.height ?? 0),
+              ),
+              // Opened from More it has a back button; as a tab it has none.
+              child: detailNavigationBar(
+                context,
+                (leading) => AppBar(
+                  leading: leading,
+                  title: desktop
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 720),
+                            child: search,
+                          ),
+                        )
+                      : ApplePageTitle(context.l10n.downloads),
+                  bottom: barBottom,
+                  actions: actions,
+                ),
+              ),
             ),
       body: body,
     );

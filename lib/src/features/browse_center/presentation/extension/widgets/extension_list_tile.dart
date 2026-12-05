@@ -19,6 +19,7 @@ import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
@@ -53,7 +54,13 @@ class ExtensionListTile extends HookConsumerWidget {
         url: extension.iconUrl,
         outerSize: const Size.square(48),
         innerSize: const Size.square(24),
-        isLoading: runningAction.value != null,
+        isLoading:
+            runningAction.value != null ||
+            ref.watch(
+              extensionBulkUpdateProgressProvider.select(
+                (bulk) => bulk.current == extension.pkgName,
+              ),
+            ),
       ),
       trailing: ExtensionListTileTailing(
         extension: extension,
@@ -62,6 +69,20 @@ class ExtensionListTile extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// What Update all is doing with [pkgName], or null when it is not in the run.
+String? bulkUpdateLabel(
+  BuildContext context,
+  ExtensionBulkUpdate bulk,
+  String pkgName,
+) {
+  if (bulk.current == pkgName) return context.l10n.updating;
+  if (bulk.waiting.contains(pkgName)) return context.l10n.queued;
+  if (bulk.done.contains(pkgName)) {
+    return localText(context, 'Updated', 'Diperbarui');
+  }
+  return null;
 }
 
 class ExtensionListTileTailing extends StatelessWidget {
@@ -115,7 +136,12 @@ class ExtensionListTileTailing extends StatelessWidget {
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,
     );
-    final running = runningAction.value;
+    // Update all names this row's state while it runs: queued, updating or
+    // updated. The row's own buttons wait for it.
+    final bulk = ref.watch(extensionBulkUpdateProgressProvider);
+    final running =
+        runningAction.value ??
+        bulkUpdateLabel(context, bulk, extension.pkgName);
     final desktop = context.usesDesktopShell;
     if (extension.isObsolete.ifNull()) {
       final button = OutlinedButton(

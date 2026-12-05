@@ -17,6 +17,7 @@ import '../../../../manga_book/presentation/manga_details/widgets/chapter_contex
     show menuAnchorForPoint;
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
+import '../controller/extension_actions.dart';
 import 'extension_context_menu.dart';
 import 'extension_info_dialog.dart';
 import 'extension_list_tile.dart';
@@ -57,7 +58,13 @@ class ExtensionCard extends HookConsumerWidget {
                     url: extension.iconUrl,
                     outerSize: const Size.square(48),
                     innerSize: const Size.square(24),
-                    isLoading: runningAction.value != null,
+                    isLoading:
+                        runningAction.value != null ||
+                        ref.watch(
+                          extensionBulkUpdateProgressProvider.select(
+                            (bulk) => bulk.current == extension.pkgName,
+                          ),
+                        ),
                   ),
                 ),
                 const SizedBox(width: 12),

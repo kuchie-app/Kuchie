@@ -4,9 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gql/ast.dart';
-import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/account/data/account_providers.dart';
 import 'package:kuchie/src/features/auth/data/auth_credentials_store.dart';
@@ -72,28 +72,72 @@ void main() {
   }
 
   test(
-    'update-all sends every id in the update group in one mutation',
+    'update-all updates one extension at a time and keeps going after a failure',
     () async {
-      final sentNames = <String>[];
-      final sentVariables = <Map<String, dynamic>>[];
-      final repository = ExtensionRepository(
-        GraphQLClient(
-          link: _UpdateAllLink(sentNames, sentVariables),
-          cache: GraphQLCache(),
-        ),
-        permissions: legacyAccountPermissions,
+      final repository = _GatedExtensionRepository()..failing.add('b');
+      repository.autoOpen = true;
+      await expectLater(
+        repository.updateAllExtensions(const ['a', 'b', 'c']),
+        throwsA('b failed'),
       );
-      await repository.updateAllExtensions(const [
-        'com.example.a',
-        'com.example.b',
+      expect(repository.calls, ['update a', 'update b', 'update c']);
+    },
+  );
+
+  test(
+    'update-all shows which extension is updating and which wait, to the end',
+    () async {
+      final repository = _GatedExtensionRepository();
+      final progress = ProviderContainer(
+        overrides: [
+          settledAccountAccessProvider.overrideWithValue(legacyAccountAccess),
+          authCredentialsStoreProvider.overrideWith(ActionTestCredentials.new),
+          extensionRepositoryProvider.overrideWithValue(repository),
+          sourceRepositoryProvider.overrideWithValue(sources),
+          sharedPreferencesProvider.overrideWithValue(
+            await SharedPreferences.getInstance(),
+          ),
+        ],
+      );
+      addTearDown(progress.dispose);
+      final states = <ExtensionBulkUpdate>[];
+      progress.listen(
+        extensionBulkUpdateProgressProvider,
+        (_, next) => states.add(next),
+      );
+      await progress.read(authCredentialsStoreProvider.future);
+
+      final run = progress.read(extensionActionsProvider).updateAll(const [
+        'a',
+        'b',
       ]);
-      expect(sentNames, ['UpdateExtensions']);
-      expect(sentVariables, [
-        {
-          'ids': ['com.example.a', 'com.example.b'],
-          'update': true,
-        },
-      ]);
+      await pumpEventQueue();
+      var bulk = progress.read(extensionBulkUpdateProgressProvider);
+      expect(bulk.current, 'a');
+      expect(bulk.waiting, ['b']);
+      expect((bulk.position, bulk.total), (1, 2));
+
+      // A second Update all while one runs does nothing.
+      await progress.read(extensionActionsProvider).updateAll(const ['c']);
+      expect(repository.calls, ['update a']);
+
+      repository.open('a');
+      await pumpEventQueue();
+      bulk = progress.read(extensionBulkUpdateProgressProvider);
+      expect(bulk.current, 'b');
+      expect(bulk.waiting, isEmpty);
+      expect(bulk.done, {'a'});
+      expect((bulk.position, bulk.total), (2, 2));
+
+      repository.open('b');
+      await run;
+      expect(repository.calls, ['update a', 'update b']);
+      expect(progress.read(extensionBulkUpdateProgressProvider).running, false);
+      expect(
+        states.where((state) => state.done.length == 2),
+        isNotEmpty,
+        reason: 'both rows say Updated before the list reloads',
+      );
     },
   );
 
@@ -115,33 +159,20 @@ void main() {
   });
 }
 
-class _UpdateAllLink extends Link {
-  _UpdateAllLink(this.names, this.variables);
+/// Holds each update until the test opens it, so the progress in between can
+/// be checked.
+class _GatedExtensionRepository extends FakeExtensionRepository {
+  final Map<String, Completer<void>> _gates = {};
+  final Set<String> failing = {};
+  bool autoOpen = false;
 
-  final List<String> names;
-  final List<Map<String, dynamic>> variables;
+  void open(String pkgName) => _gates[pkgName]!.complete();
 
   @override
-  Stream<Response> request(Request request, [NextLink? forward]) async* {
-    names.add(
-      request.operation.document.definitions
-          .whereType<OperationDefinitionNode>()
-          .single
-          .name!
-          .value,
-    );
-    variables.add(Map<String, dynamic>.from(request.variables));
-    yield Response(
-      response: {},
-      data: {
-        '__typename': 'Mutation',
-        'updateExtensions': {
-          '__typename': 'UpdateExtensionsPayload',
-          'clientMutationId': null,
-          'extensions': [],
-        },
-      },
-    );
+  Future<void> updateExtension(String pkgName) async {
+    calls.add('update $pkgName');
+    if (!autoOpen) await (_gates[pkgName] = Completer<void>()).future;
+    if (failing.contains(pkgName)) throw '$pkgName failed';
   }
 }
 

@@ -509,18 +509,25 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
   }
 
   @override
-  Future<void> updateAllExtensions(List<String> ids) async {
+  Future<void> updateAllExtensions(
+    List<String> ids, {
+    void Function(String id)? onStart,
+    void Function(String id)? onDone,
+  }) async {
     final sources = (await _servicesOf(_ref)).sources;
     final newest = _newestPackages(await sources.repositories());
     for (final id in ids) {
       final package = newest[id];
-      if (package == null) continue;
-      try {
-        // One needing trust is left for its own Update.
-        await _install(sources, package, ask: false);
-      } on Exception {
-        // The others still update.
+      onStart?.call(id);
+      if (package != null) {
+        try {
+          // One needing trust is left for its own Update.
+          await _install(sources, package, ask: false);
+        } on Exception {
+          // The others still update.
+        }
       }
+      onDone?.call(id);
     }
   }
 

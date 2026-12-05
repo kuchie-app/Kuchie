@@ -49,8 +49,41 @@ class ExtensionActions {
   Future<void> update(String pkgName) =>
       _refreshAfter((_) => _repository.updateExtension(pkgName));
 
-  Future<void> updateAll(List<String> pkgNames) =>
-      _refreshAfter((_) => _repository.updateAllExtensions(pkgNames));
+  /// Updates [pkgNames] one by one. [extensionBulkUpdateProgressProvider] says
+  /// which is updating and which wait, so every row shows its progress until
+  /// the end, also after leaving the tab and coming back.
+  Future<void> updateAll(List<String> pkgNames) async {
+    final progress = _ref.read(extensionBulkUpdateProgressProvider.notifier);
+    if (pkgNames.isEmpty ||
+        _ref.read(extensionBulkUpdateProgressProvider).running) {
+      return;
+    }
+    progress.begin(pkgNames);
+    Object? failure;
+    StackTrace? failureTrace;
+    try {
+      await _refreshAfter((current) async {
+        try {
+          await _repository.updateAllExtensions(
+            pkgNames,
+            onStart: (id) {
+              if (current()) progress.start(id);
+            },
+            onDone: (id) {
+              if (current()) progress.finish(id);
+            },
+          );
+        } catch (error, trace) {
+          // The ones that did update still leave the Update group.
+          failure = error;
+          failureTrace = trace;
+        }
+      });
+    } finally {
+      if (_ref.mounted) progress.clear();
+    }
+    if (failure != null) Error.throwWithStackTrace(failure!, failureTrace!);
+  }
 
   Future<void> uninstall(String pkgName) =>
       _refreshAfter((_) => _repository.uninstallExtension(pkgName));
@@ -99,6 +132,54 @@ class ExtensionActions {
     _ref.invalidate(sourceListProvider);
     return refreshList();
   }
+}
+
+/// Update all while it runs: the extensions waiting, the one updating now and
+/// those done. It lives outside the screen so a tab switch keeps it.
+@immutable
+class ExtensionBulkUpdate {
+  const ExtensionBulkUpdate({
+    this.waiting = const [],
+    this.current,
+    this.done = const {},
+  });
+
+  final List<String> waiting;
+  final String? current;
+  final Set<String> done;
+
+  bool get running => current != null || waiting.isNotEmpty;
+
+  int get total => waiting.length + done.length + (current == null ? 0 : 1);
+
+  /// 1-based number of the extension being updated now, for "2/5".
+  int get position => done.length < total ? done.length + 1 : total;
+}
+
+@Riverpod(keepAlive: true)
+class ExtensionBulkUpdateProgress extends _$ExtensionBulkUpdateProgress {
+  @override
+  ExtensionBulkUpdate build() => const ExtensionBulkUpdate();
+
+  void begin(List<String> ids) =>
+      state = ExtensionBulkUpdate(waiting: List.unmodifiable(ids));
+
+  void start(String id) => state = ExtensionBulkUpdate(
+    waiting: [
+      for (final waiting in state.waiting)
+        if (waiting != id) waiting,
+    ],
+    current: id,
+    done: state.done,
+  );
+
+  void finish(String id) => state = ExtensionBulkUpdate(
+    waiting: state.waiting,
+    current: state.current == id ? null : state.current,
+    done: {...state.done, id},
+  );
+
+  void clear() => state = const ExtensionBulkUpdate();
 }
 
 // Keep alive across awaited button actions so their refresh can still run.
