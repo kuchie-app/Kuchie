@@ -166,6 +166,46 @@ void main() {
     expect(find.text('Edit'), findsOneWidget);
   });
 
+  testWidgets('Google Cloud with Translation LLM needs the project ID', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = await pump(
+      tester,
+      PageTranslationCapabilities.none,
+      enabled: true,
+    );
+    await tester.tap(find.byKey(const ValueKey('translation-google')));
+    await tester.pumpAndSettle();
+    FilledButton save() =>
+        tester.widget(find.byKey(const ValueKey('google-save')));
+    await tester.enterText(find.byKey(const ValueKey('google-api-key')), 'k');
+    expect(find.byKey(const ValueKey('google-project')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('google-translator-llm')));
+    await tester.pump();
+    // The project is asked for, and Save waits for it.
+    expect(find.byKey(const ValueKey('google-project')), findsOneWidget);
+    expect(save().onPressed, isNull);
+    await tester.enterText(
+      find.byKey(const ValueKey('google-project')),
+      'kuchie-123',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('google-save')));
+    await tester.pumpAndSettle();
+
+    expect(container.read(googleCloudTranslatorChoiceProvider), 'llm');
+    expect(container.read(googleCloudProjectProvider), 'kuchie-123');
+    expect(
+      container.read(pageTranslationGoogleProvider)?.llmModel,
+      contains('projects/kuchie-123/'),
+    );
+    // AI Translate is not set up, so it is not used.
+    expect(container.read(pageTranslationAiProvider), isNull);
+  });
+
   testWidgets('iOS 16 and 17: AI Translate makes translation possible', (
     tester,
   ) async {

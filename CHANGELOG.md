@@ -4,6 +4,10 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Reader
+- **Google Cloud → Translate with**: pick Standard (Cloud Translation, line by line), **Translation LLM** or **AI Translate**. Translation LLM gets a page's lines as one text, so each line is translated knowing the others and reads more naturally; it uses the same API key through Cloud Translation Basic and needs the Google Cloud project's ID. When the project cannot run it, pages keep being translated with Standard and **Test** says why. Translation LLM costs about $10 per million characters sent and $10 per million returned.
+- **AI Translate** under Google Cloud: Cloud Vision reads the page and the AI service set up under AI Translate translates it, with the page before as context. Also on devices that cannot read pages themselves.
+
 ## [2.4.0] - 2026-12-05
 
 Translate pages: the text of manga, manhwa, manhua and comics is written over the page in your language, on the device with Apple Translation, or with your own key for Google Cloud or an AI service.

@@ -111,8 +111,14 @@ enum DBKeys<T> {
   pageTranslation(false),
   pageTranslationTarget(null),
   pageTranslationSource(null),
-  // Which translator: 'apple' (Apple Translation) or 'ai' (AI Translate).
+  // Which translator: 'apple' (Apple Translation), 'google' (Google Cloud)
+  // or 'ai' (AI Translate).
   pageTranslationEngine(null),
+  // What translates after Google Cloud Vision reads: 'nmt' (Cloud
+  // Translation, the default), 'llm' (Translation LLM) or 'ai' (AI
+  // Translate), and the Google Cloud project Translation LLM runs in.
+  googleCloudTranslator(null),
+  googleCloudProject(null),
   // AI Translate's connection; the API key lives in the keychain.
   aiTranslateProvider(null),
   aiTranslateBaseUrl(null),

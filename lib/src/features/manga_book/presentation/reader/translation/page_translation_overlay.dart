@@ -111,7 +111,7 @@ class _TranslatedPage extends HookConsumerWidget {
     final source = ref.watch(pageTranslationSourceProvider);
     final ai = ref.watch(pageTranslationAiProvider);
     final google = ref.watch(pageTranslationGoogleProvider);
-    final engineTag = google?.cacheTag ?? ai?.cacheTag;
+    final engineTag = PageTranslationRequest.tagFor(google: google, ai: ai);
     final series = seriesLanguage(PageTranslationScope.languageOf(context));
     final service = ref.watch(pageTranslationServiceProvider);
     // A rebuilt page may bring a new provider for the same image; the

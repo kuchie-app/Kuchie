@@ -13,6 +13,8 @@ import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../constants/db_keys.dart';
+import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../auth/data/secure_credentials_provider.dart';
 import 'ai_translate.dart';
 import 'page_translation_text.dart';
@@ -20,15 +22,33 @@ import 'page_translation_text.dart';
 part 'google_cloud_translate.g.dart';
 
 /// Google Cloud with the person's own API key: Cloud Vision reads the page,
-/// Cloud Translation (Basic, v2) translates its bubbles. The key is sent in
-/// a header, never in an address.
+/// Cloud Translation (Basic, v2) translates its bubbles, with Google's
+/// Translation LLM when [project] is set. The key is sent in a header,
+/// never in an address.
 class GoogleCloudConfig {
-  const GoogleCloudConfig({required this.apiKey});
+  const GoogleCloudConfig({required this.apiKey, this.project});
 
   final String apiKey;
 
+  /// The Google Cloud project that runs Translation LLM; null translates
+  /// with the standard model.
+  final String? project;
+
+  /// Translation LLM's full name, which Cloud Translation Basic takes as its
+  /// model with an API key; null for the standard model.
+  String? get llmModel {
+    final id = project?.trim();
+    if (id == null || id.isEmpty) return null;
+    return 'projects/$id/locations/$googleCloudLlmLocation/models/general/'
+        'translation-llm';
+  }
+
+  /// The same key with the standard model.
+  GoogleCloudConfig get standard => GoogleCloudConfig(apiKey: apiKey);
+
   /// Names the translations this engine makes, for the cache. Never the key.
-  String get cacheTag => 'gcloud|vision1|translate2';
+  String get cacheTag =>
+      llmModel == null ? 'gcloud|vision1|translate2' : 'gcloud|vision1|llm1';
 
   Map<String, String> get headers => {
     'Content-Type': 'application/json; charset=utf-8',
@@ -40,6 +60,9 @@ class GoogleCloudConfig {
 
 /// Kuchie's bundle id, for keys restricted to it in Google Cloud.
 const googleCloudBundleId = 'app.kuchie.reader';
+
+/// Where Translation LLM runs.
+const googleCloudLlmLocation = 'us-central1';
 
 final _visionUrl = Uri.parse(
   'https://vision.googleapis.com/v1/images:annotate',
@@ -284,6 +307,69 @@ class GoogleCloudTranslator {
     required GoogleCloudConfig config,
     required String? source,
     required String target,
+    bool fallBack = true,
+  }) async {
+    // Translation LLM reads a page's lines as one text, so each line is
+    // translated knowing the others (who speaks, what came before).
+    if (config.llmModel != null &&
+        texts.length > 1 &&
+        texts.every((t) => !t.contains('\n') && t.trim().isNotEmpty)) {
+      try {
+        final page = await _translate(
+          [texts.join('\n')],
+          config: config,
+          source: source,
+          target: target,
+        );
+        final lines = page.single
+            .split('\n')
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty)
+            .toList();
+        if (lines.length == texts.length) return lines;
+        // Lines merged or split: each on its own instead.
+      } on AiTranslateException catch (error) {
+        if (!fallBack || !_modelRefused(error)) rethrow;
+        return _translate(
+          texts,
+          config: config.standard,
+          source: source,
+          target: target,
+        );
+      }
+    }
+    try {
+      return await _translate(
+        texts,
+        config: config,
+        source: source,
+        target: target,
+      );
+    } on AiTranslateException catch (error) {
+      // Translation LLM unavailable for this project: pages keep being
+      // translated with the standard model. The setup's Test says why.
+      if (config.llmModel == null || !fallBack || !_modelRefused(error)) {
+        rethrow;
+      }
+      return _translate(
+        texts,
+        config: config.standard,
+        source: source,
+        target: target,
+      );
+    }
+  }
+
+  /// A refusal of the model or project, not of the key or the quota.
+  static bool _modelRefused(AiTranslateException error) =>
+      error.failure == AiTranslateFailure.notFound ||
+      error.failure == AiTranslateFailure.service;
+
+  Future<List<String>> _translate(
+    List<String> texts, {
+    required GoogleCloudConfig config,
+    required String? source,
+    required String target,
   }) async {
     final out = <String>[];
     for (var start = 0; start < texts.length; start += _textsPerRequest) {
@@ -296,6 +382,7 @@ class GoogleCloudTranslator {
         'target': googleCloudLanguage(target),
         if (source != null) 'source': googleCloudLanguage(source),
         'format': 'text',
+        'model': ?config.llmModel,
       });
       http.Response response;
       try {
@@ -313,7 +400,7 @@ class GoogleCloudTranslator {
             !(detail.contains('language') || detail.contains('invalid'))) {
           rethrow;
         }
-        return translate(texts, config: config, source: null, target: target);
+        return _translate(texts, config: config, source: null, target: target);
       }
       final json = _json(response);
       final data = json is Map ? json['data'] : null;
@@ -334,10 +421,13 @@ class GoogleCloudTranslator {
 
   /// Checks that the key reaches both services: Vision reads a blank image
   /// (one unit of its free monthly quota) and Translation [sample].
+  /// With [translate] false only Vision is checked (AI Translate
+  /// translates) and the result is empty.
   Future<List<String>> test({
     required GoogleCloudConfig config,
     required List<String> sample,
     required String target,
+    bool translate = true,
   }) async {
     final blank = img.Image(width: 64, height: 32)
       ..clear(img.ColorRgb8(255, 255, 255));
@@ -364,15 +454,20 @@ class GoogleCloudTranslator {
     } on AiTranslateException catch (error) {
       throw GoogleCloudServiceException('Cloud Vision', error);
     }
+    if (!translate) return const [];
     try {
-      return await translate(
+      return await this.translate(
         sample,
         config: config,
         source: null,
         target: target,
+        fallBack: false,
       );
     } on AiTranslateException catch (error) {
-      throw GoogleCloudServiceException('Cloud Translation', error);
+      throw GoogleCloudServiceException(
+        config.llmModel == null ? 'Cloud Translation' : 'Translation LLM',
+        error,
+      );
     }
   }
 
@@ -542,12 +637,33 @@ class GoogleCloudApiKey extends _$GoogleCloudApiKey {
   }
 }
 
+/// What translates after Cloud Vision reads: 'nmt' (Cloud Translation,
+/// also when unset), 'llm' (Translation LLM) or 'ai' (AI Translate).
+@riverpod
+class GoogleCloudTranslatorChoice extends _$GoogleCloudTranslatorChoice
+    with SharedPreferenceClientMixin<String> {
+  @override
+  String? build() => initialize(DBKeys.googleCloudTranslator);
+}
+
+/// The Google Cloud project Translation LLM runs in.
+@riverpod
+class GoogleCloudProject extends _$GoogleCloudProject
+    with SharedPreferenceClientMixin<String> {
+  @override
+  String? build() => initialize(DBKeys.googleCloudProject);
+}
+
 /// Google Cloud as set up, or null without a key.
 @riverpod
 GoogleCloudConfig? googleCloudConfig(Ref ref) {
   final key = ref.watch(googleCloudApiKeyProvider).value;
   if (key == null || key.isEmpty) return null;
-  return GoogleCloudConfig(apiKey: key);
+  final llm = ref.watch(googleCloudTranslatorChoiceProvider) == 'llm';
+  return GoogleCloudConfig(
+    apiKey: key,
+    project: llm ? ref.watch(googleCloudProjectProvider) : null,
+  );
 }
 
 /// Google Cloud when it is the chosen translator and set up.

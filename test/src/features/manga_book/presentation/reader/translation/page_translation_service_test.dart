@@ -321,6 +321,7 @@ void main() {
   group('Google Cloud', () {
     late List<Uri> calls;
     late List<String> sources;
+    late List<Map<String, dynamic>> aiAsked;
     late List<img.Image> sent;
     late List<String> pageTexts;
     late String pageLocale;
@@ -357,10 +358,36 @@ void main() {
         color: img.ColorRgb8(255, 255, 255),
       );
       await File(pagePath).writeAsBytes(img.encodePng(picture));
+      aiAsked = [];
       googleService = PageTranslationService(
         channel: channel,
         cacheDirectory: () async => null,
         retryDelay: Duration.zero,
+        ai: AiTranslator(
+          client: MockClient((request) async {
+            calls.add(request.url);
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final page =
+                jsonDecode((body['messages'] as List).last['content'] as String)
+                    as Map<String, dynamic>;
+            aiAsked.add(page);
+            return http.Response(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {
+                      'content': jsonEncode([
+                        for (final item in page['items'] as List) 'ai:$item',
+                      ]),
+                    },
+                  },
+                ],
+              }),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        ),
         google: GoogleCloudTranslator(
           client: MockClient((request) async {
             calls.add(request.url);
@@ -437,14 +464,17 @@ void main() {
       );
     });
 
-    PageTranslationRequest request({String target = 'id'}) =>
-        PageTranslationRequest(
-          key: 'https://example.test/cloud',
-          filePath: pagePath,
-          target: target,
-          seriesLanguage: null,
-          google: google,
-        );
+    PageTranslationRequest request({
+      String target = 'id',
+      AiTranslateConfig? ai,
+    }) => PageTranslationRequest(
+      key: 'https://example.test/cloud',
+      filePath: pagePath,
+      target: target,
+      seriesLanguage: null,
+      google: google,
+      ai: ai,
+    );
 
     test('reads and translates where the device can do neither', () async {
       channel
@@ -492,6 +522,40 @@ void main() {
       expect(sent.first.width, lessThan(1800));
       expect(sent.first.width * 6000 * sent.first.width / 1800, lessThan(8e6));
     });
+
+    test(
+      'Vision reads and AI Translate translates when both are set',
+      () async {
+        channel.ocr = 'none';
+        final result = await googleService.translate(request(ai: _ai));
+        expect(calls.map((u) => u.host), [
+          'vision.googleapis.com',
+          'ai.example.test',
+        ]);
+        expect(aiAsked.single['items'], ['一緒に学校に行こう!', '待って!']);
+        expect(result!.bubbles.map((b) => b.text), [
+          'ai:一緒に学校に行こう!',
+          'ai:待って!',
+        ]);
+        // Kept apart from Google's own translations.
+        expect(
+          googleService.cached(
+            'https://example.test/cloud',
+            'id',
+            engineTag: google.cacheTag,
+          ),
+          isNull,
+        );
+        expect(
+          googleService.cached(
+            'https://example.test/cloud',
+            'id',
+            engineTag: PageTranslationRequest.tagFor(google: google, ai: _ai),
+          ),
+          isNotNull,
+        );
+      },
+    );
 
     test('a line in another script is left for Google to detect', () async {
       channel.ocr = 'none';

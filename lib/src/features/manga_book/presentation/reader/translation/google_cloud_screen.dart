@@ -50,13 +50,28 @@ class GoogleCloudScreen extends HookConsumerWidget {
       return null;
     }, [savedKey]);
     useListenable(key);
+    final savedChoice = ref.watch(googleCloudTranslatorChoiceProvider);
+    final choice = useState(savedChoice ?? 'nmt');
+    final project = useTextEditingController(
+      text: ref.read(googleCloudProjectProvider) ?? '',
+    );
+    useListenable(project);
+    final aiReady = ref.watch(aiTranslateConfigProvider) != null;
     final showKey = useState(false);
     final testing = useState(false);
     final testResult = useState<(bool ok, String text)?>(null);
     final translator = useMemoized(GoogleCloudTranslator.new);
     useEffect(() => translator.close, [translator]);
-    final complete = key.text.trim().isNotEmpty;
-    GoogleCloudConfig config() => GoogleCloudConfig(apiKey: key.text.trim());
+    final llm = choice.value == 'llm';
+    final ai = choice.value == 'ai';
+    final complete =
+        key.text.trim().isNotEmpty &&
+        (!llm || project.text.trim().isNotEmpty) &&
+        (!ai || aiReady);
+    GoogleCloudConfig config() => GoogleCloudConfig(
+      apiKey: key.text.trim(),
+      project: llm ? project.text.trim() : null,
+    );
 
     Future<void> test() async {
       testing.value = true;
@@ -66,12 +81,16 @@ class GoogleCloudScreen extends HookConsumerWidget {
           config: config(),
           sample: _sample,
           target: ref.read(pageTranslationTargetProvider),
+          translate: !ai,
         );
         if (context.mounted) {
           testResult.value = (
             true,
-            'Cloud Vision ✓  Cloud Translation ✓\n'
-                '${_sample.single} → ${lines.join(' ')}',
+            ai
+                ? 'Cloud Vision ✓  AI Translate ✓'
+                : 'Cloud Vision ✓  '
+                      '${llm ? 'Translation LLM' : 'Cloud Translation'} ✓\n'
+                      '${_sample.single} → ${lines.join(' ')}',
           );
         }
       } on GoogleCloudServiceException catch (error) {
@@ -88,6 +107,14 @@ class GoogleCloudScreen extends HookConsumerWidget {
 
     Future<void> save() async {
       await ref.read(googleCloudApiKeyProvider.notifier).save(key.text);
+      ref
+          .read(googleCloudTranslatorChoiceProvider.notifier)
+          .update(choice.value);
+      if (llm) {
+        ref
+            .read(googleCloudProjectProvider.notifier)
+            .update(project.text.trim());
+      }
       ref.read(pageTranslationEngineProvider.notifier).update('google');
       if (context.mounted) unawaited(Navigator.maybePop(context));
     }
@@ -169,6 +196,94 @@ class GoogleCloudScreen extends HookConsumerWidget {
                       ),
                     ],
                   ),
+                ],
+              ),
+              SettingsGroupHeading(
+                label: localText(
+                  context,
+                  'Translate with',
+                  'Terjemahkan dengan',
+                ),
+              ),
+              SettingsGroupCard(
+                children: [
+                  for (final (id, title, subtitle) in [
+                    (
+                      'nmt',
+                      localText(context, 'Standard', 'Standar'),
+                      localText(
+                        context,
+                        'Cloud Translation, line by line',
+                        'Cloud Translation, per baris',
+                      ),
+                    ),
+                    (
+                      'llm',
+                      'Translation LLM',
+                      localText(
+                        context,
+                        'More natural, reads the whole page',
+                        'Lebih natural, membaca satu halaman',
+                      ),
+                    ),
+                    (
+                      'ai',
+                      'AI Translate',
+                      aiReady
+                          ? localText(
+                              context,
+                              'Your AI Translate service',
+                              'Layanan AI Translate milikmu',
+                            )
+                          : localText(
+                              context,
+                              'Set up AI Translate first',
+                              'Atur AI Translate dulu',
+                            ),
+                    ),
+                  ]) ...[
+                    ListTile(
+                      key: ValueKey('google-translator-$id'),
+                      title: Text(title),
+                      subtitle: Text(subtitle),
+                      trailing: Icon(
+                        choice.value == id
+                            ? FluentIcons.checkmark_circle_24_filled
+                            : FluentIcons.circle_24_regular,
+                        color: choice.value == id
+                            ? theme.colorScheme.primary
+                            : null,
+                      ),
+                      onTap: () {
+                        if (id == 'ai' && !aiReady) {
+                          openAiTranslateSetup(context);
+                          return;
+                        }
+                        choice.value = id;
+                        testResult.value = null;
+                      },
+                    ),
+                    if (id == 'llm' && llm)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        child: TextField(
+                          key: const ValueKey('google-project'),
+                          controller: project,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          onChanged: (_) => testResult.value = null,
+                          decoration: InputDecoration(
+                            labelText: localText(
+                              context,
+                              'Project ID',
+                              'ID proyek',
+                            ),
+                            hintText: 'kuchie-123456',
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                  ],
                 ],
               ),
               const SizedBox(height: 16),
@@ -303,16 +418,40 @@ List<(String, String)> googleCloudFaq(BuildContext context) => [
     ),
   ),
   (
+    localText(
+      context,
+      'Standard, Translation LLM or AI Translate?',
+      'Standar, Translation LLM, atau AI Translate?',
+    ),
+    localText(
+      context,
+      'Standard translates each line on its own. Translation LLM gets the '
+          "whole page at once, so lines follow each other and sound natural; "
+          "it needs your project's ID (next to its name in Google Cloud). AI "
+          'Translate uses the service set up under Translator › AI Translate, '
+          'with the page before as context.',
+      'Standar menerjemahkan tiap baris sendiri-sendiri. Translation LLM '
+          'menerima satu halaman sekaligus, jadi antarbaris nyambung dan '
+          'terdengar natural; perlu ID proyekmu (di samping namanya di Google '
+          'Cloud). AI Translate memakai layanan yang diatur di Penerjemah › AI '
+          'Translate, dengan halaman sebelumnya sebagai konteks.',
+    ),
+  ),
+  (
     localText(context, 'Does it cost anything?', 'Apakah berbayar?'),
     localText(
       context,
       'Google bills your project. Each month the first 1,000 images read and '
-          '500,000 characters translated are free; a long strip counts as '
-          'several images. A translated page is kept and never sent again.',
+          '500,000 characters translated with Standard are free; a long strip '
+          'counts as several images. Translation LLM costs about \$10 per '
+          'million characters sent and \$10 per million returned, from your '
+          'credit or bill. A translated page is kept and never sent again.',
       'Google menagih proyekmu. Tiap bulan 1.000 gambar pertama yang dibaca '
-          'dan 500.000 karakter pertama yang diterjemahkan gratis; satu strip '
-          'panjang dihitung beberapa gambar. Halaman yang sudah diterjemahkan '
-          'disimpan dan tidak dikirim lagi.',
+          'dan 500.000 karakter pertama yang diterjemahkan dengan Standar '
+          'gratis; satu strip panjang dihitung beberapa gambar. Translation '
+          'LLM sekitar \$10 per juta karakter dikirim dan \$10 per juta '
+          'karakter diterima, dari kredit atau tagihanmu. Halaman yang sudah '
+          'diterjemahkan disimpan dan tidak dikirim lagi.',
     ),
   ),
 ];
