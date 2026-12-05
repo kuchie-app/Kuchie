@@ -21,6 +21,9 @@ class _FakeChannel extends PageTranslationChannel {
   /// Thrown by the next call only.
   Object? translateErrorOnce;
 
+  /// Like a translator that runs a page's paragraphs into one.
+  bool mergesParagraphs = false;
+
   @override
   Future<PageTranslationCapabilities> capabilities() async =>
       const PageTranslationCapabilities(ocr: 'documents', translate: true);
@@ -43,7 +46,16 @@ class _FakeChannel extends PageTranslationChannel {
       throw error;
     }
     if (translateError case final error?) throw error;
-    return [for (final text in texts) '$target:$text'];
+    // Line by line, like a real translator keeps paragraphs.
+    return [
+      for (final text in texts)
+        mergesParagraphs
+            ? '$target:${text.replaceAll('\n', ' ')}'
+            : text
+                  .split('\n')
+                  .map((l) => l.isEmpty ? l : '$target:$l')
+                  .join('\n'),
+    ];
   }
 }
 
@@ -107,7 +119,8 @@ void main() {
     expect(channel.translated, hasLength(1));
     final (source, target, texts) = channel.translated.single;
     expect((source, target), ('ja', 'en'));
-    expect(texts, ['なんでここにいるの？', 'お前を待っていたんだ']);
+    // The whole page in one text, a paragraph per bubble: read in context.
+    expect(texts, ['なんでここにいるの？\n\nお前を待っていたんだ']);
     expect(result!.size, const Size(700, 1000));
     expect(result.bubbles.map((b) => b.text), [
       'en:なんでここにいるの？',
@@ -115,6 +128,18 @@ void main() {
     ]);
     // A bubble of several short columns is about square: drawn as is.
     expect(result.bubbles.first.vertical, isFalse);
+  });
+
+  test('a page that does not come back a paragraph per bubble is translated '
+      'bubble by bubble', () async {
+    channel.mergesParagraphs = true;
+    final result = await service.translate(_request('ja'));
+    expect(channel.translated, hasLength(2));
+    expect(channel.translated.last.$3, ['なんでここにいるの？', 'お前を待っていたんだ']);
+    expect(result!.bubbles.map((b) => b.text), [
+      'en:なんでここにいるの？',
+      'en:お前を待っていたんだ',
+    ]);
   });
 
   test('leaves a page already in the target language', () async {
@@ -211,6 +236,22 @@ void main() {
     final result = await later.translate(_request('ja'));
     expect(result!.bubbles.first.text, 'en:なんでここにいるの？');
     expect(channel.recognized, ['ja']);
+  });
+
+  test('a spread shows its originals together and goes back together', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final pages = container.read(pageTranslationOriginalPagesProvider.notifier);
+    Set<String> state() => container.read(pageTranslationOriginalPagesProvider);
+    container.listen(pageTranslationOriginalPagesProvider, (_, _) {});
+
+    pages.toggle(['a']);
+    expect(state(), {'a'});
+    // Half of the spread already shows its original: show both.
+    pages.toggle(['a', 'b']);
+    expect(state(), {'a', 'b'});
+    pages.toggle(['a', 'b']);
+    expect(state(), isEmpty);
   });
 
   group('overlay', () {
@@ -318,6 +359,38 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump();
       }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+    });
+
+    testWidgets('a long-pressed page shows its original, the others do not', (
+      tester,
+    ) async {
+      final scope = container();
+      await tester.pumpWidget(overlay(scope));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+
+      // Another page: this one keeps its translation.
+      scope.read(pageTranslationOriginalPagesProvider.notifier).toggle([
+        'https://example.test/other',
+      ]);
+      await tester.pump();
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+
+      // This page.
+      scope.read(pageTranslationOriginalPagesProvider.notifier).toggle([
+        'https://example.test/ja',
+      ]);
+      await tester.pump();
+      expect(find.text('en:なんでここにいるの？'), findsNothing);
+
+      // And back.
+      scope.read(pageTranslationOriginalPagesProvider.notifier).toggle([
+        'https://example.test/ja',
+      ]);
+      await tester.pump();
       expect(find.text('en:なんでここにいるの？'), findsOneWidget);
     });
 

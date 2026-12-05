@@ -422,8 +422,10 @@ class _PageTranslationSheet extends ConsumerWidget {
               subtitle: Text(
                 localText(
                   context,
-                  'Hides the translations until you turn this off.',
-                  'Menyembunyikan terjemahan sampai ini dimatikan.',
+                  'Hides the translations on every page until you turn '
+                      'this off. Long press a page for that page only.',
+                  'Menyembunyikan terjemahan di semua halaman sampai ini '
+                      'dimatikan. Tahan halaman untuk halaman itu saja.',
                 ),
               ),
               value: showingOriginal,

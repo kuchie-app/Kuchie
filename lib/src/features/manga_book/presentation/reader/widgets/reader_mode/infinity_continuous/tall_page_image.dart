@@ -215,6 +215,7 @@ class TallPageImage extends HookWidget {
   const TallPageImage({
     super.key,
     required this.cacheKey,
+    this.pageUrl,
     required this.probe,
     required this.limit,
     required this.crossAxisExtent,
@@ -226,6 +227,9 @@ class TallPageImage extends HookWidget {
   });
 
   final String cacheKey;
+
+  /// The page's address in its chapter, for its translation.
+  final String? pageUrl;
   final Future<({String path, Size size})> Function() probe;
   final int limit;
   final double crossAxisExtent;
@@ -293,6 +297,7 @@ class TallPageImage extends HookWidget {
           opacity: ready.value ? 1 : 0,
           child: PageTranslationOverlay(
             imageUrl: cacheKey,
+            pageUrl: pageUrl,
             filePath: source.path,
             fit: BoxFit.fill,
             child: column,

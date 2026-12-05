@@ -68,12 +68,30 @@ bool pageTranslationActive(Ref ref) {
   return capabilities?.available ?? false;
 }
 
-/// "Show original" in the reader: hides the translations for this reading
-/// session without turning the setting off.
+/// "Show original" in the reader's translation sheet: hides the
+/// translations of every page for this reading session without turning the
+/// setting off.
 @riverpod
 class PageTranslationShowOriginal extends _$PageTranslationShowOriginal {
   @override
   bool build() => false;
 
   void toggle() => state = !state;
+}
+
+/// Pages whose original the person asked to see from the page's long-press
+/// menu, by the page's address. Only those pages; for this reading session.
+@riverpod
+class PageTranslationOriginalPages extends _$PageTranslationOriginalPages {
+  @override
+  Set<String> build() => const {};
+
+  void toggle(Iterable<String> pages) {
+    final next = {...state};
+    final showing = pages.every(next.contains);
+    for (final page in pages) {
+      showing ? next.remove(page) : next.add(page);
+    }
+    state = next;
+  }
 }

@@ -1240,6 +1240,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         page = TallPageImage(
           key: ValueKey(cacheKey),
           cacheKey: cacheKey,
+          pageUrl: loc.imageUrl,
           probe: () => probePage(loc.imageUrl),
           limit: textureLimit,
           crossAxisExtent: crossAxisExtent,

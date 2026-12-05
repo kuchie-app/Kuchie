@@ -44,6 +44,7 @@ class PageTranslationOverlay extends HookConsumerWidget {
   const PageTranslationOverlay({
     super.key,
     required this.imageUrl,
+    this.pageUrl,
     this.imageProvider,
     this.filePath,
     required this.fit,
@@ -52,6 +53,10 @@ class PageTranslationOverlay extends HookConsumerWidget {
   });
 
   final String imageUrl;
+
+  /// The page's address in its chapter's page list, when [imageUrl] is
+  /// another key for it: what the page's long-press menu knows it by.
+  final String? pageUrl;
   final ImageProvider? imageProvider;
 
   /// For a page drawn in strips: its image file, read in place of
@@ -102,7 +107,13 @@ class PageTranslationOverlay extends HookConsumerWidget {
           ? service.cached(imageUrl, target, source: source)
           : null,
     );
-    final showOriginal = ref.watch(pageTranslationShowOriginalProvider);
+    final showOriginal =
+        ref.watch(pageTranslationShowOriginalProvider) ||
+        ref.watch(
+          pageTranslationOriginalPagesProvider.select(
+            (pages) => pages.contains(pageUrl ?? imageUrl),
+          ),
+        );
     final translation = snapshot.data;
     final failed =
         translation == null &&

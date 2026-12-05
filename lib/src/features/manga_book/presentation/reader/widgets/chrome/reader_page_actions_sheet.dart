@@ -300,7 +300,17 @@ Future<void> showReaderImageActionsSheet({
       }
 
       if (ref.read(pageTranslationActiveProvider)) {
-        final showingOriginal = ref.read(pageTranslationShowOriginalProvider);
+        // Every page's original is shown from the translation sheet; this
+        // menu shows the original of this page (or spread) only.
+        final allPages = ref.read(pageTranslationShowOriginalProvider);
+        final thesePages = [
+          for (final index in pageActionIndexes) pages[index],
+        ];
+        final showingOriginal =
+            allPages ||
+            thesePages.every(
+              ref.read(pageTranslationOriginalPagesProvider).contains,
+            );
         rows.add([
           _PageAction(
             key: const ValueKey('reader-page-action-translation'),
@@ -311,7 +321,13 @@ Future<void> showReaderImageActionsSheet({
             onTap: () {
               if (!current()) return;
               Navigator.pop(sheetContext);
-              ref.read(pageTranslationShowOriginalProvider.notifier).toggle();
+              if (allPages) {
+                ref.read(pageTranslationShowOriginalProvider.notifier).toggle();
+              } else {
+                ref
+                    .read(pageTranslationOriginalPagesProvider.notifier)
+                    .toggle(thesePages);
+              }
             },
           ),
         ]);

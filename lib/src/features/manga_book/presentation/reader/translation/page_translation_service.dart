@@ -144,7 +144,11 @@ class PageTranslationChannel {
     required String? source,
     required String target,
   }) async {
-    if (qaFakeTranslation) return [for (final text in texts) _qaFake(text)];
+    if (qaFakeTranslation) {
+      return [
+        for (final text in texts) text.split('\n').map(_qaFake).join('\n'),
+      ];
+    }
     final result = await _channel.invokeListMethod<String>('translate', {
       'texts': texts,
       'source': source,
@@ -157,6 +161,7 @@ class PageTranslationChannel {
 /// About 1.3 times as many words as [text], in sentence case, like an
 /// Indonesian translation of English lettering.
 String _qaFake(String text) {
+  if (text.trim().isEmpty) return text;
   const words = [
     'kenapa',
     'kamu',
@@ -395,15 +400,11 @@ class PageTranslationService {
     var attempt = 0;
     while (true) {
       try {
-        translated = await _channel
-            .translate(
-              [for (final b in bubbles) b.text],
-              source: from,
-              target: to,
-            )
-            // The first page of a new language waits for the person to
-            // allow the download.
-            .timeout(const Duration(minutes: 3));
+        translated = await _translateInContext(
+          [for (final b in bubbles) b.text],
+          source: from,
+          target: to,
+        );
         break;
       } on PlatformException catch (error) {
         // The native side could not reach Apple Translation this time (no
@@ -435,6 +436,37 @@ class PageTranslationService {
       ],
     );
     return _store(key, result);
+  }
+
+  /// The page's texts translated together, one paragraph per bubble in
+  /// reading order, so each sentence is read with the ones around it: who
+  /// speaks, what came before. When the translation does not come back as
+  /// one paragraph per bubble, each bubble is translated on its own.
+  Future<List<String>> _translateInContext(
+    List<String> texts, {
+    required String? source,
+    required String target,
+  }) async {
+    // The first page of a new language waits for the person to allow the
+    // download.
+    const wait = Duration(minutes: 3);
+    Future<List<String>> apart() =>
+        _channel.translate(texts, source: source, target: target).timeout(wait);
+    if (texts.length < 2) return apart();
+    final page = texts
+        .map((text) => text.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim())
+        .join('\n\n');
+    final together = await _channel
+        .translate([page], source: source, target: target)
+        .timeout(wait);
+    final paragraphs = together.isEmpty
+        ? const <String>[]
+        : [
+            for (final line in together.first.split('\n'))
+              if (line.trim().isNotEmpty) line.trim(),
+          ];
+    if (paragraphs.length == texts.length) return paragraphs;
+    return apart();
   }
 
   Future<(Uint8List, int, int)?> _pixels(ImageProvider provider) async {
