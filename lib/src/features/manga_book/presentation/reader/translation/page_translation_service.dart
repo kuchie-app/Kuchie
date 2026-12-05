@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'page_translation_bubbles.dart';
 import 'page_translation_text.dart';
 
 part 'page_translation_service.g.dart';
@@ -64,6 +65,13 @@ class PageTranslationChannel {
 
   static const _channel = MethodChannel('kuchie/page_translation');
 
+  /// QA builds only (`--dart-define=KUCHIE_QA_FAKE_TRANSLATION=true`): Apple
+  /// Translation does not run in the Simulator, so a stand-in text of about
+  /// the length of a real translation shows how the boxes are laid out.
+  static const qaFakeTranslation = bool.fromEnvironment(
+    'KUCHIE_QA_FAKE_TRANSLATION',
+  );
+
   Future<PageTranslationCapabilities> capabilities() async {
     if (kIsWeb || !Platform.isIOS) return PageTranslationCapabilities.none;
     try {
@@ -72,7 +80,7 @@ class PageTranslationChannel {
       );
       return PageTranslationCapabilities(
         ocr: map?['ocr'] as String? ?? 'none',
-        translate: map?['translate'] == true,
+        translate: qaFakeTranslation || map?['translate'] == true,
       );
     } on MissingPluginException {
       return PageTranslationCapabilities.none;
@@ -136,6 +144,7 @@ class PageTranslationChannel {
     required String? source,
     required String target,
   }) async {
+    if (qaFakeTranslation) return [for (final text in texts) _qaFake(text)];
     final result = await _channel.invokeListMethod<String>('translate', {
       'texts': texts,
       'source': source,
@@ -143,6 +152,43 @@ class PageTranslationChannel {
     });
     return result ?? texts;
   }
+}
+
+/// About 1.3 times as many words as [text], in sentence case, like an
+/// Indonesian translation of English lettering.
+String _qaFake(String text) {
+  const words = [
+    'kenapa',
+    'kamu',
+    'masih',
+    'di',
+    'sini',
+    'aku',
+    'sudah',
+    'bilang',
+    'jangan',
+    'kembali',
+    'tempat',
+    'ini',
+    'tidak',
+    'aman',
+    'lagi',
+    'tunggu',
+    'siapa',
+    'sebenarnya',
+    'orang',
+    'yang',
+    'tinggal',
+    'menyukai',
+    'asing',
+  ];
+  final count = (text.split(RegExp(r'\s+')).length * 1.3).ceil().clamp(1, 60);
+  final out = [
+    for (var i = 0; i < count; i++)
+      words[(text.length * 7 + i * 5) % words.length],
+  ].join(' ');
+  final end = text.trimRight().endsWith('?') ? '?' : '.';
+  return '${out[0].toUpperCase()}${out.substring(1)}$end';
 }
 
 /// A translated page: its bubbles and the size of the image they were read
@@ -187,6 +233,7 @@ class PageTranslationRequest {
     this.filePath,
     required this.target,
     required this.seriesLanguage,
+    this.source,
   });
 
   /// The page's address; with [target] it names the cached result.
@@ -197,6 +244,9 @@ class PageTranslationRequest {
   final String? filePath;
   final String target;
   final String? seriesLanguage;
+
+  /// The language the person said pages are in; null detects it.
+  final String? source;
   bool cancelled = false;
 }
 
@@ -240,11 +290,11 @@ class PageTranslationService {
   /// Asks again for the language pairs that failed.
   void resetFailures() => _failedPairs.clear();
 
-  PageTranslation? cached(String key, String target) =>
-      _memory[_cacheKey(key, target)];
+  PageTranslation? cached(String key, String target, {String? source}) =>
+      _memory[_cacheKey(key, target, source)];
 
   Future<PageTranslation?> translate(PageTranslationRequest request) {
-    final hit = cached(request.key, request.target);
+    final hit = cached(request.key, request.target, source: request.source);
     if (hit != null) return SynchronousFuture(hit);
     final completer = Completer<PageTranslation?>();
     _queue.add((request, completer));
@@ -274,16 +324,17 @@ class PageTranslationService {
   }
 
   Future<PageTranslation?> _run(PageTranslationRequest request) async {
-    final key = _cacheKey(request.key, request.target);
+    final key = _cacheKey(request.key, request.target, request.source);
     final hit = _memory[key] ?? await _readDisk(key);
     if (hit != null) return _remember(key, hit);
     if (!(await capabilities).available) return null;
 
     final RecognizedPage page;
+    (Uint8List, int, int)? pixels;
     if (request.filePath case final path?) {
       page = await _channel.recognizeFile(path);
     } else if (request.image case final image?) {
-      final pixels = await _pixels(image);
+      pixels = await _pixels(image);
       if (pixels == null || request.cancelled) return null;
       final (rgba, width, height) = pixels;
       page = await _channel.recognize(rgba, width: width, height: height);
@@ -292,19 +343,26 @@ class PageTranslationService {
     }
     final size = page.size;
     if (size.isEmpty) return null;
-    final bubbles = groupBubbles(
+    var bubbles = groupBubbles(
       page.blocks,
       aspect: size.width / size.height,
       paragraphs: page.paragraphs,
     );
+    // The pixels show how far each bubble reaches and its colour.
+    if (pixels case (final rgba, final width, final height)) {
+      bubbles = fitBubblesToPage(bubbles, rgba, width, height);
+    }
+    pixels = null;
     final language = pageLanguage(
       bubbles.map((b) => b.text).join('\n'),
       page.language,
     );
     final target = request.target;
     // The series' language decides when the page's own text is unclear.
-    final source = language ?? request.seriesLanguage;
-    if (bubbles.isEmpty || !needsTranslation(source, target)) {
+    // A language the person chose wins over the guess, but a page already
+    // in the target language is still left alone.
+    final source = request.source ?? language ?? request.seriesLanguage;
+    if (bubbles.isEmpty || !needsTranslation(language ?? source, target)) {
       return _store(key, PageTranslation(size: size, bubbles: const []));
     }
     if (request.cancelled) return null;
@@ -351,11 +409,7 @@ class PageTranslationService {
           if (i < translated.length &&
               translated[i].trim().isNotEmpty &&
               translated[i].trim() != bubbles[i].text.trim())
-            TextBubble(
-              text: translated[i].trim(),
-              rect: bubbles[i].rect,
-              vertical: bubbles[i].vertical,
-            ),
+            bubbles[i].copyWith(text: translated[i].trim()),
       ],
     );
     return _store(key, result);
@@ -426,7 +480,7 @@ class PageTranslationService {
   Future<File?> _file(String key) async {
     final directory = await _cacheDirectory();
     if (directory == null) return null;
-    return File('${directory.path}/page_translations/$key.json');
+    return File('${directory.path}/page_translations_v2/$key.json');
   }
 
   static Future<Directory?> _defaultCacheDirectory() async {
@@ -438,9 +492,9 @@ class PageTranslationService {
   }
 
   /// A stable file name for a page and target language (FNV-1a, 64 bit).
-  static String _cacheKey(String page, String target) {
+  static String _cacheKey(String page, String target, String? source) {
     var hash = 0xcbf29ce484222325;
-    for (final byte in utf8.encode('$target|$page')) {
+    for (final byte in utf8.encode('${source ?? ''}>$target|$page')) {
       hash ^= byte;
       // Wraps at 64 bits on the device.
       hash *= 0x100000001b3;

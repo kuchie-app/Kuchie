@@ -2,6 +2,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../widgets/app_bottom_sheet.dart';
+import '../../../widgets/coming_soon_badge.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -90,30 +91,9 @@ class _MethodRow extends StatelessWidget {
             ? method.kind == SyncMethodKind.suwayomi
                   ? const Icon(FluentIcons.chevron_right_24_regular)
                   : null
-            : _SoonBadge(),
+            : const ComingSoonBadge(),
         onTap: onTap,
         enabled: onTap != null || selected,
-      ),
-    );
-  }
-}
-
-class _SoonBadge extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Text(
-        localText(context, 'Coming soon', 'Segera hadir'),
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w600,
-        ),
       ),
     );
   }

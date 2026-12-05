@@ -23,32 +23,61 @@ class TextBubble {
     required this.text,
     required this.rect,
     required this.vertical,
+    this.area,
+    this.fill,
   });
 
   final String text;
   final Rect rect;
   final bool vertical;
 
+  /// The empty inside of the speech bubble around [rect] (normalized), where
+  /// the translation has room; null when the page was not looked at.
+  final Rect? area;
+
+  /// The bubble's background colour (ARGB), to paint over the original text.
+  final int? fill;
+
+  TextBubble copyWith({String? text, Rect? area, int? fill}) => TextBubble(
+    text: text ?? this.text,
+    rect: rect,
+    vertical: vertical,
+    area: area ?? this.area,
+    fill: fill ?? this.fill,
+  );
+
   Map<String, Object> toJson() => {
     't': text,
-    'r': [rect.left, rect.top, rect.width, rect.height],
+    'r': _rectJson(rect),
     'v': vertical,
+    if (area case final area?) 'a': _rectJson(area),
+    'f': ?fill,
   };
 
-  static TextBubble? fromJson(Object? json) {
-    if (json is! Map) return null;
-    final text = json['t'];
-    final r = json['r'];
-    if (text is! String || r is! List || r.length != 4) return null;
+  static List<double> _rectJson(Rect r) => [r.left, r.top, r.width, r.height];
+
+  static Rect? _rectFrom(Object? r) {
+    if (r is! List || r.length != 4) return null;
     final values = [
       for (final v in r)
         if (v is num) v.toDouble(),
     ];
     if (values.length != 4) return null;
+    return Rect.fromLTWH(values[0], values[1], values[2], values[3]);
+  }
+
+  static TextBubble? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final text = json['t'];
+    final rect = _rectFrom(json['r']);
+    if (text is! String || rect == null) return null;
+    final fill = json['f'];
     return TextBubble(
       text: text,
-      rect: Rect.fromLTWH(values[0], values[1], values[2], values[3]),
+      rect: rect,
       vertical: json['v'] == true,
+      area: _rectFrom(json['a']),
+      fill: fill is int ? fill : null,
     );
   }
 }

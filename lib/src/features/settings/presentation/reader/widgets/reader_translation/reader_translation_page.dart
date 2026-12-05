@@ -11,28 +11,22 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
+import '../../../../../manga_book/presentation/reader/translation/page_translation_options.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_service.dart';
-import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
-import '../../../../../manga_book/presentation/reader/translation/page_translation_text.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
-/// Settings › Reader › Translation.
+/// Settings › Reader › Translation (also More › Translation).
 class ReaderTranslationPage extends ConsumerWidget {
   const ReaderTranslationPage({super.key});
-
-  /// Marks "follow the app language" in the list.
-  static const _followApp = '';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
     final available = capabilities?.available ?? false;
-    final enabled = ref.watch(pageTranslationEnabledProvider) ?? false;
-    final choice = ref.watch(pageTranslationTargetChoiceProvider);
-    final target = ref.watch(pageTranslationTargetProvider);
-    void changed() => ref.read(pageTranslationServiceProvider).resetFailures();
+    final note = context.theme.textTheme.bodySmall?.copyWith(
+      color: context.theme.colorScheme.onSurfaceVariant,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -45,89 +39,39 @@ class ReaderTranslationPage extends ConsumerWidget {
               style: TextStyle(color: context.theme.colorScheme.error),
             ),
           ),
-        SettingsGroupCard(
-          children: [
-            CompactSwitchListTile(
-              controlAffinity: ListTileControlAffinity.trailing,
-              title: Text(
-                localText(context, 'Translate pages', 'Terjemahkan halaman'),
-              ),
-              subtitle: Text(
-                localText(
-                  context,
-                  'Text on manga, manhwa and manhua pages in another language '
-                      'is shown in yours, over the original.',
-                  'Teks di halaman manga, manhwa dan manhua berbahasa lain '
-                      'ditampilkan dalam bahasamu, di atas teks aslinya.',
-                ),
-              ),
-              value: enabled && available,
-              onChanged: available
-                  ? (value) {
-                      ref
-                          .read(pageTranslationEnabledProvider.notifier)
-                          .update(value);
-                      changed();
-                    }
-                  : null,
-            ),
-          ],
-        ),
-        SettingsGroupHeading(
-          label: localText(context, 'Translate to', 'Terjemahkan ke'),
-        ),
-        SettingsGroupCard(
-          children: [
-            RadioGroup<String>(
-              groupValue:
-                  choice != null && translationTargets.containsKey(choice)
-                  ? choice
-                  : _followApp,
-              onChanged: (value) {
-                ref
-                    .read(pageTranslationTargetChoiceProvider.notifier)
-                    .update(
-                      value == null || value == _followApp ? null : value,
-                    );
-                changed();
-              },
-              child: Column(
-                children: [
-                  RadioListTile<String>(
-                    value: _followApp,
-                    title: Text(
-                      localText(context, 'App language', 'Bahasa aplikasi'),
-                    ),
-                    subtitle: choice == null
-                        ? Text(translationTargets[target] ?? target)
-                        : null,
-                  ),
-                  for (final MapEntry(:key, :value)
-                      in translationTargets.entries)
-                    RadioListTile<String>(value: key, title: Text(value)),
-                ],
-              ),
-            ),
-          ],
-        ),
+        const SettingsGroupCard(children: [PageTranslationSwitchTile()]),
+        SettingsGroupHeading(label: localText(context, 'Languages', 'Bahasa')),
+        const SettingsGroupCard(children: [PageTranslationLanguageTiles()]),
         Padding(
-          padding: const EdgeInsets.fromLTRB(28, 16, 16, 0),
+          padding: const EdgeInsets.fromLTRB(28, 8, 16, 0),
           child: Text(
             localText(
               context,
-              'Pages are read and translated on this device with Apple '
-                  'Translation; nothing is sent anywhere. The first time a '
-                  'language is needed, iOS asks to download it. Pages already '
-                  'in your language are left as they are.',
-              'Halaman dibaca dan diterjemahkan di perangkat ini dengan Apple '
-                  'Translation; tidak ada yang dikirim ke mana pun. Saat sebuah '
-                  'bahasa pertama kali dibutuhkan, iOS meminta izin '
-                  'mengunduhnya. Halaman yang sudah berbahasamu dibiarkan apa '
-                  'adanya.',
+              'Pick the language only when detection gets a series wrong. '
+                  'Pages already in your language are left as they are.',
+              'Pilih bahasanya hanya jika deteksi salah mengenali sebuah '
+                  'seri. Halaman yang sudah berbahasamu dibiarkan apa adanya.',
             ),
-            style: context.theme.textTheme.bodySmall?.copyWith(
-              color: context.theme.colorScheme.onSurfaceVariant,
+            style: note,
+          ),
+        ),
+        SettingsGroupHeading(
+          label: localText(context, 'Translator', 'Penerjemah'),
+        ),
+        const SettingsGroupCard(children: [PageTranslationEngineTiles()]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 8, 16, 0),
+          child: Text(
+            localText(
+              context,
+              'Pages are read and translated on this device; nothing is sent '
+                  'anywhere. The first time a language is needed, iOS asks to '
+                  'download it.',
+              'Halaman dibaca dan diterjemahkan di perangkat ini; tidak ada '
+                  'yang dikirim ke mana pun. Saat sebuah bahasa pertama kali '
+                  'dibutuhkan, iOS meminta izin mengunduhnya.',
             ),
+            style: note,
           ),
         ),
       ],

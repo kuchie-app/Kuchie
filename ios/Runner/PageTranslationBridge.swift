@@ -194,11 +194,19 @@ final class PageTranslationBridge {
       height: rect.height * CGFloat(height))
   }
 
+  /// Smallest lettering looked for, as a share of the tile's height. Vision's
+  /// default (1/32) skips whole lines of manga lettering, such as the last
+  /// lines of a speech bubble; 0.02 finds them and is no slower. Smaller
+  /// values start to break lines into fragments.
+  private static let minimumTextHeight: Float = 0.02
+
   /// Boxes stay normalized (bottom-left origin) to the tile.
   @available(iOS 16.0, *)
   private static func recognizeTile(_ image: CGImage) async throws -> [Block] {
     if #available(iOS 26.0, *) {
-      let documents = try await RecognizeDocumentsRequest().perform(on: image)
+      var documentRequest = RecognizeDocumentsRequest()
+      documentRequest.textRecognitionOptions.minimumTextHeightFraction = minimumTextHeight
+      let documents = try await documentRequest.perform(on: image)
       return documents.flatMap { observation in
         observation.document.paragraphs.compactMap { paragraph -> Block? in
           let text = paragraph.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -211,6 +219,7 @@ final class PageTranslationBridge {
       var request = RecognizeTextRequest()
       request.automaticallyDetectsLanguage = true
       request.recognitionLevel = .accurate
+      request.minimumTextHeightFraction = minimumTextHeight
       let observations = try await request.perform(on: image)
       return observations.compactMap { observation -> Block? in
         guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else {
@@ -237,6 +246,7 @@ final class PageTranslationBridge {
       }
       request.recognitionLevel = .accurate
       request.automaticallyDetectsLanguage = true
+      request.minimumTextHeight = minimumTextHeight
       do {
         try VNImageRequestHandler(cgImage: image).perform([request])
       } catch {

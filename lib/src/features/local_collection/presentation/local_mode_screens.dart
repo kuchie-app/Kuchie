@@ -22,6 +22,7 @@ import '../../security/security_settings_screen.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
 import '../../settings/presentation/general/general_screen.dart';
 import '../../settings/presentation/incognito/incognito_mode.dart';
+import '../../settings/presentation/reader/reader_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../sync/controller/sync_controller.dart';
 import '../../sync/presentation/server_downloads_section.dart';
@@ -114,6 +115,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
         context.l10n.reader,
         () => context.push<void>(localReaderSettingsLocation),
       ),
+      if (translationOnThisPlatform) const TranslationSettingsRow(),
       _moreRow(
         FluentIcons.puzzle_piece_24_regular,
         context.l10n.extensions,

@@ -33,6 +33,23 @@ class PageTranslationTargetChoice extends _$PageTranslationTargetChoice
   String? build() => initialize(DBKeys.pageTranslationTarget);
 }
 
+/// The language pages are written in; null detects it on every page.
+@riverpod
+class PageTranslationSourceChoice extends _$PageTranslationSourceChoice
+    with SharedPreferenceClientMixin<String> {
+  @override
+  String? build() => initialize(DBKeys.pageTranslationSource);
+}
+
+/// The chosen source language, or null to detect it.
+@riverpod
+String? pageTranslationSource(Ref ref) {
+  final chosen = ref.watch(pageTranslationSourceChoiceProvider);
+  return chosen != null && translationTargets.containsKey(chosen)
+      ? chosen
+      : null;
+}
+
 /// The language pages are translated to.
 @riverpod
 String pageTranslationTarget(Ref ref) {

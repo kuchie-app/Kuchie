@@ -40,6 +40,7 @@ import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../connection/connection_status.dart';
 import '../incognito/incognito_mode.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
+import '../reader/reader_settings_screen.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -228,6 +229,8 @@ class MoreScreen extends ConsumerWidget {
                       context.l10n.reader,
                       () => const ReaderSettingsRoute().push(context),
                     ),
+                    if (translationOnThisPlatform)
+                      const TranslationSettingsRow(),
                     // iOS: Kuchie's own Sync page (pause, disconnect, what
                     // stays on this iPhone); elsewhere the server's sync.
                     routeRow(
@@ -253,6 +256,8 @@ class MoreScreen extends ConsumerWidget {
                       context.l10n.categories,
                       () => const EditCategoriesRoute().push(context),
                     ),
+                    if (translationOnThisPlatform)
+                      const TranslationSettingsRow(),
                     // An iPad, or an iPhone without glass, has no other way
                     // to pause or disconnect.
                     if (supportsLocalCollection)

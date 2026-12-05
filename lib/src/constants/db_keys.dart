@@ -110,6 +110,7 @@ enum DBKeys<T> {
   // (null follows the app language).
   pageTranslation(false),
   pageTranslationTarget(null),
+  pageTranslationSource(null),
   hideEmptyCategory(false),
   showUpdateProgressBanner(true),
   sidebarExpanded(true),

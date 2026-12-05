@@ -1,0 +1,249 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui';
+
+import 'page_translation_text.dart';
+
+/// Looks at the page around each bubble's text: the colour behind the text
+/// and how far that colour reaches (the inside of the speech bubble or
+/// caption box). Bubbles whose insides turn out to be the same, such as
+/// lines Vision read as separate paragraphs, become one.
+///
+/// [rgba] is the page as drawn, [width] × [height] pixels.
+List<TextBubble> fitBubblesToPage(
+  List<TextBubble> bubbles,
+  Uint8List rgba,
+  int width,
+  int height,
+) {
+  if (bubbles.isEmpty || width <= 0 || height <= 0) return bubbles;
+  if (rgba.length < width * height * 4) return bubbles;
+  final page = _Pixels(rgba, width, height);
+  // Letters of any bubble do not stop another from growing: lines of one
+  // speech bubble are often read as separate paragraphs.
+  final letters = [
+    for (final bubble in bubbles)
+      Rect.fromLTRB(
+        bubble.rect.left * width,
+        bubble.rect.top * height,
+        bubble.rect.right * width,
+        bubble.rect.bottom * height,
+      ).inflate(2),
+  ];
+  final fitted = [
+    for (final bubble in bubbles) _fit(bubble, page, letters) ?? bubble,
+  ];
+  return _mergeSameArea(fitted);
+}
+
+TextBubble? _fit(TextBubble bubble, _Pixels page, List<Rect> letters) {
+  final w = page.width.toDouble(), h = page.height.toDouble();
+  final text = Rect.fromLTRB(
+    (bubble.rect.left * w).floorToDouble(),
+    (bubble.rect.top * h).floorToDouble(),
+    (bubble.rect.right * w).ceilToDouble(),
+    (bubble.rect.bottom * h).ceilToDouble(),
+  ).intersect(Rect.fromLTWH(0, 0, w, h));
+  if (text.width < 2 || text.height < 2) return null;
+
+  final step = math.max(2.0, math.min(w, h) * 0.006);
+  final pageRect = Rect.fromLTWH(0, 0, w, h);
+  // Vision's box can sit tight on the letters: start a little outside it,
+  // where there is more paper than ink.
+  final start = text.inflate(step * 1.5).intersect(pageRect);
+  // The paper's colour shows best just around the letters.
+  final ring = math.max(3.0, math.min(text.width, text.height) * 0.35);
+  final background = page.dominantColor(
+    text.inflate(ring).intersect(pageRect),
+    skip: text,
+  );
+  if (background == null) return null;
+
+  // Grow one step per side in turn while the new strip is all background:
+  // stops at the bubble's outline, or at once on art and screentone.
+  final reach = math.max(text.width, text.height) * 1.2;
+  var area = start;
+  final open = [true, true, true, true]; // left, top, right, bottom
+  while (open.contains(true)) {
+    for (var side = 0; side < 4; side++) {
+      if (!open[side]) continue;
+      final strip = switch (side) {
+        0 => Rect.fromLTRB(area.left - step, area.top, area.left, area.bottom),
+        1 => Rect.fromLTRB(area.left, area.top - step, area.right, area.top),
+        2 => Rect.fromLTRB(
+          area.right,
+          area.top,
+          area.right + step,
+          area.bottom,
+        ),
+        _ => Rect.fromLTRB(
+          area.left,
+          area.bottom,
+          area.right,
+          area.bottom + step,
+        ),
+      };
+      final grown = area.expandToInclude(strip);
+      final tooFar =
+          strip.left < 0 ||
+          strip.top < 0 ||
+          strip.right > w ||
+          strip.bottom > h ||
+          grown.width - text.width > reach * 2 ||
+          grown.height - text.height > reach * 2;
+      if (tooFar || !page.isAll(strip, background, skip: letters)) {
+        open[side] = false;
+      } else {
+        area = grown;
+      }
+    }
+  }
+  // Keep clear of the outline's anti-aliasing.
+  final inset = math.min(step, math.min(area.width, area.height) * 0.04);
+  final inside = area.deflate(inset);
+  final usable = inside.width >= text.width && inside.height >= text.height
+      ? inside
+      : text;
+  return bubble.copyWith(
+    area: Rect.fromLTRB(
+      usable.left / w,
+      usable.top / h,
+      usable.right / w,
+      usable.bottom / h,
+    ),
+    fill: background,
+  );
+}
+
+/// Joins bubbles that grew into the same space: one speech bubble whose
+/// lines were read apart.
+List<TextBubble> _mergeSameArea(List<TextBubble> bubbles) {
+  final result = <TextBubble>[];
+  for (final bubble in bubbles) {
+    final area = bubble.area;
+    final index = area == null
+        ? -1
+        : result.indexWhere((other) {
+            final otherArea = other.area;
+            if (otherArea == null || other.vertical != bubble.vertical) {
+              return false;
+            }
+            final overlap = area.intersect(otherArea);
+            if (overlap.width <= 0 || overlap.height <= 0) return false;
+            final smaller = math.min(
+              area.width * area.height,
+              otherArea.width * otherArea.height,
+            );
+            return overlap.width * overlap.height >= smaller * 0.5;
+          });
+    if (index < 0) {
+      result.add(bubble);
+      continue;
+    }
+    final other = result[index];
+    final first = _readsFirst(other, bubble) ? other : bubble;
+    final second = identical(first, other) ? bubble : other;
+    final cjk = isCjk(first.text) && !_hasLatin(first.text);
+    result[index] = TextBubble(
+      text: '${first.text}${cjk ? '' : ' '}${second.text}',
+      rect: first.rect.expandToInclude(second.rect),
+      vertical: bubble.vertical,
+      area: other.area!.expandToInclude(area!),
+      fill: other.fill,
+    );
+  }
+  return result;
+}
+
+bool _readsFirst(TextBubble a, TextBubble b) => a.vertical
+    ? a.rect.center.dx >= b.rect.center.dx
+    : a.rect.center.dy <= b.rect.center.dy;
+
+final _latin = RegExp('[A-Za-z]');
+bool _hasLatin(String text) => _latin.hasMatch(text);
+
+class _Pixels {
+  _Pixels(this.rgba, this.width, this.height);
+
+  final Uint8List rgba;
+  final int width;
+  final int height;
+
+  /// Pixels further apart than this (per channel) are different colours.
+  static const _tolerance = 40;
+
+  int _at(int x, int y) => (y * width + x) * 4;
+
+  /// The most common colour in [rect] (text strokes cover far less than
+  /// the paper around them), or null when nothing stands out.
+  int? dominantColor(Rect rect, {Rect? skip}) {
+    final counts = <int, int>{};
+    final sums = <int, List<int>>{};
+    final stride = _stride(rect);
+    for (var y = rect.top.toInt(); y < rect.bottom.toInt(); y += stride) {
+      for (var x = rect.left.toInt(); x < rect.right.toInt(); x += stride) {
+        if (skip != null && skip.contains(Offset(x + 0.5, y + 0.5))) continue;
+        final i = _at(x, y);
+        final r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+        final bin = (r >> 5) << 6 | (g >> 5) << 3 | (b >> 5);
+        counts[bin] = (counts[bin] ?? 0) + 1;
+        final sum = sums[bin] ??= [0, 0, 0];
+        sum[0] += r;
+        sum[1] += g;
+        sum[2] += b;
+      }
+    }
+    if (counts.isEmpty) return null;
+    final total = counts.values.reduce((a, b) => a + b);
+    final best = counts.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    if (best.value < total * 0.35) return null;
+    final sum = sums[best.key]!;
+    final n = best.value;
+    return 0xFF000000 |
+        (sum[0] ~/ n) << 16 |
+        (sum[1] ~/ n) << 8 |
+        (sum[2] ~/ n);
+  }
+
+  /// Whether nearly every pixel of [rect] is [color].
+  bool isAll(Rect rect, int color, {List<Rect> skip = const []}) {
+    final near = [
+      for (final r in skip)
+        if (r.overlaps(rect)) r,
+    ];
+    final r0 = (color >> 16) & 0xFF, g0 = (color >> 8) & 0xFF;
+    final b0 = color & 0xFF;
+    final stride = _stride(rect);
+    var seen = 0, off = 0;
+    final left = math.max(0, rect.left.floor());
+    final top = math.max(0, rect.top.floor());
+    final right = math.min(width, rect.right.ceil());
+    final bottom = math.min(height, rect.bottom.ceil());
+    for (var y = top; y < bottom; y += stride) {
+      for (var x = left; x < right; x += stride) {
+        if (near.isNotEmpty &&
+            near.any((r) => r.contains(Offset(x + 0.5, y + 0.5)))) {
+          continue;
+        }
+        final i = _at(x, y);
+        seen++;
+        if ((rgba[i] - r0).abs() > _tolerance ||
+            (rgba[i + 1] - g0).abs() > _tolerance ||
+            (rgba[i + 2] - b0).abs() > _tolerance) {
+          off++;
+        }
+      }
+    }
+    return off <= seen * 0.02;
+  }
+
+  /// Every pixel for small areas, fewer for large ones.
+  static int _stride(Rect rect) =>
+      math.max(1, math.sqrt(rect.width * rect.height / 40000).floor());
+}

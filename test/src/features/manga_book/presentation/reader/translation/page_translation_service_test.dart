@@ -234,6 +234,7 @@ void main() {
           pageTranslationServiceProvider.overrideWithValue(service),
           pageTranslationActiveProvider.overrideWithValue(active),
           pageTranslationTargetProvider.overrideWithValue('en'),
+          pageTranslationSourceProvider.overrideWithValue(null),
         ],
       );
       addTearDown(container.dispose);
@@ -344,10 +345,10 @@ void main() {
         'Why are you here? I have been waiting for you all day long.',
         box,
       );
-      expect(short, 24);
+      expect(short, 22);
       expect(long, lessThan(short));
-      expect(long, greaterThanOrEqualTo(6));
-      expect(fitFontSize('anything', Size.zero), 6);
+      expect(long, greaterThanOrEqualTo(9));
+      expect(fitFontSize('anything', Size.zero), 9);
     });
   });
 }

@@ -14,6 +14,52 @@ const _next = ReaderToolbarButton.nextChapter;
 const _standard = ReaderToolbarLayout.standard;
 
 void main() {
+  test(
+    'Classic gets a Translate button only where pages can be translated',
+    () {
+      const translate = ReaderToolbarButton.translation;
+      for (final floating in [true, false]) {
+        final without = classicReaderToolbar(
+          floating: floating,
+          paged: false,
+          doublePages: false,
+        );
+        expect(without.contains(translate), isFalse);
+        final with_ = classicReaderToolbar(
+          floating: floating,
+          paged: false,
+          doublePages: false,
+          translation: true,
+        );
+        expect(with_.contains(translate), isTrue);
+        // Nothing it had is pushed out.
+        expect(
+          with_.buttons.values.toSet(),
+          containsAll(without.buttons.values),
+        );
+      }
+      // The glass toolbar keeps its shape: Translate sits next to Settings.
+      final glass = classicReaderToolbar(
+        floating: true,
+        paged: false,
+        doublePages: false,
+        translation: true,
+      );
+      expect(glass.buttons[4], translate);
+      expect(glass.seekBar, _standard.seekBar);
+      // Offset pages keeps its place on the full-width bar.
+      final double = classicReaderToolbar(
+        floating: false,
+        paged: true,
+        doublePages: true,
+        translation: true,
+      );
+      expect(double.buttons[10], ReaderToolbarButton.offsetPages);
+      expect(translate.availableWith(translation: false), isFalse);
+      expect(_bookmark.availableWith(translation: false), isTrue);
+    },
+  );
+
   test('a saved toolbar comes back, also an empty one', () {
     final layout = _standard.remove(_settings).placeSeekBar(0, 3);
     expect(ReaderToolbarLayout.fromNames(layout.names), layout);

@@ -29,6 +29,7 @@ import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../../../settings/presentation/reader/reader_settings_screen.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
@@ -45,6 +46,9 @@ import '../../../manga_details/controller/manga_details_controller.dart';
 import '../../../manga_details/controller/scanlator_dedup.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
+import '../../translation/page_translation_options.dart';
+import '../../translation/page_translation_service.dart';
+import '../../translation/page_translation_settings.dart';
 import '../../utils/reader_mode_kind.dart';
 import '../brand_page_seekbar.dart';
 import '../reader_mode/infinity_continuous/measure_size.dart';
@@ -310,6 +314,19 @@ class ReaderBottomControls extends ConsumerWidget {
               ),
             ),
           );
+        case ReaderToolbarButton.translation:
+          return action(
+            button,
+            active:
+                ref.watch(pageTranslationActiveProvider) &&
+                !ref.watch(pageTranslationShowOriginalProvider),
+            onPressed: () => showPageTranslationSheet(
+              context,
+              onAllSettings: () => const ReaderSettingsRoute(
+                section: ReaderSettingsSection.translation,
+              ).push(context),
+            ),
+          );
         case ReaderToolbarButton.webView:
           final (:link, :serverWebView) = watchReaderChapterLink(
             ref,
@@ -352,6 +369,9 @@ class ReaderBottomControls extends ConsumerWidget {
       }
     }
 
+    final translation =
+        ref.watch(pageTranslationCapabilitiesProvider).value?.available ??
+        false;
     final style =
         ref.watch(readerToolbarStyleKeyProvider) ??
         DBKeys.readerToolbarStyle.initial;
@@ -361,10 +381,17 @@ class ReaderBottomControls extends ConsumerWidget {
         floating: floating,
         paged: paged,
         doublePages: doublePages,
+        translation: translation,
       ),
       ReaderToolbarStyle.compact => ReaderToolbarLayout.compact,
     };
     var buttons = layout.buttons;
+    if (!translation &&
+        buttons.containsValue(ReaderToolbarButton.translation)) {
+      // A Custom toolbar carried over to a device that cannot translate.
+      buttons = {...buttons}
+        ..removeWhere((_, b) => b == ReaderToolbarButton.translation);
+    }
     bool besideSeekBar(int slot) =>
         layout.rowHasSeekBar(ReaderToolbarLayout.rowOf(slot));
     if (!useBottomSeekBar) {

@@ -133,7 +133,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
           for (final page in ReaderSettingsSection.values)
             // Page translation runs on Apple's on-device frameworks.
             if (page != ReaderSettingsSection.translation ||
-                (!kIsWeb && Platform.isIOS))
+                translationOnThisPlatform)
               SettingsGroupRow(
                 icon: page.icon,
                 title: page.title(context),
@@ -763,6 +763,27 @@ class ReaderSettingsScreen extends ConsumerWidget {
 }
 
 /// Off, on (with the language) or "Needs iOS 18" on older iPhones.
+/// Page translation uses Apple's Vision and Translation: iPhone and iPad.
+bool get translationOnThisPlatform => !kIsWeb && Platform.isIOS;
+
+/// More › Translation, right under Reader in Server and Local mode alike:
+/// an important setting, not one to dig for.
+class TranslationSettingsRow extends ConsumerWidget {
+  const TranslationSettingsRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingsGroupRow(
+    key: const ValueKey('more-translation'),
+    icon: ReaderSettingsSection.translation.icon,
+    title: ReaderSettingsSection.translation.title(context),
+    subtitle: translationRowSubtitle(context, ref),
+    trailing: const Icon(FluentIcons.chevron_right_24_regular),
+    onTap: () => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.translation,
+    ).push(context),
+  );
+}
+
 String translationRowSubtitle(BuildContext context, WidgetRef ref) {
   final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
   if (capabilities != null && !capabilities.available) {

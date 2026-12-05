@@ -61,6 +61,7 @@ class PageTranslationOverlay extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(pageTranslationActiveProvider);
     final target = ref.watch(pageTranslationTargetProvider);
+    final source = ref.watch(pageTranslationSourceProvider);
     final series = seriesLanguage(PageTranslationScope.languageOf(context));
     final service = ref.watch(pageTranslationServiceProvider);
     // A rebuilt page may bring a new provider for the same image; the
@@ -74,15 +75,18 @@ class PageTranslationOverlay extends HookConsumerWidget {
         filePath: filePath,
         target: target,
         seriesLanguage: series,
+        source: source,
       );
       return (request, service.translate(request));
-    }, [active, imageUrl, target, series]);
+    }, [active, imageUrl, target, source, series]);
     useEffect(() {
       return () => job?.$1.cancelled = true;
     }, [job]);
     final snapshot = useFuture(
       job?.$2,
-      initialData: active ? service.cached(imageUrl, target) : null,
+      initialData: active
+          ? service.cached(imageUrl, target, source: source)
+          : null,
     );
     final showOriginal = ref.watch(pageTranslationShowOriginalProvider);
     if (!active) return child;
@@ -134,20 +138,193 @@ class _Bubbles extends StatelessWidget {
         final size = constraints.biggest;
         if (!size.isFinite || size.isEmpty) return const SizedBox.shrink();
         final image = pageImageRect(translation.size, size, fit, alignment);
+        final layouts = layoutBubbles(translation.bubbles, image);
         return Stack(
           clipBehavior: Clip.hardEdge,
           children: [
-            for (final bubble in translation.bubbles)
-              if (bubbleRect(bubble, image) case final rect)
-                Positioned.fromRect(
-                  rect: rect,
-                  child: _Bubble(text: bubble.text, size: rect.size),
-                ),
+            for (final layout in layouts)
+              Positioned.fromRect(
+                rect: layout.rect,
+                child: _Bubble(layout: layout),
+              ),
           ],
         );
       },
     );
   }
+}
+
+/// Where and how one translation is drawn on screen.
+class BubbleLayout {
+  const BubbleLayout({
+    required this.text,
+    required this.rect,
+    required this.padding,
+    required this.fontSize,
+    required this.fill,
+  });
+
+  final String text;
+  final Rect rect;
+  final double padding;
+  final double fontSize;
+  final Color fill;
+
+  /// Dark text on light bubbles, light text on dark caption boxes.
+  Color get ink => fill.computeLuminance() < 0.4
+      ? const Color(0xFFF5F5F5)
+      : const Color(0xFF111111);
+}
+
+/// Lays out every translation of a page drawn at [image]. Sizes are fitted
+/// per bubble, then held near the page's usual size so one short line does
+/// not shout; text that does not fit at the smallest size gets a taller box.
+List<BubbleLayout> layoutBubbles(List<TextBubble> bubbles, Rect image) {
+  // Each bubble's own space first; widening and growing then go only where
+  // no other bubble is, so translations never cover each other.
+  final own = [
+    for (final bubble in bubbles) bubbleRect(bubble, image, widen: false),
+  ];
+  final boxes = [
+    for (var i = 0; i < bubbles.length; i++)
+      bubbles[i].vertical
+          ? _widenClear(own[i], bubbleRect(bubbles[i], image), own, i)
+          : own[i],
+  ];
+  double paddingOf(Rect box) =>
+      math.min(6.0, math.min(box.width, box.height) * 0.08);
+  Size inner(Rect box) {
+    final padding = paddingOf(box);
+    return Size(box.width - padding * 2, box.height - padding * 2);
+  }
+
+  final sizes = [
+    for (var i = 0; i < bubbles.length; i++)
+      fitFontSize(bubbles[i].text, inner(boxes[i])),
+  ];
+  if (sizes.length >= 3) {
+    final sorted = [...sizes]..sort();
+    final cap = sorted[sorted.length ~/ 2] * 1.3;
+    for (var i = 0; i < sizes.length; i++) {
+      sizes[i] = math.min(sizes[i], cap);
+    }
+  }
+  final placed = [...boxes];
+  final paddings = [for (final box in boxes) paddingOf(box)];
+  for (var i = 0; i < bubbles.length; i++) {
+    var box = placed[i];
+    final padding = paddings[i];
+    // A word longer than the box even in the smallest type: widen the box
+    // rather than break the word.
+    final word = widestWord(bubbles[i].text, sizes[i]) + padding * 2;
+    if (word > box.width) {
+      final width = math.min(word + 2, image.width);
+      final double left = (box.center.dx - width / 2).clamp(
+        image.left,
+        image.right - width,
+      );
+      box = placed[i] = Rect.fromLTWH(left, box.top, width, box.height);
+    }
+    final needed = textHeight(
+      bubbles[i].text,
+      sizes[i],
+      box.width - padding * 2,
+    );
+    if (needed <= box.height - padding * 2) continue;
+    // Even the smallest type does not fit: grow into free space.
+    placed[i] = _growClear(
+      box,
+      needed + padding * 2,
+      image,
+      [
+        for (var j = 0; j < placed.length; j++)
+          if (j != i) placed[j],
+      ],
+      bubbles[i].text,
+      sizes[i],
+      padding,
+    );
+  }
+  return [
+    for (var i = 0; i < bubbles.length; i++)
+      BubbleLayout(
+        text: bubbles[i].text,
+        rect: placed[i],
+        padding: paddings[i],
+        fontSize: sizes[i],
+        fill: Color(bubbles[i].fill ?? 0xFFFFFFFF),
+      ),
+  ];
+}
+
+/// [wide] around [box], narrowed so it stays clear of the other bubbles
+/// beside it; never narrower than [box].
+Rect _widenClear(Rect box, Rect wide, List<Rect> own, int index) {
+  var left = wide.left, right = wide.right;
+  for (var j = 0; j < own.length; j++) {
+    if (j == index) continue;
+    final other = own[j];
+    if (other.bottom <= wide.top || other.top >= wide.bottom) continue;
+    // Neighbours share the gap between them: half each.
+    if (other.right <= box.left) {
+      left = math.max(left, (other.right + box.left) / 2 + 1);
+    }
+    if (other.left >= box.right) {
+      right = math.min(right, (box.right + other.left) / 2 - 1);
+    }
+  }
+  left = math.min(left, box.left);
+  right = math.max(right, box.right);
+  return Rect.fromLTRB(left, wide.top, right, wide.bottom);
+}
+
+/// [box] made [height] tall around its centre, moved and widened into the
+/// space other bubbles leave free. Overlaps only when the page has no room.
+Rect _growClear(
+  Rect box,
+  double height,
+  Rect image,
+  List<Rect> others,
+  String text,
+  double fontSize,
+  double padding,
+) {
+  bool clear(Rect rect) =>
+      others.every((other) => !rect.deflate(0.5).overlaps(other));
+  Rect tall(Rect base, double h) {
+    final double top = (base.center.dy - h / 2).clamp(
+      image.top,
+      math.max(image.top, image.bottom - h),
+    );
+    return Rect.fromLTWH(base.left, top, base.width, math.min(h, image.height));
+  }
+
+  // Taller around the centre, then nudged up or down.
+  final candidate = tall(box, height);
+  if (clear(candidate)) return candidate;
+  for (final shift in [0.25, -0.25, 0.5, -0.5]) {
+    final moved = candidate.shift(Offset(0, (height - box.height) * shift));
+    if (moved.top >= image.top &&
+        moved.bottom <= image.bottom &&
+        clear(moved)) {
+      return moved;
+    }
+  }
+  // Wider, so it needs fewer lines.
+  for (final factor in [1.25, 1.5, 1.8]) {
+    final width = math.min(box.width * factor, image.width);
+    final wide = Rect.fromCenter(
+      center: box.center,
+      width: width,
+      height: box.height,
+    );
+    final double left = wide.left.clamp(image.left, image.right - width);
+    final shifted = Rect.fromLTWH(left, wide.top, width, wide.height);
+    final h = textHeight(text, fontSize, width - padding * 2) + padding * 2;
+    final grown = tall(shifted, math.max(h, box.height));
+    if (clear(grown)) return grown;
+  }
+  return candidate;
 }
 
 /// Where an image of [imageSize] is drawn in a box of [box].
@@ -156,17 +333,24 @@ Rect pageImageRect(Size imageSize, Size box, BoxFit fit, Alignment alignment) {
   return alignment.inscribe(fitted.destination, Offset.zero & box);
 }
 
-/// The box a translation covers on the drawn page [image]: the original
-/// text plus a margin, widened for vertical columns since the translation
+Rect _onImage(Rect normalized, Rect image) => Rect.fromLTWH(
+  image.left + normalized.left * image.width,
+  image.top + normalized.top * image.height,
+  normalized.width * image.width,
+  normalized.height * image.height,
+);
+
+/// The box a translation covers on the drawn page [image]: the inside of
+/// the speech bubble when the page was looked at, otherwise the original
+/// text plus a margin. Vertical columns are widened since the translation
 /// runs across.
-Rect bubbleRect(TextBubble bubble, Rect image) {
-  var rect = Rect.fromLTWH(
-    image.left + bubble.rect.left * image.width,
-    image.top + bubble.rect.top * image.height,
-    bubble.rect.width * image.width,
-    bubble.rect.height * image.height,
-  );
-  if (bubble.vertical) {
+Rect bubbleRect(TextBubble bubble, Rect image, {bool widen = true}) {
+  final text = _onImage(bubble.rect, image);
+  var rect = switch (bubble.area) {
+    final area? => _onImage(area, image).expandToInclude(text.inflate(1)),
+    null => text.inflate(math.min(text.width, text.height) * 0.12 + 2),
+  };
+  if (bubble.vertical && widen) {
     final width = math.max(rect.width, rect.height * 0.8);
     rect = Rect.fromCenter(
       center: rect.center,
@@ -174,8 +358,6 @@ Rect bubbleRect(TextBubble bubble, Rect image) {
       height: rect.height,
     );
   }
-  final margin = math.min(rect.width, rect.height) * 0.12 + 2;
-  rect = rect.inflate(margin);
   // Keep it on the page.
   final dx = rect.left < image.left
       ? image.left - rect.left
@@ -189,37 +371,62 @@ Rect bubbleRect(TextBubble bubble, Rect image) {
 const _bubbleStyle = TextStyle(
   color: Color(0xFF111111),
   fontWeight: FontWeight.w600,
-  height: 1.15,
+  height: 1.12,
 );
 
+const _minFontSize = 9.0;
+
+TextPainter _painter(String text, double size, TextStyle style) => TextPainter(
+  text: TextSpan(
+    text: text,
+    style: style.copyWith(fontSize: size),
+  ),
+  textAlign: TextAlign.center,
+  textDirection: TextDirection.ltr,
+);
+
+/// Height of [text] at [size] wrapped to [width].
+double textHeight(String text, double size, double width) {
+  final painter = _painter(text, size, _bubbleStyle)
+    ..layout(maxWidth: math.max(1, width));
+  final height = painter.height;
+  painter.dispose();
+  return height;
+}
+
 /// The largest font size, from [max] down to [min], at which [text] fits in
-/// [box] with words kept whole.
+/// [box] with no word broken across lines.
+/// Width of the longest word of [text] at [size].
+double widestWord(String text, double size, {TextStyle style = _bubbleStyle}) {
+  var widest = 0.0;
+  for (final word in text.split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    final painter = _painter(word, 10, style)..layout();
+    widest = math.max(widest, painter.width / 10);
+    painter.dispose();
+  }
+  return widest * size;
+}
+
 double fitFontSize(
   String text,
   Size box, {
   TextStyle style = _bubbleStyle,
-  double max = 24,
-  double min = 6,
-  TextScaler textScaler = TextScaler.noScaling,
+  double max = 22,
+  double min = _minFontSize,
 }) {
+  if (box.width <= 0 || box.height <= 0) return min;
+  // Width scales with the size: the longest word sets a ceiling.
+  final widest = widestWord(text, 1, style: style);
+  if (widest > 0) max = math.max(min, math.min(max, box.width / widest));
+
   bool fits(double size) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: style.copyWith(fontSize: size),
-      ),
-      textAlign: TextAlign.center,
-      textDirection: TextDirection.ltr,
-      textScaler: textScaler,
-    )..layout(maxWidth: box.width);
-    final ok =
-        painter.height <= box.height &&
-        painter.computeLineMetrics().every((l) => l.width <= box.width + 0.5);
+    final painter = _painter(text, size, style)..layout(maxWidth: box.width);
+    final ok = painter.height <= box.height;
     painter.dispose();
     return ok;
   }
 
-  if (box.width <= 0 || box.height <= 0) return min;
   var low = min, high = max;
   if (fits(high)) return high;
   if (!fits(low)) return low;
@@ -235,33 +442,39 @@ double fitFontSize(
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.text, required this.size});
+  const _Bubble({required this.layout});
 
-  final String text;
-  final Size size;
+  final BubbleLayout layout;
 
   @override
   Widget build(BuildContext context) {
-    final padding = math.min(4.0, math.min(size.width, size.height) * 0.08);
-    final inner = Size(size.width - padding * 2, size.height - padding * 2);
-    final fontSize = fitFontSize(text, inner);
+    final size = layout.rect.size;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xF7FFFFFF),
+        color: layout.fill,
         borderRadius: BorderRadius.circular(
-          math.min(12, math.min(size.width, size.height) * 0.3),
+          math.min(8, math.min(size.width, size.height) * 0.2),
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.all(padding),
+        padding: EdgeInsets.all(layout.padding),
         child: Center(
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            // The size was fitted without the person's text scale.
-            textScaler: TextScaler.noScaling,
-            overflow: TextOverflow.clip,
-            style: _bubbleStyle.copyWith(fontSize: fontSize),
+          // Exactly the style the size was measured with: the app's font
+          // and letter spacing would make lines wider and break words.
+          child: DefaultTextStyle(
+            style: const TextStyle(),
+            child: Text(
+              layout.text,
+              textAlign: TextAlign.center,
+              // The size was fitted without the person's text scale.
+              textScaler: TextScaler.noScaling,
+              softWrap: true,
+              overflow: TextOverflow.clip,
+              style: _bubbleStyle.copyWith(
+                fontSize: layout.fontSize,
+                color: layout.ink,
+              ),
+            ),
           ),
         ),
       ),
