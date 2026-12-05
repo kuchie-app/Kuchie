@@ -54,4 +54,23 @@ void main() {
       greaterThan(custom.colorScheme.primary.b),
     );
   });
+
+  test('snackbars float as a rounded capsule like the toast', () {
+    for (final brightness in Brightness.values) {
+      final theme = buildAppTheme(
+        theme: AppTheme.indigoNight,
+        brightness: brightness,
+        customSeed: const Color(0xFF7C7BFF),
+        amoled: false,
+      );
+      final snack = theme.snackBarTheme;
+      expect(snack.behavior, SnackBarBehavior.floating);
+      expect(snack.backgroundColor, theme.colorScheme.surfaceContainerHighest);
+      expect(
+        (snack.shape! as RoundedRectangleBorder).borderRadius,
+        const BorderRadius.all(Radius.circular(22)),
+      );
+      expect(snack.contentTextStyle?.color, theme.colorScheme.onSurface);
+    }
+  });
 }
