@@ -36,6 +36,7 @@ A new reader toolbar and reader settings, an iPhone layout for reading on its si
 - A new install leads from an empty Library to Browse, from empty Sources to Extensions, and from there to extension stores. Typed URLs are no longer changed by autocorrect.
 - Settings: a Storage page, General leads with the common choices, a swipe theme picker and Live Activity previews.
 - Downloads tell waiting from running and tick each chapter as it finishes.
+- On a phone without Liquid Glass, a source page has search and one menu (display mode, settings, homepage), so the source's name fits on small screens.
 
 ### Local mode
 - Local mode no longer asks a server for settings, track records, KOReader status or the search scope, and opens series with their last saved chapter list at once. "Delete download after reading" works again; bookmarked and imported chapters are kept.
