@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../browse_center/domain/source/source_model.dart';
-import '../../../browse_center/presentation/source/widgets/source_context_menu.dart';
 import '../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import '../../domain/manga/manga_model.dart';
 
@@ -27,23 +26,28 @@ Future<String?> sourceHomeUrl(WidgetRef ref, String? sourceId) async {
   }
 }
 
-/// Opens the site of the extension [manga] comes from; a source without one
-/// opens its list here instead.
+/// Opens the extension [manga] comes from, at its popular list, as Browse
+/// does; Extensions when it isn't installed here, so it can be.
 Future<void> openSeriesSource(
   BuildContext context,
   WidgetRef ref,
   MangaDto manga,
 ) async {
   final sourceId = manga.source!.id;
-  // A series whose extension isn't installed still knows its page.
-  final page = Uri.tryParse(manga.realUrl ?? '');
-  final homeUrl =
-      await sourceHomeUrl(ref, sourceId) ??
-      (page != null && page.host.isNotEmpty ? page.origin : null);
+  SourceDto? source;
+  try {
+    source = await ref
+        .read(sourceProvider(sourceId).future)
+        .timeout(const Duration(seconds: 5));
+  } catch (_) {}
   if (!context.mounted) return;
-  if (homeUrl != null) return openSourceHomepage(context, ref, homeUrl);
-  SourceTypeRoute(
+  // Pushed, so back returns to the series.
+  if (source == null) {
+    await const BrowseExtensionRoute().push<void>(context);
+    return;
+  }
+  await SourceTypeRoute(
     sourceId: sourceId,
     sourceType: SourceType.POPULAR,
-  ).go(context);
+  ).push<void>(context);
 }
