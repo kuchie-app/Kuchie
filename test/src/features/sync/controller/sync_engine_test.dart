@@ -622,6 +622,27 @@ void main() {
       expect(await libraryHere(), {_seriesId('/a'), _seriesId('/b')});
     });
 
+    test('a chapter read on the server and opened here later stays read, until '
+        'it is marked unread', () async {
+      await addLocal('/a');
+      await readHere('/a', '/a/1', 2);
+      final a = server.addManga('/a');
+      server.addChapter(a, '/a/1');
+      server.chapter('/a/1').state = ChapterState(
+        read: true,
+        page: 17,
+        readAt: DateTime.utc(2020),
+      );
+      await engine().sync();
+      expect(server.chapter('/a/1').state.read, isTrue);
+      expect((await stateHere('/a', '/a/1'))?.read, isTrue);
+      await catalog.setChapterMarks(_seriesId('/a'), [
+        _chapterId('/a/1'),
+      ], read: false);
+      await engine().sync();
+      expect(server.chapter('/a/1').state.read, isFalse);
+    });
+
     test('use the server library: the iPhone follows the server', () async {
       await store.setConnectChoice(ConnectChoice.useServer);
       await addLocal('/a');
@@ -637,6 +658,50 @@ void main() {
       expect(server.chapter('/a/1').state.page, 3);
       expect(server.mangas.values.every((manga) => manga.inLibrary), isTrue);
     });
+
+    for (final (choice, rating, mode) in [
+      (ConnectChoice.useServer, 4, 'paged'),
+      (ConnectChoice.useLocal, 2, 'webtoon'),
+    ]) {
+      test('notes and reader settings of both sides stay; the chosen side wins '
+          'a conflict (${choice.name})', () async {
+        await store.setConnectChoice(choice);
+        await store.setIncludes(SyncDataKind.seriesMeta, true);
+        await addLocal('/a');
+        await catalog.setNotes(_seriesId('/a'), 'Side story first');
+        await catalog.setRating(_seriesId('/a'), 2);
+        await readerMeta.patch(
+          _seriesId('/a'),
+          'flutter_readerMode',
+          'webtoon',
+        );
+        final a = server.addManga('/a');
+        a.meta
+          ..['flutter_rating'] = '4'
+          ..['flutter_tags'] = '["Reread"]'
+          ..['flutter_readerMode'] = 'paged'
+          ..['flutter_readerPadding'] = '0.1'
+          ..['webUI_readerLayout'] = 'double';
+        await engine().sync();
+        final meta = await catalog.seriesMeta(_seriesId('/a'));
+        expect((meta.rating, meta.notes), (rating, 'Side story first'));
+        expect(meta.tags, ['Reread']);
+        expect(readerMeta.read(_seriesId('/a')), {
+          'flutter_readerMode': mode,
+          'flutter_readerPadding': '0.1',
+        });
+        expect(a.meta, {
+          'flutter_rating': '$rating',
+          'flutter_tags': '["Reread"]',
+          'kuchie_notes': 'Side story first',
+          'flutter_readerMode': mode,
+          'flutter_readerPadding': '0.1',
+          'webUI_readerLayout': 'double',
+        });
+        final again = await engine().sync(manual: true);
+        expect(again.pushed + again.pulled, 0);
+      });
+    }
 
     for (final progress in ConnectChoice.values) {
       // Whichever library is used, the progress is the reader's own choice.
@@ -673,10 +738,9 @@ void main() {
           expect((await stateHere('/a', '/a/1'))?.page ?? 0, page);
           final second = await stateHere('/a', '/a/2');
           expect(second?.read ?? false, read);
-          // Bookmarks go with the library.
-          final bookmarked = choice != ConnectChoice.useLocal;
-          expect(second?.bookmarked ?? false, bookmarked);
-          expect(server.chapter('/a/2').state.bookmarked, bookmarked);
+          // Bookmarks of both sides stay.
+          expect(second?.bookmarked, isTrue);
+          expect(server.chapter('/a/2').state.bookmarked, isTrue);
           // Only the first sync chooses; nothing is left to send after it.
           final again = await engine().sync(manual: true);
           expect(again.pushed + again.pulled, 0);

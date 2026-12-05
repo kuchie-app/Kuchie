@@ -836,24 +836,26 @@ class _ProgressChoice extends StatelessWidget {
   );
 }
 
-String _progressNote(BuildContext context, ConnectChoice choice) =>
-    switch (choice) {
-      ConnectChoice.merge => localText(
-        context,
-        'Where they differ, the latest reading counts.',
-        'Kalau berbeda, yang terakhir dibaca yang dipakai.',
-      ),
-      ConnectChoice.useServer => localText(
-        context,
-        'Replaces the reading progress on this iPhone.',
-        'Mengganti progres baca di iPhone ini.',
-      ),
-      ConnectChoice.useLocal => localText(
-        context,
-        'Replaces the reading progress on the server.',
-        'Mengganti progres baca di server.',
-      ),
-    };
+String _progressNote(
+  BuildContext context,
+  ConnectChoice choice,
+) => switch (choice) {
+  ConnectChoice.merge => localText(
+    context,
+    'Read chapters stay read. The latest page counts.',
+    'Chapter yang sudah dibaca tetap terbaca. Halaman terakhir yang dipakai.',
+  ),
+  ConnectChoice.useServer => localText(
+    context,
+    'Replaces the reading progress on this iPhone.',
+    'Mengganti progres baca di iPhone ini.',
+  ),
+  ConnectChoice.useLocal => localText(
+    context,
+    'Replaces the reading progress on the server.',
+    'Mengganti progres baca di server.',
+  ),
+};
 
 /// An empty server: send the iPhone library there, or keep it apart and
 /// start with nothing. Apart, it waits here until the server disconnects.

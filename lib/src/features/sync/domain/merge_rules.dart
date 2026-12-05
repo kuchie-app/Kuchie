@@ -154,7 +154,8 @@ MergeOutcome<SeriesState?> mergeSeries({
 
 /// Read state, page and bookmark of one chapter both sides know.
 ///
-/// - Read/unread: the newer side wins; when the times cannot tell, read wins.
+/// - Read/unread: the side that changed it wins; before the first sync, read
+///   wins, so opening a chapter again never marks it unread elsewhere.
 /// - Page: the side read more recently wins; otherwise the furthest page.
 /// - Bookmark: set wins.
 /// - Read time (history): the latest of both; history only grows.
@@ -171,7 +172,7 @@ MergeOutcome<ChapterState> mergeChapter({
       local.read,
       remote.read,
       hasBase: base != null,
-      conflict: () => newer == 0 || (newer < 0 ? local.read : remote.read),
+      conflict: () => true,
     ),
     page: _field3(
       base?.page,

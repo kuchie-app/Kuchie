@@ -1004,21 +1004,14 @@ class _Cycle {
             local: local,
             remote: remote,
           ).value;
-          // Reading progress has its own choice; bookmarks go with the library.
-          final merged =
-              switch (progressSeries.contains(pair.remoteId)
+          // Reading progress has its own choice; bookmarks always merge.
+          final merged = switch (progressSeries.contains(pair.remoteId)
               ? progressChoice
               : ConnectChoice.merge) {
-                ConnectChoice.useServer => remote,
-                ConnectChoice.useLocal => local,
-                ConnectChoice.merge => both,
-              }.copyWith(
-                bookmarked: switch (choice) {
-                  ConnectChoice.useServer => remote.bookmarked,
-                  ConnectChoice.useLocal => local.bookmarked,
-                  ConnectChoice.merge => both.bookmarked,
-                },
-              );
+            ConnectChoice.useServer => remote,
+            ConnectChoice.useLocal => local,
+            ConnectChoice.merge => both,
+          }.copyWith(bookmarked: both.bookmarked);
           if (merged != local) {
             chapterWrites.add(
               LocalSyncChapterWrite(
@@ -1093,8 +1086,17 @@ class _Cycle {
             null => null,
           };
           final merged = switch (choice) {
-            ConnectChoice.useServer => server,
-            ConnectChoice.useLocal => local,
+            // Without times a conflict goes to `local`: the chosen side.
+            ConnectChoice.useServer => mergeSeriesMeta(
+              base: const SeriesMeta(),
+              local: server,
+              remote: local,
+            ).value,
+            ConnectChoice.useLocal => mergeSeriesMeta(
+              base: const SeriesMeta(),
+              local: local,
+              remote: server,
+            ).value,
             // Without a base, a field only one side set is an addition,
             // not a conflict: start from empty.
             ConnectChoice.merge => mergeSeriesMeta(
@@ -1127,8 +1129,18 @@ class _Cycle {
               if (ownsReaderMetaKey(key)) key: value,
           });
           final merged = switch (choice) {
-            ConnectChoice.useServer => owned(server),
-            ConnectChoice.useLocal => owned(local),
+            ConnectChoice.useServer => mergeReaderMeta(
+              base: const ReaderMeta(),
+              local: server,
+              remote: local,
+              owns: ownsReaderMetaKey,
+            ).value,
+            ConnectChoice.useLocal => mergeReaderMeta(
+              base: const ReaderMeta(),
+              local: local,
+              remote: server,
+              owns: ownsReaderMetaKey,
+            ).value,
             ConnectChoice.merge => mergeReaderMeta(
               base: base ?? const ReaderMeta(),
               local: local,

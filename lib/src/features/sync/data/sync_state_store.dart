@@ -53,7 +53,9 @@ enum DownloadsTarget {
 }
 
 /// What the first sync does with two different libraries (design 3.3).
-/// Reading progress has its own ([SyncStateStore.progressChoice]).
+/// Reading progress has its own ([SyncStateStore.progressChoice]). Bookmarks,
+/// rating, tags, notes and reader settings merge; the chosen side wins where
+/// both have a value.
 enum ConnectChoice {
   /// Keep everything from both.
   merge,
