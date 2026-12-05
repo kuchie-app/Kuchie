@@ -35,10 +35,30 @@ const double kTopBarSearchPreferredWidth = 320;
 bool showsMergedTopBar(BuildContext context) =>
     SettingsPaneScope.maybeOf(context) != null || context.usesDesktopShell;
 
+/// [showsMergedTopBar] for a page that may also be pushed with Navigator.push
+/// onto the detail Navigator. There it covers the shell and its bar, so it
+/// needs its own app bar.
+bool pageShowsMergedTopBar(BuildContext context) =>
+    SettingsPaneScope.maybeOf(context) != null ||
+    (context.usesDesktopShell && ModalRoute.of(context)?.settings is Page);
+
 /// Null outside a router.
 String? _matchedLocationOrNull(BuildContext context) {
   // Check router presence first: GoRouterState.of can loop on a plain nested Navigator.
-  if (GoRouter.maybeOf(context) == null) return null;
+  final router = GoRouter.maybeOf(context);
+  if (router == null) return null;
+  // A screen pushed with Navigator.push is no router page. From one inside a
+  // shell's Navigator, GoRouterState.of never returns: it finds that same
+  // Navigator again and again. Such a screen sits on the router's location.
+  final route = ModalRoute.of(context);
+  if (route == null) return null;
+  if (route.settings is! Page) {
+    try {
+      return router.state.matchedLocation;
+    } catch (_) {
+      return null;
+    }
+  }
   try {
     return GoRouterState.of(context).matchedLocation;
   } catch (_) {

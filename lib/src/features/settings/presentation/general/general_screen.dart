@@ -78,7 +78,7 @@ class GeneralScreen extends ConsumerWidget {
     final services = local
         ? ref.watch(localCollectionServicesProvider).value
         : null;
-    final topBar = showsMergedTopBar(context);
+    final topBar = pageShowsMergedTopBar(context);
     final colors = context.theme.colorScheme;
     final chevron = Icon(
       FluentIcons.chevron_right_24_regular,

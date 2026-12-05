@@ -265,7 +265,17 @@ class PageTranslationRequest {
   final GoogleCloudConfig? google;
 
   /// Names the engine in the cache; Apple Translation has none.
-  String? get engineTag => google?.cacheTag ?? ai?.cacheTag;
+  String? get engineTag => tagFor(google: google, ai: ai);
+
+  /// Names the translator for the cache: Google Cloud, AI Translate, or
+  /// Google Cloud Vision reading for AI Translate.
+  static String? tagFor({GoogleCloudConfig? google, AiTranslateConfig? ai}) =>
+      switch ((google, ai)) {
+        (final google?, final ai?) => '${google.cacheTag}+${ai.cacheTag}',
+        (final google?, null) => google.cacheTag,
+        (null, final ai?) => ai.cacheTag,
+        _ => null,
+      };
   bool cancelled = false;
 }
 
@@ -466,7 +476,7 @@ class PageTranslationService {
       return _store(key, PageTranslation(size: size, bubbles: const []));
     }
     if (request.cancelled) return null;
-    if (google != null) {
+    if (google != null && ai == null) {
       final translated = await _translateWithGoogle(
         google,
         [for (final b in bubbles) b.text],

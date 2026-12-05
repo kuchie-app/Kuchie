@@ -287,7 +287,7 @@ class AiTranslateScreen extends HookConsumerWidget {
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: child);
     final keyUrl = provider.value.keyUrl;
 
-    final topBar = showsMergedTopBar(context);
+    final topBar = pageShowsMergedTopBar(context);
     const title = Text('AI Translate');
     final scaffold = Scaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),

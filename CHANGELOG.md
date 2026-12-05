@@ -4,6 +4,18 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-05
+
+Google Cloud can translate with Translation LLM or with your AI service, and the iPad no longer freezes on the translation setup screens.
+
+### Reader
+- **Google Cloud → Translate with**: pick Standard (Cloud Translation, line by line), **Translation LLM** or **AI Translate**. Translation LLM gets a page's lines as one text, so each line is translated knowing the others and reads more naturally; it uses the same API key through Cloud Translation Basic and needs the Google Cloud project's ID. When the project cannot run it, pages keep being translated with Standard and **Test** says why. Translation LLM costs about $10 per million characters sent and $10 per million returned.
+- **AI Translate** under Google Cloud: Cloud Vision reads the page and the AI service set up under AI Translate translates it, with the page before as context. Also on devices that cannot read pages themselves.
+- On iOS 16 and 17, More → Translation now says pages can be translated with Google Cloud or AI Translate, not only AI Translate.
+
+### Fixes
+- iPad: opening Google Cloud, AI Translate or General from More froze the app. They open now, with their own back button.
+
 ## [2.4.0] - 2026-12-05
 
 Translate pages: the text of manga, manhwa, manhua and comics is written over the page in your language, on the device with Apple Translation, or with your own key for Google Cloud or an AI service.

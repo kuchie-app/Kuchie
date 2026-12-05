@@ -15,6 +15,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../auth/data/secure_credentials_provider.dart';
+import 'google_cloud_translate.dart';
 import 'page_translation_text.dart';
 
 part 'ai_translate.g.dart';
@@ -539,6 +540,10 @@ AiTranslateConfig? aiTranslateConfig(Ref ref) {
 /// Translation.
 @riverpod
 AiTranslateConfig? pageTranslationAi(Ref ref) =>
-    ref.watch(pageTranslationEngineProvider) == 'ai'
-    ? ref.watch(aiTranslateConfigProvider)
-    : null;
+    switch (ref.watch(pageTranslationEngineProvider)) {
+      'ai' => ref.watch(aiTranslateConfigProvider),
+      // Google Cloud Vision reads, AI Translate translates.
+      'google' when ref.watch(googleCloudTranslatorChoiceProvider) == 'ai' =>
+        ref.watch(aiTranslateConfigProvider),
+      _ => null,
+    };

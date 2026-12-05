@@ -116,18 +116,19 @@ String translationUnavailableText(BuildContext context) {
   if (version == null) {
     return localText(
       context,
-      'Apple Translation needs iOS 18 or later. Set up AI Translate below to '
-          'translate on this device.',
-      'Apple Translation butuh iOS 18 atau lebih baru. Atur AI Translate di '
-          'bawah untuk menerjemahkan di perangkat ini.',
+      'Apple Translation needs iOS 18 or later. Set up Google Cloud or AI '
+          'Translate below to translate on this device.',
+      'Apple Translation butuh iOS 18 atau lebih baru. Atur Google Cloud atau '
+          'AI Translate di bawah untuk menerjemahkan di perangkat ini.',
     );
   }
   return localText(
     context,
     'Apple Translation needs iOS 18 or later; this device has iOS $version. '
-        'Set up AI Translate below to translate here.',
+        'Set up Google Cloud or AI Translate below to translate here.',
     'Apple Translation butuh iOS 18 atau lebih baru; perangkat ini memakai '
-        'iOS $version. Atur AI Translate di bawah untuk menerjemahkan di sini.',
+        'iOS $version. Atur Google Cloud atau AI Translate di bawah untuk '
+        'menerjemahkan di sini.',
   );
 }
 

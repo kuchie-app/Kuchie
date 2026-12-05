@@ -787,8 +787,8 @@ String translationRowSubtitle(BuildContext context, WidgetRef ref) {
   if (ref.watch(pageTranslationPossibleProvider) == false) {
     return localText(
       context,
-      'Needs iOS 18 or AI Translate',
-      'Butuh iOS 18 atau AI Translate',
+      'Needs iOS 18, Google Cloud or AI Translate',
+      'Butuh iOS 18, Google Cloud, atau AI Translate',
     );
   }
   if (!(ref.watch(pageTranslationEnabledProvider) ?? false)) {

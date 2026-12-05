@@ -418,4 +418,145 @@ void main() {
       expect(sources, ['ja', null]);
     },
   );
+
+  group('Translation LLM', () {
+    const llm = GoogleCloudConfig(apiKey: 'test-key', project: 'kuchie-123');
+
+    http.Response translations(List<String> texts) => _json({
+      'data': {
+        'translations': [
+          for (final text in texts) {'translatedText': text},
+        ],
+      },
+    });
+
+    test('goes through Basic with the key and the full model name', () async {
+      final bodies = <Map<Object?, Object?>>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          bodies.add(jsonDecode(request.body) as Map);
+          return translations(['Ayo pergi ke sekolah bersama!']);
+        }),
+      );
+      await google.translate(
+        ['一緒に学校に行こう!'],
+        config: llm,
+        source: 'ja',
+        target: 'id',
+      );
+      expect(
+        bodies.single['model'],
+        'projects/kuchie-123/locations/us-central1/models/general/'
+        'translation-llm',
+      );
+      expect(llm.cacheTag, isNot(_config.cacheTag));
+      expect(llm.cacheTag, isNot(contains('test-key')));
+      expect(_config.llmModel, isNull);
+    });
+
+    test('a page goes as one text, so each line knows the others', () async {
+      final asked = <List<Object?>>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          final q = (jsonDecode(request.body) as Map)['q'] as List;
+          asked.add(q);
+          return translations([
+            for (final text in q) (text as String).replaceAll('A', 'B'),
+          ]);
+        }),
+      );
+      final out = await google.translate(
+        ['A one', 'A two', 'A three'],
+        config: llm,
+        source: null,
+        target: 'id',
+      );
+      expect(asked.single, ['A one\nA two\nA three']);
+      expect(out, ['B one', 'B two', 'B three']);
+    });
+
+    test('lines that come back merged are translated one by one', () async {
+      final asked = <List<Object?>>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          final q = (jsonDecode(request.body) as Map)['q'] as List;
+          asked.add(q);
+          return translations([
+            for (final text in q) (text as String).replaceAll('\n', ' '),
+          ]);
+        }),
+      );
+      final out = await google.translate(
+        ['one', 'two'],
+        config: llm,
+        source: null,
+        target: 'id',
+      );
+      expect(asked, [
+        ['one\ntwo'],
+        ['one', 'two'],
+      ]);
+      expect(out, ['one', 'two']);
+    });
+
+    test('a project without Translation LLM falls back to Standard', () async {
+      final models = <Object?>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          if (request.url.host.startsWith('vision')) {
+            return _json({
+              'responses': [<String, Object?>{}],
+            });
+          }
+          final body = jsonDecode(request.body) as Map;
+          models.add(body['model']);
+          if (body['model'] != null) {
+            return _json({
+              'error': {'code': 404, 'message': 'Model not found'},
+            }, 404);
+          }
+          return translations([for (final _ in body['q'] as List) 'ok']);
+        }),
+      );
+      final out = await google.translate(
+        ['one', 'two'],
+        config: llm,
+        source: null,
+        target: 'id',
+      );
+      expect(out, ['ok', 'ok']);
+      expect(models.last, isNull);
+      // The setup's test says so instead.
+      await expectLater(
+        google.test(config: llm, sample: ['a'], target: 'id'),
+        throwsA(
+          isA<GoogleCloudServiceException>().having(
+            (e) => e.service,
+            'service',
+            'Translation LLM',
+          ),
+        ),
+      );
+    });
+
+    test('a refused key is never hidden by the fallback', () async {
+      final google = GoogleCloudTranslator(
+        client: MockClient(
+          (_) async => _json({
+            'error': {'code': 403, 'message': 'API key not valid'},
+          }, 403),
+        ),
+      );
+      await expectLater(
+        google.translate(['a'], config: llm, source: null, target: 'id'),
+        throwsA(
+          isA<AiTranslateException>().having(
+            (e) => e.failure,
+            'failure',
+            AiTranslateFailure.key,
+          ),
+        ),
+      );
+    });
+  });
 }
