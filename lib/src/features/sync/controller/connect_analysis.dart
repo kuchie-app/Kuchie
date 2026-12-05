@@ -77,10 +77,13 @@ class ConnectAnalysis {
     return ConnectBranch.differs;
   }
 
-  /// What the first sync does without asking, for the other branches. An
-  /// empty library can still have reading progress, so it merges too.
-  ConnectChoice? get impliedChoice =>
-      branch == ConnectBranch.differs ? null : ConnectChoice.merge;
+  /// What the first sync does without asking, for the other branches.
+  ConnectChoice? get impliedChoice => switch (branch) {
+    ConnectBranch.localEmpty => ConnectChoice.useServer,
+    ConnectBranch.remoteEmpty => ConnectChoice.useLocal,
+    ConnectBranch.allMatched => ConnectChoice.merge,
+    ConnectBranch.differs => null,
+  };
 }
 
 ConnectAnalysis analyzeConnection({

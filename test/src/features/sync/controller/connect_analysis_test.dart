@@ -74,8 +74,7 @@ void main() {
   test('an empty iPhone copies the server', () {
     final a = _analyze([], [_remote(1, 'a'), _remote(2, 'b')]);
     expect(a.branch, ConnectBranch.localEmpty);
-    // Not useServer: reading of series no longer in the library stays.
-    expect(a.impliedChoice, ConnectChoice.merge);
+    expect(a.impliedChoice, ConnectChoice.useServer);
     expect((a.localCount, a.remoteCount, a.onlyRemote), (0, 2, 2));
   });
 
@@ -86,7 +85,7 @@ void main() {
       _local('cbz', source: null),
     ], []);
     expect(a.branch, ConnectBranch.remoteEmpty);
-    expect(a.impliedChoice, ConnectChoice.merge);
+    expect(a.impliedChoice, ConnectChoice.useLocal);
     expect((a.sendable, a.unsendable), (2, 1));
   });
 
@@ -177,19 +176,10 @@ void main() {
       );
       expect(find.text('The libraries differ'), findsOneWidget);
       expect(
-        find.text(
-          '1 series leave the iPhone library. Downloads stay. '
-          "The server's reading progress replaces this iPhone's.",
-        ),
+        find.text('1 series leave the iPhone library. Downloads stay.'),
         findsOneWidget,
       );
-      expect(
-        find.text(
-          '1 series leave the server library. '
-          "This iPhone's reading progress replaces the server's.",
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('1 series leave the server library.'), findsOneWidget);
       await tester.tap(find.text('Use the server library'));
       await tester.pump();
       await tester.ensureVisible(find.text('Start sync'));
@@ -215,30 +205,54 @@ void main() {
         tester,
         _analyze([_local('a')], [_remote(1, 'a'), _remote(2, 'c')]),
       );
-      expect(
-        find.textContaining('Nothing leaves the iPhone library.'),
-        findsOneWidget,
-      );
+      expect(find.text('Nothing leaves the iPhone library.'), findsOneWidget);
     });
 
-    testWidgets('a choice that only replaces reading progress asks too', (
+    testWidgets('replacing reading progress is a choice, and asks first', (
       tester,
     ) async {
-      final saved = await pump(
-        tester,
-        _analyze([_local('a'), _local('b')], [_remote(1, 'a')]),
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final saved = <ConnectChoice>[];
+      var progress = ConnectChoice.merge;
+      Future<void> pumpReport(ConnectAnalysis analysis) => tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ConnectReport(
+                analysis: analysis,
+                choice: ConnectChoice.merge,
+                onChoice: (_) {},
+                onSave: saved.add,
+                progress: progress,
+                onProgress: (value) => setState(() => progress = value),
+              ),
+            ),
+          ),
+        ),
       );
-      await tester.ensureVisible(find.text("Use this iPhone's library"));
-      await tester.tap(find.text("Use this iPhone's library"));
+      // Nothing on both sides: no progress to choose.
+      await pumpReport(_analyze([_local('a')], [_remote(1, 'b')]));
+      expect(find.text('Reading progress'), findsNothing);
+
+      // Asked even when the libraries are the same.
+      await pumpReport(_analyze([_local('a')], [_remote(1, 'a')]));
+      expect(find.text('For the 1 series on both.'), findsOneWidget);
+      await tester.tap(find.text('From this iPhone'));
       await tester.pump();
-      await tester.ensureVisible(find.text('Start sync'));
       await tester.tap(find.text('Start sync'));
       await tester.pumpAndSettle();
       expect(find.text('Replace reading progress?'), findsOneWidget);
-      expect(saved, isEmpty);
-      await tester.tap(find.text('Replace'));
+      await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(saved, [ConnectChoice.useLocal]);
+      expect(saved, isEmpty);
+      await tester.tap(find.text('Merge both'));
+      await tester.pump();
+      await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      expect(saved, [ConnectChoice.merge]);
     });
 
     testWidgets('merging removes nothing, so it does not ask', (tester) async {
@@ -296,16 +310,18 @@ void main() {
       expect(keep, contains(KeepOnIphone.library));
       await tester.tap(find.text('Start sync'));
       await tester.pump();
-      expect(saved, [ConnectChoice.merge]);
+      expect(saved, [ConnectChoice.useLocal]);
     });
 
-    testWidgets('other branches merge without asking', (tester) async {
+    testWidgets('other branches save their own way without asking', (
+      tester,
+    ) async {
       final saved = await pump(tester, _analyze([], [_remote(1, 'a')]));
       expect(find.text('Copy the server library'), findsOneWidget);
       expect(find.byType(RadioListTile<ConnectChoice>), findsNothing);
       await tester.ensureVisible(find.text('Start sync'));
       await tester.tap(find.text('Start sync'));
-      expect(saved, [ConnectChoice.merge]);
+      expect(saved, [ConnectChoice.useServer]);
     });
   });
 
@@ -353,7 +369,7 @@ void main() {
     await tester.pump();
 
     final store = SyncStateStore(prefs);
-    expect(store.connectChoice, ConnectChoice.merge);
+    expect(store.connectChoice, ConnectChoice.useServer);
     expect(store.keeps(KeepOnIphone.library), isTrue);
     expect(store.keeps(KeepOnIphone.stores), isTrue);
     expect(store.keeps(KeepOnIphone.extensions), isFalse);

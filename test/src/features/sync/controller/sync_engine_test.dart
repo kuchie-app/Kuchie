@@ -622,17 +622,6 @@ void main() {
       expect(await libraryHere(), {_seriesId('/a'), _seriesId('/b')});
     });
 
-    test('an empty server library keeps its reading progress', () async {
-      await addLocal('/a');
-      final a = server.addManga('/a', inLibrary: false);
-      server.addChapter(a, '/a/1');
-      server.chapter('/a/1').state = const ChapterState(read: true);
-      await engine().sync();
-      expect(a.inLibrary, isTrue);
-      expect(server.chapter('/a/1').state.read, isTrue);
-      expect((await stateHere('/a', '/a/1'))?.read, isTrue);
-    });
-
     test('use the server library: the iPhone follows the server', () async {
       await store.setConnectChoice(ConnectChoice.useServer);
       await addLocal('/a');
@@ -643,9 +632,57 @@ void main() {
       await addLocal('/only-here');
       await engine().sync();
       expect(await libraryHere(), {_seriesId('/a'), _seriesId('/b')});
-      expect((await stateHere('/a', '/a/1'))?.page, 0);
-      expect(server.writes, isEmpty);
+      // The library follows the server; what was read here is kept.
+      expect((await stateHere('/a', '/a/1'))?.page, 3);
+      expect(server.chapter('/a/1').state.page, 3);
+      expect(server.mangas.values.every((manga) => manga.inLibrary), isTrue);
     });
+
+    for (final progress in ConnectChoice.values) {
+      // Whichever library is used, the progress is the reader's own choice.
+      for (final choice in ConnectChoice.values) {
+        test('progress ${progress.name} with library ${choice.name}', () async {
+          await store.setConnectChoice(choice);
+          await addLocal('/a');
+          await readHere('/a', '/a/1', 3);
+          final a = server.addManga('/a');
+          server
+            ..addChapter(a, '/a/1')
+            ..addChapter(a, '/a/2');
+          server.chapter('/a/2').state = const ChapterState(
+            read: true,
+            page: 7,
+            bookmarked: true,
+          );
+          await store.setProgressChoice(progress, series: [a.id]);
+          // Only on one side: its reading is never replaced.
+          final b = server.addManga('/b');
+          server.addChapter(b, '/b/1');
+          server.chapter('/b/1').state = const ChapterState(read: true);
+          await addLocal('/c');
+          await readHere('/c', '/c/1', 4);
+          final c = server.addManga('/c', inLibrary: false);
+          server.addChapter(c, '/c/1');
+          await engine().sync();
+          expect(server.chapter('/b/1').state.read, isTrue);
+          expect((await stateHere('/c', '/c/1'))?.page, 4);
+          final page = progress == ConnectChoice.useServer ? 0 : 3;
+          final read = progress != ConnectChoice.useLocal;
+          expect(server.chapter('/a/1').state.page, page);
+          expect(server.chapter('/a/2').state.read, read);
+          expect((await stateHere('/a', '/a/1'))?.page ?? 0, page);
+          final second = await stateHere('/a', '/a/2');
+          expect(second?.read ?? false, read);
+          // Bookmarks go with the library.
+          final bookmarked = choice != ConnectChoice.useLocal;
+          expect(second?.bookmarked ?? false, bookmarked);
+          expect(server.chapter('/a/2').state.bookmarked, bookmarked);
+          // Only the first sync chooses; nothing is left to send after it.
+          final again = await engine().sync(manual: true);
+          expect(again.pushed + again.pulled, 0);
+        });
+      }
+    }
 
     test('use the iPhone library: the server follows the iPhone', () async {
       await store.setConnectChoice(ConnectChoice.useLocal);

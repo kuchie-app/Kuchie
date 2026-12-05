@@ -97,6 +97,7 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   int _nextRequest = 0;
   String? _activity;
   ConnectChoice _choice = ConnectChoice.merge;
+  ConnectChoice _progress = ConnectChoice.merge;
   ConnectAnalysis? _analysis;
 
   /// What stays on this iPhone for when the server can't be reached.
@@ -124,6 +125,10 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
       await store.setKeeps(kind, _keep.contains(kind));
     }
     await ref.read(downloadsTargetProvider.notifier).set(_downloads);
+    await store.setProgressChoice(
+      _progress,
+      series: [for (final id in analysis.match.links.values) '$id'],
+    );
     await store.setConnectChoice(choice);
     if (!mounted) return;
     setState(() {
@@ -170,6 +175,8 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
                 _Step.server => _serverStep(context),
                 _Step.analysis => _AnalysisStep(
                   choice: _choice,
+                  progress: _progress,
+                  onProgress: (choice) => setState(() => _progress = choice),
                   keep: _keep,
                   onKeep: (kind, keep) => setState(
                     () => keep ? _keep.add(kind) : _keep.remove(kind),
@@ -371,6 +378,8 @@ class _Choices<T extends Object> extends StatelessWidget {
 class _AnalysisStep extends ConsumerWidget {
   const _AnalysisStep({
     required this.choice,
+    required this.progress,
+    required this.onProgress,
     required this.keep,
     required this.onKeep,
     required this.downloads,
@@ -381,6 +390,8 @@ class _AnalysisStep extends ConsumerWidget {
   });
 
   final ConnectChoice choice;
+  final ConnectChoice progress;
+  final ValueChanged<ConnectChoice> onProgress;
   final Set<KeepOnIphone> keep;
   final void Function(KeepOnIphone kind, bool keep) onKeep;
   final DownloadsTarget downloads;
@@ -469,6 +480,8 @@ class _AnalysisStep extends ConsumerWidget {
       data: (analysis) => ConnectReport(
         analysis: analysis,
         choice: choice,
+        progress: progress,
+        onProgress: onProgress,
         keep: keep,
         onKeep: onKeep,
         downloads: downloads,
@@ -542,10 +555,16 @@ class ConnectReport extends StatelessWidget {
     this.onKeep,
     this.downloads = DownloadsTarget.server,
     this.onDownloads,
+    this.progress = ConnectChoice.merge,
+    this.onProgress,
   });
 
   final ConnectAnalysis analysis;
   final ConnectChoice choice;
+
+  /// Whose reading progress stays; null [onProgress] hides the choice.
+  final ConnectChoice progress;
+  final ValueChanged<ConnectChoice>? onProgress;
 
   /// What stays on this iPhone; null [onKeep] hides the choice.
   final Set<KeepOnIphone> keep;
@@ -605,13 +624,19 @@ class ConnectReport extends StatelessWidget {
     final implied = a.impliedChoice;
     final keepsLibrary = onKeep == null || keep.contains(KeepOnIphone.library);
     final asksToSend = a.branch == ConnectBranch.remoteEmpty;
+    // Only series on both sides can have two different progresses.
+    final asksProgress = keepsLibrary && a.matched > 0;
     return _StepPage(
       action: (
         label: localText(context, 'Start sync', 'Mulai sinkronisasi'),
         onPressed: () async {
-          if (implied == null &&
-              keepsLibrary &&
-              !await _confirmRemoval(context, choice, a)) {
+          if (keepsLibrary &&
+              !await _confirmLoss(
+                context,
+                implied ?? choice,
+                asksProgress ? progress : ConnectChoice.merge,
+                a,
+              )) {
             return;
           }
           onSave(implied ?? choice);
@@ -634,6 +659,14 @@ class ConnectReport extends StatelessWidget {
                   note: _choiceNote(context, option, a),
                 ),
             ],
+          ),
+        ],
+        if (onProgress case final onProgress? when asksProgress) ...[
+          const SizedBox(height: 28),
+          _ProgressChoice(
+            series: a.matched,
+            value: progress,
+            onChanged: onProgress,
           ),
         ],
         if (onKeep case final onKeep?) ...[
@@ -668,11 +701,25 @@ class ConnectReport extends StatelessWidget {
 
 /// Asks before a first sync that takes series out of a library or replaces
 /// reading progress.
-Future<bool> _confirmRemoval(
+Future<bool> _confirmLoss(
   BuildContext context,
   ConnectChoice choice,
+  ConnectChoice progress,
   ConnectAnalysis a,
 ) async {
+  final replaced = switch (progress) {
+    ConnectChoice.merge => null,
+    ConnectChoice.useServer => localText(
+      context,
+      'For series on both, the reading progress on this iPhone is replaced.',
+      'Untuk series yang ada di keduanya, progres baca di iPhone ini diganti.',
+    ),
+    ConnectChoice.useLocal => localText(
+      context,
+      'For series on both, the reading progress on the server is replaced.',
+      'Untuk series yang ada di keduanya, progres baca di server diganti.',
+    ),
+  };
   final (count, title, body) = switch (choice) {
     ConnectChoice.merge => (0, '', ''),
     ConnectChoice.useServer => (
@@ -702,8 +749,7 @@ Future<bool> _confirmRemoval(
       ),
     ),
   };
-  final progress = _progressNote(context, choice, a);
-  if (count == 0 && progress == null) return true;
+  if (count == 0 && replaced == null) return true;
   return await showAppDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -716,7 +762,7 @@ Future<bool> _confirmRemoval(
                     'Ganti progres baca?',
                   ),
           ),
-          content: Text([if (count > 0) body, ?progress].join(' ')),
+          content: Text([if (count > 0) body, ?replaced].join(' ')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialog),
@@ -738,6 +784,76 @@ Future<bool> _confirmRemoval(
       ) ??
       false;
 }
+
+/// Whose reading progress the first sync keeps.
+class _ProgressChoice extends StatelessWidget {
+  const _ProgressChoice({
+    required this.series,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final int series;
+  final ConnectChoice value;
+  final ValueChanged<ConnectChoice> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _Section(
+    title: localText(context, 'Reading progress', 'Progres baca'),
+    note: localText(
+      context,
+      'For the $series series on both.',
+      'Untuk $series series yang ada di keduanya.',
+    ),
+    child: _Choices<ConnectChoice>(
+      value: value,
+      onChanged: onChanged,
+      options: [
+        for (final option in ConnectChoice.values)
+          (
+            value: option,
+            title: switch (option) {
+              ConnectChoice.merge => localText(
+                context,
+                'Merge both',
+                'Gabungkan keduanya',
+              ),
+              ConnectChoice.useServer => localText(
+                context,
+                'From the server',
+                'Dari server',
+              ),
+              ConnectChoice.useLocal => localText(
+                context,
+                'From this iPhone',
+                'Dari iPhone ini',
+              ),
+            },
+            note: _progressNote(context, option),
+          ),
+      ],
+    ),
+  );
+}
+
+String _progressNote(BuildContext context, ConnectChoice choice) =>
+    switch (choice) {
+      ConnectChoice.merge => localText(
+        context,
+        'Where they differ, the latest reading counts.',
+        'Kalau berbeda, yang terakhir dibaca yang dipakai.',
+      ),
+      ConnectChoice.useServer => localText(
+        context,
+        'Replaces the reading progress on this iPhone.',
+        'Mengganti progres baca di iPhone ini.',
+      ),
+      ConnectChoice.useLocal => localText(
+        context,
+        'Replaces the reading progress on the server.',
+        'Mengganti progres baca di server.',
+      ),
+    };
 
 /// An empty server: send the iPhone library there, or keep it apart and
 /// start with nothing. Apart, it waits here until the server disconnects.
@@ -816,35 +932,6 @@ String _choiceTitle(BuildContext context, ConnectChoice choice) =>
     };
 
 String _choiceNote(
-  BuildContext context,
-  ConnectChoice choice,
-  ConnectAnalysis a,
-) => [
-  _libraryNote(context, choice, a),
-  ?_progressNote(context, choice, a),
-].join(' ');
-
-/// Whose reading progress is lost, or null when none is.
-String? _progressNote(
-  BuildContext context,
-  ConnectChoice choice,
-  ConnectAnalysis a,
-) => switch (choice) {
-  ConnectChoice.useServer when a.matched > 0 => localText(
-    context,
-    "The server's reading progress replaces this iPhone's.",
-    'Progres baca di iPhone diganti dengan progres di server.',
-  ),
-  // The server can also have progress for a series outside its library.
-  ConnectChoice.useLocal when a.matched + a.sendable > 0 => localText(
-    context,
-    "This iPhone's reading progress replaces the server's.",
-    'Progres baca di server diganti dengan progres di iPhone.',
-  ),
-  _ => null,
-};
-
-String _libraryNote(
   BuildContext context,
   ConnectChoice choice,
   ConnectAnalysis a,

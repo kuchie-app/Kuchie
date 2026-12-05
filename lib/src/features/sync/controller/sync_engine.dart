@@ -466,6 +466,10 @@ class _Cycle {
   SyncStateStore get store => engine._store;
 
   late final bool firstSync = store.lastSuccessAt == null;
+  late final ConnectChoice progressChoice = firstSync
+      ? store.progressChoice
+      : ConnectChoice.merge;
+  late final Set<String> progressSeries = store.progressSeries;
   late final ConnectChoice choice = firstSync
       ? store.connectChoice ?? ConnectChoice.merge
       : ConnectChoice.merge;
@@ -995,15 +999,26 @@ class _Cycle {
             remoteReadSince |=
                 chapter.state.readAt?.isAfter(lastSuccessAt) ?? false;
           }
-          final merged = switch (choice) {
-            ConnectChoice.useServer => remote,
-            ConnectChoice.useLocal => local,
-            ConnectChoice.merge => mergeChapter(
-              base: base,
-              local: local,
-              remote: remote,
-            ).value,
-          };
+          final both = mergeChapter(
+            base: base,
+            local: local,
+            remote: remote,
+          ).value;
+          // Reading progress has its own choice; bookmarks go with the library.
+          final merged =
+              switch (progressSeries.contains(pair.remoteId)
+              ? progressChoice
+              : ConnectChoice.merge) {
+                ConnectChoice.useServer => remote,
+                ConnectChoice.useLocal => local,
+                ConnectChoice.merge => both,
+              }.copyWith(
+                bookmarked: switch (choice) {
+                  ConnectChoice.useServer => remote.bookmarked,
+                  ConnectChoice.useLocal => local.bookmarked,
+                  ConnectChoice.merge => both.bookmarked,
+                },
+              );
           if (merged != local) {
             chapterWrites.add(
               LocalSyncChapterWrite(
