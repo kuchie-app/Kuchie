@@ -15,6 +15,7 @@ import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/chapter_page/chapter_page_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import '../../sync/controller/server_chapter_pages.dart';
+import '../../sync/controller/server_mode.dart';
 import '../../sync/controller/server_only_series.dart';
 import '../../sync/data/suwayomi/suwayomi_identity.dart';
 import 'chapter_page_resolver.dart';
@@ -139,6 +140,13 @@ class LocalMangaBookRepository extends MangaBookRepository {
       }
     }
     return reference.sourceName;
+  }
+
+  /// Whether only the sync server reads [mangaId]: no extension here has its
+  /// source, so its chapters come from the server.
+  Future<bool> readByServerOnly(int mangaId) async {
+    final series = await _series(mangaId);
+    return series != null && isServerOnlySeriesId(series.id);
   }
 
   // Per-series preferences the Server screens keep as manga meta (sort,
@@ -743,3 +751,18 @@ final missingExtensionProvider = FutureProvider.autoDispose
           ? repository.missingExtension(mangaId)
           : null;
     });
+
+/// A series only the sync server reads, while that server doesn't answer:
+/// its chapters wait for the server, which no extension here can stand in
+/// for. False in Server mode.
+final chaptersNeedServerProvider = FutureProvider.autoDispose.family<bool, int>(
+  (ref, mangaId) async {
+    ref.watch(serverModeProvider);
+    final mode = ref.read(serverModeProvider.notifier);
+    final repository = ref.watch(mangaBookRepositoryProvider);
+    if (repository is! LocalMangaBookRepository || !mode.wanted || !mode.away) {
+      return false;
+    }
+    return repository.readByServerOnly(mangaId);
+  },
+);
