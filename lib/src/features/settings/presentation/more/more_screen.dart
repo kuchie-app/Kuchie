@@ -280,7 +280,7 @@ class MoreScreen extends ConsumerWidget {
                   routeRow(
                     FluentIcons.arrow_download_24_regular,
                     context.l10n.downloads,
-                    () => const DownloadsRoute().go(context),
+                    () => const MoreDownloadsRoute().push(context),
                   ),
                 ]),
                 const SizedBox(height: 16),

@@ -2,14 +2,19 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
 
 /// Opens Customize tabs. [local] hides Downloads, which the on-device
 /// collection keeps under More.
+///
+/// It goes on the detail navigator, like Storage. In Server mode General is a
+/// page of the settings shell; pushed on that shell's own navigator, back
+/// closed the whole shell and landed on More instead of General.
 Future<void> openCustomizeTabs(BuildContext context, {bool local = false}) =>
-    Navigator.of(context).push<void>(
+    detailNavigator(context).push<void>(
       MaterialPageRoute(builder: (_) => CustomizeTabsScreen(local: local)),
     );
 

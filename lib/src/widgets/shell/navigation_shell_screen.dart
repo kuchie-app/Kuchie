@@ -21,6 +21,7 @@ import '../../features/auth/presentation/basic_auth_deprecation.dart';
 import '../../features/local_collection/data/local_library_bridge.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
+import '../../features/settings/presentation/incognito/incognito_mode.dart';
 import '../../global_providers/package_info.dart';
 import '../../graphql/__generated__/schema.graphql.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -164,6 +165,11 @@ class NavigationShellScreen extends HookConsumerWidget {
 
     final compact = context.windowSizeClass < WindowSizeClass.medium;
     final glass = supportsAppleGlass(context);
+    final recoveryShown = ref.watch(accountStorageRecoveryProvider) != null;
+    // Phones with glass show the incognito banner on top (wide screens keep it
+    // at the bottom of the page).
+    final incognitoOnTop =
+        compact && glass && !recoveryShown && ref.watch(incognitoModeProvider);
     // Phones follow Settings › Customize tabs; wide screens show every
     // branch in its route order.
     final navTabs = ref.watch(navTabsProvider);
@@ -184,9 +190,10 @@ class NavigationShellScreen extends HookConsumerWidget {
       child.goBranch(target, initialLocation: target == child.currentIndex);
     }
 
-    // Use body context after Scaffold consumes keyboard insets; the banner already reserves the status bar.
-    final bannerVisible = ref.watch(accountStorageRecoveryProvider) != null;
-    final page = bannerVisible
+    // Use body context after Scaffold consumes keyboard insets; a banner on
+    // top (recovery, or incognito with glass) already reserves the status bar
+    // and the Dynamic Island.
+    final page = recoveryShown || incognitoOnTop
         ? Builder(
             builder: (context) => MediaQuery.removePadding(
               context: context,
@@ -269,7 +276,7 @@ class NavigationShellScreen extends HookConsumerWidget {
           child: Column(
             children: [
               const AccountStorageRecoveryBanner(insetTop: true),
-              if (glass) const IncognitoBanner(),
+              if (glass) IncognitoBanner(insetTop: !recoveryShown),
               Expanded(
                 child: glass && !tabsOnTop
                     ? AppleGlassDockScope(

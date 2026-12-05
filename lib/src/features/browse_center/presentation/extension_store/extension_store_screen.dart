@@ -32,6 +32,7 @@ import '../../../account/data/account_providers.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/extension_store_repository/extension_store_repository.dart';
 import '../../domain/extension_store/extension_store_model.dart';
+import '../extension/controller/extension_actions.dart';
 import '../extension/controller/extension_controller.dart';
 import 'widgets/add_store_dialog.dart';
 
@@ -47,7 +48,15 @@ class ExtensionStoreScreen extends ConsumerWidget {
         .watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.MANAGE_EXTENSION_STORES);
     final storeData = ref.watch(extensionStoreListProvider);
-    refresh() => ref.refresh(extensionStoreListProvider.future);
+    // Asks every store for its extensions now, in both modes, then shows the
+    // stores (a store can change its name). The old list stays meanwhile.
+    Future<void> refresh() async {
+      final actions = ref.read(extensionActionsProvider);
+      await actions.refreshList(force: true);
+      if (!context.mounted) return;
+      ref.invalidate(extensionStoreListProvider);
+      await ref.read(extensionStoreListProvider.future);
+    }
 
     void addStore() {
       showDialog<void>(

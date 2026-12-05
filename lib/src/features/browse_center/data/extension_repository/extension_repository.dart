@@ -100,16 +100,33 @@ class ExtensionRepository {
       )
       .getData((data) {});
 
-  Future<void> updateAllExtensions(List<String> ids) => client
-      .mutate$UpdateExtensions(
-        Options$Mutation$UpdateExtensions(
-          variables: Variables$Mutation$UpdateExtensions(
-            ids: ids,
-            update: true,
-          ),
-        ),
-      )
-      .getData((data) {});
+  /// Updates [ids] one at a time, so the list can show which one is being
+  /// updated and which are still waiting. One that fails does not stop the
+  /// others; the first failure is thrown once all have run.
+  Future<void> updateAllExtensions(
+    List<String> ids, {
+    void Function(String id)? onStart,
+    void Function(String id)? onDone,
+  }) async {
+    Object? failure;
+    StackTrace? failureTrace;
+    for (final id in ids) {
+      onStart?.call(id);
+      try {
+        await updateExtension(id);
+      } catch (error, trace) {
+        failure ??= error;
+        failureTrace ??= trace;
+      }
+      onDone?.call(id);
+    }
+    if (failure != null) Error.throwWithStackTrace(failure, failureTrace!);
+  }
+
+  /// Makes the next extension list ask every store again, for a refresh the
+  /// person asked for. The server always asks; Local mode otherwise keeps
+  /// store listings for a while.
+  void forgetStoreRefresh() {}
 
   /// Queries the update count without triggering the server repository refresh mutation.
   Future<int> getExtensionUpdateCount() => client
