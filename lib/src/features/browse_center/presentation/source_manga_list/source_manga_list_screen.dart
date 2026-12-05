@@ -375,26 +375,29 @@ class SourceMangaListScreen extends HookConsumerWidget {
             onPressed: () => showSearch.value = true,
             fallbackIcon: FluentIcons.search_24_regular,
           ),
-          const SourceMangaDisplayIconPopup(),
-          if (data?.homeUrl.isNotBlank ?? false)
-            PopupMenuButton<void>(
-              icon: const Icon(FluentIcons.more_vertical_24_regular),
-              itemBuilder: (_) => [
+          // One menu, as with Liquid Glass: four icons cut the source's
+          // name short on a small phone.
+          PopupMenuButton<void>(
+            icon: const Icon(FluentIcons.more_vertical_24_regular),
+            tooltip: context.l10n.more,
+            itemBuilder: (_) => [
+              PopupMenuItem<void>(
+                onTap: () => SourceMangaDisplayIconPopup.show(context, ref),
+                child: Text(context.l10n.displayMode),
+              ),
+              if ((data?.isConfigurable).ifNull())
+                PopupMenuItem<void>(
+                  onTap: () =>
+                      SourcePreferenceRoute(sourceId: sourceId).go(context),
+                  child: Text(context.l10n.settings),
+                ),
+              if (data?.homeUrl.isNotBlank ?? false)
                 PopupMenuItem<void>(
                   onTap: () => openSourceHomepage(context, ref, data!.homeUrl),
                   child: Text(context.l10n.openHomepage),
                 ),
-              ],
-            ),
-          if ((data?.isConfigurable).ifNull())
-            AppleGlassToolbarButton(
-              id: 'source-settings',
-              symbol: 'gearshape',
-              label: context.l10n.settings,
-              onPressed: () =>
-                  SourcePreferenceRoute(sourceId: sourceId).go(context),
-              fallbackIcon: FluentIcons.settings_24_regular,
-            ),
+            ],
+          ),
         ];
         final catalogueChips = Row(
           children: [
