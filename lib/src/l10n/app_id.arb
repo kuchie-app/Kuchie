@@ -229,6 +229,7 @@
     "@errorSomethingWentWrong": {
         "description": "Error Description to show that Something went wrong!"
     },
+    "needsServerConnection": "Perlu terhubung ke server",
     "globalUpdate": "Pembaruan Global",
     "@globalUpdate": {
         "description": "Button text of Global Manga Update"

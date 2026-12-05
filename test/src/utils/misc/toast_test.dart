@@ -4,9 +4,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/extensions/custom_extensions.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -44,6 +48,31 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('ForbiddenException'), findsNothing);
+    toast.close();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a server out of reach is named as such', (tester) async {
+    final toast = await _pumpToastHost(tester);
+    toast.showServerError(
+      OperationMessageException(
+        OperationException(
+          linkException: ServerException(
+            originalException: const SocketException('Connection refused'),
+            parsedResponse: null,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Needs a connection to the server'), findsOneWidget);
+    expect(find.text('Something went wrong'), findsNothing);
+    toast.close();
+    await tester.pump(const Duration(seconds: 5));
+
+    toast.showServerError(Exception('Category is full'));
+    await tester.pump();
+    expect(find.text('Exception: Category is full'), findsOneWidget);
     toast.close();
     await tester.pump(const Duration(seconds: 5));
   });

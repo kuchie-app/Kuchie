@@ -106,6 +106,16 @@ class Toast {
     );
   }
 
+  /// Shows why a server request failed, saying so when the server is out of reach.
+  void showServerError(Object error) {
+    final cause = error is OperationMessageException ? error.exception : error;
+    showError(
+      isConnectionError(cause)
+          ? _context.l10n.needsServerConnection
+          : error.toString(),
+    );
+  }
+
   void showError(
     String error, {
     bool withMicrotask = false,

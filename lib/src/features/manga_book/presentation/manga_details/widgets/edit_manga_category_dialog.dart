@@ -73,7 +73,7 @@ class EditMangaCategoryDialog extends HookConsumerWidget {
                                         );
                                 } catch (e) {
                                   // Rethrowing lets the checkbox restore its previous value.
-                                  toast?.showError(e.toString());
+                                  toast?.showServerError(e);
                                   rethrow;
                                 }
                                 // The caller refreshes on close if the dialog was dismissed.
