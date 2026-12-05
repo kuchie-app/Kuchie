@@ -119,6 +119,29 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('a notice from anywhere shows as the toast, not a snackbar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          navigatorKey: rootNavigatorKey,
+          builder: FToastBuilder(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: SizedBox.shrink()),
+        ),
+      ),
+    );
+    showAppNotice('Marked 3 series as read');
+    await tester.pump();
+    expect(find.text('Marked 3 series as read'), findsOneWidget);
+    expect(find.byType(ToastWidget), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    Toast(rootNavigatorKey.currentContext!).close();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a toast on a phone stays clear of the tab bar', (tester) async {
     tester.view
       ..physicalSize = const Size(402, 874)

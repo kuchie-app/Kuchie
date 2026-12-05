@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../routes/router_config.dart';
 import '../../utils/device_name.dart';
 import '../../utils/extensions/custom_extensions.dart';
+import '../../utils/misc/toast/toast.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/compact_switch.dart';
 import '../../widgets/desktop/desktop_top_bar.dart';
@@ -72,17 +73,11 @@ class SecuritySettingsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final result = await security.setAppLock(value, reason: l10n.appLockReason);
     if (!context.mounted || result == AppAuthResult.success) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            result == AppAuthResult.unavailable
-                ? deviceText(l10n.appLockUnavailable)
-                : l10n.appLockNotVerified,
-          ),
-        ),
-      );
+    showAppNotice(
+      result == AppAuthResult.unavailable
+          ? deviceText(l10n.appLockUnavailable)
+          : l10n.appLockNotVerified,
+    );
   }
 
   String _delayLabel(BuildContext context, AppLockDelay delay) =>

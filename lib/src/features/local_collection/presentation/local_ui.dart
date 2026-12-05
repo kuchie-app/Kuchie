@@ -4,6 +4,7 @@ import 'dart:io' show HttpException, SocketException;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/device_name.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../data/local_mihon_runtime.dart';
 import '../data/local_sources.dart';
@@ -154,7 +155,5 @@ String localErrorMessage(BuildContext context, Object error) => switch (error) {
 
 void localFailure(BuildContext context, Object error) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(localErrorMessage(context, error))));
+  showAppNotice(localErrorMessage(context, error));
 }

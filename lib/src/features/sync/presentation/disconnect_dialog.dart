@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../controller/sync_disconnect.dart';
@@ -90,15 +91,11 @@ Future<bool> showDisconnectDialog(BuildContext context) async {
       final chapters = await kept ?? const [];
       unawaited(disconnect.saveThenDisconnect(chapters));
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              localText(
-                context,
-                'Saving ${chapters.length} chapters. Sync turns off when they are here.',
-                'Menyimpan ${chapters.length} chapter. Sinkronisasi berhenti setelah semuanya tersimpan.',
-              ),
-            ),
+        showAppNotice(
+          localText(
+            context,
+            'Saving ${chapters.length} chapters. Sync turns off when they are here.',
+            'Menyimpan ${chapters.length} chapter. Sinkronisasi berhenti setelah semuanya tersimpan.',
           ),
         );
       }

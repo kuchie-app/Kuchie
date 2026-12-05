@@ -161,9 +161,7 @@ class _InAppWebViewState extends State<_InAppWebView> {
   Future<void> _copyUrl() async {
     await Clipboard.setData(ClipboardData(text: _current.toString()));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.copiedToClipboard)));
+    Toast(context).showCopied();
   }
 
   @override

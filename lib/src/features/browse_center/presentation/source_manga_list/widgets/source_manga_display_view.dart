@@ -203,15 +203,10 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         }
 
         if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              skipped > 0
-                  ? context.l10n.bulkAddedSkipped(added, skipped)
-                  : context.l10n.bulkAdded(added),
-            ),
-          ),
-          snackBarAnimationStyle: context.snackBarMotionStyle,
+        showAppNotice(
+          skipped > 0
+              ? context.l10n.bulkAddedSkipped(added, skipped)
+              : context.l10n.bulkAdded(added),
         );
       } finally {
         addInFlight.value = false;

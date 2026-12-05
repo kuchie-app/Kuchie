@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../constants/db_keys.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
-import '../../../utils/motion/reduce_motion.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../sync/controller/placeholder_adopter.dart';
@@ -344,10 +344,5 @@ Future<bool> _importManga(
 }
 
 void _showImportSuccess(BuildContext context) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(localText(context, 'Import complete.', 'Impor selesai.')),
-    ),
-    snackBarAnimationStyle: context.snackBarMotionStyle,
-  );
+  showAppNotice(localText(context, 'Import complete.', 'Impor selesai.'));
 }

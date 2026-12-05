@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../constants/urls.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/in_app_web_view.dart';
@@ -306,15 +307,11 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
       }
     }
     if (!mounted) return null;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          localText(
-            context,
-            'Install or enable this extension in Browse to view the manga.',
-            'Pasang atau aktifkan ekstensi ini di Jelajahi untuk membuka manga.',
-          ),
-        ),
+    showAppNotice(
+      localText(
+        context,
+        'Install or enable this extension in Browse to view the manga.',
+        'Pasang atau aktifkan ekstensi ini di Jelajahi untuk membuka manga.',
       ),
     );
     return null;

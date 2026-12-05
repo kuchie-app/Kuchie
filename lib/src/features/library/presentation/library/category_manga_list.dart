@@ -181,21 +181,13 @@ class CategoryMangaList extends HookConsumerWidget {
       if (!context.mounted) return;
       // Offline failures are queued locally; otherwise a failed server write must surface.
       if (!allOk && !ref.read(offlineActiveProvider)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.errorSomethingWentWrong)),
-          snackBarAnimationStyle: context.snackBarMotionStyle,
-        );
+        showAppNotice(context.l10n.errorSomethingWentWrong);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            read
-                ? 'Marked ${ids.length} series read'
-                : 'Marked ${ids.length} series unread',
-          ),
-        ),
-        snackBarAnimationStyle: context.snackBarMotionStyle,
+      showAppNotice(
+        read
+            ? 'Marked ${ids.length} series read'
+            : 'Marked ${ids.length} series unread',
       );
     }
 
@@ -449,14 +441,8 @@ class CategoryMangaList extends HookConsumerWidget {
                               ),
                             );
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Keeping ${ids.length} series offline',
-                                  ),
-                                ),
-                                snackBarAnimationStyle:
-                                    context.snackBarMotionStyle,
+                              showAppNotice(
+                                'Keeping ${ids.length} series offline',
                               );
                             }
                           },
@@ -519,16 +505,10 @@ class CategoryMangaList extends HookConsumerWidget {
                               result.showToastOnError(ref.read(toastProvider));
                               return;
                             }
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  queuedAny
-                                      ? 'Downloading ${ids.length} series to server'
-                                      : context.l10n.nothingToDownload,
-                                ),
-                              ),
-                              snackBarAnimationStyle:
-                                  context.snackBarMotionStyle,
+                            showAppNotice(
+                              queuedAny
+                                  ? 'Downloading ${ids.length} series to server'
+                                  : context.l10n.nothingToDownload,
                             );
                           },
                     onEditCategories: () async {
@@ -668,7 +648,6 @@ Future<void> _markLocal(
   List<int> ids, {
   required bool read,
 }) async {
-  final messenger = ScaffoldMessenger.of(context);
   final l10n = context.l10n;
   final index = await ref.read(localLibraryIndexProvider.future);
   final services = await ref.read(localCollectionServicesProvider.future);
@@ -680,14 +659,10 @@ Future<void> _markLocal(
   }
   ref.read(localLibraryActionsProvider).changed?.call();
   ref.invalidate(localLibraryIndexProvider);
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        read
-            ? '${l10n.markAsRead}: ${ids.length}'
-            : '${l10n.markAsUnread}: ${ids.length}',
-      ),
-    ),
+  showAppNotice(
+    read
+        ? '${l10n.markAsRead}: ${ids.length}'
+        : '${l10n.markAsUnread}: ${ids.length}',
   );
 }
 
@@ -697,7 +672,6 @@ Future<void> _downloadLocal(
   WidgetRef ref,
   List<int> ids,
 ) async {
-  final messenger = ScaffoldMessenger.of(context);
   final index = await ref.read(localLibraryIndexProvider.future);
   final download = ref.read(localLibraryActionsProvider).downloadSeries;
   if (download == null) return;
@@ -712,13 +686,9 @@ Future<void> _downloadLocal(
       failed++;
     }
   }
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        failed == 0
-            ? 'Saving $queued chapters'
-            : 'Saving $queued chapters; $failed series could not be reached',
-      ),
-    ),
+  showAppNotice(
+    failed == 0
+        ? 'Saving $queued chapters'
+        : 'Saving $queued chapters; $failed series could not be reached',
   );
 }

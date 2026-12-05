@@ -281,6 +281,12 @@ class ToastWidget extends StatelessWidget {
   }
 }
 
+/// Shows [message] in the app's toast from anywhere, without a context.
+void showAppNotice(String message) {
+  final context = rootNavigatorKey.currentContext;
+  if (context != null) Toast(context).show(message, instantShow: true);
+}
+
 @riverpod
 Toast? toast(Ref ref) {
   final context = rootNavigatorKey.currentContext;

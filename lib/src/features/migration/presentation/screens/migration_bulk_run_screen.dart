@@ -17,6 +17,7 @@ import '../../../../constants/enum.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
@@ -101,7 +102,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final hideUnmatched = useState(data.hideUnmatched);
     final hideWithoutUpdates = useState(data.hideWithoutUpdates);
 
-    final sourceById = {for (final m in [...?library.value]) m.id: m};
+    final sourceById = {
+      for (final m in [...?library.value]) m.id: m,
+    };
     // Resolve outside useEffect; hook initialization cannot look up inherited widgets.
     final container = ProviderScope.containerOf(context, listen: false);
 
@@ -243,7 +246,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
                     IconButton(
                       tooltip: l10n.migrationActionMigrate,
                       icon: Icon(
-                        single ? FluentIcons.checkmark_24_regular : FluentIcons.checkmark_starburst_24_regular,
+                        single
+                            ? FluentIcons.checkmark_24_regular
+                            : FluentIcons.checkmark_starburst_24_regular,
                       ),
                       onPressed: complete && _migratableCount(r) > 0
                           ? () => _confirm(context, r, deleteSource: true)
@@ -255,81 +260,80 @@ class MigrationBulkRunBody extends HookConsumerWidget {
             ),
           ];
     final content = unavailable.value || !sameSession
-          ? Emoticons(
-              title: l10n.migrationIdentityUnavailable,
-              button: TextButton(
-                onPressed: () async {
-                  ref.invalidate(serverInstanceIdProvider);
-                  try {
-                    await container.read(serverInstanceIdProvider.future);
-                  } catch (_) {}
-                  if (!context.mounted) return;
-                  ref.invalidate(libraryMangaListProvider);
-                  retry.value++;
-                },
-                child: Text(l10n.retry),
-              ),
-            )
-          : startupError.value != null
-          ? Emoticons(
-              title: startupError.value,
-              button: TextButton(
-                onPressed: () {
-                  runner.value?.cancel();
-                  runner.value = null;
-                  startupError.value = null;
-                  retry.value++;
-                },
-                child: Text(l10n.retry),
-              ),
-            )
-          : r == null
-          ? const Center(child: CircularProgressIndicator())
-          : AnimatedBuilder(
-              animation: r,
-              builder: (context, _) {
-                final visible = [
-                  for (final e in r.entries)
-                    if (!(hideUnmatched.value &&
-                            e.phase == BulkEntryPhase.noMatch) &&
-                        !(hideWithoutUpdates.value && _noUpdates(e)))
-                      e,
-                ];
-                final list = ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: visible.length,
-                  itemBuilder: (context, i) => _Row(
-                    entry: visible[i],
-                    desktop: windowed,
-                    runner: r,
-                    onSearchManually: () => _searchManually(
-                      context,
-                      r,
-                      visible[i].fromMangaId,
-                      sourceById[visible[i].fromMangaId],
-                    ),
-                    onCommitRow: (deleteSource) => _commitRow(
-                      context,
-                      r,
-                      visible[i].fromMangaId,
-                      deleteSource: deleteSource,
-                    ),
-                    onRetry: (id) => _retryRow(context, r, id),
-                  ),
-                );
-                if (windowed ||
-                    context.windowSizeClass < WindowSizeClass.large) {
-                  return list;
-                }
-                return Align(
-                  alignment: Alignment.topCenter,
-                  child: SizedBox(
-                    width: kShortSearchCoverWidth * 11 / 5 + 40 + 24,
-                    child: list,
-                  ),
-                );
+        ? Emoticons(
+            title: l10n.migrationIdentityUnavailable,
+            button: TextButton(
+              onPressed: () async {
+                ref.invalidate(serverInstanceIdProvider);
+                try {
+                  await container.read(serverInstanceIdProvider.future);
+                } catch (_) {}
+                if (!context.mounted) return;
+                ref.invalidate(libraryMangaListProvider);
+                retry.value++;
               },
-            );
+              child: Text(l10n.retry),
+            ),
+          )
+        : startupError.value != null
+        ? Emoticons(
+            title: startupError.value,
+            button: TextButton(
+              onPressed: () {
+                runner.value?.cancel();
+                runner.value = null;
+                startupError.value = null;
+                retry.value++;
+              },
+              child: Text(l10n.retry),
+            ),
+          )
+        : r == null
+        ? const Center(child: CircularProgressIndicator())
+        : AnimatedBuilder(
+            animation: r,
+            builder: (context, _) {
+              final visible = [
+                for (final e in r.entries)
+                  if (!(hideUnmatched.value &&
+                          e.phase == BulkEntryPhase.noMatch) &&
+                      !(hideWithoutUpdates.value && _noUpdates(e)))
+                    e,
+              ];
+              final list = ListView.builder(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                itemCount: visible.length,
+                itemBuilder: (context, i) => _Row(
+                  entry: visible[i],
+                  desktop: windowed,
+                  runner: r,
+                  onSearchManually: () => _searchManually(
+                    context,
+                    r,
+                    visible[i].fromMangaId,
+                    sourceById[visible[i].fromMangaId],
+                  ),
+                  onCommitRow: (deleteSource) => _commitRow(
+                    context,
+                    r,
+                    visible[i].fromMangaId,
+                    deleteSource: deleteSource,
+                  ),
+                  onRetry: (id) => _retryRow(context, r, id),
+                ),
+              );
+              if (windowed || context.windowSizeClass < WindowSizeClass.large) {
+                return list;
+              }
+              return Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: kShortSearchCoverWidth * 11 / 5 + 40 + 24,
+                  child: list,
+                ),
+              );
+            },
+          );
     if (windowed) {
       return Column(
         children: [
@@ -382,11 +386,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final scaffold = Scaffold(
       appBar: topBar
           ? null
-          : detailNavigationAppBar(
-              context,
-              title: title,
-              actions: actions,
-            ),
+          : detailNavigationAppBar(context, title: title, actions: actions),
       body: content,
       bottomNavigationBar: r == null
           ? null
@@ -450,7 +450,8 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     if (picked is MangaDto) {
       final sourceNames = {
         for (final s
-            in container.read(searchableSourcesProvider).value ?? const <SourceDto>[])
+            in container.read(searchableSourcesProvider).value ??
+                const <SourceDto>[])
           s.id: s.displayName,
       };
       final cover = picked.displayCoverUrl;
@@ -506,8 +507,7 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final l10n = context.l10n;
     final committing = {
       for (final e in r.entries)
-        if (deleteSource ? r.isMigratable(e) : r.isCopyable(e))
-          e.fromMangaId,
+        if (deleteSource ? r.isMigratable(e) : r.isCopyable(e)) e.fromMangaId,
     };
     if (committing.isEmpty) return;
     final ok = await showDialog<bool>(
@@ -542,8 +542,6 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     );
     if (ok != true || !context.mounted) return;
 
-    final messenger = ScaffoldMessenger.of(context);
-    final snackBarMotionStyle = context.snackBarMotionStyle;
     var dialogOpen = true;
     unawaited(
       showDialog<void>(
@@ -567,21 +565,13 @@ class MigrationBulkRunBody extends HookConsumerWidget {
 
     final failed = committing.where((id) => _stillFailed(r, id)).length;
     if (failed > 0) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.migrationFailedSnack(failed))),
-        snackBarAnimationStyle: snackBarMotionStyle,
-      );
+      showAppNotice(l10n.migrationFailedSnack(failed));
     } else {
       final migrated = committing.where((id) => _committed(r, id)).length;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            deleteSource
-                ? l10n.migrationDoneMigrated(migrated)
-                : l10n.migrationDoneCopied(migrated),
-          ),
-        ),
-        snackBarAnimationStyle: snackBarMotionStyle,
+      showAppNotice(
+        deleteSource
+            ? l10n.migrationDoneMigrated(migrated)
+            : l10n.migrationDoneCopied(migrated),
       );
     }
     if (context.mounted) _finish(context);
@@ -594,15 +584,11 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     required bool deleteSource,
   }) async {
     final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
-    final snackBarMotionStyle = context.snackBarMotionStyle;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AdaptiveAppAlert(
         title: Text(
-          deleteSource
-              ? l10n.migrateSeriesCount(1)
-              : l10n.copySeriesCount(1),
+          deleteSource ? l10n.migrateSeriesCount(1) : l10n.copySeriesCount(1),
         ),
         content: Text(
           deleteSource
@@ -632,21 +618,13 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final ok = _committed(r, fromMangaId);
     if (ok) {
       r.remove(fromMangaId);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            deleteSource
-                ? l10n.migrationDoneMigrated(1)
-                : l10n.migrationDoneCopied(1),
-          ),
-        ),
-        snackBarAnimationStyle: snackBarMotionStyle,
+      showAppNotice(
+        deleteSource
+            ? l10n.migrationDoneMigrated(1)
+            : l10n.migrationDoneCopied(1),
       );
     } else if (context.mounted) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.migrationFailedSnack(1))),
-        snackBarAnimationStyle: snackBarMotionStyle,
-      );
+      showAppNotice(l10n.migrationFailedSnack(1));
     }
     if (r.entries.isEmpty && context.mounted) _finish(context);
   }
@@ -657,15 +635,10 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     int fromMangaId,
   ) async {
     final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
-    final snackBarMotionStyle = context.snackBarMotionStyle;
     await r.retryOne(fromMangaId);
     if (!context.mounted || r.isCancelled) return;
     if (_stillFailed(r, fromMangaId)) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.migrationFailedSnack(1))),
-        snackBarAnimationStyle: snackBarMotionStyle,
-      );
+      showAppNotice(l10n.migrationFailedSnack(1));
     }
   }
 
@@ -704,7 +677,8 @@ int _finished(BulkMigrationRunner r) => r.entries
     .length;
 
 bool _complete(BulkMigrationRunner r) => r.entries.every(
-  (e) => e.phase != BulkEntryPhase.queued && e.phase != BulkEntryPhase.searching,
+  (e) =>
+      e.phase != BulkEntryPhase.queued && e.phase != BulkEntryPhase.searching,
 );
 
 int _copyableCount(BulkMigrationRunner r) =>
@@ -713,13 +687,10 @@ int _copyableCount(BulkMigrationRunner r) =>
 int _migratableCount(BulkMigrationRunner r) =>
     r.entries.where(r.isMigratable).length;
 
-int _failedCount(BulkMigrationRunner r) => r.entries
-    .where(_isFailed)
-    .length;
+int _failedCount(BulkMigrationRunner r) => r.entries.where(_isFailed).length;
 
 bool _isFailed(BulkMigrationEntry e) =>
-    e.phase == BulkEntryPhase.failed ||
-    e.phase == BulkEntryPhase.dirtyBlocked;
+    e.phase == BulkEntryPhase.failed || e.phase == BulkEntryPhase.dirtyBlocked;
 
 bool _stillFailed(BulkMigrationRunner r, int fromMangaId) {
   for (final e in r.entries) {
@@ -780,8 +751,7 @@ class _CommitFooter extends StatelessWidget {
       builder: (context, _) {
         final failed = _failedCount(runner);
         final migrateCount = _migratableCount(runner);
-        final canCopy =
-            _complete(runner) && _copyableCount(runner) > 0;
+        final canCopy = _complete(runner) && _copyableCount(runner) > 0;
         final canCommit = _complete(runner) && migrateCount > 0;
         final migrate = compact
             ? TextButton(
@@ -966,7 +936,10 @@ class _Row extends StatelessWidget {
                 latestChapter: entry.fromLatestChapter,
               ),
             ),
-            const Expanded(flex: 1, child: Icon(FluentIcons.arrow_right_24_regular)),
+            const Expanded(
+              flex: 1,
+              child: Icon(FluentIcons.arrow_right_24_regular),
+            ),
             Expanded(flex: 5, child: _ResultCard(entry: entry)),
             SizedBox(
               width: 40,

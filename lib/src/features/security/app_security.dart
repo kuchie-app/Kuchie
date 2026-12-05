@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../utils/extensions/custom_extensions.dart';
+import '../../utils/misc/toast/toast.dart';
 import '../../widgets/kuchie_logo.dart';
 
 /// How long Kuchie may stay in the background before App lock asks again.
@@ -150,11 +151,7 @@ class AppSecurityPreferences {
 /// content sharing off.
 bool contentSharingAllowed(BuildContext context) {
   if (!AppSecurityPreferences.instance.disableSharing.value) return true;
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(content: Text(context.l10n.contentSharingDisabled)),
-    );
+  showAppNotice(context.l10n.contentSharingDisabled);
   return false;
 }
 
