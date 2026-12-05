@@ -32,7 +32,7 @@ void main() {
           ),
           home: Builder(
             builder: (context) => Scaffold(
-              appBar: AppBar(title: const ApplePageTitle('Root')),
+              appBar: AppBar(title: const ApplePageTitle('Root', cloud: true)),
               body: TextButton(
                 onPressed: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(
@@ -50,6 +50,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Root'), findsNothing);
+    // It would move the tabs on the pages that have it.
+    expect(find.byIcon(Icons.cloud_outlined), findsNothing);
     await tester.tap(find.text('Updates'));
     expect(picked, [1]);
 

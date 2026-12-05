@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../utils/avif/avif_file_io.dart';
+import 'cover_cache.dart' show coverVersionMark;
 
 export '../../utils/avif/avif_header.dart' show isAvifHeader;
 
@@ -177,14 +178,49 @@ class _CoverCacheManager extends CacheManager
       yield cached;
       return;
     }
-    yield* super.getFileStream(
-      url,
-      key: key,
-      headers: headers,
-      withProgress: withProgress,
-    );
+    try {
+      await for (final response in super.getFileStream(
+        url,
+        key: key,
+        headers: headers,
+        withProgress: withProgress,
+      )) {
+        yield response;
+      }
+    } catch (_) {
+      final previous = await _previousVersion(key ?? url);
+      if (previous == null) rethrow;
+      yield previous;
+    }
+  }
+
+  Future<List<CacheObject>>? _objects;
+
+  /// The last cover kept for [key]'s series, for when the server can't deliver
+  /// the new one. Covers failing together share one look at the list.
+  Future<FileInfo?> _previousVersion(String key) async {
+    final end = key.indexOf(coverVersionMark);
+    if (end < 0) return null;
+    final series = key.substring(0, end + coverVersionMark.length);
+    try {
+      final objects = await (_objects ??= config.repo
+          .getAllObjects()
+          .whenComplete(() => _objects = null));
+      final previous = [
+        for (final object in objects)
+          if (object.key != key && object.key.startsWith(series)) object,
+      ]..sort((a, b) => (b.id ?? 0).compareTo(a.id ?? 0));
+      for (final object in previous) {
+        final file = await getFileFromCache(object.key);
+        if (file != null) return file;
+      }
+    } catch (_) {}
+    return null;
   }
 }
+
+@visibleForTesting
+CacheManager coverCacheManagerWith(Config config) => _CoverCacheManager(config);
 
 class _ServerPageCacheManager extends CacheManager
     with _AvifTranscodingCacheManager {

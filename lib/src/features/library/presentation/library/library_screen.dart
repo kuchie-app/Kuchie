@@ -73,12 +73,19 @@ bool _seeThroughLibraryBar(BuildContext context) =>
     context.windowSizeClass == WindowSizeClass.compact &&
     AppleGlassFloatingHeader.enabled(context);
 
-/// The sync status, at the start of the bar while the tabs take the title's
-/// place.
-Widget? _leadingSyncStatus(BuildContext context, {required bool local}) =>
-    local && TopTabsScope.maybeOf(context) != null
-    ? SyncStatusIcon(onPressed: () => openSyncSettings(context))
+/// The sync status, as a button at the start of the bar, while the tabs take
+/// the title's place.
+Widget? _leadingSyncStatus(BuildContext context, {bool searching = false}) =>
+    !searching && TopTabsScope.maybeOf(context) != null
+    ? SyncStatusIcon(toolbar: true, onPressed: () => openSyncSettings(context))
     : null;
+
+/// The bar while there is nothing to search or filter.
+AppBar _plainLibraryBar(BuildContext context) => AppBar(
+  centerTitle: ApplePageTitle.centered(context),
+  leading: _leadingSyncStatus(context),
+  title: const _LibraryTitle(),
+);
 
 /// The see-through bar's backdrop: it fades from the page colour so the
 /// title stays readable over the covers passing beneath it.
@@ -584,7 +591,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       centerTitle: ApplePageTitle.centered(context),
                       leading: _leadingSyncStatus(
                         context,
-                        local: local && !showSearch,
+                        searching: showSearch,
                       ),
                       title: !showSearch
                           ? _LibraryTitle(sections: _categorySections(data))
@@ -762,9 +769,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
       wrapper: (body) => _emptyLibraryTopBarSlot(
         ref,
         child: Scaffold(
-          appBar: showsMergedTopBar(context)
-              ? null
-              : AppBar(title: const _LibraryTitle()),
+          appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
           body: _libraryBody(ref, body),
         ),
       ),
@@ -811,7 +816,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
             child: Scaffold(
               appBar: showsMergedTopBar(context)
                   ? null
-                  : AppBar(title: const _LibraryTitle()),
+                  : _plainLibraryBar(context),
               body: Emoticons(
                 illustration: KuchieCharacterPhase.empty,
                 title: context.l10n.noVisibleCategories,
@@ -1022,9 +1027,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
       wrapper: (body) => _emptyLibraryTopBarSlot(
         ref,
         child: Scaffold(
-          appBar: showsMergedTopBar(context)
-              ? null
-              : AppBar(title: const _LibraryTitle()),
+          appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
           body: _libraryBody(ref, body),
         ),
       ),
@@ -1085,7 +1088,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
             child: Scaffold(
               appBar: showsMergedTopBar(context)
                   ? null
-                  : AppBar(title: const _LibraryTitle()),
+                  : _plainLibraryBar(context),
               body: Emoticons(
                 illustration: KuchieCharacterPhase.empty,
                 title: context.l10n.noVisibleCategories,
@@ -1116,10 +1119,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                     // Filter is its own button; no implied drawer button.
                     automaticallyImplyActions: false,
                     centerTitle: ApplePageTitle.centered(context),
-                    leading: _leadingSyncStatus(
-                      context,
-                      local: local && !showSearch,
-                    ),
+                    leading: _leadingSyncStatus(context, searching: showSearch),
                     title: !showSearch
                         ? _LibraryTitle(sections: _groupSections(tabs))
                         : phone
@@ -1281,9 +1281,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
       wrapper: (body) => _emptyLibraryTopBarSlot(
         ref,
         child: Scaffold(
-          appBar: showsMergedTopBar(context)
-              ? null
-              : AppBar(title: const _LibraryTitle()),
+          appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
           body: _libraryBody(ref, body, grouped: true),
         ),
       ),
@@ -1335,7 +1333,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
             child: Scaffold(
               appBar: showsMergedTopBar(context)
                   ? null
-                  : AppBar(title: const _LibraryTitle()),
+                  : _plainLibraryBar(context),
               body: Emoticons(
                 illustration: KuchieCharacterPhase.empty,
                 title: context.l10n.noVisibleCategories,
@@ -1504,9 +1502,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
       wrapper: (body) => _emptyLibraryTopBarSlot(
         ref,
         child: Scaffold(
-          appBar: showsMergedTopBar(context)
-              ? null
-              : AppBar(title: const _LibraryTitle()),
+          appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
           body: _libraryBody(ref, body, grouped: true),
         ),
       ),

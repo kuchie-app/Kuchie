@@ -4,6 +4,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/motion/reduce_motion.dart';
+import '../../../widgets/ios/apple_glass_capability.dart';
+import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../controller/sync_controller.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -85,21 +87,59 @@ String syncIconLabel(BuildContext context, SyncScene scene) {
 /// The small cloud beside the Library title (design 3.1). Nothing when
 /// sync is off. Tapping it opens the Sync page.
 class SyncStatusIcon extends ConsumerWidget {
-  const SyncStatusIcon({super.key, required this.onPressed});
+  const SyncStatusIcon({
+    super.key,
+    required this.onPressed,
+    this.toolbar = false,
+  });
 
   final VoidCallback onPressed;
+
+  /// A button of the bar, in glass like the others there.
+  final bool toolbar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scene = ref.watch(syncControllerProvider).scene();
     final kind = scene.spec.icon;
     if (kind == SyncIconKind.none) return const SizedBox.shrink();
-    return IconButton(
-      tooltip: syncIconLabel(context, scene),
+    final label = syncIconLabel(context, scene);
+    final button = IconButton(
+      tooltip: label,
       onPressed: onPressed,
       icon: SyncCloudIcon(kind: kind),
     );
+    if (!toolbar || !supportsAppleGlass(context)) return button;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: kAppleGlassBarInset),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        child: AppleGlassToolbarButton(
+          id: 'sync-status',
+          symbol: switch (kind) {
+            SyncIconKind.spin => 'cloud+arrow.triangle.2.circlepath',
+            SyncIconKind.wait => 'cloud+ellipsis',
+            SyncIconKind.alert => 'cloud+exclamationmark',
+            _ => 'cloud+checkmark',
+          },
+          label: label,
+          color: _cloudColor(context, kind),
+          onPressed: onPressed,
+          fallback: button,
+        ),
+      ),
+    );
   }
+}
+
+Color _cloudColor(BuildContext context, SyncIconKind kind) {
+  final scheme = Theme.of(context).colorScheme;
+  return switch (kind) {
+    SyncIconKind.wait => scheme.onSurfaceVariant,
+    SyncIconKind.alert => scheme.error,
+    _ => scheme.primary,
+  };
 }
 
 /// A cloud with a check, turning arrows, a grey dot or a red mark.
@@ -150,12 +190,7 @@ class _SyncCloudIconState extends State<SyncCloudIcon>
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = switch (widget.kind) {
-      SyncIconKind.wait => scheme.onSurfaceVariant,
-      SyncIconKind.alert => scheme.error,
-      _ => scheme.primary,
-    };
+    final color = _cloudColor(context, widget.kind);
     return SizedBox.square(
       dimension: widget.size,
       child: AnimatedBuilder(

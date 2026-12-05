@@ -14,6 +14,8 @@ import 'package:kuchie/src/features/sync/presentation/sync_settings_screen.dart'
 import 'package:kuchie/src/features/sync/presentation/sync_status_icon.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_toolbar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -335,6 +337,45 @@ void main() {
       );
       expect(find.text('Suwayomi · 5 minutes ago'), findsOneWidget);
       expect(container.read(syncControllerProvider).status, isA<SyncIdle>());
+    });
+
+    testWidgets('in a bar it is a glass button that opens Sync', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        SyncStateStore.methodKey: 'suwayomi',
+      });
+      prefs = await SharedPreferences.getInstance();
+      tester.view
+        ..physicalSize = const Size(402, 874)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var opened = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: _app(
+            AppleGlassScope(
+              available: true,
+              child: Scaffold(
+                appBar: AppBar(
+                  leading: SyncStatusIcon(
+                    toolbar: true,
+                    onPressed: () => opened++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final button = tester.widget<AppleGlassToolbarButton>(
+        find.byType(AppleGlassToolbarButton),
+      );
+      expect(button.symbol, 'cloud+checkmark');
+      await tester.tap(find.byType(SyncStatusIcon));
+      expect(opened, 1);
+      expect(button.label, startsWith('Synced with Suwayomi'));
     });
 
     testWidgets('a preview drives the icon too', (tester) async {

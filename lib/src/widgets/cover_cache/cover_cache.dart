@@ -21,6 +21,9 @@ import 'cover_cache_manager_stub.dart'
 
 part 'cover_cache.g.dart';
 
+/// Comes before the version in a cover's cache key.
+const coverVersionMark = '#cover-';
+
 final _imageCacheSessions = Expando<String>();
 
 String accountImageCacheKey(
@@ -33,7 +36,7 @@ String accountImageCacheKey(
   // A changed server cover gets a new key and downloads; an unchanged one keeps its key.
   final versionSuffix = (coverVersion == null || coverVersion.isEmpty)
       ? ''
-      : '#cover-$coverVersion';
+      : '$coverVersionMark$coverVersion';
   if (authType != AuthType.uiLogin) return '$url$versionSuffix';
   final uri = Uri.tryParse(url);
   if (uri != null && uri.queryParameters.containsKey('token')) {

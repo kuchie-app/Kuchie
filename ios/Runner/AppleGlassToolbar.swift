@@ -176,7 +176,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         style.baseForegroundColor = .white
       }
       style.cornerStyle = .capsule
-      style.image = UIImage(systemName: symbol)
+      style.image = Self.image(symbol)
       let title = action["title"] as? String
       style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
         pointSize: title == nil ? 18 : 12, weight: .semibold
@@ -192,13 +192,11 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       if joined {
         style.baseForegroundColor = .label
       }
-      if let color = action["color"] as? UInt32 {
-        style.baseForegroundColor = UIColor(
-          red: CGFloat((color >> 16) & 255) / 255,
-          green: CGFloat((color >> 8) & 255) / 255,
-          blue: CGFloat(color & 255) / 255,
-          alpha: CGFloat((color >> 24) & 255) / 255
-        )
+      // Flutter sends an opaque colour as a 64-bit number, which `as? UInt32` refuses.
+      if let color = UIColor.kuchieARGB(action["color"]) {
+        style.baseForegroundColor = color
+        // Glass draws a template image in its own colour.
+        style.image = style.image?.withTintColor(color, renderingMode: .alwaysOriginal)
       }
       let enabled = action["enabled"] as? Bool == true
       // UIKit greys out a disabled button's glass; a shaded one keeps its colour and dims its icon.
@@ -229,6 +227,36 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         button.menu = nil
       }
     }
+  }
+
+  private static var combinedImages: [String: UIImage] = [:]
+
+  /// "cloud+checkmark" is a cloud with a small checkmark in it.
+  private static func image(_ symbol: String) -> UIImage? {
+    let names = symbol.split(separator: "+").map(String.init)
+    guard names.count == 2 else { return UIImage(systemName: symbol) }
+    if let image = combinedImages[symbol] { return image }
+    guard
+      let outer = UIImage(
+        systemName: names[0],
+        withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)
+      ),
+      let inner = UIImage(
+        systemName: names[1],
+        withConfiguration: UIImage.SymbolConfiguration(pointSize: 7, weight: .heavy)
+      )
+    else { return nil }
+    let image = UIGraphicsImageRenderer(size: outer.size).image { _ in
+      outer.draw(at: .zero)
+      inner.draw(
+        at: CGPoint(
+          x: (outer.size.width - inner.size.width) / 2,
+          y: outer.size.height * 0.56 - inner.size.height / 2
+        )
+      )
+    }.withRenderingMode(.alwaysTemplate)
+    combinedImages[symbol] = image
+    return image
   }
 
   private func menuElement(_ item: [String: Any], actionID: String) -> UIMenuElement? {

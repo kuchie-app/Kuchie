@@ -22,17 +22,11 @@ class ApplePageTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // On a phone on its side the tabs name the page. A page opened on top of
-    // a tab keeps its own title.
+    // a tab keeps its own title. No cloud: it would push the tabs aside on
+    // some pages only.
     final tabs = TopTabsScope.maybeOf(context);
     if (tabs != null && (ModalRoute.of(context)?.isFirst ?? true)) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (cloud)
-            const ExcludeSemantics(child: Icon(Icons.cloud_outlined, size: 21)),
-          Flexible(child: tabs),
-        ],
-      );
+      return tabs;
     }
     if (!supportsAppleGlass(context)) return Text(text);
     return Row(
