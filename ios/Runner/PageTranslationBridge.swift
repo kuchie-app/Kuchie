@@ -1,0 +1,411 @@
+import Flutter
+import NaturalLanguage
+import SwiftUI
+import UIKit
+import Vision
+
+#if canImport(Translation)
+import Translation
+#endif
+
+/// Reads the text on a reader page (Vision) and translates it on the device
+/// (Apple Translation), for the reader's page translation.
+///
+/// `recognize` takes the page as Flutter decoded it (RGBA), so the boxes it
+/// returns match what the reader shows, crops and downscaling included.
+/// Boxes are normalized to the page, origin top left.
+final class PageTranslationBridge {
+  private static let channelName = "kuchie/page_translation"
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(name: channelName, binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "capabilities":
+        result(capabilities())
+      case "recognize":
+        recognize(call.arguments as? [String: Any], result: result)
+      case "recognizeFile":
+        recognizeFile(call.arguments as? [String: Any], result: result)
+      case "languageStatus":
+        languageStatus(call.arguments as? [String: Any], result: result)
+      case "translate":
+        translate(call.arguments as? [String: Any], result: result)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private static func capabilities() -> [String: Any] {
+    var ocr = "none"
+    if #available(iOS 26.0, *) {
+      ocr = "documents"
+    } else if #available(iOS 18.0, *) {
+      ocr = "text"
+    } else if #available(iOS 16.0, *) {
+      ocr = "legacy"
+    }
+    var translate = false
+    #if canImport(Translation)
+    if #available(iOS 18.0, *) { translate = true }
+    #endif
+    return ["ocr": ocr, "translate": translate]
+  }
+
+  // MARK: Text recognition
+
+  private struct Block {
+    var text: String
+    /// Pixels in the whole page, origin top left.
+    var rect: CGRect
+  }
+
+  private static func recognize(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
+    guard let arguments,
+          let data = (arguments["rgba"] as? FlutterStandardTypedData)?.data,
+          let width = arguments["width"] as? Int,
+          let height = arguments["height"] as? Int,
+          width > 0, height > 0, data.count >= width * height * 4,
+          let image = makeImage(data, width: width, height: height)
+    else {
+      result(FlutterError(code: "bad_image", message: nil, details: nil))
+      return
+    }
+    respond(recognizing: image, result: result)
+  }
+
+  /// A page drawn in strips (taller than a texture) is read from its file.
+  private static func recognizeFile(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
+    guard let path = arguments?["path"] as? String else {
+      result(FlutterError(code: "bad_image", message: nil, details: nil))
+      return
+    }
+    Task.detached(priority: .utility) {
+      let url = URL(fileURLWithPath: path) as CFURL
+      guard let source = CGImageSourceCreateWithURL(url, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+      else {
+        await MainActor.run {
+          result(FlutterError(code: "bad_image", message: nil, details: nil))
+        }
+        return
+      }
+      await MainActor.run { respond(recognizing: image, result: result) }
+    }
+  }
+
+  private static func respond(recognizing image: CGImage, result: @escaping FlutterResult) {
+    let width = image.width
+    let height = image.height
+    guard #available(iOS 16.0, *) else {
+      result(FlutterError(code: "ocr_unavailable", message: nil, details: nil))
+      return
+    }
+    Task.detached(priority: .utility) {
+      do {
+        let blocks = try await recognizeTiles(image)
+        let page = blocks.map(\.text).joined(separator: "\n")
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(page)
+        let payload: [String: Any] = [
+          "language": recognizer.dominantLanguage?.rawValue ?? NSNull(),
+          "blocks": blocks.map { block -> [String: Any] in
+            [
+              "text": block.text,
+              "x": Double(block.rect.minX) / Double(width),
+              "y": Double(block.rect.minY) / Double(height),
+              "w": Double(block.rect.width) / Double(width),
+              "h": Double(block.rect.height) / Double(height),
+            ]
+          },
+          "paragraphs": paragraphsAvailable,
+          "width": width,
+          "height": height,
+        ]
+        await MainActor.run { result(payload) }
+      } catch {
+        await MainActor.run {
+          result(FlutterError(code: "ocr_failed", message: "\(error)", details: nil))
+        }
+      }
+    }
+  }
+
+  /// iOS 26 returns whole paragraphs (one per speech bubble); earlier
+  /// versions return lines, which Dart groups into bubbles.
+  private static var paragraphsAvailable: Bool {
+    if #available(iOS 26.0, *) { return true }
+    return false
+  }
+
+  private static func makeImage(_ data: Data, width: Int, height: Int) -> CGImage? {
+    guard let provider = CGDataProvider(data: data as CFData) else { return nil }
+    return CGImage(
+      width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+      provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+  }
+
+  /// Long strips (webtoons) are read in overlapping slices: Vision scales a
+  /// whole strip down until its text is too small to read. A block belongs
+  /// to the slice that holds its centre outside the overlap, so a bubble on
+  /// a seam is read once, whole.
+  @available(iOS 16.0, *)
+  private static func recognizeTiles(_ image: CGImage) async throws -> [Block] {
+    let width = image.width
+    let height = image.height
+    let tileHeight = max(width * 3 / 2, 1)
+    if height <= tileHeight * 4 / 3 {
+      return try await recognizeTile(image).map { block in
+        var block = block
+        block.rect = denormalize(block.rect, width: width, height: height, top: 0)
+        return block
+      }
+    }
+    let overlap = width / 2
+    var blocks: [Block] = []
+    var top = 0
+    while top < height {
+      try Task.checkCancellation()
+      let bottom = min(top + tileHeight, height)
+      guard let tile = image.cropping(to: CGRect(x: 0, y: top, width: width, height: bottom - top))
+      else { break }
+      let coreTop = top == 0 ? 0 : top + overlap / 2
+      let coreBottom = bottom == height ? height : bottom - overlap / 2
+      for var block in try await recognizeTile(tile) {
+        block.rect = denormalize(block.rect, width: width, height: bottom - top, top: top)
+        let center = Int(block.rect.midY)
+        if center >= coreTop && center < coreBottom { blocks.append(block) }
+      }
+      if bottom == height { break }
+      top = bottom - overlap
+    }
+    return blocks
+  }
+
+  /// [rect] is normalized with Vision's bottom-left origin.
+  private static func denormalize(_ rect: CGRect, width: Int, height: Int, top: Int) -> CGRect {
+    CGRect(
+      x: rect.minX * CGFloat(width),
+      y: CGFloat(top) + (1 - rect.maxY) * CGFloat(height),
+      width: rect.width * CGFloat(width),
+      height: rect.height * CGFloat(height))
+  }
+
+  /// Boxes stay normalized (bottom-left origin) to the tile.
+  @available(iOS 16.0, *)
+  private static func recognizeTile(_ image: CGImage) async throws -> [Block] {
+    if #available(iOS 26.0, *) {
+      let documents = try await RecognizeDocumentsRequest().perform(on: image)
+      return documents.flatMap { observation in
+        observation.document.paragraphs.compactMap { paragraph -> Block? in
+          let text = paragraph.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+          guard !text.isEmpty else { return nil }
+          return Block(text: text, rect: paragraph.boundingRegion.boundingBox.cgRect)
+        }
+      }
+    }
+    if #available(iOS 18.0, *) {
+      var request = RecognizeTextRequest()
+      request.automaticallyDetectsLanguage = true
+      request.recognitionLevel = .accurate
+      let observations = try await request.perform(on: image)
+      return observations.compactMap { observation -> Block? in
+        guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else {
+          return nil
+        }
+        return Block(text: text, rect: observation.boundingBox.cgRect)
+      }
+    }
+    // iOS 16–17: reads horizontal text in every script it supports; vertical
+    // Japanese comes back empty.
+    return try await withCheckedThrowingContinuation { continuation in
+      let request = VNRecognizeTextRequest { request, error in
+        if let error {
+          continuation.resume(throwing: error)
+          return
+        }
+        let observations = request.results as? [VNRecognizedTextObservation] ?? []
+        continuation.resume(returning: observations.compactMap { observation in
+          guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else {
+            return nil
+          }
+          return Block(text: text, rect: observation.boundingBox)
+        })
+      }
+      request.recognitionLevel = .accurate
+      request.automaticallyDetectsLanguage = true
+      do {
+        try VNImageRequestHandler(cgImage: image).perform([request])
+      } catch {
+        continuation.resume(throwing: error)
+      }
+    }
+  }
+
+  // MARK: Translation
+
+  private static func languageStatus(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
+    #if canImport(Translation)
+    if #available(iOS 18.0, *), let target = arguments?["target"] as? String {
+      let source = (arguments?["source"] as? String).map { Locale.Language(identifier: $0) }
+      Task { @MainActor in
+        let availability = LanguageAvailability()
+        let status: LanguageAvailability.Status
+        if let source {
+          status = await availability.status(
+            from: source, to: Locale.Language(identifier: target))
+        } else {
+          status = .supported
+        }
+        switch status {
+        case .installed: result("installed")
+        case .supported: result("supported")
+        case .unsupported: result("unsupported")
+        @unknown default: result("unsupported")
+        }
+      }
+      return
+    }
+    #endif
+    result("unsupported")
+  }
+
+  private static func translate(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
+    #if canImport(Translation)
+    if #available(iOS 18.0, *),
+       let texts = arguments?["texts"] as? [String],
+       let target = arguments?["target"] as? String
+    {
+      let source = arguments?["source"] as? String
+      Task { @MainActor in
+        PageTranslator.shared.submit(
+          PageTranslator.Job(
+            texts: texts,
+            source: source.map { Locale.Language(identifier: $0) },
+            target: Locale.Language(identifier: target),
+            reply: { outcome in
+              switch outcome {
+              case .success(let translated): result(translated)
+              case .failure(let error):
+                result(FlutterError(code: "translate_failed", message: "\(error)", details: nil))
+              }
+            }))
+      }
+      return
+    }
+    #endif
+    result(FlutterError(code: "translate_unavailable", message: nil, details: nil))
+  }
+}
+
+#if canImport(Translation)
+/// Apple Translation hands out sessions only to a SwiftUI view, so a 1-point
+/// invisible view sits in the window and serves the queued pages one by one.
+/// The same view presents the system prompt to download a language.
+@available(iOS 18.0, *)
+@MainActor
+final class PageTranslator: ObservableObject {
+  static let shared = PageTranslator()
+
+  struct Job {
+    let texts: [String]
+    let source: Locale.Language?
+    let target: Locale.Language
+    let reply: (Result<[String], Error>) -> Void
+  }
+
+  @Published var configuration: TranslationSession.Configuration?
+  private var queue: [Job] = []
+  private var serving = false
+  private var host: UIViewController?
+
+  func submit(_ job: Job) {
+    queue.append(job)
+    attachHost()
+    kick()
+  }
+
+  private func kick() {
+    guard !serving, let next = queue.first else { return }
+    guard host?.view.window != nil else {
+      // No window to present in yet (app starting or in the background).
+      let jobs = queue
+      queue.removeAll()
+      for job in jobs { job.reply(.failure(TranslatorError.noWindow)) }
+      return
+    }
+    serving = true
+    if configuration?.source == next.source && configuration?.target == next.target {
+      configuration?.invalidate()
+    } else {
+      configuration = TranslationSession.Configuration(source: next.source, target: next.target)
+    }
+  }
+
+  func serve(_ session: TranslationSession) async {
+    let source = configuration?.source
+    let target = configuration?.target
+    while let index = queue.firstIndex(where: { $0.source == source && $0.target == target }) {
+      let job = queue.remove(at: index)
+      do {
+        let requests = job.texts.enumerated().map { offset, text in
+          TranslationSession.Request(sourceText: text, clientIdentifier: String(offset))
+        }
+        let responses = try await session.translations(from: requests)
+        var translated = job.texts
+        for response in responses {
+          if let id = response.clientIdentifier, let offset = Int(id), offset < translated.count {
+            translated[offset] = response.targetText
+          }
+        }
+        job.reply(.success(translated))
+      } catch {
+        // The same pair would fail the same way (declined download,
+        // unsupported pair): answer its other pages now.
+        let failed = queue.filter { $0.source == source && $0.target == target }
+        queue.removeAll { $0.source == source && $0.target == target }
+        job.reply(.failure(error))
+        for other in failed { other.reply(.failure(error)) }
+      }
+    }
+    serving = false
+    kick()
+  }
+
+  private func attachHost() {
+    if let host, host.view.window != nil { return }
+    let root = UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.windows.first(where: \.isKeyWindow) }
+      .first?.rootViewController
+    guard let root else { return }
+    host?.view.removeFromSuperview()
+    host?.removeFromParent()
+    let controller = UIHostingController(rootView: PageTranslatorHost(translator: self))
+    controller.view.backgroundColor = .clear
+    controller.view.isUserInteractionEnabled = false
+    controller.view.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+    root.addChild(controller)
+    root.view.addSubview(controller.view)
+    controller.didMove(toParent: root)
+    host = controller
+  }
+
+  enum TranslatorError: Error { case noWindow }
+}
+
+@available(iOS 18.0, *)
+private struct PageTranslatorHost: View {
+  @ObservedObject var translator: PageTranslator
+
+  var body: some View {
+    Color.clear
+      .frame(width: 1, height: 1)
+      .translationTask(translator.configuration) { session in
+        await translator.serve(session)
+      }
+  }
+}
+#endif

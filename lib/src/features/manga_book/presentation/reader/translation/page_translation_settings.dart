@@ -1,0 +1,62 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'dart:ui';
+
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import '../../../../../constants/db_keys.dart';
+import '../../../../../global_providers/global_providers.dart';
+import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import 'page_translation_service.dart';
+import 'page_translation_text.dart';
+
+part 'page_translation_settings.g.dart';
+
+/// Settings › Reader › Translation: translate pages written in another
+/// language.
+@riverpod
+class PageTranslationEnabled extends _$PageTranslationEnabled
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.pageTranslation);
+}
+
+/// The chosen target language; null follows the app language.
+@riverpod
+class PageTranslationTargetChoice extends _$PageTranslationTargetChoice
+    with SharedPreferenceClientMixin<String> {
+  @override
+  String? build() => initialize(DBKeys.pageTranslationTarget);
+}
+
+/// The language pages are translated to.
+@riverpod
+String pageTranslationTarget(Ref ref) {
+  final chosen = ref.watch(pageTranslationTargetChoiceProvider);
+  if (chosen != null && translationTargets.containsKey(chosen)) return chosen;
+  final locale = ref.watch(l10nProvider) ?? PlatformDispatcher.instance.locale;
+  return defaultTranslationTarget(locale);
+}
+
+/// Translation is on and the device can do it.
+@riverpod
+bool pageTranslationActive(Ref ref) {
+  final enabled = ref.watch(pageTranslationEnabledProvider) ?? false;
+  if (!enabled) return false;
+  final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
+  return capabilities?.available ?? false;
+}
+
+/// "Show original" in the reader: hides the translations for this reading
+/// session without turning the setting off.
+@riverpod
+class PageTranslationShowOriginal extends _$PageTranslationShowOriginal {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}

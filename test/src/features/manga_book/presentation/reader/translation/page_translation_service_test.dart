@@ -1,0 +1,310 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
+
+class _FakeChannel extends PageTranslationChannel {
+  _FakeChannel(this.pages);
+
+  /// What each file reads as.
+  final Map<String, RecognizedPage> pages;
+  final recognized = <String>[];
+  final translated = <(String?, String, List<String>)>[];
+  Object? translateError;
+
+  @override
+  Future<PageTranslationCapabilities> capabilities() async =>
+      const PageTranslationCapabilities(ocr: 'documents', translate: true);
+
+  @override
+  Future<RecognizedPage> recognizeFile(String path) async {
+    recognized.add(path);
+    return pages[path]!;
+  }
+
+  @override
+  Future<List<String>> translate(
+    List<String> texts, {
+    required String? source,
+    required String target,
+  }) async {
+    translated.add((source, target, texts));
+    if (translateError case final error?) throw error;
+    return [for (final text in texts) '$target:$text'];
+  }
+}
+
+RecognizedPage _page(List<TextBlock> blocks, {String? language}) =>
+    RecognizedPage(
+      blocks: blocks,
+      language: language,
+      paragraphs: true,
+      size: const Size(700, 1000),
+    );
+
+final _japanese = _page(const [
+  TextBlock('なんでここにいるの？', Rect.fromLTWH(0.67, 0.13, 0.18, 0.15)),
+  TextBlock('お前を待っていたんだ', Rect.fromLTWH(0.17, 0.5, 0.18, 0.14)),
+], language: 'ja');
+
+final _english = _page(const [
+  TextBlock('What are you doing here?', Rect.fromLTWH(0.3, 0.1, 0.4, 0.1)),
+], language: 'en');
+
+final _unclear = _page(const [
+  TextBlock('Hmm', Rect.fromLTWH(0.3, 0.1, 0.2, 0.05)),
+]);
+
+PageTranslationRequest _request(
+  String path, {
+  String target = 'en',
+  String? series,
+}) => PageTranslationRequest(
+  key: 'https://example.test/$path',
+  filePath: path,
+  target: target,
+  seriesLanguage: series,
+);
+
+void main() {
+  late _FakeChannel channel;
+  late PageTranslationService service;
+
+  setUp(() {
+    channel = _FakeChannel({
+      'ja': _japanese,
+      'ja2': _japanese,
+      'en': _english,
+      'unclear': _unclear,
+    });
+    service = PageTranslationService(
+      channel: channel,
+      cacheDirectory: () async => null,
+    );
+  });
+
+  test('translates a page in another language, in one batch', () async {
+    final result = await service.translate(_request('ja'));
+    expect(channel.translated, hasLength(1));
+    final (source, target, texts) = channel.translated.single;
+    expect((source, target), ('ja', 'en'));
+    expect(texts, ['なんでここにいるの？', 'お前を待っていたんだ']);
+    expect(result!.size, const Size(700, 1000));
+    expect(result.bubbles.map((b) => b.text), [
+      'en:なんでここにいるの？',
+      'en:お前を待っていたんだ',
+    ]);
+    // A bubble of several short columns is about square: drawn as is.
+    expect(result.bubbles.first.vertical, isFalse);
+  });
+
+  test('leaves a page already in the target language', () async {
+    final result = await service.translate(_request('en'));
+    expect(result!.bubbles, isEmpty);
+    expect(channel.translated, isEmpty);
+  });
+
+  test('unclear text goes by the series language', () async {
+    final same = await service.translate(_request('unclear', series: 'en'));
+    expect(same!.bubbles, isEmpty);
+    expect(channel.translated, isEmpty);
+
+    final other = await service.translate(
+      _request('unclear', target: 'id', series: 'en'),
+    );
+    expect(other!.bubbles.single.text, 'id:Hmm');
+    expect(channel.translated.single.$1, 'en');
+  });
+
+  test('a page is read once; the next visit comes from memory', () async {
+    await service.translate(_request('ja'));
+    final again = service.translate(_request('ja'));
+    expect(service.cached('https://example.test/ja', 'en'), isNotNull);
+    await again;
+    expect(channel.recognized, ['ja']);
+    // Another target language is another translation.
+    await service.translate(_request('ja', target: 'id'));
+    expect(channel.recognized, ['ja', 'ja']);
+  });
+
+  test('a page scrolled away before its turn is skipped', () async {
+    final first = service.translate(_request('ja'));
+    final skipped = _request('ja2');
+    final second = service.translate(skipped);
+    skipped.cancelled = true;
+    expect(await first, isNotNull);
+    expect(await second, isNull);
+    expect(channel.recognized, ['ja']);
+  });
+
+  test('a failed language pair is not asked again until reset', () async {
+    channel.translateError = Exception('download declined');
+    await expectLater(service.translate(_request('ja')), throwsException);
+    await expectLater(
+      service.translate(_request('ja2')),
+      throwsA(isA<PageTranslationException>()),
+    );
+    expect(channel.translated, hasLength(1));
+
+    channel.translateError = null;
+    service.resetFailures();
+    final result = await service.translate(_request('ja2'));
+    expect(result!.bubbles, hasLength(2));
+  });
+
+  test('results are kept on disk for later visits', () async {
+    final directory = await Directory.systemTemp.createTemp('page_tr_');
+    addTearDown(() => directory.delete(recursive: true));
+    final first = PageTranslationService(
+      channel: channel,
+      cacheDirectory: () async => directory,
+    );
+    await first.translate(_request('ja'));
+    // Let the write finish.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final later = PageTranslationService(
+      channel: channel,
+      cacheDirectory: () async => directory,
+    );
+    final result = await later.translate(_request('ja'));
+    expect(result!.bubbles.first.text, 'en:なんでここにいるの？');
+    expect(channel.recognized, ['ja']);
+  });
+
+  group('overlay', () {
+    Widget overlay(ProviderContainer container, {bool active = true}) =>
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Center(
+              child: SizedBox(
+                width: 350,
+                height: 600,
+                child: PageTranslationOverlay(
+                  imageUrl: 'https://example.test/ja',
+                  filePath: 'ja',
+                  fit: BoxFit.contain,
+                  child: ColoredBox(color: Colors.grey),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    ProviderContainer container({bool active = true}) {
+      final container = ProviderContainer(
+        overrides: [
+          pageTranslationServiceProvider.overrideWithValue(service),
+          pageTranslationActiveProvider.overrideWithValue(active),
+          pageTranslationTargetProvider.overrideWithValue('en'),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    testWidgets('draws the translations over the page', (tester) async {
+      final scope = container();
+      await tester.pumpWidget(overlay(scope));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+      expect(find.text('en:お前を待っていたんだ'), findsOneWidget);
+
+      // The page is 700×1000 drawn at 350×500 in the middle of 350×600.
+      final box = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('en:なんでここにいるの？'),
+              matching: find.byType(Positioned),
+            )
+            .first,
+      );
+      final page = tester.getRect(find.byType(ColoredBox).last);
+      expect(box.top, greaterThan(page.top + 50));
+      expect(box.center.dx, greaterThan(page.center.dx));
+
+      // Show original hides them for the session.
+      scope.read(pageTranslationShowOriginalProvider.notifier).toggle();
+      await tester.pump();
+      expect(find.text('en:なんでここにいるの？'), findsNothing);
+    });
+
+    testWidgets('is only the page when translation is off', (tester) async {
+      await tester.pumpWidget(overlay(container(active: false)));
+      await tester.pump();
+      expect(find.byType(Positioned), findsNothing);
+      expect(channel.recognized, isEmpty);
+    });
+  });
+
+  group('layout', () {
+    test('pageImageRect follows fit and alignment', () {
+      expect(
+        pageImageRect(
+          const Size(700, 1000),
+          const Size(350, 600),
+          BoxFit.contain,
+          Alignment.center,
+        ),
+        const Rect.fromLTWH(0, 50, 350, 500),
+      );
+      expect(
+        pageImageRect(
+          const Size(700, 1000),
+          const Size(500, 500),
+          BoxFit.contain,
+          Alignment.centerRight,
+        ),
+        const Rect.fromLTWH(150, 0, 350, 500),
+      );
+    });
+
+    test('bubbleRect widens vertical columns and stays on the page', () {
+      const image = Rect.fromLTWH(0, 0, 700, 1000);
+      final vertical = bubbleRect(
+        const TextBubble(
+          text: 'x',
+          rect: Rect.fromLTWH(0.95, 0.1, 0.04, 0.2),
+          vertical: true,
+        ),
+        image,
+      );
+      expect(vertical.width, greaterThan(150));
+      expect(vertical.right, lessThanOrEqualTo(700));
+      expect(vertical.left, greaterThanOrEqualTo(0));
+
+      final flat = bubbleRect(
+        const TextBubble(
+          text: 'x',
+          rect: Rect.fromLTWH(0.3, 0.4, 0.4, 0.05),
+          vertical: false,
+        ),
+        image,
+      );
+      // Covers the original text with a margin.
+      expect(flat.contains(const Offset(210, 400)), isTrue);
+      expect(flat.contains(const Offset(489, 449)), isTrue);
+    });
+
+    test('fitFontSize shrinks long text to fit', () {
+      const box = Size(120, 60);
+      final short = fitFontSize('Hi!', box);
+      final long = fitFontSize(
+        'Why are you here? I have been waiting for you all day long.',
+        box,
+      );
+      expect(short, 24);
+      expect(long, lessThan(short));
+      expect(long, greaterThanOrEqualTo(6));
+      expect(fitFontSize('anything', Size.zero), 6);
+    });
+  });
+}

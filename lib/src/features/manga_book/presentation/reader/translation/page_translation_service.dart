@@ -1,0 +1,438 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+import 'page_translation_text.dart';
+
+part 'page_translation_service.g.dart';
+
+/// What the device can do: read text (`ocr`: documents, text, legacy or
+/// none) and translate on the device.
+class PageTranslationCapabilities {
+  const PageTranslationCapabilities({
+    required this.ocr,
+    required this.translate,
+  });
+
+  static const none = PageTranslationCapabilities(
+    ocr: 'none',
+    translate: false,
+  );
+
+  final String ocr;
+  final bool translate;
+
+  bool get available => ocr != 'none' && translate;
+
+  /// iOS 16–17 cannot read vertical Japanese.
+  bool get readsVertical => ocr == 'documents' || ocr == 'text';
+}
+
+class RecognizedPage {
+  const RecognizedPage({
+    required this.blocks,
+    required this.language,
+    required this.paragraphs,
+    required this.size,
+  });
+
+  final List<TextBlock> blocks;
+  final String? language;
+  final bool paragraphs;
+
+  /// The image read, in pixels.
+  final ui.Size size;
+}
+
+/// The native side (`ios/Runner/PageTranslationBridge.swift`).
+class PageTranslationChannel {
+  const PageTranslationChannel();
+
+  static const _channel = MethodChannel('kuchie/page_translation');
+
+  Future<PageTranslationCapabilities> capabilities() async {
+    if (kIsWeb || !Platform.isIOS) return PageTranslationCapabilities.none;
+    try {
+      final map = await _channel.invokeMapMethod<String, Object?>(
+        'capabilities',
+      );
+      return PageTranslationCapabilities(
+        ocr: map?['ocr'] as String? ?? 'none',
+        translate: map?['translate'] == true,
+      );
+    } on MissingPluginException {
+      return PageTranslationCapabilities.none;
+    }
+  }
+
+  Future<RecognizedPage> recognize(
+    Uint8List rgba, {
+    required int width,
+    required int height,
+  }) async {
+    final map = await _channel.invokeMapMethod<String, Object?>('recognize', {
+      'rgba': rgba,
+      'width': width,
+      'height': height,
+    });
+    return _page(map);
+  }
+
+  /// Reads the image file at [path] (pages drawn in strips).
+  Future<RecognizedPage> recognizeFile(String path) async => _page(
+    await _channel.invokeMapMethod<String, Object?>('recognizeFile', {
+      'path': path,
+    }),
+  );
+
+  RecognizedPage _page(Map<String, Object?>? map) {
+    final blocks = <TextBlock>[];
+    for (final item in (map?['blocks'] as List?) ?? const []) {
+      if (item is! Map) continue;
+      final text = item['text'];
+      final x = item['x'], y = item['y'], w = item['w'], h = item['h'];
+      if (text is! String || x is! num || y is! num || w is! num || h is! num) {
+        continue;
+      }
+      blocks.add(
+        TextBlock(
+          text,
+          ui.Rect.fromLTWH(
+            x.toDouble(),
+            y.toDouble(),
+            w.toDouble(),
+            h.toDouble(),
+          ),
+        ),
+      );
+    }
+    return RecognizedPage(
+      blocks: blocks,
+      language: map?['language'] as String?,
+      paragraphs: map?['paragraphs'] == true,
+      size: ui.Size(
+        (map?['width'] as num? ?? 0).toDouble(),
+        (map?['height'] as num? ?? 0).toDouble(),
+      ),
+    );
+  }
+
+  Future<List<String>> translate(
+    List<String> texts, {
+    required String? source,
+    required String target,
+  }) async {
+    final result = await _channel.invokeListMethod<String>('translate', {
+      'texts': texts,
+      'source': source,
+      'target': target,
+    });
+    return result ?? texts;
+  }
+}
+
+/// A translated page: its bubbles and the size of the image they were read
+/// from. [bubbles] is empty when the page needs no translating.
+class PageTranslation {
+  const PageTranslation({required this.size, required this.bubbles});
+
+  final ui.Size size;
+  final List<TextBubble> bubbles;
+
+  Map<String, Object> toJson() => {
+    'w': size.width,
+    'h': size.height,
+    'b': [for (final b in bubbles) b.toJson()],
+  };
+
+  static PageTranslation? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final w = json['w'], h = json['h'], b = json['b'];
+    if (w is! num || h is! num || b is! List) return null;
+    return PageTranslation(
+      size: ui.Size(w.toDouble(), h.toDouble()),
+      bubbles: [for (final item in b) ?TextBubble.fromJson(item)],
+    );
+  }
+}
+
+/// Translating from one language to another failed earlier in this session.
+class PageTranslationException implements Exception {
+  const PageTranslationException(this.pair);
+
+  final String pair;
+
+  @override
+  String toString() => 'Translation $pair is unavailable';
+}
+
+class PageTranslationRequest {
+  PageTranslationRequest({
+    required this.key,
+    this.image,
+    this.filePath,
+    required this.target,
+    required this.seriesLanguage,
+  });
+
+  /// The page's address; with [target] it names the cached result.
+  final String key;
+
+  /// The decoded page as drawn, or for pages drawn in strips its file.
+  final ImageProvider? image;
+  final String? filePath;
+  final String target;
+  final String? seriesLanguage;
+  bool cancelled = false;
+}
+
+/// Reads and translates one page at a time, in the order they were asked
+/// for, skipping pages scrolled away before their turn. Results stay in
+/// memory for the recent pages and on disk for later visits.
+class PageTranslationService {
+  PageTranslationService({
+    PageTranslationChannel channel = const PageTranslationChannel(),
+    Future<Directory?> Function()? cacheDirectory,
+  }) : _channel = channel,
+       _cacheDirectory = cacheDirectory ?? _defaultCacheDirectory;
+
+  final PageTranslationChannel _channel;
+  final Future<Directory?> Function() _cacheDirectory;
+  // Insertion order: the first entry is the one used longest ago.
+  final _memory = <String, PageTranslation>{};
+  final _queue = Queue<(PageTranslationRequest, Completer<PageTranslation?>)>();
+  bool _working = false;
+  // Language pairs that failed (download declined, pair unsupported) are not
+  // asked again until the settings change, so the prompt does not return on
+  // every page.
+  final _failedPairs = <String>{};
+  Future<PageTranslationCapabilities>? _capabilities;
+
+  /// Pages kept in memory; each is a few hundred bytes of text.
+  static const _memoryPages = 60;
+
+  /// Larger pages are not read: their pixels alone would take too much
+  /// memory on small devices.
+  static const _maxPixels = 24 * 1000 * 1000;
+
+  Future<PageTranslationCapabilities> get capabilities =>
+      _capabilities ??= _channel.capabilities();
+
+  /// Asks again for the language pairs that failed.
+  void resetFailures() => _failedPairs.clear();
+
+  PageTranslation? cached(String key, String target) =>
+      _memory[_cacheKey(key, target)];
+
+  Future<PageTranslation?> translate(PageTranslationRequest request) {
+    final hit = cached(request.key, request.target);
+    if (hit != null) return SynchronousFuture(hit);
+    final completer = Completer<PageTranslation?>();
+    _queue.add((request, completer));
+    unawaited(_drain());
+    return completer.future;
+  }
+
+  Future<void> _drain() async {
+    if (_working) return;
+    _working = true;
+    try {
+      while (_queue.isNotEmpty) {
+        final (request, completer) = _queue.removeFirst();
+        if (request.cancelled) {
+          completer.complete(null);
+          continue;
+        }
+        try {
+          completer.complete(await _run(request));
+        } catch (error, stack) {
+          completer.completeError(error, stack);
+        }
+      }
+    } finally {
+      _working = false;
+    }
+  }
+
+  Future<PageTranslation?> _run(PageTranslationRequest request) async {
+    final key = _cacheKey(request.key, request.target);
+    final hit = _memory[key] ?? await _readDisk(key);
+    if (hit != null) return _remember(key, hit);
+    if (!(await capabilities).available) return null;
+
+    final RecognizedPage page;
+    if (request.filePath case final path?) {
+      page = await _channel.recognizeFile(path);
+    } else if (request.image case final image?) {
+      final pixels = await _pixels(image);
+      if (pixels == null || request.cancelled) return null;
+      final (rgba, width, height) = pixels;
+      page = await _channel.recognize(rgba, width: width, height: height);
+    } else {
+      return null;
+    }
+    final size = page.size;
+    if (size.isEmpty) return null;
+    final bubbles = groupBubbles(
+      page.blocks,
+      aspect: size.width / size.height,
+      paragraphs: page.paragraphs,
+    );
+    final language = pageLanguage(
+      bubbles.map((b) => b.text).join('\n'),
+      page.language,
+    );
+    final target = request.target;
+    // The series' language decides when the page's own text is unclear.
+    final source = language ?? request.seriesLanguage;
+    if (bubbles.isEmpty || !needsTranslation(source, target)) {
+      return _store(key, PageTranslation(size: size, bubbles: const []));
+    }
+    if (request.cancelled) return null;
+    final from = source == null ? null : translationLanguage(source);
+    final to = translationLanguage(target);
+    final pair = '$from>$to';
+    if (_failedPairs.contains(pair)) {
+      throw PageTranslationException(pair);
+    }
+    final List<String> translated;
+    try {
+      translated = await _channel
+          .translate(
+            [for (final b in bubbles) b.text],
+            source: from,
+            target: to,
+          )
+          // The first page of a new language waits for the person to allow
+          // the download.
+          .timeout(const Duration(minutes: 3));
+    } catch (_) {
+      _failedPairs.add(pair);
+      rethrow;
+    }
+    final result = PageTranslation(
+      size: size,
+      bubbles: [
+        for (var i = 0; i < bubbles.length; i++)
+          if (i < translated.length &&
+              translated[i].trim().isNotEmpty &&
+              translated[i].trim() != bubbles[i].text.trim())
+            TextBubble(
+              text: translated[i].trim(),
+              rect: bubbles[i].rect,
+              vertical: bubbles[i].vertical,
+            ),
+      ],
+    );
+    return _store(key, result);
+  }
+
+  Future<(Uint8List, int, int)?> _pixels(ImageProvider provider) async {
+    final completer = Completer<ImageInfo?>();
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        if (!completer.isCompleted) completer.complete(info);
+      },
+      onError: (_, _) {
+        if (!completer.isCompleted) completer.complete(null);
+      },
+    );
+    stream.addListener(listener);
+    final info = await completer.future;
+    stream.removeListener(listener);
+    if (info == null) return null;
+    try {
+      final image = info.image;
+      if (image.width * image.height > _maxPixels) return null;
+      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (data == null) return null;
+      return (data.buffer.asUint8List(), image.width, image.height);
+    } finally {
+      info.dispose();
+    }
+  }
+
+  PageTranslation _remember(String key, PageTranslation value) {
+    _memory.remove(key);
+    _memory[key] = value;
+    while (_memory.length > _memoryPages) {
+      _memory.remove(_memory.keys.first);
+    }
+    return value;
+  }
+
+  PageTranslation _store(String key, PageTranslation value) {
+    unawaited(_writeDisk(key, value));
+    return _remember(key, value);
+  }
+
+  Future<PageTranslation?> _readDisk(String key) async {
+    try {
+      final file = await _file(key);
+      if (file == null || !file.existsSync()) return null;
+      return PageTranslation.fromJson(jsonDecode(await file.readAsString()));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeDisk(String key, PageTranslation value) async {
+    try {
+      final file = await _file(key);
+      if (file == null) return;
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode(value.toJson()));
+    } catch (_) {
+      // A cache that cannot be written only costs a second read later.
+    }
+  }
+
+  Future<File?> _file(String key) async {
+    final directory = await _cacheDirectory();
+    if (directory == null) return null;
+    return File('${directory.path}/page_translations/$key.json');
+  }
+
+  static Future<Directory?> _defaultCacheDirectory() async {
+    try {
+      return await getApplicationCacheDirectory();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A stable file name for a page and target language (FNV-1a, 64 bit).
+  static String _cacheKey(String page, String target) {
+    var hash = 0xcbf29ce484222325;
+    for (final byte in utf8.encode('$target|$page')) {
+      hash ^= byte;
+      // Wraps at 64 bits on the device.
+      hash *= 0x100000001b3;
+    }
+    return '${hash.toRadixString(16).replaceAll('-', 'n')}-$target';
+  }
+}
+
+@Riverpod(keepAlive: true)
+PageTranslationService pageTranslationService(Ref ref) =>
+    PageTranslationService();
+
+@Riverpod(keepAlive: true)
+Future<PageTranslationCapabilities> pageTranslationCapabilities(Ref ref) =>
+    ref.watch(pageTranslationServiceProvider).capabilities;

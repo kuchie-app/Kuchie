@@ -23,6 +23,7 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
@@ -45,6 +46,7 @@ import 'widgets/reader_swipe_toggle_tile/reader_swipe_chapter_toggle_tile.dart';
 import 'widgets/reader_tap_zones/reader_tap_zones_page.dart';
 import 'widgets/reader_toolbar/reader_toolbar_page.dart';
 import 'widgets/reader_toolbar/reader_toolbar_prefs.dart';
+import 'widgets/reader_translation/reader_translation_page.dart';
 import 'widgets/reader_volume_tap_invert_tile/reader_volume_tap_invert_tile.dart';
 import 'widgets/reader_volume_tap_tile/reader_volume_tap_tile.dart';
 import 'widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
@@ -57,6 +59,7 @@ enum ReaderSettingsSection {
   sidePadding(FluentIcons.auto_fit_width_24_regular),
   paged(FluentIcons.book_open_24_regular),
   webtoon(FluentIcons.phone_24_regular),
+  translation(FluentIcons.translate_24_regular),
   advanced(FluentIcons.settings_24_regular);
 
   const ReaderSettingsSection(this.icon);
@@ -69,6 +72,7 @@ enum ReaderSettingsSection {
     sidePadding => context.l10n.sidePadding,
     paged => context.l10n.readerGroupPagerViewer,
     webtoon => context.l10n.readerGroupWebtoonViewer,
+    translation => localText(context, 'Translation', 'Terjemahan'),
     advanced => context.l10n.advanced,
   };
 }
@@ -124,19 +128,22 @@ class ReaderSettingsScreen extends ConsumerWidget {
       SettingsGroupCard(
         children: [
           for (final page in ReaderSettingsSection.values)
-            SettingsGroupRow(
-              icon: page.icon,
-              title: page.title(context),
-              subtitle: page == ReaderSettingsSection.advanced
-                  ? context.l10n.readerGesturesAndDisplay
-                  : page == ReaderSettingsSection.toolbar
-                  ? (enumOf(readerToolbarStyleKeyProvider) ??
-                            ReaderToolbarStyle.classic)
-                        .toLocale(context)
-                  : null,
-              trailing: const Icon(FluentIcons.chevron_right_24_regular),
-              onTap: () => ReaderSettingsRoute(section: page).push(context),
-            ),
+            // Page translation runs on Apple's on-device frameworks.
+            if (page != ReaderSettingsSection.translation ||
+                (!kIsWeb && Platform.isIOS))
+              SettingsGroupRow(
+                icon: page.icon,
+                title: page.title(context),
+                subtitle: page == ReaderSettingsSection.advanced
+                    ? context.l10n.readerGesturesAndDisplay
+                    : page == ReaderSettingsSection.toolbar
+                    ? (enumOf(readerToolbarStyleKeyProvider) ??
+                              ReaderToolbarStyle.classic)
+                          .toLocale(context)
+                    : null,
+                trailing: const Icon(FluentIcons.chevron_right_24_regular),
+                onTap: () => ReaderSettingsRoute(section: page).push(context),
+              ),
         ],
       ),
       SettingsGroupHeading(label: context.l10n.readerGroupDisplay),
@@ -728,6 +735,9 @@ class ReaderSettingsScreen extends ConsumerWidget {
                   ],
                   ReaderSettingsSection.paged => pagedPage(),
                   ReaderSettingsSection.webtoon => webtoonPage(),
+                  ReaderSettingsSection.translation => const [
+                    ReaderTranslationPage(),
+                  ],
                   ReaderSettingsSection.advanced => advancedPage(),
                 },
                 const Gap(128),

@@ -106,6 +106,10 @@ enum DBKeys<T> {
   volumeTap(false),
   volumeTapInvert(false),
   keepScreenOn(false),
+  // Reader page translation: on or off, and the language to translate to
+  // (null follows the app language).
+  pageTranslation(false),
+  pageTranslationTarget(null),
   hideEmptyCategory(false),
   showUpdateProgressBanner(true),
   sidebarExpanded(true),

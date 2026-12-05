@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
 import '../../../../../../widgets/server_image.dart';
+import '../../translation/page_translation_overlay.dart';
 import '../local_page_gate.dart';
 import '../reader_page_loader.dart';
 import 'paged_spread_mapping.dart';
@@ -126,6 +127,7 @@ class DoublePageView extends StatelessWidget {
       imageUrl: url,
       localDecodeBounds: localDecodeSize,
       imageBuilder: (context, imageProvider) => _SpreadImage(
+        imageUrl: url,
         imageProvider: imageProvider,
         raw: unit.raw,
         half: unit.half,
@@ -169,6 +171,7 @@ class DoublePageView extends StatelessWidget {
 
 class _SpreadImage extends StatefulWidget {
   const _SpreadImage({
+    required this.imageUrl,
     required this.imageProvider,
     required this.raw,
     required this.half,
@@ -181,6 +184,7 @@ class _SpreadImage extends StatefulWidget {
     required this.naturalSize,
   });
 
+  final String imageUrl;
   final ImageProvider imageProvider;
   final int raw;
   final PageHalf half;
@@ -287,7 +291,14 @@ class _SpreadImageState extends State<_SpreadImage> {
         child: image,
       );
     }
-    return image;
+    if (widget.naturalSize) return image;
+    return PageTranslationOverlay(
+      imageUrl: widget.imageUrl,
+      imageProvider: widget.imageProvider,
+      fit: widget.fit,
+      alignment: widget.alignment,
+      child: image,
+    );
   }
 
   Widget _image({BoxFit? fit}) => Image(

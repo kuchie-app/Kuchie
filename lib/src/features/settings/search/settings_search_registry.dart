@@ -410,6 +410,17 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
+    id: 'readerTranslation',
+    title: (l) => l.localeName.startsWith('id')
+        ? 'Terjemahkan halaman'
+        : 'Translate pages',
+    breadcrumb: (l) => l.reader,
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.translation,
+    ).push(c),
+    visible: (_, _) => AppleAppIcon.isIOS,
+  ),
+  SettingsSearchEntry(
     id: 'scrollIndicator',
     title: (l) => l.scrollIndicator,
     subtitle: (l) => l.scrollIndicatorSubtitle,

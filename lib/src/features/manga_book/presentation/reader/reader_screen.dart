@@ -37,6 +37,7 @@ import '../manga_details/controller/scanlator_dedup.dart';
 import 'controller/auto_webtoon.dart';
 import 'controller/display_cutout.dart';
 import 'controller/reader_controller.dart';
+import 'translation/page_translation_overlay.dart';
 import 'utils/download_ahead.dart';
 import 'widgets/chrome/reader_chrome.dart';
 import 'widgets/reader_mode/infinity_continuous/multichapter_continuous_reader_mode.dart';
@@ -263,7 +264,8 @@ class ReaderScreen extends HookConsumerWidget {
                           ),
                         );
                       }
-                      return switch (autoReaderMode ?? defaultReaderMode) {
+                      final reader = switch (autoReaderMode ??
+                          defaultReaderMode) {
                         ReaderMode.singleVertical =>
                           MultiChapterPagedReaderMode(
                             chapter: chapterData,
@@ -466,6 +468,10 @@ class ReaderScreen extends HookConsumerWidget {
                           ),
                         },
                       };
+                      return PageTranslationScope(
+                        seriesLanguage: data.source?.lang,
+                        child: reader,
+                      );
                     },
                     refresh: () => ref.refresh(
                       chapterPagesProvider(chapterId: chapterId).future,
