@@ -317,7 +317,14 @@ final class PageTranslator: ObservableObject {
     let reply: (Result<[String], Error>) -> Void
   }
 
-  @Published var configuration: TranslationSession.Configuration?
+  // Stored as Any: a class whose stored property has an iOS 18-only type
+  // crashes the app at launch on iOS 16 and 17, when the runtime lists every
+  // class (seen on the iPad iOS 16.4 simulator), even if never used there.
+  @Published private var storedConfiguration: Any?
+  var configuration: TranslationSession.Configuration? {
+    get { storedConfiguration as? TranslationSession.Configuration }
+    set { storedConfiguration = newValue }
+  }
   private var queue: [Job] = []
   private var serving = false
   private var host: UIViewController?
@@ -431,18 +438,18 @@ final class PageTranslator: ObservableObject {
 }
 
 /// Resumes a continuation once: the translation or the timeout, whichever
-/// comes first. Only used on the main actor.
-@available(iOS 18.0, *)
+/// comes first. Only used on the main actor. Generic, so no iOS 18-only type
+/// is stored in a class the runtime realizes at launch on older iOS.
 @MainActor
-private final class OnceReply {
-  private let continuation: CheckedContinuation<[TranslationSession.Response], Error>
+private final class OnceReply<Value> {
+  private let continuation: CheckedContinuation<Value, Error>
   private(set) var answered = false
 
-  init(_ continuation: CheckedContinuation<[TranslationSession.Response], Error>) {
+  init(_ continuation: CheckedContinuation<Value, Error>) {
     self.continuation = continuation
   }
 
-  func answer(_ outcome: Result<[TranslationSession.Response], Error>) {
+  func answer(_ outcome: Result<Value, Error>) {
     guard !answered else { return }
     answered = true
     continuation.resume(with: outcome)
