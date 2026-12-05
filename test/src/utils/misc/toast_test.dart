@@ -7,10 +7,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fluttertoast/fluttertoast.dart' show FToastBuilder;
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/routes/router_config.dart';
 import 'package:kuchie/src/utils/extensions/custom_extensions.dart';
+import 'package:kuchie/src/utils/misc/copy_with_feedback.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,6 +77,45 @@ void main() {
     await tester.pump();
     expect(find.text('Exception: Category is full'), findsOneWidget);
     toast.close();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a copy is confirmed by the toast with a check, not a snackbar', (
+    tester,
+  ) async {
+    late BuildContext page;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          navigatorKey: rootNavigatorKey,
+          builder: FToastBuilder(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                page = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    copyWithFeedback(page, 'Futari Bus');
+    await tester.pump();
+    expect(find.text('Copied to clipboard'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    // As wide as its words, not a bar across the screen.
+    final pill = tester.getSize(
+      find.ancestor(
+        of: find.text('Copied to clipboard'),
+        matching: find.byType(BackdropFilter),
+      ),
+    );
+    expect(pill.width, lessThan(800 - 48 - 100));
+    Toast(page).close();
     await tester.pump(const Duration(seconds: 5));
   });
 

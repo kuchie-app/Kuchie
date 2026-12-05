@@ -75,6 +75,6 @@ Future<void> showTagActionsMenu(
       openGlobalSearch(context, query: tag);
     case 'copy':
       unawaited(Clipboard.setData(ClipboardData(text: tag)));
-      ref.read(toastProvider)?.show(context.l10n.copiedToClipboard);
+      ref.read(toastProvider)?.showCopied();
   }
 }

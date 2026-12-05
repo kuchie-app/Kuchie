@@ -6,13 +6,13 @@
 
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:gap/gap.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../constants/app_sizes.dart';
 import '../../../routes/router_config.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../extensions/custom_extensions.dart';
@@ -43,11 +43,17 @@ class Toast {
     String msg, {
     bool withMicrotask = false,
     bool instantShow = false,
+    IconData? icon,
   }) {
     toast() {
       if (instantShow && !_actionVisible) close();
       _fToast.showToast(
-        child: ToastWidget(text: msg),
+        child: ToastWidget(
+          text: msg,
+          icon: icon == null
+              ? null
+              : Icon(icon, size: 20, color: _context.colorScheme.primary),
+        ),
         gravity: ToastGravity.BOTTOM,
         positionedToastBuilder: _centeredBuilder(),
         fadeDuration: _fadeDuration,
@@ -105,6 +111,14 @@ class Toast {
       () => _actionVisible = false,
     );
   }
+
+  /// Confirms a copy, with a check mark; [msg] defaults to "Copied to
+  /// clipboard".
+  void showCopied([String? msg]) => show(
+    msg ?? _context.l10n.copiedToClipboard,
+    instantShow: true,
+    icon: Icons.check_circle_rounded,
+  );
 
   /// Shows why a server request failed, saying so when the server is out of reach.
   void showServerError(Object error) {
@@ -198,45 +212,70 @@ class ToastWidget extends StatelessWidget {
     final scheme = context.colorScheme;
     final leading =
         icon ??
-        (isError ? Icon(Icons.error_outline, color: scheme.error) : null);
-    Widget textWidget = Text(
+        (isError
+            ? Icon(Icons.error_rounded, size: 20, color: scheme.error)
+            : null);
+    final textWidget = Text(
       text,
-      style: context.textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
-      textAlign: action != null ? TextAlign.left : TextAlign.center,
+      style: context.textTheme.bodyMedium?.copyWith(
+        color: scheme.onSurface,
+        fontWeight: FontWeight.w600,
+      ),
+      textAlign: leading != null || action != null
+          ? TextAlign.start
+          : TextAlign.center,
     );
-    final panel = Container(
-      padding: KEdgeInsets.h16v8.size,
-      decoration: BoxDecoration(
-        borderRadius: KBorderRadius.r16.radius,
-        color: scheme.surfaceContainerHigh,
-        border: Border.all(
-          color: isError ? scheme.error : scheme.outlineVariant,
-        ),
+    // A capsule as wide as its words, like the system's own notices: one
+    // line reads as a pill, longer messages keep the same rounded corners.
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(22)),
+    );
+    final content = Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        leading != null ? 14 : 20,
+        action != null ? 4 : 12,
+        action != null ? 6 : 20,
+        action != null ? 4 : 12,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (leading != null) ...[leading, const Gap(10)],
+          Flexible(child: textWidget),
+          if (action != null) ...[const Gap(4), action!],
+        ],
+      ),
+    );
+    final panel = DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: shape,
         // No panel shadow token in the theme; shadow role keeps it neutral in every theme.
-        boxShadow: [
+        shadows: [
           BoxShadow(
-            color: scheme.shadow.withValues(alpha: 0.25),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
+            color: scheme.shadow.withValues(alpha: 0.18),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
-      child: leading != null
-          ? Row(
-              children: [
-                leading,
-                const Gap(16),
-                Flexible(child: textWidget),
-              ],
-            )
-          : action != null
-          ? Row(
-              children: [
-                Flexible(child: textWidget),
-                action!,
-              ],
-            )
-          : textWidget,
+      child: ClipPath(
+        clipper: const ShapeBorderClipper(shape: shape),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.86),
+              shape: shape.copyWith(
+                side: BorderSide(
+                  color: scheme.outlineVariant.withValues(alpha: 0.5),
+                  width: 0.5,
+                ),
+              ),
+            ),
+            child: content,
+          ),
+        ),
+      ),
     );
     return Material(type: MaterialType.transparency, child: panel);
   }

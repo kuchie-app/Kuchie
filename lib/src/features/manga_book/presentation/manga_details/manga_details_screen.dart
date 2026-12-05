@@ -209,7 +209,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
       if (kIsWeb || isDesktopPlatform) {
         await Clipboard.setData(ClipboardData(text: url));
         if (context.mounted) {
-          ref.read(toastProvider)?.show(context.l10n.copiedToClipboard);
+          ref.read(toastProvider)?.showCopied();
         }
         return;
       }

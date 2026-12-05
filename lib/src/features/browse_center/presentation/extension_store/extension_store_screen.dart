@@ -167,7 +167,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
                                       if (context.mounted) {
                                         ref
                                             .read(toastProvider)
-                                            ?.show(context.l10n.copied);
+                                            ?.showCopied(context.l10n.copied);
                                       }
                                     },
                                   ),
