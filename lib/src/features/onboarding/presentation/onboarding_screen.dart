@@ -43,6 +43,7 @@ import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/sign_in_action.dart';
 import '../../local_collection/data/local_collection_platform.dart';
+import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/data/server_connection/server_port.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
@@ -61,6 +62,8 @@ class ServerStepHost {
     required this.prefix,
     required this.finishSignIn,
     required this.signedIn,
+    this.stepLabel = true,
+    this.intro,
   });
 
   static const onboarding = ServerStepHost(
@@ -78,6 +81,12 @@ class ServerStepHost {
 
   /// Whether `finishSignIn` has completed.
   final bool Function(SharedPreferences preferences) signedIn;
+
+  /// Shows onboarding's "Step 2 of 3"; a host with its own steps hides it.
+  final bool stepLabel;
+
+  /// A line under the title saying what connecting does.
+  final String Function(BuildContext context)? intro;
 }
 
 bool _onboardingSignedIn(SharedPreferences preferences) =>
@@ -513,9 +522,11 @@ class _ThemeStep extends ConsumerWidget {
         Text(
           // iOS keeps the library on the device; a server is optional.
           supportsLocalCollection
-              ? (Localizations.localeOf(context).languageCode == 'id'
-                    ? 'Library Anda tersimpan di iPhone ini.'
-                    : 'Your library lives on this iPhone.')
+              ? localText(
+                  context,
+                  'Your library lives on this iPhone.',
+                  'Library Anda tersimpan di iPhone ini.',
+                )
               : context.l10n.onboardingWelcomeSubtitle,
           style: TextStyle(color: cs.onSurfaceVariant),
         ),
@@ -561,6 +572,8 @@ class _ThemeStep extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
         ThemeSelector(
+          // The phone page pads its column by 24; the cards run to the edge.
+          bleed: context.usesDesktopShell ? 0 : 24,
           title: Text(
             context.l10n.onboardingChooseTheme,
             style: context.textTheme.titleMedium,
@@ -1273,21 +1286,32 @@ class ServerStep extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        Text(
-          context.l10n.onboardingServerStepLabel,
-          style: TextStyle(
-            color: cs.primary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+        if (host.stepLabel) ...[
+          Text(
+            context.l10n.onboardingServerStepLabel,
+            style: TextStyle(
+              color: cs.primary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
+          const SizedBox(height: 4),
+        ],
         Text(
           context.l10n.onboardingServerTitle,
           style: context.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
+        if (host.intro case final intro?) ...[
+          const SizedBox(height: 6),
+          Text(
+            intro(context),
+            style: context.textTheme.bodyMedium?.copyWith(
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ],
         const SizedBox(height: 20),
         TextField(
           controller: urlController,

@@ -4,14 +4,15 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../routes/router_config.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/power/low_power_mode.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
-import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../controller/sync_controller.dart';
+import '../controller/sync_library_sizes.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
 import '../domain/diagram/sync_scene.dart';
@@ -27,19 +28,10 @@ import 'sync_hero_card.dart';
 import 'sync_method_list.dart';
 
 void openSyncSettings(BuildContext context) => unawaited(
-  Navigator.of(
+  detailNavigator(
     context,
-    rootNavigator: true,
   ).push(MaterialPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
 );
-
-/// Series in the Local library, for the diagram's numbers. Zero until the
-/// collection has opened.
-final syncLibrarySizeProvider = FutureProvider.autoDispose<int>((ref) async {
-  final services = await ref.watch(localCollectionServicesProvider.future);
-  final series = await services.catalog.list();
-  return series.where((item) => item.inLibrary).length;
-});
 
 /// More → Sync (design 3.2): the live diagram, the methods, and FAQ.
 class SyncSettingsScreen extends ConsumerStatefulWidget {
@@ -102,8 +94,15 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(syncControllerProvider);
-    final librarySize = ref.watch(syncLibrarySizeProvider).value ?? 0;
-    final scene = overview.scene(librarySize: librarySize);
+    final sizes = ref.watch(syncLibrarySizesProvider).value;
+    final apart =
+        overview.method == SyncMethod.suwayomi &&
+        !ref.watch(syncStateStoreProvider).keeps(KeepOnIphone.library);
+    final scene = overview.scene(
+      librarySize: sizes?.library ?? 0,
+      serverSize: sizes?.server,
+      apart: apart,
+    );
     final previewing = overview.preview != null;
     final controller = ref.read(syncControllerProvider.notifier);
     final downloads = ref.watch(downloadsTargetProvider);
@@ -301,11 +300,11 @@ Future<bool> _confirmPause(BuildContext context) => localConfirm(
   localText(
     context,
     'Your library, progress and downloads stay on this iPhone, and Kuchie '
-        "stops talking to the server. The server is kept: tap Suwayomi server "
+        "stops talking to the server. The server is kept: tap Suwayomi "
         'to turn sync on again. Series read through the server wait until '
         'then.',
     'Library, progres, dan unduhan tetap di iPhone, dan Kuchie berhenti '
-        'menghubungi server. Server tetap diingat: ketuk Server Suwayomi '
+        'menghubungi server. Server tetap diingat: ketuk Suwayomi '
         'untuk menyalakan lagi. Series yang dibaca lewat server menunggu '
         'sampai saat itu.',
   ),

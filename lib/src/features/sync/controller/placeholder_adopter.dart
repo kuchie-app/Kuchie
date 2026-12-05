@@ -76,17 +76,14 @@ class PlaceholderAdopter {
     String sourceId,
     String url,
   ) {
-    final mangaId = localMangaIdFor(sourceId, url);
-    final reference = source.id == builtInShinigamiPackage
-        ? services.sources.legacySeriesReference(source.id, mangaId)
-        : null;
+    final mangaId = kuchieLocatorId(url);
     return services.catalog.adoptSyncPlaceholder(
       series.id,
       seriesId: localSourceSeriesId(source, mangaId),
       source: LocalSeriesSource(
         sourceId: source.id,
         mangaId: mangaId,
-        locator: reference?.locator ?? url,
+        locator: url,
         sourceName: source.name,
       ),
     );

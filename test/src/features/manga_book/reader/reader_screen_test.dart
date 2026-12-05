@@ -49,6 +49,7 @@ class _FakeMangaWithId extends MangaWithId {
 
 class _RecordingRepo extends Fake implements MangaBookRepository {
   final putChapterCalls = <({int chapterId, ChapterChange patch})>[];
+  int saved = 0;
 
   @override
   Future<void> putChapter({
@@ -56,6 +57,8 @@ class _RecordingRepo extends Fake implements MangaBookRepository {
     required ChapterChange patch,
   }) async {
     putChapterCalls.add((chapterId: chapterId, patch: patch));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    saved++;
   }
 }
 
@@ -144,6 +147,9 @@ Future<void> _openReader(
   int floatingChapterCount = 2,
   bool? forceHorizontal,
   ReaderMode mode = ReaderMode.singleHorizontalLTR,
+  _RecordingRepo? repo,
+  VoidCallback? onChapterList,
+  ChapterDto? chapter,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
@@ -162,11 +168,18 @@ Future<void> _openReader(
       retry: (_, _) => null,
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
-        mangaBookRepositoryProvider.overrideWithValue(_RecordingRepo()),
+        mangaBookRepositoryProvider.overrideWithValue(repo ?? _RecordingRepo()),
+        if (onChapterList != null)
+          mangaChapterListProvider(mangaId: 1).overrideWithBuild((ref, _) {
+            onChapterList();
+            return [chapter ?? _chapter()];
+          }),
         mangaWithIdProvider(
           mangaId: 1,
         ).overrideWith(() => _FakeMangaWithId(_manga(mode))),
-        chapterProvider(chapterId: 1).overrideWithBuild((ref, _) => _chapter()),
+        chapterProvider(
+          chapterId: 1,
+        ).overrideWithBuild((ref, _) => chapter ?? _chapter()),
         chapterPagesProvider(chapterId: 1).overrideWith(chapterPages),
         if (floating)
           mangaChapterListWithFilterProvider(
@@ -599,4 +612,89 @@ void main() {
     expect(find.text('No pages found'), findsOneWidget);
     await _goBack(tester);
   });
+
+  for (final mode in [ReaderMode.singleHorizontalLTR, ReaderMode.webtoon]) {
+    testWidgets('leaving right after a move saves the page before the chapter '
+        'list refreshes (${mode.name})', (tester) async {
+      final repo = _RecordingRepo();
+      final savedAtRefresh = <int>[];
+      await _openReader(
+        tester,
+        chapterPages: (_) => ChapterPagesDto(
+          chapter: ChapterPagesChapterDto(id: 1, pageCount: 10),
+          pages: _localPages(10),
+        ),
+        settle: mode != ReaderMode.webtoon,
+        mode: mode,
+        repo: repo,
+        onChapterList: () => savedAtRefresh.add(repo.saved),
+        // Re-reading: the page is saved, the chapter stays read.
+        chapter: _chapter().copyWith(
+          user: _chapter().user.copyWith(isRead: true),
+        ),
+      );
+      final list = ProviderScope.containerOf(
+        tester.element(find.byType(ReaderScreen)),
+      ).listen(mangaChapterListProvider(mangaId: 1), (_, _) {});
+      addTearDown(list.close);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      savedAtRefresh.clear();
+
+      if (mode == ReaderMode.webtoon) {
+        await tester.timedDrag(
+          find.byType(Scrollable).first,
+          const Offset(0, -500),
+          const Duration(milliseconds: 80),
+        );
+      } else {
+        await tester.timedDrag(
+          find.byType(PagedReaderViewport),
+          const Offset(-300, 0),
+          const Duration(milliseconds: 80),
+        );
+      }
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // Still inside the two seconds the reader waits before saving.
+      expect(repo.putChapterCalls, isEmpty);
+
+      Navigator.of(tester.element(find.byType(ReaderScreen))).pop();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(ReaderScreen), findsNothing);
+      final patch = repo.putChapterCalls.single.patch;
+      expect(patch.lastPageRead, inInclusiveRange(1, 8));
+      expect(patch.isRead, isNull);
+      expect(savedAtRefresh, [1]);
+    });
+  }
+
+  for (final mode in [ReaderMode.singleHorizontalLTR, ReaderMode.webtoon]) {
+    for (final pages in [1, 10]) {
+      testWidgets('opening a $pages-page chapter and going back leaves it '
+          'unread (${mode.name})', (tester) async {
+        final repo = _RecordingRepo();
+        await _openReader(
+          tester,
+          chapterPages: (_) => ChapterPagesDto(
+            chapter: ChapterPagesChapterDto(id: 1, pageCount: pages),
+            pages: _localPages(pages),
+          ),
+          settle: false,
+          mode: mode,
+          repo: repo,
+        );
+        Navigator.of(tester.element(find.byType(ReaderScreen))).pop();
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(ReaderScreen), findsNothing);
+        expect(repo.putChapterCalls, isEmpty);
+      });
+    }
+  }
 }

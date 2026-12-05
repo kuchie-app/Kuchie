@@ -21,15 +21,13 @@ import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/app_utils.dart';
-import '../../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../../utils/texture_limit.dart';
+import '../../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../../widgets/server_image.dart';
 import '../../../../../../../widgets/zoom/scroll_offset_to_scroll_controller.dart';
-import '../../../../../../history/presentation/history_controller.dart';
 import '../../../../../../offline/data/offline_download_providers.dart';
-import '../../../../../../offline/data/offline_repository.dart';
 import '../../../../../../settings/presentation/incognito/incognito_mode.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_mouse_scroll_speed_slider/reader_mouse_scroll_speed_slider.dart';
@@ -37,19 +35,17 @@ import '../../../../../../settings/presentation/reader/widgets/reader_paged_pref
 import '../../../../../../settings/presentation/reader/widgets/reader_pinch_to_zoom/reader_pinch_to_zoom.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_zoom_toggles/reader_zoom_toggles.dart';
-import '../../../../../../tracking/domain/track_progress_gate.dart';
 import '../../../../../domain/chapter/chapter_model.dart';
 import '../../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../../domain/manga/manga_model.dart';
 import '../../../../manga_details/controller/manga_details_controller.dart';
-import '../../../../manga_details/controller/scanlator_dedup.dart';
+import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
 import '../../../controller/reader_settings_model.dart';
 import '../../../utils/download_ahead.dart';
-import '../../../utils/flush_progress_on_lifecycle.dart';
 import '../../../utils/reader_initial_page.dart';
-import '../../../utils/reader_progress_queue.dart';
+import '../../../utils/reader_progress.dart';
 import '../../chrome/chrome_extents.dart';
 import '../../local_page_gate.dart';
 import '../../mouse_wheel_speed.dart';
@@ -61,6 +57,7 @@ import 'infinity_continuous_feedback.dart';
 import 'infinity_continuous_utils.dart';
 import 'measure_size.dart';
 import 'strip_resize_correction.dart';
+import 'strip_scroll_indicator.dart';
 import 'tall_page_image.dart';
 
 /// Pixels to advance this auto-scroll frame. [intervalSeconds] is the pace
@@ -85,11 +82,7 @@ Duration autoScrollResumeAt(Duration elapsed, int intervalSeconds) {
   );
 }
 
-typedef _LoadedChapter = ({
-  ChapterPagesDto pages,
-  ChapterDto chapter,
-  int chapterId,
-});
+typedef _LoadedChapter = LoadedReaderChapter;
 
 /// Compensate above-viewport image resizes and re-anchor after prepends to preserve reading position.
 class MultiChapterContinuousReaderMode extends HookConsumerWidget {
@@ -99,7 +92,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     required this.chapter,
     required this.chapterPages,
     required this.readerScanlatorGroup,
-    this.onPageChanged,
+    this.saveOnExit,
     this.scrollDirection = Axis.vertical,
     this.reverse = false,
     this.showReaderLayoutAnimation = false,
@@ -111,7 +104,9 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
   final ChapterDto chapter;
   final ChapterPagesDto chapterPages;
   final String readerScanlatorGroup;
-  final ValueSetter<int>? onPageChanged;
+
+  /// Filled with what saves the page when the reader closes.
+  final ObjectRef<Future<void> Function()?>? saveOnExit;
   final Axis scrollDirection;
   final bool reverse;
   final bool showReaderLayoutAnimation;
@@ -173,8 +168,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final hasReachedEnd = useState(false);
     final hasReachedStart = useState(false);
 
-    final completedChapterIds = useRef<Set<int>>({});
-
     // Session protection: protect each chapter opened in this reader from
     // reconcile eviction. Discarded on dispose; never accumulates across sessions.
     final sessionChapterIds = useRef<Set<int>>({});
@@ -221,6 +214,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     // tick, used to derive scroll direction so neighbour chapters load
     // only when the user scrolls TOWARD an edge — never on initial open.
     final lastTop = useRef<({int index, double edge})?>(null);
+    // How far the suggestions after the last chapter reach past its end card.
+    final suggestionsExtent = useRef<double>(0);
 
     final edgeOverscrollAccum = useRef<double>(0);
     final lastEdgeOverscrollAt = useRef<DateTime?>(null);
@@ -253,16 +248,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       ],
     );
 
-    // Record progress for the visible chapter through the offline-safe write path.
-    final progressDebounce = useRef<Timer?>(null);
-    final latestProgress = useRef<({int chapterId, int rel, int generation})?>(
-      null,
-    );
-    final allChaptersForFlush = useRef<List<ChapterDto>?>(null);
-    allChaptersForFlush.value = ref
-        .watch(mangaChapterListProvider(mangaId: manga.id))
-        .value;
-
     _LoadedChapter? loadedById(int id) {
       for (final c in loadedRef.value) {
         if (c.chapterId == id) return c;
@@ -270,121 +255,22 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       return null;
     }
 
-    ReaderProgressQueue progressQueue(int id) => ref
-        .read(readerProgressQueuesProvider)
-        .putIfAbsent(id, ReaderProgressQueue.new);
-
-    Future<void> writeVisibleProgress(
-      int chapterId,
-      int rel,
-      int generation,
-    ) async {
-      if (progressQueue(chapterId).generation != generation ||
-          progressQueue(chapterId).syncing) {
-        return;
-      }
-      if (!context.mounted) return;
-      if (ref.read(incognitoModeProvider)) return;
-      // A late partial write must not undo the final state recorded at a chapter boundary.
-      if (chapterId != currentVisibleChapter.value.id) return;
-      if (completedChapterIds.value.contains(chapterId)) return;
-      final lc = loadedById(chapterId);
-      // Every page move counts, back as well as forward and in read chapters:
-      // progress follows the latest page.
-      if (lc == null) return;
-      final pageCount = lc.pages.pages.length;
-      final completed = rel >= (pageCount - 1) && pageCount > 0;
-      final progressResult = await recordReadingProgress(
-        ref,
-        mangaId: manga.id,
-        chapterId: chapterId,
-        lastPageRead: rel,
-        isRead: completed,
-        generation: generation,
-      );
-      if (!context.mounted ||
-          progressQueue(chapterId).generation != generation) {
-        return;
-      }
-      // Surface failed pushes for online-only users because they have no dirty row to retry.
-      if (progressResult.hasError) {
-        ref
-            .read(toastProvider)
-            ?.showError(context.l10n.errorSomethingWentWrong);
-      }
-      if (completed && !completedChapterIds.value.contains(chapterId)) {
-        completedChapterIds.value = {...completedChapterIds.value, chapterId};
-        unawaited(
-          maybeTrackProgressOnReadFetch(
-            ref.read,
-            mangaId: manga.id,
-            isRead: true,
-            manual: false,
-          ),
-        );
-        unawaited(
-          noteChapterFinishedInReader(
-            ref,
-            mangaId: manga.id,
-            chapterId: chapterId,
-          ),
-        );
-      }
-      // Defer invalidation outside scroll/layout notifications to avoid writes during build.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) ref.invalidate(readingHistoryProvider);
-      });
-    }
-
-    void scheduleVisibleProgress(int chapterId, int rel) {
-      unawaited(
-        downloadAhead(
-          ref,
-          manga.id,
-          chapterId,
-          rel,
-          readerScanlatorGroup: readerScanlatorGroup,
-        ).catchError((Object error) {
-          debugPrint('$error');
-        }),
-      );
-
-      if (ref.read(incognitoModeProvider)) return;
-      final queue = progressQueue(chapterId);
-      if (queue.syncing) return;
-      final generation = queue.generation;
-      latestProgress.value = (
-        chapterId: chapterId,
-        rel: rel,
-        generation: generation,
-      );
-      progressDebounce.value?.cancel();
-      final pageCount = loadedById(chapterId)?.pages.pages.length ?? 0;
-      if (rel >= (pageCount - 1) && pageCount > 0) {
-        // Completion: write immediately so finishing a chapter isn't lost to a
-        // pending debounce.
-        unawaited(writeVisibleProgress(chapterId, rel, generation));
-      } else {
-        progressDebounce.value = Timer(
-          const Duration(seconds: 2),
-          () => unawaited(writeVisibleProgress(chapterId, rel, generation)),
-        );
-      }
-    }
-
-    // Skip restored progress after page 0 so reopening the last page cannot complete it.
-    final initialProgressConsumed = useRef<bool>(initialChapterPageIndex == 0);
+    final progress = useReaderProgress(
+      ref,
+      mangaId: manga.id,
+      readerScanlatorGroup: readerScanlatorGroup,
+      loaded: loadedRef,
+      openedChapterId: chapter.id,
+      openedPage: initialChapterPageIndex,
+      saveOnExit: saveOnExit,
+    );
     useEffect(
       () {
         var active = true;
         var queued = false;
 
         void updateProgress() {
-          if (!initialProgressConsumed.value) {
-            initialProgressConsumed.value = true;
-            return;
-          }
-          scheduleVisibleProgress(
+          progress.visit(
             currentVisibleChapter.value.id,
             currentChapterPageIndex.value,
           );
@@ -417,57 +303,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       ],
     );
 
-    // Capture DB and flags before teardown; flush directly to the dirty catalog without touching ref.
-    final offlineEnabledForFlush = ref.read(offlineEnabledProvider);
-    final offlineDbForFlush = offlineEnabledForFlush
-        ? ref.read(offlineDatabaseProvider)
-        : null;
-    final progressQueuesForFlush = ref.read(readerProgressQueuesProvider);
-    final incognitoForFlush = ref.read(incognitoModeProvider);
-    useEffect(() {
-      return () {
-        progressDebounce.value?.cancel();
-        final p = latestProgress.value;
-        if (p == null) return;
-        final queue = progressQueuesForFlush.putIfAbsent(
-          p.chapterId,
-          ReaderProgressQueue.new,
-        );
-        if (queue.syncing || p.generation != queue.generation) return;
-        if (completedChapterIds.value.contains(p.chapterId)) return;
-        if (incognitoForFlush || offlineDbForFlush == null) return;
-        // A teardown racing completion must preserve the completed state rather than write unread.
-        final lc = loadedById(p.chapterId);
-        if (lc == null) return;
-        final pageCount = lc.pages.pages.length;
-        final isCompletion = pageCount > 0 && p.rel >= pageCount - 1;
-        final chapterIds = isCompletion
-            ? expandIdsForDuplicates(allChaptersForFlush.value, [p.chapterId])
-            : [p.chapterId];
-        for (final chapterId in chapterIds) {
-          unawaited(
-            offlineDbForFlush
-                .setChapterProgress(
-                  chapterId,
-                  lastPageRead: p.rel,
-                  // Never un-read on a teardown flush: only a completion marks read.
-                  isRead: isCompletion ? true : null,
-                )
-                .catchError((_) {}),
-          );
-        }
-      };
-    }, const []);
-
-    // Flush to the server on hidden/exit; desktop close may skip pop/dispose and teardown is offline-only.
-    useFlushProgressOnAppLifecycle(() async {
-      progressDebounce.value?.cancel();
-      final p = latestProgress.value;
-      if (p == null) return;
-      if (completedChapterIds.value.contains(p.chapterId)) return;
-      await writeVisibleProgress(p.chapterId, p.rel, p.generation);
-    });
-
     final bool animatePageTransitions = ref
         .watch(readerEffectiveSettingsProvider(manga.id))
         .animatePageTransitions;
@@ -480,13 +315,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final bool isZoomOutDisabled = ref
         .watch(longStripDisableZoomOutProvider)
         .ifNull();
-    // Reset zoom state on mount/unmount so a previous session cannot disable chapter swipes.
-    useEffect(() {
-      // Capture the notifier before teardown; ref is unsafe during hook disposal.
-      final notifier = ref.read(readerIsZoomedInProvider.notifier);
-      notifier.state = false;
-      return () => notifier.state = false;
-    }, const []);
+    useZoomStateReset(ref);
     final textureLimit = kIsWeb ? null : ref.watch(textureLimitProvider).value;
     final splitTallImages =
         !kIsWeb &&
@@ -577,6 +406,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     );
     useEffect(() => resizeCorrection.dispose, [resizeCorrection]);
     final bool chromeVisible = ref.watch(readerChromeVisibleProvider) ?? false;
+    // Holding a finger down scrolls at the auto scroll pace until it lifts.
+    final bool holdScrolling = ref.watch(readerHoldScrollingProvider);
 
     Future<({String path, Size size})> probePage(String url) {
       final key = serverImageRequest(ref, url).cacheKey;
@@ -865,12 +696,21 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             .toList();
         if (positions.isEmpty) return;
 
+        double afterEnd = 0;
+        if (suggestionsExtent.value > 0) {
+          try {
+            afterEnd =
+                suggestionsExtent.value /
+                scrollOffsetController.position.viewportDimension;
+          } catch (_) {} // Not laid out yet.
+        }
         // The last page wins once its bottom reaches the viewport so short trailing pages can complete.
         final globalIdx = InfinityContinuousUtils.selectCurrentIndex(
           positions,
           total,
           minVisibleAreaThreshold:
               InfinityContinuousConfig.minVisibleAreaThreshold,
+          afterEnd: afterEnd,
         );
         if (globalIdx == null) return;
 
@@ -895,15 +735,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
               currentVisibleChapter.value = ch.chapter;
               lastVisibleChapterId.value = ch.chapter.id;
               if (prevPos >= 0 && newPos > prevPos) {
-                final left = loaded[prevPos].chapter;
-                _markChapterRead(
-                  ref,
-                  manga.id,
-                  left,
-                  loaded[prevPos].pages.pages.length,
-                  completedChapterIds,
-                  context,
-                );
+                progress.finish(prevId);
               }
             }
             break;
@@ -1127,19 +959,27 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       const [],
     );
 
-    useEffect(() {
-      if (routeIsCurrent &&
-          autoScrollActive &&
-          smoothAutoScroll &&
-          !chromeVisible) {
-        lastAutoScrollTick.value = Duration.zero;
-        autoScrollPausedUntil.value = Duration.zero;
-        if (!autoScrollTicker.isActive) autoScrollTicker.start();
-      } else if (autoScrollTicker.isActive) {
-        autoScrollTicker.stop();
-      }
-      return null;
-    }, [routeIsCurrent, autoScrollActive, smoothAutoScroll, chromeVisible]);
+    useEffect(
+      () {
+        if (routeIsCurrent &&
+            (holdScrolling ||
+                (autoScrollActive && smoothAutoScroll && !chromeVisible))) {
+          lastAutoScrollTick.value = Duration.zero;
+          autoScrollPausedUntil.value = Duration.zero;
+          if (!autoScrollTicker.isActive) autoScrollTicker.start();
+        } else if (autoScrollTicker.isActive) {
+          autoScrollTicker.stop();
+        }
+        return null;
+      },
+      [
+        routeIsCurrent,
+        autoScrollActive,
+        smoothAutoScroll,
+        chromeVisible,
+        holdScrolling,
+      ],
+    );
 
     useEffect(
       () {
@@ -1204,6 +1044,38 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       );
     }
 
+    final atSeriesEnd =
+        nextPrevChapterPair.value != null &&
+        nextPrevChapterPair.value!.first == null;
+    final showSuggestions =
+        atSeriesEnd &&
+        ref.watch(recommendAfterLastChapterProvider).ifNull(true);
+    if (!showSuggestions) suggestionsExtent.value = 0;
+
+    Widget buildSuggestions(BuildContext context) {
+      final suggestions = EndOfSeriesSuggestions(
+        manga: manga,
+        foreground: readerCanvasForeground(
+          Scaffold.maybeOf(context)?.widget.backgroundColor ??
+              context.theme.scaffoldBackgroundColor,
+        ),
+        rows: isHorizontal ? 1 : 2,
+      );
+      return MeasureSize(
+        onChange: (size) =>
+            suggestionsExtent.value = isHorizontal ? size.width : size.height,
+        child: isHorizontal
+            ? SizedBox(
+                width: math.min(context.width, 480),
+                height: crossAxisExtent,
+                child: Center(child: SingleChildScrollView(child: suggestions)),
+              )
+            // Beside the notch in landscape; pages may run under it, covers
+            // and their titles may not.
+            : SafeArea(top: false, bottom: false, child: suggestions),
+      );
+    }
+
     Widget buildEndOfStrip(BuildContext context) {
       final pair = nextPrevChapterPair.value;
       final safeInsets = MediaQuery.viewPaddingOf(context);
@@ -1212,12 +1084,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         chapterName: loadedChapters.value.last.chapter.name,
         // The next chapter, if any, loads in quietly behind this marker.
         nextChapterName: pair?.first?.name,
+        chapterGroup: loadedChapters.value.last.chapter.scanlator,
+        nextChapterGroup: pair?.first?.scanlator,
         isChapterStart: false,
-        note: pair != null && pair.first == null
-            ? context.l10n.noMoreChaptersAhead
-            : null,
+        note: atSeriesEnd ? context.l10n.noMoreChaptersAhead : null,
         loadingNext: pair?.first != null && loadingNext.value,
       );
+      final suggestions = showSuggestions ? buildSuggestions(context) : null;
       final clearance = isHorizontal
           ? Gap(reverse ? safeInsets.left : safeInsets.right)
           : Consumer(
@@ -1244,8 +1117,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         textDirection: TextDirection.ltr,
         mainAxisSize: MainAxisSize.min,
         children: isHorizontal && reverse
-            ? [clearance, marker]
-            : [marker, clearance],
+            ? [clearance, ?suggestions, marker]
+            : [marker, ?suggestions, clearance],
       );
     }
 
@@ -1414,6 +1287,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       return InfinityContinuousChapterSeparator(
         chapterName: info.chapterName,
         nextChapterName: info.nextChapterName,
+        chapterGroup: info.chapterGroup,
+        nextChapterGroup: info.nextChapterGroup,
         isChapterStart: info.isChapterStart,
         alwaysShow: alwaysShowTransition,
         gapCount: info.gapCount,
@@ -1518,7 +1393,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final mouseScrollSpeed =
         ref.watch(readerMouseScrollSpeedKeyProvider) ??
         DBKeys.readerMouseScrollSpeed.initial;
-    final wheelAware = isKeyboardRuntime
+    final wheelAware = isMouseWheelRuntime
         ? MouseWheelSpeed(
             speed: mouseScrollSpeed,
             axis: scrollDirection,
@@ -1539,7 +1414,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       child: wheelAware,
     );
 
-    final child = AppUtils.wrapOn(
+    final zoomable = AppUtils.wrapOn(
       !kIsWeb &&
               (Platform.isAndroid || Platform.isIOS) &&
               (isPinchToZoomEnabled || isDoubleTapZoomEnabled)
@@ -1560,6 +1435,29 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             )
           : null,
       flingAwareChild,
+    );
+    final visibleChapterId = currentVisibleChapter.value.id;
+    // One tree either way, so the switch never rebuilds the open strip.
+    final child = Stack(
+      fit: StackFit.passthrough,
+      children: [
+        zoomable,
+        if (ref.watch(scrollIndicatorProvider).ifNull())
+          Positioned.fill(
+            child: StripScrollIndicator(
+              positions: positionsListener,
+              axis: scrollDirection,
+              reverse: reverse,
+              firstPage:
+                  InfinityContinuousUtils.convertChapterIndexToGlobalIndex(
+                    0,
+                    loadedChapters.value,
+                    visibleChapterId,
+                  ),
+              pageCount: loadedById(visibleChapterId)?.pages.pages.length ?? 0,
+            ),
+          ),
+      ],
     );
 
     final visibleChapter = currentVisibleChapter.value;
@@ -1616,57 +1514,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       ),
     );
   }
-}
-
-void _markChapterRead(
-  WidgetRef ref,
-  int mangaId,
-  ChapterDto chapter,
-  int pageCount,
-  ObjectRef<Set<int>> completedChapterIds,
-  BuildContext context,
-) {
-  if (ref.read(incognitoModeProvider)) return;
-  if (ref.read(readerProgressQueuesProvider)[chapter.id]?.syncing ?? false) {
-    return;
-  }
-  if (chapter.user.isRead.ifNull()) return;
-  if (completedChapterIds.value.contains(chapter.id)) return;
-  completedChapterIds.value = {...completedChapterIds.value, chapter.id};
-  // Persist boundary completion locally before pushing so offline reads remain queued.
-  unawaited(
-    recordReadingProgress(
-      ref,
-      mangaId: mangaId,
-      chapterId: chapter.id,
-      lastPageRead: (pageCount - 1).clamp(0, 1 << 31),
-      isRead: true,
-    ).then((progressResult) {
-      if (!context.mounted) return;
-      // A failed boundary push has no dirty row to retry for online-only users.
-      if (progressResult.hasError) {
-        ref
-            .read(toastProvider)
-            ?.showError(context.l10n.errorSomethingWentWrong);
-      }
-      unawaited(
-        maybeTrackProgressOnReadFetch(
-          ref.read,
-          mangaId: mangaId,
-          isRead: true,
-          manual: false,
-        ),
-      );
-      unawaited(
-        noteChapterFinishedInReader(
-          ref,
-          mangaId: mangaId,
-          chapterId: chapter.id,
-        ),
-      );
-    }),
-  );
-  // Do not invalidate chapter providers mid-read: remounting resets scroll; refresh on reader exit.
 }
 
 class _PageLoc {

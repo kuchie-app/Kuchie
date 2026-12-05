@@ -48,7 +48,7 @@ class UpdateOptimistic extends _$UpdateOptimistic {
   }
 }
 
-/// Published visibility lets the shell omit the status-bar inset already occupied by the banner.
+/// Whether the update pill shows, for widgets that react to it.
 @Riverpod(keepAlive: true)
 class UpdateBannerVisible extends _$UpdateBannerVisible {
   @override

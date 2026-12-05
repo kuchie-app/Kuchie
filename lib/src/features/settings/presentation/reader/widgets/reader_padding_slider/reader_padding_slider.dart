@@ -4,15 +4,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'dart:async';
-
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../../../../constants/app_constants.dart';
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
@@ -20,6 +16,8 @@ import '../../../../widgets/slider_setting_tile/slider_setting_tile.dart';
 
 part 'reader_padding_slider.g.dart';
 
+/// The single value used before padding was kept per viewer and orientation;
+/// now only the starting point for those.
 @riverpod
 class ReaderPaddingKey extends _$ReaderPaddingKey
     with SharedPreferenceClientMixin<double> {
@@ -27,61 +25,58 @@ class ReaderPaddingKey extends _$ReaderPaddingKey
   double? build() => initialize(DBKeys.readerPadding);
 }
 
-class ReaderPaddingSlider extends ConsumerWidget {
-  const ReaderPaddingSlider({super.key});
-
+/// Side padding as a fraction of the screen width on each side.
+@riverpod
+class ReaderSidePadding extends _$ReaderSidePadding
+    with SharedPreferenceClientMixin<double> {
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final double readerPadding =
-        ref.watch(readerPaddingKeyProvider) ?? DBKeys.readerPadding.initial;
-    return SliderSettingTile(
-      title: context.l10n.readerPadding,
-      value: readerPadding,
-      getSliderLabel: (val) => (val * 2.5).toStringAsFixed(2),
-      onChanged: ref.read(readerPaddingKeyProvider.notifier).update,
-      defaultValue: DBKeys.readerPadding.initial,
-      min: 0,
-      max: 0.4,
-    );
-  }
+  double? build({required bool longStrip, required bool landscape}) =>
+      initialize(
+        switch ((longStrip, landscape)) {
+          (false, false) => DBKeys.pagedPaddingPortrait,
+          (false, true) => DBKeys.pagedPaddingLandscape,
+          (true, false) => DBKeys.webtoonPaddingPortrait,
+          (true, true) => DBKeys.webtoonPaddingLandscape,
+        },
+        initial:
+            ref.read(readerPaddingKeyProvider) ?? DBKeys.readerPadding.initial,
+      );
 }
 
-class AsyncReaderPaddingSlider extends HookConsumerWidget {
-  const AsyncReaderPaddingSlider({
+/// Side padding for one viewer in one orientation. The reader follows the
+/// slider live.
+class ReaderSidePaddingSlider extends ConsumerWidget {
+  const ReaderSidePaddingSlider({
     super.key,
-    required this.onChanged,
-    required this.readerPadding,
+    required this.longStrip,
+    required this.landscape,
+    this.title,
+    this.showIcon = false,
   });
 
-  final ValueSetter<double> onChanged;
-  final ValueNotifier<double> readerPadding;
+  final bool longStrip;
+  final bool landscape;
+
+  /// Defaults to "Side padding".
+  final String? title;
+  final bool showIcon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final debounce = useRef<Timer?>(null);
-    // The controlled slider needs this subscription to move its thumb during a drag.
-    final padding = useValueListenable(readerPadding);
-
-    final onDebounceChanged = useCallback<ValueSetter<double>>((
-      double paddingValue,
-    ) async {
-      readerPadding.value = (paddingValue);
-      final finalDebounce = debounce.value;
-      if ((finalDebounce?.isActive).ifNull()) {
-        finalDebounce?.cancel();
-      }
-      debounce.value = Timer(kDebounceDuration, () => onChanged(paddingValue));
-      return;
-    }, []);
+    final provider = readerSidePaddingProvider(
+      longStrip: longStrip,
+      landscape: landscape,
+    );
     return SliderSettingTile(
-      icon: FluentIcons.auto_fit_width_24_regular,
-      title: context.l10n.readerPadding,
-      value: padding,
-      getSliderLabel: (val) => (val * 2.5).toStringAsFixed(2),
-      onChanged: onDebounceChanged,
+      icon: showIcon ? FluentIcons.auto_fit_width_24_regular : null,
+      title: title ?? context.l10n.sidePadding,
+      value: ref.watch(provider) ?? DBKeys.readerPadding.initial,
+      getSliderLabel: (value) => '${(value * 100).round()}%',
+      onChanged: ref.read(provider.notifier).update,
       defaultValue: DBKeys.readerPadding.initial,
       min: 0,
       max: 0.4,
+      divisions: 40,
     );
   }
 }

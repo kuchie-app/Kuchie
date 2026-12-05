@@ -10,14 +10,17 @@ import 'package:share_plus/share_plus.dart';
 import '../../../constants/urls.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/in_app_web_view.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../widgets/ios/apple_page_title.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
+import '../../settings/presentation/general/general_screen.dart';
 import '../../settings/presentation/incognito/incognito_mode.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../sync/controller/sync_controller.dart';
@@ -46,12 +49,13 @@ class LocalMoreScreen extends ConsumerStatefulWidget {
 class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
   void _refresh() => ref.read(localLibraryActionsProvider).changed?.call();
 
-  void _addCategory(LocalCatalog _) =>
-      ref.read(localLibraryActionsProvider).newCategory?.call();
-
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(centerTitle: true, title: Text(context.l10n.more)),
+    // A large title on the left, like the other tabs.
+    appBar: AppBar(
+      centerTitle: ApplePageTitle.centered(context),
+      title: ApplePageTitle(context.l10n.more),
+    ),
     body: switch (ref.watch(localCollectionServicesProvider)) {
       AsyncData(value: final services) => _more(services),
       AsyncError() => Center(
@@ -88,7 +92,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       _moreRow(
         FluentIcons.options_24_regular,
         context.l10n.general,
-        () => openLocalGeneralSettings(context, services),
+        () => openGeneralSettings(context),
       ),
       _moreRow(
         FluentIcons.color_24_regular,
@@ -100,7 +104,9 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
         context.l10n.library,
         () => openLocalLibrarySettings(
           context,
-          onEditCategories: () => _addCategory(services.catalog),
+          // The category list, where categories are added, renamed and
+          // deleted, as in Server mode.
+          onEditCategories: () => const EditCategoriesRoute().push(context),
         ),
       ),
       _moreRow(
@@ -140,7 +146,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       _moreRow(
         FluentIcons.arrow_download_24_regular,
         context.l10n.downloads,
-        () => Navigator.of(context, rootNavigator: true).push<void>(
+        () => detailNavigator(context).push<void>(
           MaterialPageRoute(
             builder: (_) => const LocalDownloadsScreen(standalone: true),
           ),
@@ -280,7 +286,7 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
       return (closed: MangaRoute(mangaId: mangaId).push<void>(context));
     }
     // Read online only: open it from its source.
-    final reference = localSeriesReference(services.sources, book);
+    final reference = localSeriesReference(book);
     if (reference != null) {
       try {
         final found = await services.sources.resolveSeries(
@@ -301,15 +307,11 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
       }
     }
     if (!mounted) return null;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          localText(
-            context,
-            'Install or enable this extension in Browse to view the manga.',
-            'Pasang atau aktifkan ekstensi ini di Jelajahi untuk membuka manga.',
-          ),
-        ),
+    showAppNotice(
+      localText(
+        context,
+        'Install or enable this extension in Browse to view the manga.',
+        'Pasang atau aktifkan ekstensi ini di Jelajahi untuk membuka manga.',
       ),
     );
     return null;
@@ -360,7 +362,7 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
               services.catalog,
             ))
               (
-                cover: _LocalCover(
+                cover: LocalSeriesCover(
                   services: services,
                   seriesId: entry.book.id,
                   book: entry.book,
@@ -494,8 +496,9 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
 
 /// A title's cover: the reader's own, the saved source cover, the first
 /// saved page, then the source's link.
-class _LocalCover extends StatelessWidget {
-  const _LocalCover({
+class LocalSeriesCover extends StatelessWidget {
+  const LocalSeriesCover({
+    super.key,
     required this.services,
     required this.seriesId,
     this.book,
@@ -507,8 +510,8 @@ class _LocalCover extends StatelessWidget {
   final LocalSeries? book;
   final Uri? remote;
 
-  static const _width = 44.0;
-  static const _height = 62.0;
+  static const width = 44.0;
+  static const height = 62.0;
 
   @override
   Widget build(BuildContext context) {
@@ -517,8 +520,7 @@ class _LocalCover extends StatelessWidget {
         services.catalog.keptCover(seriesId) ??
         book?.chapters.firstOrNull?.pages.firstOrNull;
     final link = remote ?? book?.source?.cover;
-    final cacheWidth = (_width * MediaQuery.devicePixelRatioOf(context))
-        .round();
+    final cacheWidth = (width * MediaQuery.devicePixelRatioOf(context)).round();
     final placeholder = ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: const Icon(Icons.book_outlined),
@@ -526,8 +528,8 @@ class _LocalCover extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
-        width: _width,
-        height: _height,
+        width: width,
+        height: height,
         child: file != null
             ? Image.file(
                 file,
@@ -593,7 +595,7 @@ class _QueueRow extends StatelessWidget {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-      leading: _LocalCover(
+      leading: LocalSeriesCover(
         services: services,
         seriesId: request.seriesId,
         book: book,

@@ -54,7 +54,7 @@ class ServerOnlySeries {
     return [
       for (final chapter in chapters)
         ServerOnlySeriesChapter(
-          id: localChapterIdFor(seriesId, chapter.url),
+          id: kuchieLocatorId(chapter.url),
           remote: chapter,
         ),
     ];

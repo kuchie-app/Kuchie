@@ -69,7 +69,11 @@ class OfflineCoverWarmer extends _$OfflineCoverWarmer {
         authType: authType,
         store: auth,
         credentials: credentials,
-        coverVersion: manga.coverVersion,
+        coverVersion: refreshedCoverVersion(
+          thumb,
+          manga.coverVersion,
+          ref.read(coverRefreshesProvider),
+        ),
       );
       final cacheKey = external ? url : serverCacheKey;
       if (_inFlight.contains(cacheKey)) continue;

@@ -10,11 +10,7 @@ import 'oklch_contrast.dart';
 import 'theme_tokens.dart';
 
 /// The [ColorScheme] a theme uses at [brightness]; Custom is seed-derived.
-ColorScheme schemeFor(
-  AppTheme theme,
-  Brightness brightness,
-  Color customSeed,
-) {
+ColorScheme schemeFor(AppTheme theme, Brightness brightness, Color customSeed) {
   if (theme != AppTheme.custom) {
     return schemeFromTokens(tokensFor(theme, brightness), brightness);
   }
@@ -124,6 +120,27 @@ ThemeData buildAppTheme({
           const Icon(FluentIcons.dismiss_24_regular),
     ),
     tabBarTheme: const TabBarThemeData(tabAlignment: TabAlignment.center),
+    // Snackbars look like the app's toast: a floating rounded capsule with
+    // a hairline edge, not a bar across the bottom.
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: scheme.surfaceContainerHighest,
+      contentTextStyle: TextStyle(
+        color: scheme.onSurface,
+        fontWeight: FontWeight.w600,
+        fontSize: 14,
+      ),
+      actionTextColor: scheme.primary,
+      elevation: 6,
+      insetPadding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(22)),
+        side: BorderSide(
+          color: scheme.outlineVariant.withValues(alpha: 0.5),
+          width: 0.5,
+        ),
+      ),
+    ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: scheme.surfaceContainer,
       elevation: 0,

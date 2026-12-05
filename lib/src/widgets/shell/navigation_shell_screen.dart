@@ -32,7 +32,7 @@ import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'nav_tabs_preference.dart';
 import 'small_screen_navigation_bar.dart';
-import 'update_banner_state.dart';
+import 'top_tabs.dart';
 import 'update_progress_banner.dart';
 
 class NavigationShellScreen extends HookConsumerWidget {
@@ -153,6 +153,15 @@ class NavigationShellScreen extends HookConsumerWidget {
       return null;
     }, const []);
 
+    useEffect(() {
+      // For Default tab › Last opened tab.
+      final tab = AppTab.values.firstWhere(
+        (tab) => tab.branch == child.currentIndex,
+      );
+      ref.read(startTabProvider.notifier).remember(tab);
+      return null;
+    }, [child.currentIndex]);
+
     final compact = context.windowSizeClass < WindowSizeClass.medium;
     final glass = supportsAppleGlass(context);
     // Phones follow Settings › Customize tabs; wide screens show every
@@ -176,11 +185,8 @@ class NavigationShellScreen extends HookConsumerWidget {
     }
 
     // Use body context after Scaffold consumes keyboard insets; the banner already reserves the status bar.
-    final updateBannerVisible = ref.watch(updateBannerVisibleProvider);
-    final bannerVisible =
-        updateBannerVisible ||
-        ref.watch(accountStorageRecoveryProvider) != null;
-    final content = bannerVisible
+    final bannerVisible = ref.watch(accountStorageRecoveryProvider) != null;
+    final page = bannerVisible
         ? Builder(
             builder: (context) => MediaQuery.removePadding(
               context: context,
@@ -189,6 +195,21 @@ class NavigationShellScreen extends HookConsumerWidget {
             ),
           )
         : child;
+    // A phone on its side has no height for a bar at the bottom as well.
+    final tabsOnTop = context.isLandscapePhone;
+    final tabs = [
+      for (final tab in phoneTabs) navTabData(tab, labels: navTabs.labels),
+    ];
+    final content = TopTabsScope(
+      tabs: tabsOnTop
+          ? TopTabs(
+              tabs: tabs,
+              selectedIndex: tabSelection,
+              onSelected: switchTo,
+            )
+          : null,
+      child: UpdatePillOverlay(child: page),
+    );
 
     final Widget scaffold;
     if (context.windowSizeClass >= WindowSizeClass.medium) {
@@ -198,25 +219,28 @@ class NavigationShellScreen extends HookConsumerWidget {
         child: SafeArea(
           child: Column(
             children: [
+              if (context.usesTopTabBar)
+                WideTopTabs(
+                  selectedBranch: child.currentIndex,
+                  onSelected: (branch) => switchTo(branchOrder.indexOf(branch)),
+                ),
               if (showsMergedTopBar(context)) const DesktopTopBar(),
               // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
               Expanded(
                 key: const ValueKey('shellBody'),
                 child: Row(
                   children: [
-                    BigScreenNavigationBar(
-                      selectedIndex: child.currentIndex,
-                      onDestinationSelected: switchTo,
-                    ),
+                    if (!context.usesTopTabBar)
+                      BigScreenNavigationBar(
+                        selectedIndex: child.currentIndex,
+                        onDestinationSelected: switchTo,
+                      ),
                     // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
                     Expanded(
                       child: Scaffold(
                         body: Column(
                           children: [
-                            const UpdateProgressBanner(),
-                            AccountStorageRecoveryBanner(
-                              insetTop: !updateBannerVisible,
-                            ),
+                            const AccountStorageRecoveryBanner(insetTop: true),
                             Expanded(
                               child: DesktopPageFrame(
                                 wrapsNavigator: true,
@@ -238,32 +262,35 @@ class NavigationShellScreen extends HookConsumerWidget {
     } else {
       scaffold = Scaffold(
         extendBody: glass,
-        body: Column(
-          children: [
-            const UpdateProgressBanner(),
-            AccountStorageRecoveryBanner(insetTop: !updateBannerVisible),
-            if (glass) const IncognitoBanner(),
-            Expanded(
-              child: glass
-                  ? AppleGlassDockScope(
-                      height: NavigationBarTheme.of(context).height ?? 80,
-                      child: content,
-                    )
-                  : content,
-            ),
-            if (!glass) const IncognitoBanner(),
-          ],
+        // The sensor housing is beside the page when the phone is on its side.
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Column(
+            children: [
+              const AccountStorageRecoveryBanner(insetTop: true),
+              if (glass) const IncognitoBanner(),
+              Expanded(
+                child: glass && !tabsOnTop
+                    ? AppleGlassDockScope(
+                        height: NavigationBarTheme.of(context).height ?? 80,
+                        child: content,
+                      )
+                    : content,
+              ),
+              if (!glass) const IncognitoBanner(),
+            ],
+          ),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        bottomNavigationBar: SmallScreenNavigationBar(
-          selectedIndex: tabSelection,
-          glassLayout: glass,
-          tabs: [
-            for (final tab in phoneTabs)
-              navTabData(tab, labels: navTabs.labels),
-          ],
-          onDestinationSelected: switchTo,
-        ),
+        bottomNavigationBar: tabsOnTop
+            ? null
+            : SmallScreenNavigationBar(
+                selectedIndex: tabSelection,
+                glassLayout: glass,
+                tabs: tabs,
+                onDestinationSelected: switchTo,
+              ),
       );
     }
 

@@ -41,6 +41,9 @@ Page<void> detailNavigationShellPage(
 abstract class DetailShellRouteData extends GoRouteData {
   const DetailShellRouteData();
 
+  /// True for a page that keeps its own content clear of the sensor housing.
+  bool get edgeToEdge => false;
+
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) =>
       MaterialPage<void>(
@@ -51,7 +54,11 @@ abstract class DetailShellRouteData extends GoRouteData {
           ...state.uri.queryParameters,
         },
         restorationId: state.pageKey.value,
-        child: DesktopPageFrame(child: build(context, state)),
+        child: edgeToEdge
+            ? DesktopPageFrame(child: build(context, state))
+            : PhonePageFrame(
+                child: DesktopPageFrame(child: build(context, state)),
+              ),
       );
 }
 

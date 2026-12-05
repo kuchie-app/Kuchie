@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../constants/language_list.dart';
+import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
@@ -130,11 +131,23 @@ class ExtensionScreen extends HookConsumerWidget {
       final empty = !hasVisible
           ? query.isNotBlank
                 ? const BrowseNoSearchResults()
+                // A new install has no store yet; adding one is the way on.
                 : Emoticons(
                     title: context.l10n.extensionListEmpty,
-                    button: TextButton(
-                      onPressed: refresh,
-                      child: Text(context.l10n.refresh),
+                    button: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.tonal(
+                          onPressed: () =>
+                              const ExtensionStoreRoute().push(context),
+                          child: Text(context.l10n.extensionStores),
+                        ),
+                        const SizedBox(height: 4),
+                        TextButton(
+                          onPressed: refresh,
+                          child: Text(context.l10n.refresh),
+                        ),
+                      ],
                     ),
                   )
           : null;

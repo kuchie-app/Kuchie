@@ -17,6 +17,7 @@ import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../domain/chapter/chapter_model.dart';
@@ -123,6 +124,7 @@ class ReaderChrome extends HookConsumerWidget {
             onBack: () => context.pop(),
             floating: floating,
             onOpenReaderMode: floating ? onOpenReaderMode : null,
+            onOpenSettings: onOpenSettings,
             onOpenChapters: floating
                 ? () => showReaderChapterPicker(
                     context: context,
@@ -137,6 +139,8 @@ class ReaderChrome extends HookConsumerWidget {
             autoScrollLabel: autoScrollLabel,
           ),
       bottomBar: (floating) => ReaderBottomControls(
+        manga: manga,
+        onHideChrome: () => visibility.value = false,
         readerScanlatorGroup: readerScanlatorGroup,
         chapter: chapter,
         chapterPages: chapterPages,
@@ -273,7 +277,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Seed animation from visibility to avoid a flash on mount.
     final reduceMotion = context.reduceMotion;
-    final floating = supportsAppleGlass(context);
+    final floating = appleGlassEnabled(context);
     final controller = useAnimationController(
       duration: const Duration(milliseconds: 200),
       initialValue: visibility.value ? 1.0 : 0.0,
@@ -361,34 +365,82 @@ class ReaderChromeLayout extends HookConsumerWidget {
         .watch(leftHandedVerticalSeekbarProvider)
         .ifNull(false);
     final showPageNumber = ref.watch(showPageNumberProvider).ifNull(true);
+    final safe = MediaQuery.viewPaddingOf(context);
+    final cornerInset = floating && showSideSeekBar
+        ? ReaderSideSeekBar.cornerInsetOf(context)
+        : 0.0;
+    final sideInset = floating ? ReaderSideSeekBar.inset + cornerInset : 6.0;
+    final short = floating && context.isLandscapePhone;
 
     return ValueListenableBuilder<bool>(
       valueListenable: visibility,
       builder: (context, visible, _) {
-        return Stack(
-          children: [
-            // Tint only the page: filters stay below flash and chrome bars.
-            const Positioned.fill(child: ReaderColorOverlays()),
+        return ReaderCornerInset(
+          extra: cornerInset,
+          child: Stack(
+            children: [
+              // Tint only the page: filters stay below flash and chrome bars.
+              const Positioned.fill(child: ReaderColorOverlays()),
 
-            Positioned.fill(
-              child: ReaderFlashOverlay(currentIndex: currentIndex),
-            ),
+              Positioned.fill(
+                child: ReaderFlashOverlay(currentIndex: currentIndex),
+              ),
 
-            if (showPageNumber && pageCount > 0 && (!floating || !visible))
+              // The bottom bar would show it through.
+              if (showPageNumber && pageCount > 0 && !visible)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Center(
+                          child: _PageNumberIndicator(
+                            currentPage: currentIndex + 1,
+                            pageCount: pageCount,
+                            dark: floating,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Measure both top and utils bars so the side seek bar clears expanded controls.
               Positioned(
+                top: 0,
                 left: 0,
                 right: 0,
-                bottom: 0,
                 child: IgnorePointer(
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Center(
-                        child: _PageNumberIndicator(
-                          currentPage: currentIndex + 1,
-                          pageCount: pageCount,
-                          dark: floating,
+                  ignoring: !visible,
+                  child: FadeTransition(
+                    opacity: fade,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, -1),
+                        end: Offset.zero,
+                      ).animate(slide),
+                      child: MeasureSize(
+                        onChange: (size) {
+                          // Fires from a post-frame callback; the reader may have
+                          // unmounted by then, so never touch ref after dispose.
+                          if (!context.mounted) return;
+                          final current = ref.read(chromeExtentsProvider);
+                          final next = ChromeExtents(
+                            topInset: size.height,
+                            bottomInset: current.bottomInset,
+                          );
+                          ref.read(chromeExtentsProvider.notifier).update(next);
+                        },
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            topBar(floating),
+                            if (utilsBar case final toolbar?) toolbar(floating),
+                          ],
                         ),
                       ),
                     ),
@@ -396,87 +448,55 @@ class ReaderChromeLayout extends HookConsumerWidget {
                 ),
               ),
 
-            // Measure both top and utils bars so the side seek bar clears expanded controls.
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                ignoring: !visible,
-                child: FadeTransition(
-                  opacity: fade,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, -1),
-                      end: Offset.zero,
-                    ).animate(slide),
-                    child: MeasureSize(
-                      onChange: (size) {
-                        // Fires from a post-frame callback; the reader may have
-                        // unmounted by then, so never touch ref after dispose.
-                        if (!context.mounted) return;
-                        final current = ref.read(chromeExtentsProvider);
-                        final next = ChromeExtents(
-                          topInset: size.height,
-                          bottomInset: current.bottomInset,
-                        );
-                        ref.read(chromeExtentsProvider.notifier).update(next);
-                      },
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          topBar(floating),
-                          if (utilsBar case final toolbar?) toolbar(floating),
-                        ],
+              // Fade the side seek bar without sliding to avoid fighting seek gestures.
+              if (showSideSeekBar)
+                Positioned(
+                  right: leftHanded ? null : sideInset,
+                  left: leftHanded ? sideInset : null,
+                  // Right under the top bar's outer button.
+                  top: short ? safe.top + 58 : extents.topInset + 8,
+                  // Floating buttons make room beside it; a full bar does not.
+                  bottom: floating ? safe.bottom + 8 : extents.bottomInset + 8,
+                  width: short
+                      ? ReaderSideSeekBar.shortWidth
+                      : ReaderSideSeekBar.width,
+                  child: IgnorePointer(
+                    ignoring: !visible,
+                    child: FadeTransition(
+                      opacity: fade,
+                      child: ReaderSideSeekBar(
+                        currentIndex: currentIndex,
+                        pageCount: pageCount,
+                        onChanged: onChanged,
+                        onPreviousChapter: onPreviousChapter,
+                        onNextChapter: onNextChapter,
+                        short: short,
+                        atLeft: leftHanded,
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
 
-            // Fade the side seek bar without sliding to avoid fighting seek gestures.
-            if (showSideSeekBar)
               Positioned(
-                right: leftHanded ? null : 6,
-                left: leftHanded ? 6 : null,
-                top: extents.topInset + 8,
-                bottom: extents.bottomInset + 8,
-                width: 56,
+                bottom: 0,
+                left: 0,
+                right: 0,
                 child: IgnorePointer(
                   ignoring: !visible,
                   child: FadeTransition(
                     opacity: fade,
-                    child: ReaderSideSeekBar(
-                      currentIndex: currentIndex,
-                      pageCount: pageCount,
-                      onChanged: onChanged,
-                      onPreviousChapter: onPreviousChapter,
-                      onNextChapter: onNextChapter,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 1),
+                        end: Offset.zero,
+                      ).animate(slide),
+                      child: bottomBar(floating),
                     ),
                   ),
                 ),
               ),
-
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                ignoring: !visible,
-                child: FadeTransition(
-                  opacity: fade,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 1),
-                      end: Offset.zero,
-                    ).animate(slide),
-                    child: bottomBar(floating),
-                  ),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -497,6 +517,25 @@ class _PageNumberIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
+    // Floating chrome is Liquid Glass; the counter matches it.
+    if (dark && appleGlassEnabled(context)) {
+      return Theme(
+        data: ThemeData.dark(useMaterial3: true),
+        child: AppleGlassSurface(
+          capsule: true,
+          shade: ReaderOverlayColors.glassShade,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            child: Text(
+              '$currentPage / $pageCount',
+              style: context.textTheme.labelMedium?.copyWith(
+                color: OnImage.text,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(

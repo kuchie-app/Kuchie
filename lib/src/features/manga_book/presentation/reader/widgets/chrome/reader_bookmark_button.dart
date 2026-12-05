@@ -26,35 +26,52 @@ class ReaderBookmarkButton extends ConsumerWidget {
   final bool? dark;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isBookmarked =
-        ref.watch(
-          chapterProvider(
-            chapterId: chapterId,
-          ).select((c) => c.value?.user.isBookmarked),
-        ) ??
-        fallbackIsBookmarked;
-    return AppleGlassToolbarButton(
-      id: 'reader-bookmark',
-      dark: dark,
-      symbol: isBookmarked ? 'bookmark.fill' : 'bookmark',
-      label: isBookmarked ? context.l10n.removeBookmark : context.l10n.bookmark,
-      fallbackIcon: isBookmarked
-          ? FluentIcons.bookmark_24_filled
-          : FluentIcons.bookmark_24_regular,
-      onPressed: () async {
-        await recordBookmark(
-          ref,
+  Widget build(BuildContext context, WidgetRef ref) => AppleGlassToolbar(
+    dark: dark,
+    actions: [
+      watchReaderBookmarkAction(
+        context,
+        ref,
+        chapterId: chapterId,
+        fallbackIsBookmarked: fallbackIsBookmarked,
+      ),
+    ],
+  );
+}
+
+/// The bookmark toggle, for a toolbar that holds other buttons too.
+AppleGlassToolbarAction watchReaderBookmarkAction(
+  BuildContext context,
+  WidgetRef ref, {
+  required int chapterId,
+  required bool fallbackIsBookmarked,
+}) {
+  final isBookmarked =
+      ref.watch(
+        chapterProvider(
           chapterId: chapterId,
-          isBookmarked: !isBookmarked,
+        ).select((c) => c.value?.user.isBookmarked),
+      ) ??
+      fallbackIsBookmarked;
+  return AppleGlassToolbarAction(
+    id: 'reader-bookmark',
+    symbol: isBookmarked ? 'bookmark.fill' : 'bookmark',
+    label: isBookmarked ? context.l10n.removeBookmark : context.l10n.bookmark,
+    fallbackIcon: isBookmarked
+        ? FluentIcons.bookmark_24_filled
+        : FluentIcons.bookmark_24_regular,
+    onPressed: () async {
+      await recordBookmark(
+        ref,
+        chapterId: chapterId,
+        isBookmarked: !isBookmarked,
+      );
+      if (context.mounted) {
+        final refreshed = ref.refresh(
+          chapterProvider(chapterId: chapterId).future,
         );
-        if (context.mounted) {
-          final refreshed = ref.refresh(
-            chapterProvider(chapterId: chapterId).future,
-          );
-          await refreshed;
-        }
-      },
-    );
-  }
+        await refreshed;
+      }
+    },
+  );
 }

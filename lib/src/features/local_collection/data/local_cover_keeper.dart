@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:http/http.dart' as http;
 
 import 'local_catalog.dart';
@@ -15,7 +16,7 @@ Future<bool> keepLocalSourceCover(
   LocalSourceManga manga, {
   bool replace = true,
 }) async {
-  final url = manga.cover ?? manga.coverFallback;
+  final url = manga.cover;
   if (url == null) return false;
   final catalog = services.catalog;
   try {
@@ -29,12 +30,40 @@ Future<bool> keepLocalSourceCover(
         type.contains('json')) {
       return false;
     }
-    await catalog.saveSourceCover(seriesId, response.bodyBytes);
-    return catalog.keptCover(seriesId) != null;
+    return await catalog.saveSourceCover(seriesId, response.bodyBytes);
   } on Exception {
     // History falls back to the source cover link and the placeholder.
     return false;
   }
+}
+
+/// Asks the source for [book]'s details and keeps its genres and cover. An
+/// unchanged cover is fetched again only when [sameCover] is set. The old
+/// cover stays when the new one can't be fetched. True when a cover was kept.
+Future<bool> refreshLocalDetails(
+  LocalCollectionServices services,
+  LocalSeries book,
+  LocalExtension extension,
+  LocalSourceManga manga, {
+  bool sameCover = false,
+}) async {
+  final details = await services.sources.mangaDetails(extension.id, manga);
+  final known = book.source?.cover;
+  final kept =
+      (sameCover ||
+          details.cover != known ||
+          services.catalog.keptCover(book.id) == null) &&
+      await keepLocalSourceCover(services, book.id, details);
+  final fresh = services.sources.seriesReference(details);
+  final cover = kept ? fresh.cover : known;
+  if (cover != known || !listEquals(fresh.genres, book.source?.genres)) {
+    await services.catalog.setSourceDetails(
+      book.id,
+      cover: cover,
+      genres: fresh.genres,
+    );
+  }
+  return kept;
 }
 
 /// Library series without a usable cover: none was ever kept (series that
@@ -70,7 +99,7 @@ Future<int> fillMissingLocalCovers(
   Future<void> worker() async {
     while (next < series.length && !(stopped?.call() ?? false)) {
       final book = series[next++];
-      final reference = localSeriesReference(services.sources, book);
+      final reference = localSeriesReference(book);
       if (reference == null) continue;
       try {
         final found = await services.sources.resolveSeries(
@@ -78,7 +107,7 @@ Future<int> fillMissingLocalCovers(
           book.title,
         );
         var manga = found.manga;
-        if (manga.cover == null && manga.coverFallback == null) {
+        if (manga.cover == null) {
           manga = await services.sources.mangaDetails(
             found.extension.id,
             manga,

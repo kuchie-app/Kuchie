@@ -19,6 +19,7 @@ import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../sync/controller/save_to_iphone.dart';
 import '../../../../sync/data/sync_state_store.dart';
 import '../../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../../data/downloads/downloads_repository.dart';
@@ -97,6 +98,14 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
     final canDownload = ref
         .watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    // Names the server only when that is where the chapters go.
+    final label = !canDownload
+        ? context.l10n.accountPermissionDenied
+        : ref.watch(localLibraryActiveProvider) ||
+              (ref.watch(saveToIphoneAvailableProvider) &&
+                  ref.watch(downloadsTargetProvider) != DownloadsTarget.server)
+        ? context.l10n.download
+        : context.l10n.downloadToServer;
     final menuKey = useMemoized(
       () => GlobalKey<PopupMenuButtonState<DownloadPreset>>(),
     );
@@ -104,9 +113,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
       return AppleGlassToolbarButton(
         id: 'manga-server-downloads',
         symbol: 'arrow.down.circle',
-        label: canDownload
-            ? context.l10n.downloadToServer
-            : context.l10n.accountPermissionDenied,
+        label: label,
         fallbackIcon: FluentIcons.cloud_arrow_down_24_regular,
         onPressed: !canDownload
             ? null
@@ -117,7 +124,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      AppSheetHeader(title: context.l10n.downloadToServer),
+                      AppSheetHeader(title: label),
                       Flexible(
                         child: ListView(
                           shrinkWrap: true,
@@ -160,9 +167,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
       return AppleGlassPopupButton<DownloadPreset>(
         key: menuKey,
         enabled: canDownload,
-        tooltip: canDownload
-            ? context.l10n.downloadToServer
-            : context.l10n.accountPermissionDenied,
+        tooltip: label,
         onSelected: (preset) => _handlePreset(context, ref, preset),
         itemBuilder: (context) => [
           for (final preset in DownloadPreset.values)
@@ -187,6 +192,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
       );
     }
     return DownloadPresetsMenu(
+      tooltip: label,
       enabled: canDownload,
       onSelected: (preset) => _handlePreset(context, ref, preset),
     );

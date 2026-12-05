@@ -19,6 +19,7 @@ import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
+import '../../../widgets/kuchie_face.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/search_field.dart';
 import '../../../widgets/server_image.dart';
@@ -157,7 +158,7 @@ class HistoryScreen extends HookConsumerWidget {
       appBar: topBar
           ? null
           : AppBar(
-              centerTitle: compactGlass ? false : null,
+              centerTitle: ApplePageTitle.centered(context),
               leading: backButton,
               title: desktop
                   ? Align(
@@ -358,60 +359,19 @@ class HistoryEmptyState extends StatelessWidget {
   const HistoryEmptyState({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Emoticons(iconData: FluentIcons.history_24_regular),
-            const SizedBox(height: 16),
-            Text(
-              l10n.noHistoryFound,
-              style: context.theme.textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Emoticons(title: context.l10n.noHistoryFound);
 }
 
 class HistoryNoSearchResults extends StatelessWidget {
   const HistoryNoSearchResults({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Emoticons(iconData: FluentIcons.search_info_24_regular),
-            const SizedBox(height: 16),
-            Text(
-              l10n.noSearchResults,
-              style: context.theme.textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.tryDifferentSearchTerm,
-              style: context.theme.textTheme.bodyMedium?.copyWith(
-                color: context.theme.colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Emoticons(
+    face: KuchieFace.noResults,
+    title: context.l10n.noSearchResults,
+    subTitle: context.l10n.tryDifferentSearchTerm,
+  );
 }
 
 class HistoryErrorState extends StatelessWidget {
@@ -425,34 +385,10 @@ class HistoryErrorState extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Emoticons(iconData: FluentIcons.error_circle_24_regular),
-            const SizedBox(height: 16),
-            Text(
-              l10n.errorOccurred,
-              style: context.theme.textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              error.toString(),
-              style: context.theme.textTheme.bodyMedium?.copyWith(
-                color: context.theme.colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: onRetry, child: Text(l10n.retry)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Emoticons(
+    face: KuchieFace.sad,
+    title: context.l10n.errorOccurred,
+    subTitle: error.toString(),
+    button: TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
+  );
 }

@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_history.dart';
+import 'package:kuchie/src/features/local_collection/data/local_history_bridge.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 
 void main() {
   final day = DateTime(2026, 11, 15);
@@ -34,6 +36,16 @@ void main() {
     expect(entry.chapter.title, 'Chapter 165');
     expect(entry.chapter.progress, 2);
     expect(entry.chapter.lastReadAt, day);
+  });
+
+  test('a title only History knows still opens, with its source', () {
+    // Read from Browse, never saved: the series page looks it up here.
+    final index = buildLocalHistoryIndex(
+      mergeLocalHistory(const [], [online('165', day)]),
+    );
+    final series = index.series[localLibraryId('demon')];
+    expect(series?.title, 'Crazy Demon');
+    expect(series?.source?.locator, '/demon');
   });
 
   test('a saved chapter opens from storage with the newer read time', () {

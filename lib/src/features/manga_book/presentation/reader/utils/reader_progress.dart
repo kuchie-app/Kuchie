@@ -1,0 +1,285 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../history/presentation/history_controller.dart';
+import '../../../../offline/data/offline_download_providers.dart';
+import '../../../../offline/data/offline_repository.dart';
+import '../../../../settings/presentation/incognito/incognito_mode.dart';
+import '../../../../tracking/domain/track_progress_gate.dart';
+import '../../../data/manga_book/manga_book_repository.dart';
+import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter_page/chapter_page_model.dart';
+import '../../manga_details/controller/manga_details_controller.dart';
+import '../../manga_details/controller/scanlator_dedup.dart';
+import 'download_ahead.dart';
+import 'flush_progress_on_lifecycle.dart';
+import 'reader_progress_queue.dart';
+
+/// A chapter in the reader's window, with its pages.
+typedef LoadedReaderChapter = ({
+  ChapterPagesDto pages,
+  ChapterDto chapter,
+  int chapterId,
+});
+
+typedef _Unsaved = ({int chapterId, int page, int generation});
+
+/// Saves the page being read, the same way in every reading mode: two seconds
+/// after the last move, at once on a chapter's last page, and on leaving.
+class ReaderProgress {
+  ReaderProgress._(
+    this._ref,
+    this._mangaId,
+    this._scanlatorGroup,
+    this._loaded,
+    this._opened,
+  ) : _restoring = _opened.$2 != 0;
+
+  static const _settle = Duration(seconds: 2);
+
+  final WidgetRef _ref;
+  final int _mangaId;
+  final String _scanlatorGroup;
+  final ObjectRef<List<LoadedReaderChapter>> _loaded;
+
+  /// The chapter and page the reader opened at: where progress already
+  /// stands, so opening and closing writes nothing.
+  final (int, int) _opened;
+  bool _moved = false;
+
+  /// The first visit after page 0 only restores the saved page.
+  bool _restoring;
+
+  /// The last page visited in each chapter.
+  final _pages = <int, int>{};
+
+  /// Chapters whose finish was already reported to trackers and downloads.
+  final _finished = <int>{};
+
+  bool _closed = false;
+  _Unsaved? _unsaved;
+  Timer? _debounce;
+  Future<void> _saving = Future.value();
+
+  ReaderProgressQueue _queue(int id) => _ref
+      .read(readerProgressQueuesProvider)
+      .putIfAbsent(id, ReaderProgressQueue.new);
+
+  int _lastPage(int chapterId) {
+    for (final entry in _loaded.value) {
+      if (entry.chapterId == chapterId) return entry.pages.pages.length - 1;
+    }
+    return -1;
+  }
+
+  bool _isRead(int chapterId) => _loaded.value.any(
+    (entry) => entry.chapterId == chapterId && entry.chapter.user.isRead,
+  );
+
+  /// The reader shows [page] of [chapterId].
+  void visit(int chapterId, int page) {
+    if (_closed) return;
+    if (_restoring) {
+      _restoring = false;
+      return;
+    }
+    unawaited(
+      downloadAhead(
+        _ref,
+        _mangaId,
+        chapterId,
+        page,
+        readerScanlatorGroup: _scanlatorGroup,
+      ).catchError((Object error) {
+        debugPrint('$error');
+      }),
+    );
+    if ((chapterId, page) != _opened) _moved = true;
+    final last = _lastPage(chapterId);
+    final atEnd = last >= 0 && page >= last;
+    if (!_moved) {
+      // Opened and closed again leaves a chapter unread. One with a single
+      // page can't be moved in, so staying on it finishes it.
+      if (atEnd && !_isRead(chapterId)) {
+        _debounce?.cancel();
+        _debounce = Timer(_settle, () => finish(chapterId));
+      }
+      return;
+    }
+    if (_ref.read(incognitoModeProvider)) return;
+    // Scrolled back into another chapter: the page of the one left still counts.
+    if (_unsaved != null && _unsaved!.chapterId != chapterId) _saveNow();
+    final queue = _queue(chapterId);
+    if (queue.syncing) return;
+    _pages[chapterId] = page;
+    _unsaved = (chapterId: chapterId, page: page, generation: queue.generation);
+    _debounce?.cancel();
+    if (atEnd) {
+      _saveNow();
+    } else {
+      _debounce = Timer(_settle, _saveNow);
+    }
+  }
+
+  /// Reading went on from [chapterId] into the next chapter.
+  void finish(int chapterId) {
+    if (_closed || _ref.read(incognitoModeProvider)) return;
+    final queue = _queue(chapterId);
+    if (queue.syncing) return;
+    final last = _lastPage(chapterId);
+    if (last < 0) return;
+    final done = _isRead(chapterId) || _finished.contains(chapterId);
+    // A read chapter only needs its page moved to the end of the re-read.
+    if (done && (_pages[chapterId] ?? last) >= last) return;
+    _pages[chapterId] = last;
+    _unsaved = (chapterId: chapterId, page: last, generation: queue.generation);
+    _saveNow();
+  }
+
+  /// Saves what isn't saved yet; done once every write is.
+  Future<void> flush() {
+    _saveNow();
+    return _saving;
+  }
+
+  /// Saves the page for good: a fling still running while the reader slides
+  /// away reads nothing more.
+  Future<void> close() {
+    _closed = true;
+    return flush();
+  }
+
+  void _saveNow() {
+    _debounce?.cancel();
+    final unsaved = _unsaved;
+    _unsaved = null;
+    if (unsaved == null || !_ref.context.mounted) return;
+    _saving = Future.wait([_saving, _save(unsaved)]);
+  }
+
+  Future<void> _save(_Unsaved unsaved) async {
+    final (:chapterId, :page, :generation) = unsaved;
+    final queue = _queue(chapterId);
+    if (queue.syncing || queue.generation != generation) return;
+    if (_ref.read(incognitoModeProvider)) return;
+    final last = _lastPage(chapterId);
+    if (last < 0) return;
+    final completed = page >= last;
+    final firstFinish = completed && _finished.add(chapterId);
+    final result = await recordReadingProgress(
+      _ref,
+      mangaId: _mangaId,
+      chapterId: chapterId,
+      lastPageRead: page,
+      isRead: completed,
+      generation: generation,
+    );
+    final context = _ref.context;
+    if (!context.mounted || queue.generation != generation) return;
+    // Surface failed pushes for online-only users because they have no dirty row to retry.
+    if (result.hasError) {
+      _ref.read(toastProvider)?.showError(context.l10n.errorSomethingWentWrong);
+      // Leaving the reader tries once more.
+      if (_pages[chapterId] == page) _unsaved ??= unsaved;
+    }
+    if (firstFinish) {
+      unawaited(
+        maybeTrackProgressOnReadFetch(
+          _ref.read,
+          mangaId: _mangaId,
+          isRead: true,
+          manual: false,
+        ),
+      );
+      unawaited(
+        noteChapterFinishedInReader(
+          _ref,
+          mangaId: _mangaId,
+          chapterId: chapterId,
+        ),
+      );
+    }
+    // Defer invalidation outside scroll/layout notifications to avoid writes during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) _ref.invalidate(readingHistoryProvider);
+    });
+    // Chapter providers stay as they are mid-read: remounting resets the
+    // reader, so ReaderScreen refreshes them on exit.
+  }
+}
+
+/// Keeps a [ReaderProgress] for this reading mode. [saveOnExit] lets
+/// ReaderScreen save before it refreshes the lists behind the reader.
+ReaderProgress useReaderProgress(
+  WidgetRef ref, {
+  required int mangaId,
+  required String readerScanlatorGroup,
+  required ObjectRef<List<LoadedReaderChapter>> loaded,
+  required int openedChapterId,
+  required int openedPage,
+  ObjectRef<Future<void> Function()?>? saveOnExit,
+}) {
+  final progress = useMemoized(
+    () => ReaderProgress._(ref, mangaId, readerScanlatorGroup, loaded, (
+      openedChapterId,
+      openedPage,
+    )),
+  );
+  saveOnExit?.value = progress.close;
+  // Desktop window close may skip pop and dispose.
+  useFlushProgressOnAppLifecycle(progress.flush);
+
+  // Teardown can't touch ref, so what it needs is captured on each build.
+  // Changing chapter replaces the route without a pop, so this is its save.
+  final offline = ref.read(offlineActiveProvider);
+  final database = offline ? ref.read(offlineDatabaseProvider) : null;
+  final repository = ref.read(mangaBookRepositoryProvider);
+  final queues = ref.read(readerProgressQueuesProvider);
+  final incognito = ref.watch(incognitoModeProvider);
+  final chapters = ref.watch(mangaChapterListProvider(mangaId: mangaId)).value;
+  final saveOnTeardown = useRef<VoidCallback?>(null);
+  saveOnTeardown.value = () {
+    progress._debounce?.cancel();
+    final unsaved = progress._unsaved;
+    if (unsaved == null || incognito) return;
+    final (:chapterId, :page, :generation) = unsaved;
+    final queue = queues.putIfAbsent(chapterId, ReaderProgressQueue.new);
+    final last = progress._lastPage(chapterId);
+    if (queue.syncing || queue.generation != generation || last < 0) return;
+    final completed = page >= last;
+    queue.run(() {
+      if (queue.generation != generation) {
+        return Future.value(const AsyncValue<void>.data(null));
+      }
+      return recordReadingProgressWithDependencies(
+        offlineEnabled: offline,
+        offlineDatabase: database,
+        repository: repository,
+        chapterId: chapterId,
+        lastPageRead: page,
+        isRead: completed,
+        // A completion carries the same release expansion as a normal save.
+        completionChapterIds: completed
+            ? expandIdsForDuplicates(chapters, [chapterId])
+            : null,
+      );
+    }).ignore();
+  };
+  useEffect(
+    () =>
+        () => saveOnTeardown.value?.call(),
+    const [],
+  );
+  return progress;
+}

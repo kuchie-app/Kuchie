@@ -15,6 +15,7 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
+import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/shell/update_banner_state.dart';
 import '../../../../manga_book/data/updates/updates_repository.dart';
@@ -118,19 +119,23 @@ class LibrarySectionsView extends HookConsumerWidget {
         // starts under it rather than scrolling behind.
         child: Padding(
           padding: EdgeInsets.only(top: LibraryCoverInset.paddingOf(context)),
-          child: CustomScrollView(
-            controller: scrollController,
-            slivers: [
-              for (final section in sections)
-                _Section(
-                  key: ValueKey(section.id),
-                  headerKey: headerKeys.value[section.id]!,
-                  section: section,
-                  byCategory: byCategory,
-                  showCount: showCounts,
-                ),
-              const SliverBottomInset(),
-            ],
+          // Padded below the header already, so the track starts at the top.
+          child: FastScroller(
+            top: 8,
+            child: CustomScrollView(
+              controller: scrollController,
+              slivers: [
+                for (final section in sections)
+                  _Section(
+                    key: ValueKey(section.id),
+                    headerKey: headerKeys.value[section.id]!,
+                    section: section,
+                    byCategory: byCategory,
+                    showCount: showCounts,
+                  ),
+                const SliverBottomInset(),
+              ],
+            ),
           ),
         ),
       ),

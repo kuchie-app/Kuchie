@@ -62,7 +62,7 @@ class SuwayomiChapterPages implements ServerChapterPages {
       ).chaptersOf(mangaId);
       ids = _chapterIds[mangaId] = {
         for (final chapter in chapters)
-          localChapterIdFor(seriesId, chapter.url): int.parse(chapter.id),
+          kuchieLocatorId(chapter.url): int.parse(chapter.id),
       };
     }
     return ids[chapterId];
@@ -80,11 +80,11 @@ class SuwayomiChapterPages implements ServerChapterPages {
     ).chaptersOf(mangaId);
     _chapterIds[mangaId] = {
       for (final chapter in chapters)
-        localChapterIdFor(seriesId, chapter.url): int.parse(chapter.id),
+        kuchieLocatorId(chapter.url): int.parse(chapter.id),
     };
     return {
       for (final chapter in chapters)
-        if (chapter.downloaded) localChapterIdFor(seriesId, chapter.url),
+        if (chapter.downloaded) kuchieLocatorId(chapter.url),
     };
   }
 

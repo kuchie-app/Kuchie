@@ -2,6 +2,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/device_name.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
@@ -95,30 +96,38 @@ Future<void> saveChaptersToIphone(
     }
   } catch (_) {
     toast?.showError(
-      english
-          ? "Couldn't save to this iPhone. Try again."
-          : 'Gagal menyimpan di iPhone ini. Coba lagi.',
+      deviceText(
+        english
+            ? "Couldn't save to this iPhone. Try again."
+            : 'Gagal menyimpan di iPhone ini. Coba lagi.',
+      ),
     );
     return;
   }
   if (queued > 0) {
     toast?.show(
-      english
-          ? 'Saving $queued ${queued == 1 ? 'chapter' : 'chapters'} to this iPhone'
-          : 'Menyimpan $queued chapter di iPhone ini',
+      deviceText(
+        english
+            ? 'Saving $queued ${queued == 1 ? 'chapter' : 'chapters'} to this iPhone'
+            : 'Menyimpan $queued chapter di iPhone ini',
+      ),
       instantShow: true,
     );
   } else if (unlinked) {
     // The series syncs once it is in the library and Library & history
     // is kept on this iPhone.
     toast?.showError(
-      english
-          ? "This series isn't on this iPhone yet. Add it to your library and sync first."
-          : 'Seri ini belum ada di iPhone ini. Tambahkan ke library lalu sinkronkan dulu.',
+      deviceText(
+        english
+            ? "This series isn't on this iPhone yet. Add it to your library and sync first."
+            : 'Seri ini belum ada di iPhone ini. Tambahkan ke library lalu sinkronkan dulu.',
+      ),
     );
   } else {
     toast?.show(
-      english ? 'Already on this iPhone' : 'Sudah ada di iPhone ini',
+      deviceText(
+        english ? 'Already on this iPhone' : 'Sudah ada di iPhone ini',
+      ),
       instantShow: true,
     );
   }

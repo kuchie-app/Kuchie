@@ -234,6 +234,7 @@ Future<OfflineServerMismatch?> offlineServerMismatch(Ref ref) async {
   final preferences = ref.watch(sharedPreferencesProvider);
   // Capture before awaiting: the provider can be disposed during the async gap.
   final catalogDb = ref.watch(offlineDatabaseProvider);
+  final pageStore = ref.watch(offlinePageStoreProvider);
   final stampKey = offlineCatalogServerIdKey(preferences);
   final stamp = preferences.getString(stampKey);
   final isCurrent = ref
@@ -249,6 +250,13 @@ Future<OfflineServerMismatch?> offlineServerMismatch(Ref ref) async {
     if (ref.mounted) ref.invalidate(offlineActiveProvider);
     return null;
   }
+  // Only a copy of the other server's titles, with no downloads or unsent
+  // changes: nothing would be lost, so there is nothing to warn about.
+  if (!await catalogDb.holdsReaderData() && !await pageStore.holdsPages()) {
+    return null;
+  }
+  // A read without listeners may be disposed by now; the answer still holds.
+  if (!isCurrent()) return null;
   final key = serverMismatchKey(stamp, current);
   final dismissedKeys =
       preferences.getStringList(

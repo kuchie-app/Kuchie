@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../../utils/device_name.dart';
 import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_sources.dart';
 import '../data/suwayomi/suwayomi_backend.dart';
@@ -107,8 +108,6 @@ ExtensionSuggestions compareExtensions({
       storeIndexUrl: listed[ref.package]?.storeIndexUrl,
     );
   }
-  // Shinigami included: Keiyoushi lists it for Kuchie's built-in adapter,
-  // which reads the same ids as the server's extension.
   final onlyOnServer = [
     for (final extension in server)
       if (extension.installed && !here.contains(extension.package)) extension,
@@ -154,12 +153,6 @@ Map<String, StorePackageRef> storePackagesBySource(
           name: package.name,
           language: package.language,
         ),
-  // Built-in Shinigami serves the Mihon extension's source id.
-  shinigamiSuwayomiSourceId: (
-    package: builtInShinigamiPackage,
-    name: 'Shinigami',
-    language: 'id',
-  ),
 };
 
 /// What "Install from the server" did.
@@ -355,7 +348,9 @@ class ExtensionSync {
         final extension = toInstall[next++];
         final package = byPackage[extension.package];
         if (package == null) {
-          failed[extension.name] = 'Not in the stores on this iPhone.';
+          failed[extension.name] = deviceText(
+            'Not in the stores on this iPhone.',
+          );
         } else {
           onStep?.call(extension.name);
           try {

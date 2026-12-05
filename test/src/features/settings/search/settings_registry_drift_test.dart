@@ -19,6 +19,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart';
@@ -94,6 +95,7 @@ import 'package:kuchie/src/features/tracking/presentation/settings/tracking_sett
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/routes/router_config.dart';
 import 'package:kuchie/src/utils/platform/platform_runtime.dart';
 import 'package:kuchie/src/utils/webui_meta/webui_settings.dart';
 import 'package:material_ui/material_ui.dart';
@@ -286,6 +288,35 @@ void _expectIdsMatchRegistry(
   expect(onScreen, hasLength(ids.length), reason: 'no duplicate targets');
 }
 
+/// The pages and settings the search results open.
+Future<Set<String>> _searchLocations(
+  WidgetTester tester,
+  List<SettingsSearchEntry> entries,
+) async {
+  String? opened;
+  final router = GoRouter(
+    redirect: (_, state) {
+      opened = state.uri.toString();
+      return null;
+    },
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => const SizedBox.shrink()),
+      GoRoute(path: '/:page(.*)', builder: (_, _) => const SizedBox.shrink()),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  final locations = <String>{};
+  for (final entry in entries) {
+    entry.open(tester.element(find.byType(SizedBox).last));
+    await tester.pumpAndSettle();
+    locations.add(opened!);
+    router.go('/');
+    await tester.pumpAndSettle();
+  }
+  return locations;
+}
+
 void main() {
   group('settings registry drift guard', () {
     testWidgets('every screen matches its registry entries', (tester) async {
@@ -307,14 +338,13 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       }
 
-      // Lock to portrait exists only on phone-sized screens.
+      // Phone-sized: Lock to portrait (Appearance) exists only there.
       tester.view.physicalSize = const Size(400, 10000);
       await pumpAndCheck(
         await _container(),
         const GeneralScreen(),
         generalSettingsSearchEntries,
       );
-      tester.view.physicalSize = const Size(800, 10000);
 
       final originalPlatform = debugDefaultTargetPlatformOverride;
       try {
@@ -341,6 +371,7 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = originalPlatform;
       }
+      tester.view.physicalSize = const Size(800, 10000);
 
       final dummyLink = HttpLink('http://localhost/');
       final dummyClient = GraphQLClient(link: dummyLink, cache: GraphQLCache());
@@ -371,6 +402,7 @@ void main() {
                 ),
               ),
             ),
+            clearCachedImagesSupportProvider.overrideWith((ref) async => true),
           ],
         ),
         const LibrarySettingsScreen(),
@@ -391,10 +423,37 @@ void main() {
       readerContainer.read(dualPageSplitPagedProvider.notifier).update(true);
       readerContainer.read(rotateWidePagesProvider.notifier).update(true);
       readerContainer.read(volumeTapProvider.notifier).update(true);
-      await pumpAndCheck(
-        readerContainer,
-        const ReaderSettingsScreen(),
-        readerSettingsSearchEntries,
+      // The settings are spread over sub-pages: where each one really is.
+      final places = <String>{};
+      for (final (section, highlight) in [
+        for (final section in [null, ...ReaderSettingsSection.values])
+          (section, null),
+        (ReaderSettingsSection.tapZones, 'longStripTapZones'),
+      ]) {
+        await _pumpScreen(
+          tester,
+          readerContainer,
+          ReaderSettingsScreen(section: section, highlight: highlight),
+        );
+        expect(tester.takeException(), isNull);
+        places.addAll([
+          for (final target in tester.widgetList<SettingsHighlightTarget>(
+            find.byType(SettingsHighlightTarget, skipOffstage: false),
+          ))
+            ReaderSettingsRoute(
+              section: section,
+              highlight: target.id,
+            ).location,
+        ]);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+      expect(
+        await _searchLocations(tester, [
+          for (final entry in readerSettingsSearchEntries)
+            // Only there with Liquid Glass.
+            if (entry.id != 'floatingStartButton') entry,
+        ]),
+        places,
       );
       debugAndroidOverride = null;
 

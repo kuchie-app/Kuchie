@@ -12,9 +12,8 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
-import '../../../../browse_center/domain/source/source_model.dart';
 import '../../../domain/manga/manga_model.dart';
-import '../controller/manga_details_controller.dart';
+import '../controller/resume_chapter.dart';
 import 'manga_rating_bar.dart';
 
 class SeriesAppBarTitle extends StatelessWidget {
@@ -64,11 +63,15 @@ class SeriesHeader extends ConsumerWidget {
     super.key,
     required this.manga,
     required this.onLibraryPressed,
+    this.onSourcePressed,
     this.belowStatus,
   });
 
   final MangaDto manga;
   final VoidCallback onLibraryPressed;
+
+  /// Opens the source by tapping its name.
+  final VoidCallback? onSourcePressed;
   final Widget? belowStatus;
 
   @override
@@ -76,8 +79,9 @@ class SeriesHeader extends ConsumerWidget {
     final desktop = context.windowSizeClass >= WindowSizeClass.expanded;
     final coverWidth = desktop ? 180.0 : 140.0;
     final next = desktop
-        ? ref.watch(firstUnreadInFilteredChapterListProvider(mangaId: manga.id))
+        ? ref.watch(resumeChapterProvider(manga.id))
         : null;
+    final status = MangaStatus.fromJson(manga.status.name);
     final inLibrary = manga.user.inLibrary.ifNull();
     final resumeLabel = manga.user.lastReadChapter?.hasReadingProgress == true
         ? context.l10n.resume
@@ -184,51 +188,48 @@ class SeriesHeader extends ConsumerWidget {
                             ),
                             const SizedBox(height: 6),
                           ],
-                          InkWell(
-                            onTap: manga.author.isNotBlank
-                                ? () => copyWithFeedback(context, manga.author!)
-                                : null,
-                            onLongPress: manga.author.isNotBlank
-                                ? () => openGlobalSearch(
-                                    context,
-                                    query: manga.author,
-                                  )
-                                : null,
-                            child: Text(
-                              manga.author ?? context.l10n.unknownAuthor,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.bodyMedium,
+                          // An unknown author or status is left out.
+                          if (manga.author.isNotBlank) ...[
+                            InkWell(
+                              onTap: () =>
+                                  copyWithFeedback(context, manga.author!),
+                              onLongPress: () => openGlobalSearch(
+                                context,
+                                query: manga.author,
+                              ),
+                              child: Text(
+                                manga.author!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.bodyMedium,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 6),
+                            const SizedBox(height: 6),
+                          ],
                           Row(
                             children: [
-                              Icon(
-                                MangaStatus.fromJson(manga.status.name).icon,
-                                size: 16,
-                                color: context.colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 4),
+                              if (status != MangaStatus.unknown) ...[
+                                Icon(
+                                  status.icon,
+                                  size: 16,
+                                  color: context.colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                              ],
                               Expanded(
                                 child: Wrap(
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Text(
-                                      MangaStatus.fromJson(
-                                        manga.status.name,
-                                      ).toLocale(context),
-                                      style: context.textTheme.bodySmall,
-                                    ),
+                                    if (status != MangaStatus.unknown)
+                                      Text(
+                                        status.toLocale(context),
+                                        style: context.textTheme.bodySmall,
+                                      ),
                                     if (manga.source?.displayName != null) ...[
-                                      const Text(' • '),
+                                      if (status != MangaStatus.unknown)
+                                        const Text(' • '),
                                       InkWell(
-                                        onTap: manga.source!.id.isNotBlank
-                                            ? () => SourceTypeRoute(
-                                                sourceId: manga.source!.id,
-                                                sourceType: SourceType.POPULAR,
-                                              ).go(context)
-                                            : null,
+                                        onTap: onSourcePressed,
                                         child: Text(
                                           manga.source!.displayName,
                                           style: context.textTheme.bodySmall,
@@ -280,11 +281,7 @@ class SeriesHeader extends ConsumerWidget {
   }
 }
 
-double _pillWidth(
-  BuildContext context,
-  String label, {
-  required bool filled,
-}) {
+double _pillWidth(BuildContext context, String label, {required bool filled}) {
   final painter = TextPainter(
     text: TextSpan(
       text: label,

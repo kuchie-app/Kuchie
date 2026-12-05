@@ -194,4 +194,21 @@ void main() {
       await _unmount(tester);
     });
   });
+
+  testWidgets('a swipe changes the bar buttons before it ends', (tester) async {
+    await _pumpBrowse(tester, size: const Size(400, 850));
+    final stores = find.byTooltip('Extension stores');
+    expect(stores, findsNothing);
+
+    final swipe = await tester.startGesture(const Offset(380, 500));
+    await swipe.moveBy(const Offset(-40, 0));
+    await swipe.moveBy(const Offset(-240, 0));
+    await tester.pump();
+    expect(stores, findsOneWidget, reason: 'the finger is still down');
+
+    await swipe.up();
+    await tester.pumpAndSettle();
+    expect(stores, findsOneWidget);
+    await _unmount(tester);
+  });
 }

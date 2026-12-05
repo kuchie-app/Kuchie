@@ -107,7 +107,10 @@ class UpdateAlertChecker {
                 ? 'https://github.com/Suwayomi/Suwayomi-Server/releases/tag/${about.version}'
                 : 'https://github.com/Suwayomi/Suwayomi-Server/blob/master/CHANGELOG.md',
           ),
-          store: container.read(lastSeenServerVersionProvider.notifier).update,
+          // Read once the dialog closes: the notifier doesn't outlive it.
+          store: (version) => container
+              .read(lastSeenServerVersionProvider.notifier)
+              .update(version),
         );
       }
       if (!_valid) return;
@@ -127,7 +130,10 @@ class UpdateAlertChecker {
             ),
             changelog: changelog,
           ),
-          store: container.read(lastSeenWebUIVersionProvider.notifier).update,
+          // Read once the dialog closes: the notifier doesn't outlive it.
+          store: (version) => container
+              .read(lastSeenWebUIVersionProvider.notifier)
+              .update(version),
         );
       }
       if (!_valid || !_canManage || !check) return;

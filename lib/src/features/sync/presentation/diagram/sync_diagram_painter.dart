@@ -175,7 +175,7 @@ class _Frame {
           _globe(node);
         case NodeKind.hub || NodeKind.ghost:
           _hub(node);
-        case NodeKind.phone:
+        case NodeKind.phone || NodeKind.pad:
           _phone(node, motion.screens.screen('phone'));
         default:
           _device(node, motion.screens.screen(node.id), deviceIndex++);
@@ -447,13 +447,18 @@ class _Frame {
     final center = nodeCenter(node, width);
     final bump = motion.bumps['phone'] ?? 0;
     _withBump(center, bump, () {
-      const w = 48.0, h = 86.0;
+      final pad = node.kind == NodeKind.pad;
+      final w = pad ? 64.0 : 48.0;
+      const h = 86.0;
       final x = center.dx - w / 2, y = center.dy - h / 2;
-      _frame(_rr(x, y, w, h, 12));
-      final inner = _rr(x + 4, y + 4, w - 8, h - 8, 9);
+      _frame(_rr(x, y, w, h, pad ? 8 : 12));
+      final inner = _rr(x + 4, y + 4, w - 8, h - 8, pad ? 5 : 9);
       canvas.drawRRect(inner, _fill(_a(c.accent, .1)));
       _flash(inner, bump);
-      canvas.drawRRect(_rr(center.dx - 8, y + 6, 16, 4, 2), _fill(c.node));
+      // Only an iPhone has the Dynamic Island.
+      if (!pad) {
+        canvas.drawRRect(_rr(center.dx - 8, y + 6, 16, 4, 2), _fill(c.node));
+      }
       _text(
         center.dx,
         y + 21,
@@ -465,7 +470,8 @@ class _Frame {
           ? 6
           : (screen.progress * 6).round();
       for (var i = 0; i < 6; i++) {
-        final cx = x + 9 + (i % 3) * 11, cy = y + 32 + (i ~/ 3) * 15;
+        final cx = center.dx + ((i % 3) - 1) * (pad ? 16 : 11) - 4,
+            cy = y + 32 + (i ~/ 3) * 15;
         canvas.drawRRect(
           _rr(cx, cy, 8, 11, 2),
           _fill(i < lit ? _a(c.accent, .9) : _a(c.node, .18)),

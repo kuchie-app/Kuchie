@@ -51,6 +51,7 @@ import '../../../offline/presentation/offline_view_loading.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
+import 'controller/reload_server_library.dart';
 import 'library_navigation.dart';
 import 'widgets/edit_mangas_category_dialog.dart';
 import 'widgets/library_manga_grid_view.dart';
@@ -180,21 +181,13 @@ class CategoryMangaList extends HookConsumerWidget {
       if (!context.mounted) return;
       // Offline failures are queued locally; otherwise a failed server write must surface.
       if (!allOk && !ref.read(offlineActiveProvider)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.errorSomethingWentWrong)),
-          snackBarAnimationStyle: context.snackBarMotionStyle,
-        );
+        showAppNotice(context.l10n.errorSomethingWentWrong);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            read
-                ? 'Marked ${ids.length} series read'
-                : 'Marked ${ids.length} series unread',
-          ),
-        ),
-        snackBarAnimationStyle: context.snackBarMotionStyle,
+      showAppNotice(
+        read
+            ? 'Marked ${ids.length} series read'
+            : 'Marked ${ids.length} series unread',
       );
     }
 
@@ -207,19 +200,42 @@ class CategoryMangaList extends HookConsumerWidget {
       context,
       (data) {
         if (data.isBlank) {
+          final searching = ref.watch(libraryQueryProvider).isNotBlank;
+          final reload = TextButton(
+            // Re-bucketing the cached list cannot find a category made
+            // elsewhere; ask the server again.
+            onPressed: local
+                ? refresh
+                : () => reloadServerLibrary(ref.invalidate),
+            child: Text(context.l10n.refresh),
+          );
           return Emoticons(
-            illustration: ref.watch(libraryQueryProvider).isNotBlank
+            illustration: searching
                 ? KuchieCharacterPhase.noResults
                 : KuchieCharacterPhase.empty,
             title: context.l10n.noCategoryMangaFound,
-            button: TextButton(
-              onPressed: refresh,
-              child: Text(context.l10n.refresh),
-            ),
+            // Outside a search the way forward is adding series, so a new
+            // library points at Browse first.
+            button: searching
+                ? reload
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      FilledButton.tonal(
+                        onPressed: () => const BrowseSourceRoute().go(context),
+                        child: Text(context.l10n.browse),
+                      ),
+                      const SizedBox(height: 4),
+                      reload,
+                    ],
+                  ),
           );
         }
         final items = data!;
         final Widget grid = LibraryMangaGridView(
+          // A new search starts at its first result; a reload of the same
+          // search keeps its place.
+          key: ValueKey(ref.watch(libraryQueryDebouncedProvider) ?? ''),
           items: items,
           selection: selection.value,
           onOpen: open,
@@ -248,7 +264,7 @@ class CategoryMangaList extends HookConsumerWidget {
                   .fetchUpdates(categoryId: categoryId)
                   .catchError((Object _) {}),
             );
-            ref.invalidate(libraryMangaListProvider);
+            reloadServerLibrary(ref.invalidate);
             await ref.read(libraryMangaListProvider.future);
           },
           child: grid,
@@ -425,14 +441,8 @@ class CategoryMangaList extends HookConsumerWidget {
                               ),
                             );
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Keeping ${ids.length} series offline',
-                                  ),
-                                ),
-                                snackBarAnimationStyle:
-                                    context.snackBarMotionStyle,
+                              showAppNotice(
+                                'Keeping ${ids.length} series offline',
                               );
                             }
                           },
@@ -495,16 +505,10 @@ class CategoryMangaList extends HookConsumerWidget {
                               result.showToastOnError(ref.read(toastProvider));
                               return;
                             }
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  queuedAny
-                                      ? 'Downloading ${ids.length} series to server'
-                                      : context.l10n.nothingToDownload,
-                                ),
-                              ),
-                              snackBarAnimationStyle:
-                                  context.snackBarMotionStyle,
+                            showAppNotice(
+                              queuedAny
+                                  ? 'Downloading ${ids.length} series to server'
+                                  : context.l10n.nothingToDownload,
                             );
                           },
                     onEditCategories: () async {
@@ -605,7 +609,8 @@ class _SelectionBar extends StatelessWidget {
           icon: const Icon(Icons.remove_done_rounded),
           onPressed: onMarkUnread,
         ),
-        DownloadPresetsMenu(onSelected: onDownloadToServer),
+        if (onDownloadToServer != null)
+          DownloadPresetsMenu(onSelected: onDownloadToServer),
         AppleGlassPopupButton<VoidCallback>(
           tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
           icon: const Icon(FluentIcons.more_vertical_24_regular),
@@ -613,19 +618,21 @@ class _SelectionBar extends StatelessWidget {
           itemBuilder: (context) => [
             _moreItem(
               FluentIcons.select_all_on_24_regular,
-              'Select all',
+              context.l10n.selectAll,
               onSelectAll,
             ),
-            _moreItem(
-              FluentIcons.arrow_circle_down_24_regular,
-              'Keep on device',
-              onKeepOffline,
-            ),
-            _moreItem(
-              FluentIcons.arrow_swap_24_regular,
-              context.l10n.bulkMigrationTitle,
-              onMigrate,
-            ),
+            if (onKeepOffline != null)
+              _moreItem(
+                FluentIcons.arrow_circle_down_24_regular,
+                'Keep on device',
+                onKeepOffline,
+              ),
+            if (onMigrate != null)
+              _moreItem(
+                FluentIcons.arrow_swap_24_regular,
+                context.l10n.bulkMigrationTitle,
+                onMigrate,
+              ),
           ],
           popUpAnimationStyle: context.motionStyle,
         ),
@@ -641,7 +648,6 @@ Future<void> _markLocal(
   List<int> ids, {
   required bool read,
 }) async {
-  final messenger = ScaffoldMessenger.of(context);
   final l10n = context.l10n;
   final index = await ref.read(localLibraryIndexProvider.future);
   final services = await ref.read(localCollectionServicesProvider.future);
@@ -653,14 +659,10 @@ Future<void> _markLocal(
   }
   ref.read(localLibraryActionsProvider).changed?.call();
   ref.invalidate(localLibraryIndexProvider);
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        read
-            ? '${l10n.markAsRead}: ${ids.length}'
-            : '${l10n.markAsUnread}: ${ids.length}',
-      ),
-    ),
+  showAppNotice(
+    read
+        ? '${l10n.markAsRead}: ${ids.length}'
+        : '${l10n.markAsUnread}: ${ids.length}',
   );
 }
 
@@ -670,7 +672,6 @@ Future<void> _downloadLocal(
   WidgetRef ref,
   List<int> ids,
 ) async {
-  final messenger = ScaffoldMessenger.of(context);
   final index = await ref.read(localLibraryIndexProvider.future);
   final download = ref.read(localLibraryActionsProvider).downloadSeries;
   if (download == null) return;
@@ -685,13 +686,9 @@ Future<void> _downloadLocal(
       failed++;
     }
   }
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        failed == 0
-            ? 'Saving $queued chapters'
-            : 'Saving $queued chapters; $failed series could not be reached',
-      ),
-    ),
+  showAppNotice(
+    failed == 0
+        ? 'Saving $queued chapters'
+        : 'Saving $queued chapters; $failed series could not be reached',
   );
 }

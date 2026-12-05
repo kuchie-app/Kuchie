@@ -6,15 +6,19 @@
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../constants/enum.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../offline/data/offline_server_identity_repository.dart';
 import '../../../settings/data/server_connection/server_url.dart';
+import '../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import '../../../tracking/controller/manga_track_records_controller.dart';
+import '../../../tracking/data/graphql/__generated__/query.graphql.dart';
 import '../../../tracking/data/tracker_repository.dart';
 import '../../presentation/manga_details/controller/manga_details_controller.dart';
 import 'providers/anilist_provider.dart';
@@ -35,6 +39,12 @@ const _allProviders = <RecommendationProvider>[
   ComickProvider(),
 ];
 
+/// Every source this build can ask, in the order settings list them.
+List<RecommendationProvider> get recommendationSources => [
+  for (final p in _allProviders)
+    if ((!kIsWeb || p.supportsWeb) && p.available) p,
+];
+
 Duration? _noRecommendationRetry(int retryCount, Object error) => null;
 
 /// Shared recommendation context and applicable providers for [mangaId].
@@ -46,9 +56,10 @@ recommendationSetup(Ref ref, int mangaId) async {
   if (manga == null || title == null || title.isEmpty) return null;
 
   final trackers = await ref.watch(trackersProvider.future);
-  final records = await ref.watch(
-    mangaTrackRecordsProvider(mangaId: mangaId).future,
-  );
+  // Without trackers (always so in Local mode) there are no records to read.
+  final records = trackers.isEmpty
+      ? const <Fragment$TrackRecordDto>[]
+      : await ref.watch(mangaTrackRecordsProvider(mangaId: mangaId).future);
   final nameById = {for (final t in trackers) t.id: t.name.toLowerCase()};
   final remoteIdByTracker = <String, String>{};
   for (final rec in records) {
@@ -56,6 +67,8 @@ recommendationSetup(Ref ref, int mangaId) async {
     if (name != null) remoteIdByTracker[name] = rec.remoteId;
   }
 
+  // Sources the user switched off are never asked.
+  final off = ref.watch(disabledRecommendationSourcesProvider) ?? const [];
   final client = http.Client();
   ref.onDispose(client.close);
   final ctx = RecommendationContext(
@@ -67,7 +80,10 @@ recommendationSetup(Ref ref, int mangaId) async {
   );
   return (
     ctx: ctx,
-    providers: _allProviders.where((p) => appliesOnPlatform(p, ctx)).toList(),
+    providers: [
+      for (final p in _allProviders)
+        if (!off.contains(p.key) && appliesOnPlatform(p, ctx)) p,
+    ],
   );
 }
 
@@ -109,13 +125,8 @@ AsyncValue<List<Recommendation>> mangaRecommendations(Ref ref, int mangaId) {
   return AsyncData(recommendations);
 }
 
-/// Caches successful results so a later failure serves the last successful list.
-@Riverpod(retry: _noRecommendationRetry)
-Future<List<Recommendation>> providerRecommendations(
-  Ref ref,
-  int mangaId,
-  String providerKey,
-) async {
+/// Whose results a cached list belongs to, or null while that is unknown.
+Future<List<Object?>?> _serverCacheScope(Ref ref) async {
   final authType = ref.watch(authTypeKeyProvider) ?? AuthType.none;
   final address = Uri.parse(ref.watch(currentServerAddressProvider));
   final path =
@@ -130,11 +141,23 @@ Future<List<Recommendation>> providerRecommendations(
   final binding = authType == AuthType.uiLogin
       ? (await ref.watch(authCredentialsStoreProvider.future)).accountBinding
       : null;
-  final scope = authType == AuthType.uiLogin
+  return authType == AuthType.uiLogin
       ? binding == null
             ? null
             : ['catalog', binding.catalogId, binding.userId]
       : ['server', server, authType.name];
+}
+
+/// Caches successful results so a later failure serves the last successful list.
+@Riverpod(retry: _noRecommendationRetry)
+Future<List<Recommendation>> providerRecommendations(
+  Ref ref,
+  int mangaId,
+  String providerKey,
+) async {
+  final scope = ref.watch(localLibraryActiveProvider)
+      ? const ['local']
+      : await _serverCacheScope(ref);
   final setup = await ref.watch(recommendationSetupProvider(mangaId).future);
   if (setup == null) return const [];
   final provider = setup.providers.firstWhere((p) => p.key == providerKey);

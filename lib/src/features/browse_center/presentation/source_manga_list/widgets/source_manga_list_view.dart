@@ -17,6 +17,7 @@ import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
+import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/inline_retry_row.dart';
 import '../../../../../widgets/kuchie_character_motion.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
@@ -32,6 +33,7 @@ class SourceMangaListView extends ConsumerWidget {
     required this.selectedIds,
     required this.selecting,
     required this.onToggleSelection,
+    required this.onOpen,
     this.source,
     this.topPadding = 0,
     this.sourceType = SourceType.POPULAR,
@@ -42,6 +44,9 @@ class SourceMangaListView extends ConsumerWidget {
   final Set<int> selectedIds;
   final bool selecting;
   final void Function(int mangaId) onToggleSelection;
+
+  /// Opens the series page; the list shows library changes made there.
+  final void Function(MangaDto manga) onOpen;
   final double topPadding;
 
   @override
@@ -142,13 +147,19 @@ class SourceMangaListView extends ConsumerWidget {
             selected: selectedIds.contains(item.id),
             linkLocation: MangaRoute(mangaId: item.id).location,
             onLongPress: () => onToggleSelection(item.id),
-            onPressed: () => selecting
-                ? onToggleSelection(item.id)
-                : MangaRoute(mangaId: item.id).push(context),
+            onPressed: () =>
+                selecting ? onToggleSelection(item.id) : onOpen(item),
           ),
         ),
       ),
     );
-    return DesktopBoxBleed(start: kListTilePadding, child: view);
+    return DesktopBoxBleed(
+      start: kListTilePadding,
+      child: FastScroller(
+        // Below the filter bar that stays pinned once the title collapses.
+        topInset: topPadding > 0 ? kSourceFastScrollTopInset : 0,
+        child: view,
+      ),
+    );
   }
 }

@@ -209,6 +209,18 @@ void main() {
     expect(screens.screen('r1'), const NodeScreen('2/10', .2));
     expect(screens.screen('r2'), const NodeScreen('0/10', 0));
     expect(screens.phoneSub.en, '6/10 series');
+    // The server's own count, not the sample "130 series".
+    expect(screens.hubSub!.en, '10 series');
+    final growing = sceneFor(
+      suwayomiMethod,
+      SyncStatusKind.syncing,
+      figures: const SyncFigures(
+        librarySize: 10,
+        serverSize: 4,
+        progress: SyncProgress(6, 10),
+      ),
+    );
+    expect(screensFor(growing, 0, 0).hubSub!.id, '4 series');
 
     final waiting = screensFor(
       sceneFor(
@@ -222,6 +234,42 @@ void main() {
     expect(waiting.screen('phone').text, '+2');
     expect(waiting.screen('r1').text, '?');
     expect(waiting.hubSub!.en, 'Unreachable');
+  });
+
+  test('a server without the whole library says so', () {
+    SyncScene synced(SyncFigures figures) =>
+        sceneFor(suwayomiMethod, SyncStatusKind.synced, figures: figures);
+    final partial = synced(const SyncFigures(librarySize: 9, serverSize: 2));
+    expect(partial.copy.explain.en, startsWith('2 of 9 series'));
+    final screens = screensFor(partial, 0, 0);
+    expect(screens.phoneSub.en, '9 series');
+    expect(screens.hubSub!.en, '2 series');
+    expect(screens.screen('r1').text, '2');
+
+    final apart = synced(const SyncFigures(librarySize: 9, apart: true));
+    expect(apart.copy.status.en, 'Connected');
+    expect(screensFor(apart, 0, 0).hubSub!.en, 'Own library');
+
+    final whole = synced(const SyncFigures(librarySize: 9, serverSize: 9));
+    expect(whole.copy, suwayomiMethod.copy[SyncStatusKind.synced]);
+    expect(screensFor(whole, 0, 0).screen('r1').text, '9/9');
+  });
+
+  test('an empty library reads 0 series', () {
+    const empty = SyncFigures(librarySize: 0);
+    final local = screensFor(
+      sceneFor(localMethod, SyncStatusKind.local, figures: empty),
+      0,
+      0,
+    );
+    expect(local.screen('phone').text, '0');
+    expect(local.phoneSub.en, '0 series');
+    final synced = screensFor(
+      sceneFor(suwayomiMethod, SyncStatusKind.synced, figures: empty),
+      0,
+      0,
+    );
+    expect(synced.screen('r1'), const NodeScreen('0/0', 1));
   });
 
   test('periodic methods show the bundle or file arriving at the centre', () {

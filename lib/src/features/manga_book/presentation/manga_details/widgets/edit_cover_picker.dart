@@ -413,6 +413,9 @@ class _EditCoverPicker extends HookConsumerWidget {
                             child: TextField(
                               controller: linkController,
                               keyboardType: TextInputType.url,
+                              // iOS autocorrect splits words like githubusercontent with spaces.
+                              autocorrect: false,
+                              enableSuggestions: false,
                               decoration: InputDecoration(
                                 prefixIcon: const Icon(
                                   FluentIcons.link_24_regular,

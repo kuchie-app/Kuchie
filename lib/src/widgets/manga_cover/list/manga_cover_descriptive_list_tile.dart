@@ -46,6 +46,7 @@ class MangaCoverDescriptiveListTile extends StatefulWidget {
     this.linkLocation,
   });
   final String? linkLocation;
+
   /// Null for on-device series, which pass the overrides below instead.
   final MangaDto? manga;
   final String? titleOverride;
@@ -129,8 +130,7 @@ class _MangaCoverDescriptiveListTileState
             ? MangaStatus.unknown
             : MangaStatus.fromJson(manga.status.name));
     final sourceId = manga?.source?.id;
-    final sourceName =
-        widget.sourceNameOverride ?? manga?.source?.displayName;
+    final sourceName = widget.sourceNameOverride ?? manga?.source?.displayName;
     final sourceLocation = sourceId.isNotBlank
         ? SourceTypeRoute(
             sourceId: sourceId!,
@@ -170,13 +170,16 @@ class _MangaCoverDescriptiveListTileState
                 SizedBox(
                   width: kDescriptiveCoverWidth * widget.scale,
                   height: mangaCoverBoxHeight(
-                  kDescriptiveCoverWidth * widget.scale),
+                    kDescriptiveCoverWidth * widget.scale,
+                  ),
                   child: MangaCoverGridTile(
                     manga: manga,
                     titleOverride: widget.titleOverride,
                     coverImage: widget.coverImage,
                     fallbackCoverImage: widget.fallbackCoverImage,
-                    onPressed: widget.onCoverPressed,
+                    // Like the rest of the row, unless the page has its own.
+                    onPressed: widget.onCoverPressed ?? widget.onPressed,
+                    onLongPress: widget.onLongPress,
                     showBadges: false,
                     showTitle: false,
                     showDarkOverlay: false,
@@ -214,53 +217,57 @@ class _MangaCoverDescriptiveListTileState
                             semanticsLabel: title,
                           ),
                         ),
-                        Gap(8),
-                        InkWell(
-                          onTap: widget.onTitleClicked != null &&
-                              author.isNotBlank
-                              ? () => copyWithFeedback(context, author!)
-                              : null,
-                          onLongPress: widget.onTitleClicked != null &&
-                              author.isNotBlank
-                              ? () => widget.onTitleClicked!(author)
-                              : null,
-                          child: Text(
-                            author.isNotBlank
-                                ? author!
-                                : context.l10n.unknownAuthor,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textTheme.bodyMedium,
+                        // An unknown author or status is left out.
+                        if (author.isNotBlank) ...[
+                          Gap(8),
+                          InkWell(
+                            onTap: widget.onTitleClicked != null
+                                ? () => copyWithFeedback(context, author!)
+                                : null,
+                            onLongPress: widget.onTitleClicked != null
+                                ? () => widget.onTitleClicked!(author)
+                                : null,
+                            child: Text(
+                              author!,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.bodyMedium,
+                            ),
                           ),
-                        ),
+                        ],
                         Gap(8),
                         Wrap(
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Icon(
-                              status.icon,
-                              size: 16,
-                              color: context.textTheme.bodySmall?.color,
-                            ),
-                            Text(
-                              " ${status.toLocale(context)}",
-                              style: context.textTheme.bodySmall,
-                            ),
+                            if (status != MangaStatus.unknown) ...[
+                              Icon(
+                                status.icon,
+                                size: 16,
+                                color: context.textTheme.bodySmall?.color,
+                              ),
+                              Text(
+                                " ${status.toLocale(context)}",
+                                style: context.textTheme.bodySmall,
+                              ),
+                            ],
                             if (sourceName != null) ...[
-                              Text(" • "),
+                              if (status != MangaStatus.unknown) Text(" • "),
                               WebRouteLink(
                                 location: sourceLocation,
                                 enabled: widget.linkLocation == null,
                                 builder: (context, openSourceInNewTab) =>
                                     InkWell(
-                                      onTap: sourceLocation != null
-                                          ? () => WebRouteLink.handleTap(
-                                              openSourceInNewTab,
-                                              () => SourceTypeRoute(
-                                                sourceId: sourceId!,
-                                                sourceType: SourceType.POPULAR,
-                                              ).go(context),
-                                            )
-                                          : widget.onSourcePressed,
+                                      onTap:
+                                          widget.onSourcePressed ??
+                                          (sourceLocation != null
+                                              ? () => WebRouteLink.handleTap(
+                                                  openSourceInNewTab,
+                                                  () => SourceTypeRoute(
+                                                    sourceId: sourceId!,
+                                                    sourceType:
+                                                        SourceType.POPULAR,
+                                                  ).go(context),
+                                                )
+                                              : null),
                                       child: Text(
                                         sourceName,
                                         style: context.textTheme.bodySmall,

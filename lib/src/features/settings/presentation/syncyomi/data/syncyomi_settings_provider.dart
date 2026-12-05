@@ -4,6 +4,7 @@ import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/graphql_undefined_field.dart';
 import '../../../../account/data/graphql/__generated__/account.graphql.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../data/account_or_legacy_settings.dart';
 import '../../../domain/settings/graphql/__generated__/fragment.graphql.dart';
 import 'graphql/__generated__/query.graphql.dart';
@@ -60,11 +61,16 @@ class SyncYomiSettings {
 
 /// Null means the server has no SyncYomi settings at all.
 final syncYomiSettingsProvider = FutureProvider<SyncYomiSettings?>(
-  (ref) => accountOrLegacySettings(
-    ref,
-    fromUser: (user) => user == null ? null : SyncYomiSettings.fromUser(user),
-    legacy: () => _legacySettings(ref),
-  ),
+  // SyncYomi lives on the server; Local mode has none, so no query that fails
+  // and is retried every few seconds.
+  (ref) async => ref.watch(localLibraryActiveProvider)
+      ? null
+      : accountOrLegacySettings(
+          ref,
+          fromUser: (user) =>
+              user == null ? null : SyncYomiSettings.fromUser(user),
+          legacy: () => _legacySettings(ref),
+        ),
 );
 
 Future<SyncYomiSettings?> _legacySettings(Ref ref) async {

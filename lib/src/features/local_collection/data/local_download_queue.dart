@@ -97,6 +97,10 @@ class LocalDownloadQueue extends ValueNotifier<List<LocalDownload>> {
   /// The sync server, asked first for pages: Save to iPhone takes a
   /// chapter the server has from there (design 3.6). Set while sync is on.
   ServerChapterPages? serverPages;
+
+  /// Told of each chapter as it is saved, before it leaves the queue, so
+  /// its row turns to saved without waiting for the screens to reload.
+  void Function(LocalDownloadRequest request)? onSaved;
   final ValueNotifier<int> completed = ValueNotifier(0);
   Future<void>? _loaded;
   Future<void> _writes = Future.value();
@@ -211,19 +215,12 @@ class LocalDownloadQueue extends ValueNotifier<List<LocalDownload>> {
     _start();
   }
 
-  /// Removes every chapter from the queue.
+  /// Removes every chapter from the queue. A running download stops in its
+  /// own time: the catalog refuses a chapter that has left the queue.
   Future<void> clear() async {
-    final items = [...value];
     value = const [];
     _closeActive();
-    await idle;
     await _persist();
-    for (final item in items) {
-      await _catalog.purgePartialRemoteChapter(
-        item.request.seriesId,
-        item.request.chapterId,
-      );
-    }
   }
 
   Future<void> remove(String seriesId, String chapterId) async {
@@ -367,6 +364,11 @@ class LocalDownloadQueue extends ValueNotifier<List<LocalDownload>> {
             }
           },
         );
+        try {
+          onSaved?.call(request);
+        } catch (_) {
+          // The screens still reload once the queue reports it.
+        }
         value = value
             .where((item) => !identical(item.request, request))
             .toList();

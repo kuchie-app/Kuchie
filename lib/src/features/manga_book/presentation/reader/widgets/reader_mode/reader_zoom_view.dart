@@ -44,7 +44,8 @@ class ReaderZoomView extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final zoomController = useMemoized(ZoomViewController.new);
-    final zoomInTarget = maxScale < 3.0 ? maxScale : 3.0;
+    // Twice the size, as in the paged reader.
+    final zoomInTarget = maxScale < 2.0 ? maxScale : 2.0;
     // Read live scale for each double tap so intervening pinches cannot desynchronise the toggle.
     void onDoubleTap(TapDownDetails details) {
       if (!zoomController.isAttached) return;

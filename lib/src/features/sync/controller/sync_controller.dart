@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../library/data/server_library_changes.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -51,9 +52,15 @@ class SyncOverview {
     SyncActionNeeded() => SyncStatusKind.action,
   };
 
-  SyncFigures figures({int librarySize = 0}) => switch (status) {
+  SyncFigures figures({
+    int librarySize = 0,
+    int? serverSize,
+    bool apart = false,
+  }) => switch (status) {
     SyncIdle(:final lastSuccessAt) => SyncFigures(
       librarySize: librarySize,
+      serverSize: serverSize,
+      apart: apart,
       lastSuccessAt: lastSuccessAt,
       pending: 0,
     ),
@@ -66,11 +73,16 @@ class SyncOverview {
       librarySize: librarySize,
       pending: count,
     ),
+    SyncActionNeeded(:final reason) => SyncFigures(
+      librarySize: librarySize,
+      pending: 0,
+      serverChanged: reason == SyncActionReason.serverChanged,
+    ),
     _ => SyncFigures(librarySize: librarySize, pending: 0),
   };
 
   /// The scene to draw: the preview, or the real state.
-  SyncScene scene({int librarySize = 0}) {
+  SyncScene scene({int librarySize = 0, int? serverSize, bool apart = false}) {
     if (preview case final preview?) {
       return sceneFor(
         syncMethods[preview.method]!,
@@ -86,7 +98,11 @@ class SyncOverview {
     return sceneFor(
       methodSpec,
       statusKind,
-      figures: figures(librarySize: librarySize),
+      figures: figures(
+        librarySize: librarySize,
+        serverSize: serverSize,
+        apart: apart,
+      ),
     );
   }
 
@@ -119,10 +135,13 @@ class SyncController extends Notifier<SyncOverview> {
     ref.onDispose(_cancelTimers);
     ref.watch(syncStateStoreProvider);
     ref.watch(serverUrlProvider);
+    ref.watch(syncLeavingProvider);
     final engine = ref.watch(syncEngineProvider);
     engine.onStatus = _onStatus;
+    engine.onCycleEnd = _onCycleEnd;
     ref.onDispose(() {
       if (engine.onStatus == _onStatus) engine.onStatus = null;
+      if (engine.onCycleEnd == _onCycleEnd) engine.onCycleEnd = null;
     });
     unawaited(engine.prepare().catchError((Object _) {}));
     return _compose();
@@ -133,8 +152,9 @@ class SyncController extends Notifier<SyncOverview> {
     final engine = ref.read(syncEngineProvider);
     final paused = engine.connected && store.paused;
     // A server just connected counts as Suwayomi until its first sync
-    // switches the method on. A paused one counts as off.
-    final method = paused
+    // switches the method on. A paused one counts as off, and so does one
+    // being disconnected.
+    final method = paused || ref.read(syncLeavingProvider)
         ? SyncMethod.none
         : store.method == SyncMethod.none && engine.enabled
         ? SyncMethod.suwayomi
@@ -153,6 +173,14 @@ class SyncController extends Notifier<SyncOverview> {
   void _onStatus(SyncStatus status) {
     _status = status;
     state = _compose();
+  }
+
+  /// A cycle that sent changes may have made categories or moved series on
+  /// the server: the library asks again, keeping what it shows meanwhile.
+  /// Local mode reads its own catalog, so this costs it nothing.
+  void _onCycleEnd(SyncReport report) {
+    if (report.pushed == 0) return;
+    ref.read(serverLibraryChangesProvider.notifier).changed();
   }
 
   /// Runs a full cycle now: Sync now, the Library icon, pull-to-refresh.

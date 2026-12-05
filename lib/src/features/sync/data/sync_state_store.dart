@@ -53,6 +53,9 @@ enum DownloadsTarget {
 }
 
 /// What the first sync does with two different libraries (design 3.3).
+/// Reading progress has its own ([SyncStateStore.progressChoice]). Bookmarks,
+/// rating, tags, notes and reader settings merge; the chosen side wins where
+/// both have a value.
 enum ConnectChoice {
   /// Keep everything from both.
   merge,
@@ -86,6 +89,8 @@ class SyncStateStore {
   static const chapterCursorKey = 'sync.cursor.chapters';
   static const explainerSeenKey = 'sync.explainerSeen';
   static const connectChoiceKey = 'sync.suwayomi.connectChoice';
+  static const progressChoiceKey = 'sync.suwayomi.progressChoice';
+  static const progressSeriesKey = 'sync.suwayomi.progressSeries';
   static const lastFullSyncAtKey = 'sync.lastFullSyncAt';
   static const logKey = 'sync.log';
   static const seriesErrorsKey = 'sync.seriesErrors';
@@ -105,6 +110,8 @@ class SyncStateStore {
   /// Keys that belong to the connected server; cleared on disconnect.
   static const _serverKeys = [
     connectChoiceKey,
+    progressChoiceKey,
+    progressSeriesKey,
     serverIdentityKey,
     userIdKey,
     lastSuccessAtKey,
@@ -281,6 +288,25 @@ class SyncStateStore {
 
   Future<void> setConnectChoice(ConnectChoice choice) =>
       _prefs.setString(connectChoiceKey, choice.name);
+
+  /// Whose reading progress the first sync keeps for [progressSeries].
+  ConnectChoice get progressChoice =>
+      ConnectChoice.fromName(_prefs.getString(progressChoiceKey)) ??
+      ConnectChoice.merge;
+
+  /// The server's ids of the series that were on both sides when the reader
+  /// chose. Any other series merges: an interrupted first sync has already
+  /// put some of them on both sides when it starts again.
+  Set<String> get progressSeries =>
+      (_prefs.getStringList(progressSeriesKey) ?? const []).toSet();
+
+  Future<void> setProgressChoice(
+    ConnectChoice choice, {
+    Iterable<String> series = const [],
+  }) async {
+    await _prefs.setStringList(progressSeriesKey, series.toList());
+    await _prefs.setString(progressChoiceKey, choice.name);
+  }
 
   /// Whether the one-time "Move to server" card was answered.
   bool get moveSuggested => _prefs.getBool(moveSuggestedKey) ?? false;

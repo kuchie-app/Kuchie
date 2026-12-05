@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:diacritic/diacritic.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart' show Provider;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
@@ -17,6 +18,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/mixin/state_provider_mixin.dart';
 import '../../../../../utils/webui_meta/webui_settings.dart';
+import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../browse_center/domain/content_rating.dart';
 import '../../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
@@ -317,7 +319,7 @@ class CategoryMangaListWithQueryAndFilter
     final mangaFilterCompleted = ref.watch(libraryMangaFilterCompletedProvider);
     final mangaFilterStarted = options.started;
     final mangaFilterBookmarked = options.bookmarked;
-    final mangaFilterOffline = ref.watch(libraryMangaFilterOfflineProvider);
+    final mangaFilterOffline = ref.watch(activeStorageFilterProvider);
     final offlineMangaIds =
         ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{};
     final mangaFilterLewd = ref.watch(libraryMangaFilterLewdProvider);
@@ -431,6 +433,14 @@ class LibraryMangaFilterOffline extends _$LibraryMangaFilterOffline
   @override
   bool? build() => initialize(DBKeys.mangaFilterOffline);
 }
+
+/// The Storage filter as applied. Without a server or sync its control is
+/// hidden, so a choice made earlier doesn't keep hiding titles.
+final activeStorageFilterProvider = Provider<bool?>(
+  (ref) => ref.watch(onDeviceBadgeMeaningfulProvider)
+      ? ref.watch(libraryMangaFilterOfflineProvider)
+      : null,
+);
 
 @riverpod
 class LibraryMangaFilterUnread extends _$LibraryMangaFilterUnread
@@ -792,7 +802,7 @@ class GroupedMangaListWithQueryAndFilter
     final mangaFilterBookmarked = ref.watch(
       libraryMangaFilterBookmarkedProvider,
     );
-    final mangaFilterOffline = ref.watch(libraryMangaFilterOfflineProvider);
+    final mangaFilterOffline = ref.watch(activeStorageFilterProvider);
     final offlineMangaIds =
         ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{};
     final mangaFilterLewd = ref.watch(libraryMangaFilterLewdProvider);
@@ -906,8 +916,8 @@ int libraryFilterActiveCount(Ref ref) {
     ),
   );
   var count = options.filterCount;
+  if (ref.watch(activeStorageFilterProvider) != null) count++;
   for (final provider in [
-    libraryMangaFilterOfflineProvider,
     libraryMangaFilterCompletedProvider,
     libraryMangaFilterLewdProvider,
   ]) {

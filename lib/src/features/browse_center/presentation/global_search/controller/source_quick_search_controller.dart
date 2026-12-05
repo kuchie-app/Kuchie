@@ -12,6 +12,7 @@ import '../../../../../constants/enum.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../settings/data/downloads/delete_chapters_settings_repository.dart';
 import '../../../data/source_repository/source_repository.dart';
@@ -33,7 +34,8 @@ class GlobalSearchScope extends _$GlobalSearchScope
       DBKeys.globalSearchSourceFilter,
       enumList: GlobalSearchSourceFilter.values,
     );
-    _adoptServerValue();
+    // Local mode keeps the scope on this device only.
+    if (!ref.watch(localLibraryActiveProvider)) _adoptServerValue();
     return local;
   }
 
@@ -61,7 +63,7 @@ class GlobalSearchScope extends _$GlobalSearchScope
   @override
   void update(GlobalSearchSourceFilter? value) {
     super.update(value);
-    if (value == null) return;
+    if (value == null || ref.read(localLibraryActiveProvider)) return;
     ref
         .read(deleteChaptersSettingsRepositoryProvider)
         .setRawGlobalMeta(kGlobalSearchScopeMetaKey, value.name)

@@ -12,6 +12,7 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../widgets/zoom/single_touch_drag_recognizers.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
+import '../controller/auto_scroll_controller.dart';
 import '../utils/last_page_swipe_utils.dart';
 import 'reader_gesture_state.dart';
 import 'reader_hold_gesture_detector.dart';
@@ -23,6 +24,7 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
     required this.child,
     required this.onTap,
     this.onLongPressStart,
+    this.onLongPressEnd,
     required this.scrollDirection,
     required this.readerSwipeChapterToggle,
     required this.lastPageSwipeEnabled,
@@ -45,6 +47,9 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
   /// Null when nothing consumes a long press — [GestureDetector] then skips
   /// the recognizer entirely rather than claiming the gesture for a no-op.
   final void Function(LongPressStartDetails)? onLongPressStart;
+
+  /// Called when the finger that started a long press lifts.
+  final VoidCallback? onLongPressEnd;
   final Axis scrollDirection;
   final bool readerSwipeChapterToggle;
   final bool lastPageSwipeEnabled;
@@ -77,9 +82,14 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
 
   Widget _wrapWithTapAndLongPress(Widget child) {
     // Ignores holds that stop a fling or ride a slow scroll.
-    return ReaderHoldGestureDetector(
-      onLongPressStart: onLongPressStart,
-      onTap: onTap,
+    return Consumer(
+      builder: (context, ref, child) => ReaderHoldGestureDetector(
+        onLongPressStart: onLongPressStart,
+        onLongPressEnd: onLongPressEnd,
+        onTap: onTap,
+        scrollsByItself: ref.watch(autoScrollActiveProvider),
+        child: child!,
+      ),
       child: child,
     );
   }

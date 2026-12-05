@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_collection_services.dart';
@@ -16,6 +18,9 @@ const _libraryPreferencePrefixes = ['local.mangaMeta.', 'local.updates.known.'];
 
 /// Deletes what [choice] names, for a fresh start while sync is off. Nothing
 /// is sent anywhere: with sync off there's no server to tell.
+///
+/// Returns as soon as nothing of it shows anymore; files and cookies go in the
+/// background.
 Future<void> eraseLocalData(
   LocalCollectionServices services,
   SharedPreferences preferences,
@@ -32,22 +37,17 @@ Future<void> eraseLocalData(
     );
   }
   if (choice.library) {
-    for (final key in preferences.getKeys().toList()) {
-      if (_libraryPreferencePrefixes.any(key.startsWith)) {
-        await preferences.remove(key);
-      }
-    }
+    await Future.wait([
+      for (final key in preferences.getKeys().toList())
+        if (_libraryPreferencePrefixes.any(key.startsWith))
+          preferences.remove(key),
+    ]);
     await LocalReadingStats.instance.clear();
   }
   if (choice.extensions) {
-    final sources = services.sources;
-    for (final extension in await sources.extensions()) {
-      await sources.uninstall(extension.packageId);
-    }
-    for (final repository in await sources.repositories()) {
-      await sources.removeRepository(repository.url);
-    }
-    await sources.clearRuntimeCookies();
+    await services.sources.clear();
+    // A runtime still starting answers seconds later.
+    unawaited(services.sources.clearRuntimeCookies().catchError((_) {}));
   }
   if (choice.coversAndCache || choice.extensions) {
     await services.sources.clearCache();

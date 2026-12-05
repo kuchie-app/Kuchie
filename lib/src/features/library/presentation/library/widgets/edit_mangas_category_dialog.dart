@@ -88,7 +88,7 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
               );
         }
       } catch (e) {
-        toast?.showError(e.toString());
+        toast?.showServerError(e);
         return; // keep the dialog open so the user can retry
       }
       ref.invalidate(libraryMangaListProvider);

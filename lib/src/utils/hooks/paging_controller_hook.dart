@@ -41,12 +41,17 @@ class ServerPagingController<ItemType> extends PagingController<int, ItemType> {
 
   final _PageFlag _flag;
 
+  /// Starts over and asks for the first page at once. The list asks for it
+  /// only after its next frame, which never comes while the screen sits
+  /// behind another tab or nothing else changes; it then showed the loading
+  /// face for good (Updates on a fresh install).
   @override
   void refresh() {
     _flag
       ..epoch += 1
       ..hasNextPage = true;
     super.refresh();
+    fetchNextPage();
   }
 }
 

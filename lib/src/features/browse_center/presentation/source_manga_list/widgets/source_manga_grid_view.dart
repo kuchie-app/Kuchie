@@ -18,6 +18,7 @@ import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
+import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/inline_retry_row.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/kuchie_character_motion.dart';
@@ -39,6 +40,7 @@ class SourceMangaGridView extends ConsumerWidget {
     required this.selecting,
     required this.onToggleSelection,
     required this.onAddToLibrary,
+    required this.onOpen,
     this.addEnabled = true,
     this.source,
     this.topPadding = 0,
@@ -51,6 +53,9 @@ class SourceMangaGridView extends ConsumerWidget {
   final bool selecting;
   final void Function(int mangaId) onToggleSelection;
   final void Function(MangaDto manga) onAddToLibrary;
+
+  /// Opens the series page; the list shows library changes made there.
+  final void Function(MangaDto manga) onOpen;
   final bool addEnabled;
   final double topPadding;
 
@@ -127,7 +132,7 @@ class SourceMangaGridView extends ConsumerWidget {
                       (context.usesDesktopShell &&
                           AppUtils.isMultiSelectPressed())
                   ? onToggleSelection(item.id)
-                  : MangaRoute(mangaId: item.id).push(context),
+                  : onOpen(item),
             );
             if (!context.usesDesktopShell) {
               return tile;
@@ -161,8 +166,13 @@ class SourceMangaGridView extends ConsumerWidget {
             : mangaCoverGridDelegate(gridWidth),
       ),
     );
+    final scroller = FastScroller(
+      // Below the filter bar that stays pinned once the title collapses.
+      topInset: topPadding > 0 ? kSourceFastScrollTopInset : 0,
+      child: view,
+    );
     return glassGrid
-        ? view
-        : DesktopBoxBleed(start: kMangaCoverCardInset / 2, child: view);
+        ? scroller
+        : DesktopBoxBleed(start: kMangaCoverCardInset / 2, child: scroller);
   }
 }

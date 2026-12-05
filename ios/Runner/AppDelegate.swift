@@ -79,6 +79,28 @@ import workmanager_apple
           "lowPowerModeChanged", arguments: ProcessInfo.processInfo.isLowPowerModeEnabled)
       }
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DeviceStorage") {
+      let channel = FlutterMethodChannel(
+        name: "kuchie/storage", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "capacity" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        // Asking can make the system look for purgeable files, so not on main.
+        DispatchQueue.global(qos: .userInitiated).async {
+          let values = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(
+            forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
+          let capacity: [String: Int]? = values.flatMap {
+            guard let total = $0.volumeTotalCapacity,
+                  let free = $0.volumeAvailableCapacityForImportantUsage
+            else { return nil }
+            return ["total": total, "free": Int(free)]
+          }
+          DispatchQueue.main.async { result(capacity) }
+        }
+      }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CoverThumbnail") {
       let channel = FlutterMethodChannel(
         name: "kuchie/cover_thumbnail", binaryMessenger: registrar.messenger())

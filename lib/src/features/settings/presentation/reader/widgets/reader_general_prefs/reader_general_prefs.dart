@@ -15,15 +15,14 @@ part 'reader_general_prefs.g.dart';
 /// flashDuration slider ticks → milliseconds.
 const kFlashMsPerTick = 100;
 
-
 @riverpod
 class ReaderBackgroundColorKey extends _$ReaderBackgroundColorKey
     with SharedPreferenceEnumClientMixin<ReaderBackgroundColor> {
   @override
   ReaderBackgroundColor? build() => initialize(
-        DBKeys.readerBackgroundColor,
-        enumList: ReaderBackgroundColor.values,
-      );
+    DBKeys.readerBackgroundColor,
+    enumList: ReaderBackgroundColor.values,
+  );
 }
 
 @riverpod
@@ -69,6 +68,14 @@ class AlwaysShowChapterTransition extends _$AlwaysShowChapterTransition
   bool? build() => initialize(DBKeys.alwaysShowChapterTransition);
 }
 
+/// Suggests what to read next after a series' last available chapter.
+@riverpod
+class RecommendAfterLastChapter extends _$RecommendAfterLastChapter
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.recommendAfterLastChapter);
+}
+
 @riverpod
 class FlashOnPageChange extends _$FlashOnPageChange
     with SharedPreferenceClientMixin<bool> {
@@ -98,4 +105,50 @@ class FlashColorKey extends _$FlashColorKey
   @override
   FlashColor? build() =>
       initialize(DBKeys.flashColor, enumList: FlashColor.values);
+}
+
+/// Holding a finger on a webtoon scrolls it; replaces the long-tap menu there.
+@riverpod
+class HoldToScroll extends _$HoldToScroll
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.holdToScroll);
+}
+
+@riverpod
+class ScrollIndicator extends _$ScrollIndicator
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.scrollIndicator);
+}
+
+/// Off reads every release of a chapter instead of one per chapter.
+@riverpod
+class SkipDuplicateChapters extends _$SkipDuplicateChapters
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.skipDuplicateChapters);
+}
+
+@riverpod
+class FloatingStartButton extends _$FloatingStartButton
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.floatingStartButton);
+}
+
+@riverpod
+class PageTurnAnimationKey extends _$PageTurnAnimationKey
+    with SharedPreferenceEnumClientMixin<PageTurnAnimation> {
+  @override
+  PageTurnAnimation? build() =>
+      initialize(DBKeys.pageTurnAnimation, enumList: PageTurnAnimation.values);
+}
+
+@riverpod
+class ReaderSwipeBackKey extends _$ReaderSwipeBackKey
+    with SharedPreferenceEnumClientMixin<ReaderSwipeBack> {
+  @override
+  ReaderSwipeBack? build() =>
+      initialize(DBKeys.readerSwipeBack, enumList: ReaderSwipeBack.values);
 }

@@ -432,8 +432,7 @@ class _DisplayColumn extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final displayMode = ref.watch(libraryDisplayModeProvider);
-    final selectedMode =
-        displayMode ?? DBKeys.libraryDisplayMode.initial;
+    final selectedMode = displayMode ?? DBKeys.libraryDisplayMode.initial;
     final gridStyle =
         ref.watch(libraryGridStyleKeyProvider) ?? LibraryGridStyle.uniform;
     return Column(
@@ -532,11 +531,12 @@ class _BadgesColumn extends ConsumerWidget {
           provider: downloadedBadgeProvider,
           onChanged: ref.read(downloadedBadgeProvider.notifier).update,
         ),
-        _PanelCheckRow(
-          title: context.l10n.onDevice,
-          provider: onDeviceBadgeProvider,
-          onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
-        ),
+        if (ref.watch(onDeviceBadgeMeaningfulProvider))
+          _PanelCheckRow(
+            title: context.l10n.onDevice,
+            provider: onDeviceBadgeProvider,
+            onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
+          ),
         _PanelCheckRow(
           title: context.l10n.readProgressBar,
           provider: readProgressBarProvider,
@@ -584,8 +584,7 @@ class _GroupColumn extends ConsumerWidget {
     final portraitCols = ref.watch(libraryPortraitColumnsProvider) ?? 0;
     final landscapeCols = ref.watch(libraryLandscapeColumnsProvider) ?? 0;
     final listScale =
-        ref.watch(libraryListScaleProvider) ??
-        DBKeys.listScale.initial;
+        ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial;
 
     String groupLabel(int type) => switch (type) {
       LibraryGroup.byDefault => context.l10n.groupByDefault,

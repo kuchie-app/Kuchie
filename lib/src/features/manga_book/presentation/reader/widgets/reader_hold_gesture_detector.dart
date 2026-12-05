@@ -26,13 +26,23 @@ class ReaderHoldGestureDetector extends StatefulWidget {
     super.key,
     this.onTap,
     this.onLongPressStart,
+    this.onLongPressEnd,
     this.behavior = HitTestBehavior.translucent,
+    this.scrollsByItself = false,
     required this.child,
   });
 
   final VoidCallback? onTap;
   final GestureLongPressStartCallback? onLongPressStart;
+
+  /// Called once when the last finger lifts, or the touch is taken away,
+  /// after a long press started.
+  final VoidCallback? onLongPressEnd;
   final HitTestBehavior behavior;
+
+  /// The page moves without a finger, as auto scroll does: a tap then counts
+  /// while it moves, or the controls could not be opened to stop it.
+  final bool scrollsByItself;
   final Widget child;
 
   @override
@@ -51,6 +61,14 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
   /// The content scrolled while the finger was down.
   bool _scrolledDuringTouch = false;
   int _pointersDown = 0;
+
+  bool _holding = false;
+
+  void _endHold() {
+    if (!_holding) return;
+    _holding = false;
+    widget.onLongPressEnd?.call();
+  }
 
   @override
   void dispose() {
@@ -88,18 +106,20 @@ class _ReaderHoldGestureDetectorState extends State<ReaderHoldGestureDetector> {
 
   void _onPointerUp(PointerEvent event) {
     if (_pointersDown > 0) _pointersDown--;
+    if (_pointersDown == 0) _endHold();
   }
 
   /// The touch belonged to scrolling, not to a tap or a hold.
   bool get _touchWasScroll => _touchStoppedMotion || _scrolledDuringTouch;
 
   void _onTap() {
-    if (_touchWasScroll) return;
+    if (_touchWasScroll && !widget.scrollsByItself) return;
     widget.onTap?.call();
   }
 
   void _onLongPressStart(LongPressStartDetails details) {
     if (_touchWasScroll) return;
+    _holding = true;
     widget.onLongPressStart?.call(details);
   }
 

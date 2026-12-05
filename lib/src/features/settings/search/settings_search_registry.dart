@@ -12,15 +12,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../constants/app_distribution.dart';
 import '../../../constants/app_theme.dart';
+import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../utils/platform/platform_runtime.dart';
+import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
 import '../../app_icon/data/apple_app_icon.dart';
+import '../../library/presentation/library/controller/library_controller.dart';
 import '../../notifications/controller/notification_settings_providers.dart';
 import '../controller/server_controller.dart';
 import '../data/backup/backup_settings_repository.dart';
@@ -37,6 +40,7 @@ import '../presentation/appearance/widgets/show_recommendations/show_recommendat
 import '../presentation/backup/widgets/backup_flags/backup_flags_dialog.dart';
 import '../presentation/general/widgets/force_portrait_tile.dart';
 import '../presentation/koreader_sync/data/koreader_sync_repository.dart';
+import '../presentation/reader/reader_settings_screen.dart';
 import '../presentation/reader/widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import '../presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
@@ -58,19 +62,18 @@ export 'settings_search_row.dart';
 /// Visibility gates must match tile mounting; register entries and highlight targets together.
 List<SettingsSearchEntry> get generalSettingsSearchEntries => [
   SettingsSearchEntry(
+    id: 'appLanguage',
+    title: (l) => l.appLanguage,
+    breadcrumb: (l) => l.general,
+    open: (c) => const GeneralSettingsRoute(highlight: 'appLanguage').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'quickSearch',
     title: (l) => l.quickSearch,
     breadcrumb: (l) => l.general,
     open: (c) => const GeneralSettingsRoute(highlight: 'quickSearch').push(c),
     visible: (_, _) => isKeyboardRuntime,
-  ),
-  SettingsSearchEntry(
-    id: 'lockToPortrait',
-    title: (l) => l.lockToPortrait,
-    breadcrumb: (l) => l.general,
-    open: (c) =>
-        const GeneralSettingsRoute(highlight: 'lockToPortrait').push(c),
-    visible: (_, c) => canForcePortrait(MediaQuery.sizeOf(c).shortestSide),
   ),
   SettingsSearchEntry(
     id: 'persistentSearchBar',
@@ -125,14 +128,6 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     visible: (_, _) => DownloadIslandPreference.isIOS,
   ),
   SettingsSearchEntry(
-    id: 'appLanguage',
-    title: (l) => l.appLanguage,
-    breadcrumb: (l) => '${l.appearance} › ${l.display}',
-    open: (c) =>
-        const AppearanceSettingsRoute(highlight: 'appLanguage').push(c),
-    visible: (_, _) => true,
-  ),
-  SettingsSearchEntry(
     id: 'appThemeMode',
     title: (l) => l.appTheme,
     breadcrumb: (l) => l.appearance,
@@ -163,44 +158,74 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     visible: (ref, _) => ref.watch(appThemeKeyProvider) == AppTheme.custom,
   ),
   SettingsSearchEntry(
+    id: 'lockToPortrait',
+    title: (l) => l.lockToPortrait,
+    breadcrumb: (l) => '${l.appearance} › ${l.display}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'lockToPortrait').push(c),
+    visible: (_, c) => canForcePortrait(MediaQuery.sizeOf(c).shortestSide),
+  ),
+  SettingsSearchEntry(
     id: 'mangaGridSize',
     title: (l) => l.mangaGridSize,
-    breadcrumb: (l) => l.appearance,
+    breadcrumb: (l) => '${l.appearance} › ${l.coverGrid}',
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'mangaGridSize').push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
+    id: 'dateFormat',
+    title: (l) => l.dateFormat,
+    breadcrumb: (l) => '${l.appearance} › ${l.dates}',
+    open: (c) => const AppearanceSettingsRoute(highlight: 'dateFormat').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'relativeTimestamps',
+    title: (l) => l.relativeTimestamps,
+    subtitle: (l) => l.relativeTimestampsSubtitle,
+    breadcrumb: (l) => '${l.appearance} › ${l.dates}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'relativeTimestamps').push(c),
+    visible: (_, _) => true,
+  ),
+];
+
+List<SettingsSearchEntry> get librarySettingsSearchEntries => [
+  SettingsSearchEntry(
     id: 'mangaThumbnailBackdrop',
     title: (l) => l.mangaThumbnailBackdrop,
-    breadcrumb: (l) => '${l.appearance} › ${l.seriesPage}',
-    open: (c) => const AppearanceSettingsRoute(
-      highlight: 'mangaThumbnailBackdrop',
-    ).push(c),
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'mangaThumbnailBackdrop').push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'showRecommendations',
     title: (l) => l.showRecommendations,
     subtitle: (l) => l.showRecommendationsSubtitle,
-    breadcrumb: (l) => '${l.appearance} › ${l.seriesPage}',
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
     open: (c) =>
-        const AppearanceSettingsRoute(highlight: 'showRecommendations').push(c),
+        const LibrarySettingsRoute(highlight: 'showRecommendations').push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'recommendsInOverflow',
     title: (l) => l.recommendsInOverflow,
     subtitle: (l) => l.recommendsInOverflowSubtitle,
-    breadcrumb: (l) => '${l.appearance} › ${l.seriesPage}',
-    open: (c) => const AppearanceSettingsRoute(
-      highlight: 'recommendsInOverflow',
-    ).push(c),
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'recommendsInOverflow').push(c),
     visible: (ref, _) => ref.watch(showRecommendationsProvider).ifNull(true),
   ),
-];
-
-List<SettingsSearchEntry> get librarySettingsSearchEntries => [
+  SettingsSearchEntry(
+    id: 'recommendationSources',
+    title: (l) => l.recommendationSources,
+    breadcrumb: (l) => '${l.library} › ${l.seriesPage}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'recommendationSources').push(c),
+    visible: (ref, _) => ref.watch(showRecommendationsProvider).ifNull(true),
+  ),
   SettingsSearchEntry(
     id: 'removeMangaFromCategories',
     title: (l) => l.removeMangaFromCategories,
@@ -241,6 +266,31 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
     visible: (ref, _) => _serverReachable(ref),
   ),
   SettingsSearchEntry(
+    id: 'libraryDisplayMode',
+    title: (l) => l.displayMode,
+    breadcrumb: (l) => '${l.library} › ${l.display}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'libraryDisplayMode').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'itemsPerRow',
+    title: (l) => l.itemsPerRow,
+    breadcrumb: (l) => '${l.library} › ${l.display}',
+    open: (c) => const LibrarySettingsRoute(highlight: 'itemsPerRow').push(c),
+    visible: (ref, _) =>
+        (ref.watch(libraryDisplayModeProvider) ??
+                DBKeys.libraryDisplayMode.initial)
+            .isGrid,
+  ),
+  SettingsSearchEntry(
+    id: 'libraryBadges',
+    title: (l) => l.badges,
+    breadcrumb: (l) => '${l.library} › ${l.display}',
+    open: (c) => const LibrarySettingsRoute(highlight: 'libraryBadges').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'defaultCategory',
     title: (l) => l.defaultCategoryOnAdd,
     breadcrumb: (l) => '${l.library} › ${l.categories}',
@@ -261,7 +311,7 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
     id: 'refreshChaptersFromSource',
     title: (l) => l.refreshChaptersFromSource,
     subtitle: (l) => l.refreshChaptersFromSourceSubtitle,
-    breadcrumb: (l) => '${l.library} › ${l.settingsSectionBehavior}',
+    breadcrumb: (l) => '${l.library} › ${l.globalUpdate}',
     open: (c) => const LibrarySettingsRoute(
       highlight: 'refreshChaptersFromSource',
     ).push(c),
@@ -284,6 +334,17 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
       highlight: 'automaticallyRefreshMetadata',
     ).push(c),
     visible: (ref, _) => _serverReachable(ref),
+  ),
+  SettingsSearchEntry(
+    id: 'refreshLibraryCovers',
+    title: (l) => l.refreshLibraryCovers,
+    subtitle: (l) => l.refreshLibraryCoversSubtitle,
+    breadcrumb: (l) => '${l.library} › ${l.globalUpdate}',
+    open: (c) =>
+        const LibrarySettingsRoute(highlight: 'refreshLibraryCovers').push(c),
+    visible: (ref, _) =>
+        _serverReachable(ref) &&
+        (ref.watch(clearCachedImagesSupportProvider).value ?? false),
   ),
   SettingsSearchEntry(
     id: 'skipUpdatingEntries',
@@ -329,6 +390,86 @@ List<SettingsSearchEntry> get librarySettingsSearchEntries => [
 
 List<SettingsSearchEntry> get readerSettingsSearchEntries => [
   SettingsSearchEntry(
+    id: 'autoWebtoonMode',
+    title: (l) => l.autoWebtoonMode,
+    subtitle: (l) => l.autoWebtoonModeSubtitle,
+    breadcrumb: (l) => l.reader,
+    open: (c) =>
+        const ReaderSettingsRoute(highlight: 'autoWebtoonMode').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'readerToolbar',
+    title: (l) => l.readerToolbar,
+
+    breadcrumb: (l) => l.reader,
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.toolbar,
+      highlight: 'readerToolbar',
+    ).push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'scrollIndicator',
+    title: (l) => l.scrollIndicator,
+    subtitle: (l) => l.scrollIndicatorSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupDisplay}',
+    open: (c) =>
+        const ReaderSettingsRoute(highlight: 'scrollIndicator').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'skipDuplicateChapters',
+    title: (l) => l.skipDuplicateChapters,
+    subtitle: (l) => l.skipDuplicateChaptersSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
+    open: (c) =>
+        const ReaderSettingsRoute(highlight: 'skipDuplicateChapters').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'floatingStartButton',
+    title: (l) => l.floatingStartButton,
+    subtitle: (l) => l.floatingStartButtonSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
+    open: (c) =>
+        const ReaderSettingsRoute(highlight: 'floatingStartButton').push(c),
+    visible: (_, context) => supportsAppleGlass(context),
+  ),
+  SettingsSearchEntry(
+    id: 'pageAnimation',
+    title: (l) => l.pageAnimation,
+    subtitle: (l) => l.pageAnimationSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'pageAnimation',
+    ).push(c),
+    visible: (ref, _) => ref.watch(animatePageTransitionsProvider).ifNull(true),
+  ),
+  SettingsSearchEntry(
+    id: 'swipeBack',
+    title: (l) => l.swipeBack,
+
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'swipeBack',
+    ).push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
+    id: 'holdToScroll',
+    title: (l) => l.holdToScroll,
+    subtitle: (l) => l.holdToScrollSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'holdToScroll',
+    ).push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'readerMode',
     title: (l) => l.readerMode,
     breadcrumb: (l) => l.reader,
@@ -336,43 +477,59 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
+    id: 'readerRotation',
+    title: (l) => l.readerSectionRotation,
+    breadcrumb: (l) => l.reader,
+    open: (c) => const ReaderSettingsRoute(highlight: 'readerRotation').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'showTapZonesOverlay',
     title: (l) => l.showTapZonesOverlay,
     subtitle: (l) => l.showTapZonesOverlaySubtitle,
-    breadcrumb: (l) => l.reader,
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'showTapZonesOverlay').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.readerSectionTapZones}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.tapZones,
+      highlight: 'showTapZonesOverlay',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'smallerTapZones',
     title: (l) => l.smallerTapZones,
-    breadcrumb: (l) => l.reader,
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'smallerTapZones').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.readerSectionTapZones}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.tapZones,
+      highlight: 'smallerTapZones',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'forceHorizontalSeekbar',
     title: (l) => l.forceHorizontalSeekbar,
-    breadcrumb: (l) => l.reader,
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'forceHorizontalSeekbar').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'forceHorizontalSeekbar',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'showVerticalSeekbar',
     title: (l) => l.showVerticalSeekbarInLandscape,
-    breadcrumb: (l) => l.reader,
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'showVerticalSeekbar').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'showVerticalSeekbar',
+    ).push(c),
     visible: (ref, context) => !usesHorizontalReaderSeekbar(context, ref),
   ),
   SettingsSearchEntry(
     id: 'leftHandedVerticalSeekbar',
     title: (l) => l.leftHandedVerticalSeekbar,
-    breadcrumb: (l) => l.reader,
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
     open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
       highlight: 'leftHandedVerticalSeekbar',
     ).push(c),
     visible: (ref, context) => !usesHorizontalReaderSeekbar(context, ref),
@@ -418,9 +575,12 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
   ),
   SettingsSearchEntry(
     id: 'readerPadding',
-    title: (l) => l.readerPadding,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupDisplay}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'readerPadding').push(c),
+    title: (l) => l.sidePadding,
+    breadcrumb: (l) => l.reader,
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.sidePadding,
+      highlight: 'readerPadding',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
@@ -441,30 +601,41 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
   SettingsSearchEntry(
     id: 'flashOnPageChange',
     title: (l) => l.flashOnPageChange,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupEInk}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'flashOnPageChange').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'flashOnPageChange',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'flashDuration',
     title: (l) => l.flashDuration,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupEInk}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'flashDuration').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'flashDuration',
+    ).push(c),
     visible: (ref, _) => ref.watch(flashOnPageChangeProvider).ifNull(false),
   ),
   SettingsSearchEntry(
     id: 'flashEvery',
     title: (l) => l.flashEvery,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupEInk}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'flashEvery').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'flashEvery',
+    ).push(c),
     visible: (ref, _) => ref.watch(flashOnPageChangeProvider).ifNull(false),
   ),
   SettingsSearchEntry(
     id: 'flashWith',
     title: (l) => l.flashWith,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupEInk}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'flashWith').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'flashWith',
+    ).push(c),
     visible: (ref, _) => ref.watch(flashOnPageChangeProvider).ifNull(false),
   ),
   SettingsSearchEntry(
@@ -477,205 +648,275 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
+    id: 'recommendAfterLastChapter',
+    title: (l) => l.recommendAfterLastChapter,
+    subtitle: (l) => l.recommendAfterLastChapterSubtitle,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
+    open: (c) => const ReaderSettingsRoute(
+      highlight: 'recommendAfterLastChapter',
+    ).push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'swipeChapterToggle',
     title: (l) => l.readerSwipeChapterToggle,
     subtitle: (l) => l.readerSwipeChapterToggleDescription,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'swipeChapterToggle').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'swipeChapterToggle',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'lastPageSwipe',
     title: (l) => l.readerLastPageSwipeToggle,
     subtitle: (l) => l.readerLastPageSwipeToggleDescription,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'lastPageSwipe').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'lastPageSwipe',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'mouseScrollSpeed',
     title: (l) => l.readerMouseScrollSpeed,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupNavigation}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'mouseScrollSpeed').push(c),
-    visible: (_, _) => isKeyboardRuntime,
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'mouseScrollSpeed',
+    ).push(c),
+    visible: (_, _) => isMouseWheelRuntime,
   ),
   SettingsSearchEntry(
     id: 'pagedTapZones',
     title: (l) => l.readerNavigationLayout,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'pagedTapZones').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.readerSectionTapZones}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.tapZones,
+      highlight: 'pagedTapZones',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'pagedTapInvert',
     title: (l) => l.readerNavigationLayoutInvert,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'pagedTapInvert').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.readerSectionTapZones}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.tapZones,
+      highlight: 'pagedTapZones',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'imageScaleType',
     title: (l) => l.imageScaleType,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'imageScaleType').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'imageScaleType',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'pageLayout',
     title: (l) => l.pageLayout,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'pageLayout').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'pageLayout',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'centerMarginType',
     title: (l) => l.centerMarginType,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'centerMarginType').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'centerMarginType',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'cropBordersPaged',
     title: (l) => l.cropBorders,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'cropBordersPaged').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'cropBordersPaged',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'splitWidePages',
     title: (l) => l.splitWidePages,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'splitWidePages').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'splitWidePages',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'invertSplitPages',
     title: (l) => l.invertSplitPagesPlacement,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'invertSplitPages').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'invertSplitPages',
+    ).push(c),
     visible: (ref, _) => ref.watch(dualPageSplitPagedProvider).ifNull(false),
   ),
   SettingsSearchEntry(
     id: 'rotateWidePages',
     title: (l) => l.rotateWidePagesToFit,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'rotateWidePages').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'rotateWidePages',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'invertWidePageRotation',
     title: (l) => l.invertWidePageRotation,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'invertWidePageRotation').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'invertWidePageRotation',
+    ).push(c),
     visible: (ref, _) => ref.watch(rotateWidePagesProvider).ifNull(false),
   ),
   SettingsSearchEntry(
     id: 'animatePageTransitions',
     title: (l) => l.animatePageTransitions,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'animatePageTransitions').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'animatePageTransitions',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'invertDoublePages',
     title: (l) => l.invertDoublePages,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'invertDoublePages').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'invertDoublePages',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'offsetDoublePages',
     title: (l) => l.offsetDoublePages,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'offsetDoublePages').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'offsetDoublePages',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'dualPageSpread',
     title: (l) => l.dualPageSpreadInLandscape,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'dualPageSpread').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'dualPageSpread',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'disableZoomIn',
     title: (l) => l.disableZoomIn,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'disableZoomIn').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'disableZoomIn',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'pagedDoubleTapToZoom',
     title: (l) => l.doubleTapToZoom,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'pagedDoubleTapToZoom').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'pagedDoubleTapToZoom',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'pagedPinchToZoom',
     title: (l) => l.pinchToZoom,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'pagedPinchToZoom').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'pagedPinchToZoom',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'pagedDisableZoomOut',
     title: (l) => l.disableZoomOut,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupPagerViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'pagedDisableZoomOut').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.paged,
+      highlight: 'pagedDisableZoomOut',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'longStripTapZones',
     title: (l) => l.readerNavigationLayout,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'longStripTapZones').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.readerSectionTapZones}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.tapZones,
+      highlight: 'longStripTapZones',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'longStripTapInvert',
     title: (l) => l.readerNavigationLayoutInvert,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'longStripTapInvert').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.readerSectionTapZones}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.tapZones,
+      highlight: 'longStripTapZones',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'webtoonScaleType',
     title: (l) => l.webtoonScaleType,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'webtoonScaleType').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.webtoon,
+      highlight: 'webtoonScaleType',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'longStripWidthLimit',
     title: (l) => l.longStripWidthLimit,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'longStripWidthLimit').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.webtoon,
+      highlight: 'longStripWidthLimit',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'cropBordersLongStrip',
     title: (l) => l.cropBorders,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'cropBordersLongStrip').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.webtoon,
+      highlight: 'cropBordersLongStrip',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
@@ -683,6 +924,7 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     title: (l) => l.doubleTapToZoom,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
     open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.webtoon,
       highlight: 'longStripDoubleTapToZoom',
     ).push(c),
     visible: (_, _) => true,
@@ -691,40 +933,51 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     id: 'longStripPinchToZoom',
     title: (l) => l.pinchToZoom,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'longStripPinchToZoom').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.webtoon,
+      highlight: 'longStripPinchToZoom',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'longStripDisableZoomOut',
     title: (l) => l.disableZoomOut,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupWebtoonViewer}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'longStripDisableZoomOut').push(c),
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.webtoon,
+      highlight: 'longStripDisableZoomOut',
+    ).push(c),
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
     id: 'volumeTap',
     title: (l) => l.readerVolumeTap,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupNavigation}',
-    open: (c) => const ReaderSettingsRoute(highlight: 'volumeTap').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'volumeTap',
+    ).push(c),
     visible: (_, _) => !kIsWeb && isAndroidRuntime,
   ),
   SettingsSearchEntry(
     id: 'volumeTapInvert',
     title: (l) => l.readerVolumeTapInvert,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupNavigation}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'volumeTapInvert').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'volumeTapInvert',
+    ).push(c),
     visible: (ref, _) =>
         !kIsWeb && isAndroidRuntime && ref.watch(volumeTapProvider).ifNull(),
   ),
   SettingsSearchEntry(
     id: 'showActionsOnLongTap',
     title: (l) => l.showActionsOnLongTap,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupActions}',
-    open: (c) =>
-        const ReaderSettingsRoute(highlight: 'showActionsOnLongTap').push(c),
+    breadcrumb: (l) => '${l.reader} › ${l.advanced}',
+    open: (c) => const ReaderSettingsRoute(
+      section: ReaderSettingsSection.advanced,
+      highlight: 'showActionsOnLongTap',
+    ).push(c),
     visible: (_, _) => true,
   ),
 ];

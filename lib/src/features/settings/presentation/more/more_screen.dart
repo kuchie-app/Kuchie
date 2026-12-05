@@ -19,6 +19,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/kuchie_logo.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../account/data/account_providers.dart';
@@ -27,6 +28,7 @@ import '../../../auth/data/auth_session_status.dart';
 import '../../../auth/data/auth_state.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
 import '../../../local_collection/presentation/local_settings.dart';
+import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
@@ -141,7 +143,8 @@ class MoreScreen extends ConsumerWidget {
       appBar: topBar
           ? null
           : AppBar(
-              centerTitle: compactIOS ? true : null,
+              // A large title on the left, like the other tabs.
+              centerTitle: ApplePageTitle.centered(context),
               title: context.usesDesktopShell
                   ? Align(
                       alignment: Alignment.centerLeft,
@@ -150,7 +153,11 @@ class MoreScreen extends ConsumerWidget {
                         child: search,
                       ),
                     )
-                  : Text(context.l10n.more),
+                  : ApplePageTitle(
+                      context.l10n.more,
+                      cloud:
+                          compactIOS && !ref.watch(serverUnreachableProvider),
+                    ),
               bottom: persistentBox
                   ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)
                   : null,
@@ -240,12 +247,21 @@ class MoreScreen extends ConsumerWidget {
                       context.l10n.extensions,
                       () => const BrowseSettingsRoute().push(context),
                     ),
-                  ] else
+                  ] else ...[
                     routeRow(
                       FluentIcons.tag_24_regular,
                       context.l10n.categories,
                       () => const EditCategoriesRoute().push(context),
                     ),
+                    // An iPad, or an iPhone without glass, has no other way
+                    // to pause or disconnect.
+                    if (supportsLocalCollection)
+                      routeRow(
+                        FluentIcons.cloud_sync_24_regular,
+                        context.l10n.sync,
+                        () => openSyncSettings(context),
+                      ),
+                  ],
                   routeRow(
                     FluentIcons.arrow_counterclockwise_24_regular,
                     context.l10n.backup,

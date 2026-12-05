@@ -5,6 +5,7 @@ import '../../../../../global_providers/global_providers.dart';
 import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/graphql_undefined_field.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../data/account_or_legacy_settings.dart';
 import '../../../data/user_settings.dart';
 import '../domain/koreader_sync_domain.dart';
@@ -203,8 +204,14 @@ KoreaderSyncRepository koreaderSyncRepository(Ref ref) =>
     );
 
 @riverpod
-Future<KoSyncStatus> koSyncStatus(Ref ref) =>
-    ref.watch(koreaderSyncRepositoryProvider).status();
+Future<KoSyncStatus> koSyncStatus(Ref ref) {
+  // KOReader sync runs through a server. Local mode without one would ask
+  // the default address on every chapter and get refused each time.
+  if (ref.watch(localLibraryActiveProvider)) {
+    return Future.value(const KoSyncStatus(isLoggedIn: false));
+  }
+  return ref.watch(koreaderSyncRepositoryProvider).status();
+}
 
 @riverpod
 Future<KoreaderSyncSettings?> koreaderSyncSettings(Ref ref) =>

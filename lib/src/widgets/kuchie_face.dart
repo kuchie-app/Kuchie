@@ -21,6 +21,9 @@ class KuchieFace extends StatelessWidget {
   static const noResults = '( ` ` )>?';
   static const paused = '( - - )>';
 
+  /// For errors: something went wrong rather than nothing being there.
+  static const sad = '( ; ; )>';
+
   /// For errors and other empty states.
   static const moods = [empty, '( ; ; )>', '( ° ° )>', '( ` ` )>…'];
 

@@ -6,6 +6,7 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fluttertoast/fluttertoast.dart' show FToastBuilder;
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/library/domain/duplicate_matcher.dart';
@@ -17,6 +18,7 @@ import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated_
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/routes/router_config.dart';
 import 'package:kuchie/src/widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,6 +67,8 @@ Future<void> _pump(
         duplicateEntryRemoverProvider.overrideWithValue(remover),
       ],
       child: MaterialApp(
+        navigatorKey: rootNavigatorKey,
+        builder: FToastBuilder(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: const LibraryDuplicatesScreen(),
@@ -114,6 +118,7 @@ void main() {
       expect(find.text('Removed 2 from library'), findsOneWidget);
       // The read-once scan provider must not rebuild on a removal.
       expect(buildCount[0], 1);
+      await tester.pump(const Duration(seconds: 5));
     });
   });
 }

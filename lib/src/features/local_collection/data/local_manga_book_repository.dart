@@ -15,6 +15,7 @@ import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/chapter_page/chapter_page_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import '../../sync/controller/server_chapter_pages.dart';
+import '../../sync/controller/server_mode.dart';
 import '../../sync/controller/server_only_series.dart';
 import '../../sync/data/suwayomi/suwayomi_identity.dart';
 import 'chapter_page_resolver.dart';
@@ -22,6 +23,7 @@ import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
 import 'local_cover_keeper.dart';
+import 'local_history_bridge.dart';
 import 'local_library_bridge.dart';
 import 'local_sources.dart';
 import 'local_updates_bridge.dart';
@@ -37,6 +39,14 @@ class LocalMangaBookRepository extends MangaBookRepository {
   final _sources =
       <String, ({LocalExtension extension, LocalSourceManga manga})>{};
   final _chapters = <String, List<LocalSourceChapter>>{};
+
+  /// Series whose list came from the copy saved on an earlier visit, not
+  /// from the source this session; the series page checks them behind it.
+  final _savedListings = <int>{};
+
+  /// Whether [mangaId]'s chapters are the saved copy, still to be checked
+  /// with the source.
+  bool showsSavedChapters(int mangaId) => _savedListings.contains(mangaId);
 
   /// The source's full details (author, status, description), per series.
   final _details = <String, LocalSourceManga>{};
@@ -77,7 +87,9 @@ class LocalMangaBookRepository extends MangaBookRepository {
 
   Future<LocalSeries?> _series(int mangaId) async =>
       (await _ref.read(localLibraryIndexProvider.future)).series[mangaId] ??
-      _ref.read(localBrowsedSeriesProvider)[mangaId]?.series;
+      _ref.read(localBrowsedSeriesProvider)[mangaId]?.series ??
+      // Read but never saved here: History still knows its source.
+      (await _ref.read(localHistoryIndexProvider.future)).series[mangaId];
 
   /// The series' extension listing; null offline or when it isn't here.
   Future<({LocalExtension extension, LocalSourceManga manga})?> _source(
@@ -97,7 +109,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
           null => null,
         };
     if (!fresh && known != null) return known;
-    final reference = localSeriesReference(services.sources, series);
+    final reference = localSeriesReference(series);
     if (reference == null) return null;
     try {
       final found = await services.sources.resolveSeries(
@@ -111,6 +123,30 @@ class LocalMangaBookRepository extends MangaBookRepository {
     } on Object {
       return _sources[series.id];
     }
+  }
+
+  /// The name of the extension series [mangaId] needs and this device lacks,
+  /// so its page can say why there are no chapters; null when it has it.
+  Future<String?> missingExtension(int mangaId) async {
+    final reference = (await _series(mangaId))?.source;
+    if (reference == null) return null;
+    // A "Needs server" title keeps the server's number for its source.
+    final serverSource = parseServerOnlyLocator(reference.locator).sourceId;
+    for (final installed in await (await _services).sources.sources()) {
+      if (installed.id == reference.sourceId ||
+          (serverSource != null &&
+              suwayomiSourceIdOf(installed.id) == serverSource)) {
+        return null;
+      }
+    }
+    return reference.sourceName;
+  }
+
+  /// Whether only the sync server reads [mangaId]: no extension here has its
+  /// source, so its chapters come from the server.
+  Future<bool> readByServerOnly(int mangaId) async {
+    final series = await _series(mangaId);
+    return series != null && isServerOnlySeriesId(series.id);
   }
 
   // Per-series preferences the Server screens keep as manga meta (sort,
@@ -164,11 +200,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
         3 => 'LICENSED',
         _ => 'UNKNOWN',
       }
-      ..['realUrl'] = manga?.webUrl?.toString()
       ..['thumbnailUrl'] =
           localSeriesCoverUrl(series, services.catalog.keptCover) ??
           // Opened from Browse: the listing's cover, which may be http.
-          (manga?.cover ?? manga?.coverFallback)?.toString();
+          manga?.cover?.toString();
     (json['user'] as Map<String, dynamic>)['inLibrary'] = series.inLibrary;
     // Per-series preferences, after rating and tags.
     final meta = json['meta'] as List<dynamic>;
@@ -220,15 +255,29 @@ class LocalMangaBookRepository extends MangaBookRepository {
     if (series == null) return const [];
     final services = await _services;
     final marks = await services.catalog.chapterMarks(series.id);
+    final online = await services.catalog.remoteReads(series.id);
     final saved = {for (final chapter in series.chapters) chapter.id: chapter};
     final source = await _source(services, series, fresh: fresh);
     List<LocalSourceChapter>? listed = fresh ? null : _chapters[series.id];
+    if (source != null && listed == null && !fresh) {
+      // A series opened before shows its saved list at once; the source can
+      // take seconds to list hundreds of chapters.
+      final lastListing = await services.sources.savedChapters(
+        source.extension.id,
+        source.manga,
+      );
+      if (lastListing != null) {
+        listed = _chapters[series.id] = lastListing;
+        _savedListings.add(mangaId);
+      }
+    }
     if (source != null && listed == null) {
       try {
         listed = _chapters[series.id] = await services.sources.chapters(
           source.extension.id,
           source.manga,
         );
+        _savedListings.remove(mangaId);
       } on Object {
         listed = _chapters[series.id];
       }
@@ -249,6 +298,21 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }) {
       final kept = saved[chapterId];
       final mark = marks[chapterId];
+      // A chapter both saved and read online keeps the later read, as sync does.
+      var read = online[chapterId];
+      final keptReadAt = kept?.lastReadAt;
+      if (read != null &&
+          keptReadAt != null &&
+          !read.lastReadAt.isAfter(keptReadAt)) {
+        read = null;
+      }
+      final pageCount = kept?.pages.length ?? read?.pageCount ?? 0;
+      // Without a page count a finished chapter looks part-way through a
+      // re-read; getChapter still resumes at its page.
+      final page = pageCount == 0 && (mark?.read ?? false)
+          ? 0
+          : read?.progress ?? kept?.progress ?? 0;
+      final lastReadAt = read?.lastReadAt ?? keptReadAt;
       final id = _registry.register((
         seriesId: series.id,
         chapterId: chapterId,
@@ -268,12 +332,12 @@ class LocalMangaBookRepository extends MangaBookRepository {
             'isBookmarked': mark?.bookmarked ?? kept?.bookmarked ?? false,
             'isDownloaded': kept != null,
             'isRead': mark?.read ?? false,
-            'lastPageRead': kept?.progress ?? 0,
-            'lastReadAt': '${kept?.lastReadAt?.millisecondsSinceEpoch ?? 0}',
+            'lastPageRead': page,
+            'lastReadAt': '${lastReadAt?.millisecondsSinceEpoch ?? 0}',
           },
           'mangaId': mangaId,
           'name': title,
-          'pageCount': kept?.pages.length ?? 0,
+          'pageCount': pageCount,
           'realUrl': null,
           'scanlator': null,
           'sourceOrder': rows.length + 1,
@@ -377,15 +441,19 @@ class LocalMangaBookRepository extends MangaBookRepository {
       final source = await _source(services, series);
       if (source != null) {
         extension = source.extension;
-        final listed =
-            _chapters[series.id] ??
-            (_chapters[series.id] = await services.sources.chapters(
-              source.extension.id,
-              source.manga,
-            ));
-        for (final item in listed) {
-          if (item.id == ref.chapterId) chapter = item;
-        }
+        LocalSourceChapter? find(List<LocalSourceChapter>? listed) =>
+            listed?.where((item) => item.id == ref.chapterId).firstOrNull;
+        final id = source.extension.id;
+        // The saved list first: a long one takes the site half a minute.
+        chapter =
+            find(_chapters[series.id]) ??
+            find(await services.sources.savedChapters(id, source.manga)) ??
+            find(
+              _chapters[series.id] = await services.sources.chapters(
+                id,
+                source.manga,
+              ),
+            );
       }
     }
     // The sync server first, then the extension here, as the Local reader.
@@ -515,6 +583,11 @@ class LocalMangaBookRepository extends MangaBookRepository {
                   _registry[localChapterNumber(series, chapter)]?.title ??
                   chapter,
               progress: page,
+              pageCount: _previews[localChapterNumber(series, chapter)]
+                  ?.pages
+                  .chapter
+                  .pages
+                  .length,
             );
           }
         }
@@ -522,6 +595,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
     _changed();
   }
+
+  /// Whether the source lists [chapterId], so it can be downloaded again.
+  /// False for chapters imported from Files.
+  bool canDownloadAgain(int chapterId) => _registry[chapterId]?.chapter != null;
 
   @override
   Future<void> deleteChapters(List<int> chapterIds) async {
@@ -663,3 +740,29 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
   }
 }
+
+/// See [LocalMangaBookRepository.missingExtension]; null in Server mode.
+final missingExtensionProvider = FutureProvider.autoDispose
+    .family<String?, int>((ref, mangaId) async {
+      // Asked again once an extension is installed.
+      ref.watch(localLibraryIndexProvider);
+      final repository = ref.watch(mangaBookRepositoryProvider);
+      return repository is LocalMangaBookRepository
+          ? repository.missingExtension(mangaId)
+          : null;
+    });
+
+/// A series only the sync server reads, while that server doesn't answer:
+/// its chapters wait for the server, which no extension here can stand in
+/// for. False in Server mode.
+final chaptersNeedServerProvider = FutureProvider.autoDispose.family<bool, int>(
+  (ref, mangaId) async {
+    ref.watch(serverModeProvider);
+    final mode = ref.read(serverModeProvider.notifier);
+    final repository = ref.watch(mangaBookRepositoryProvider);
+    if (repository is! LocalMangaBookRepository || !mode.wanted || !mode.away) {
+      return false;
+    }
+    return repository.readByServerOnly(mangaId);
+  },
+);

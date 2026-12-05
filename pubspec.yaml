@@ -2,7 +2,7 @@ name: kuchie
 description: An iOS manga and webtoon reader with local and Suwayomi server collections.
 
 publish_to: "none"
-version: 2.2.0+8
+version: 2.3.0+9
 
 environment:
   sdk: ">=3.9.0 <4.0.0"
@@ -109,6 +109,7 @@ flutter:
   assets:
     - assets/icons/
     - assets/kuchie/character/
+    - assets/kuchie/island/
     - assets/kuchie/splash/
     - assets/licenses/
     - assets/fonts/inter/OFL.txt

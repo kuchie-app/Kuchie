@@ -20,6 +20,7 @@ import '../../../../offline/data/offline_read_fallback.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../data/category_repository.dart';
+import '../../../data/server_library_changes.dart';
 
 part 'library_manga_list.g.dart';
 
@@ -29,6 +30,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   if (ref.watch(localLibraryActiveProvider)) {
     return (await ref.watch(localLibraryIndexProvider.future)).mangas;
   }
+  reloadOnServerLibraryChange(ref);
   final sessionCurrent = watchAuthSession(ref);
   bool current() => ref.mounted && sessionCurrent();
   if (!current()) return null;

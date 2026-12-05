@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/constants/app_sizes.dart';
 import 'package:kuchie/src/constants/enum.dart';
 import 'package:kuchie/src/features/auth/data/auth_credentials_store.dart';
 import 'package:kuchie/src/features/auth/data/custom_headers_store.dart';
@@ -37,6 +38,46 @@ void main() {
       // Clamps instead of going negative.
       expect(coverReadFraction(totalChapters: 5, unreadCount: 9), isNull);
     });
+  });
+
+  testWidgets('a narrow cover fills its column like the others', (
+    tester,
+  ) async {
+    final narrow = MemoryImage(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAECAAAAABqswrmAAAADElEQVR4nGNoYABDAAgIAgGxLR1jAAAAAElFTkSuQmCC',
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 200,
+                height: 360,
+                child: MangaCoverGridTile(
+                  coverImage: narrow,
+                  titleOverride: 'Narrow',
+                  titleBelow: true,
+                  showBadges: false,
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pumpAndSettle();
+    final card = tester.widget<Card>(find.byType(Card));
+    final inset = card.margin?.horizontal ?? kMangaCoverCardInset;
+    expect(tester.getSize(find.byType(Image)).width, 200 - inset);
   });
 
   group('custom cover', () {

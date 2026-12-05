@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/router_config.dart';
+import '../../../utils/device_name.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/data/server_connection/server_url.dart';
@@ -33,7 +34,7 @@ class SuwayomiDetailScreen extends ConsumerWidget {
     final unsynced = ref.watch(unsyncedSeriesProvider).value ?? const [];
     final address = ref.watch(serverUrlProvider);
     return SettingsListPage(
-      title: localText(context, 'Suwayomi server', 'Server Suwayomi'),
+      title: localText(context, 'Suwayomi', 'Suwayomi'),
       children: [
         SettingsGroupCard(
           children: [
@@ -61,7 +62,9 @@ class SuwayomiDetailScreen extends ConsumerWidget {
           SettingsGroupCard(
             children: [
               SettingsGroupRow(
-                icon: Icons.phone_iphone_outlined,
+                icon: kuchieOnTablet
+                    ? Icons.tablet_mac_outlined
+                    : Icons.phone_iphone_outlined,
                 title: localText(
                   context,
                   '${unsynced.length} series only on this iPhone',

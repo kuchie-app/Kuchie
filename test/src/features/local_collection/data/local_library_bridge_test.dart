@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/constants/enum.dart';
+import 'package:kuchie/src/features/library/domain/category/category_model.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_controller.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
@@ -96,6 +97,22 @@ void main() {
     // Beta has no category: the Default category holds it.
     expect(index.categories.first.mangas.totalCount, 1);
     expect(index.categories[1].mangas.totalCount, 1);
+  });
+
+  test('categories follow the dragged order and carry the hidden flag', () {
+    final arranged = buildLocalLibraryIndex(
+      series: books,
+      categoryNames: const ['Doujin', 'Manga', 'Manhwa'],
+      // 'Gone' was deleted; Doujin is newer than the saved order.
+      categoryOrder: const ['Manhwa', 'Gone', 'Manga'],
+      hiddenCategories: const {'', 'Manga'},
+    );
+    expect(arranged.categories.map((c) => (c.name, c.order, c.isHidden)), [
+      ('Default', 0, true),
+      ('Manhwa', 1, false),
+      ('Manga', 2, true),
+      ('Doujin', 3, false),
+    ]);
   });
 
   test('counts follow the chapters saved here, read marks included', () {

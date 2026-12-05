@@ -870,7 +870,9 @@ class OfflineDatabase extends _$OfflineDatabase {
   }) => (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
     OfflineChaptersCompanion(
       deviceState: Value(state),
-      failureReason: Value(state == OfflineDeviceState.error ? failureReason : null),
+      failureReason: Value(
+        state == OfflineDeviceState.error ? failureReason : null,
+      ),
       bytes: bytes == null ? const Value.absent() : Value(bytes),
       downloadedAt: downloadedAt == null
           ? const Value.absent()
@@ -1074,12 +1076,12 @@ class OfflineDatabase extends _$OfflineDatabase {
     required bool isRead,
   }) async {
     final matched =
-        await (update(offlineChapters)
-              ..where((t) => t.id.equals(chapterId) & t.isRead.equals(isRead)))
-            .write(
-              // Keep the baseline until the stored unread aggregate includes this acknowledgement.
-              const OfflineChaptersCompanion(readStateDirty: Value(false)),
-            );
+        await (update(
+          offlineChapters,
+        )..where((t) => t.id.equals(chapterId) & t.isRead.equals(isRead))).write(
+          // Keep the baseline until the stored unread aggregate includes this acknowledgement.
+          const OfflineChaptersCompanion(readStateDirty: Value(false)),
+        );
     // A concurrent local edit must re-acknowledge on a later pass.
     if (matched > 0) _ackGen[chapterId] = ++_pushGen;
   }
@@ -1210,6 +1212,24 @@ class OfflineDatabase extends _$OfflineDatabase {
 
   Future<bool> hasCatalogData() async =>
       (await (select(offlineMangas)..limit(1)).get()).isNotEmpty;
+
+  /// Chapters on or headed to this device, changes not yet sent, or pages.
+  /// Without them the catalog only copies a server's titles.
+  Future<bool> holdsReaderData() async {
+    final chapters =
+        await (select(offlineChapters)
+              ..where(
+                (t) =>
+                    t.deviceState.equalsValue(OfflineDeviceState.none).not() |
+                    t.progressDirty.equals(true) |
+                    t.bookmarkDirty.equals(true) |
+                    t.readStateDirty.equals(true),
+              )
+              ..limit(1))
+            .get();
+    if (chapters.isNotEmpty) return true;
+    return (await (select(offlinePages)..limit(1)).get()).isNotEmpty;
+  }
 
   Future<void> clearAll() => transaction(() async {
     await delete(offlinePages).go();
@@ -1488,10 +1508,12 @@ class OfflineDatabase extends _$OfflineDatabase {
     final count = offlineChapters.id.count();
     final query = selectOnly(offlineChapters)
       ..addColumns([count])
-      ..where(offlineChapters.deviceState.isIn([
-        OfflineDeviceState.downloading.name,
-        OfflineDeviceState.queued.name,
-      ]));
+      ..where(
+        offlineChapters.deviceState.isIn([
+          OfflineDeviceState.downloading.name,
+          OfflineDeviceState.queued.name,
+        ]),
+      );
     return query.map((row) => row.read(count) ?? 0).watchSingle().distinct();
   }
 

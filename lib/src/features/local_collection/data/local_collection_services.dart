@@ -64,19 +64,14 @@ typedef LocalSeriesIdentity = ({
   String mangaId,
 });
 
-LocalSeriesSource? localSeriesReference(
-  LocalSources sources,
-  LocalSeries series,
-) {
+LocalSeriesSource? localSeriesReference(LocalSeries series) {
   final identity = parseLocalSourceSeriesId(series.id);
   if (identity == null) return null;
   final reference = series.source;
-  if (reference != null &&
-      reference.sourceId == identity.sourceId &&
-      reference.mangaId == identity.mangaId) {
-    return reference;
-  }
-  return sources.legacySeriesReference(identity.sourceId, identity.mangaId);
+  return reference?.sourceId == identity.sourceId &&
+          reference?.mangaId == identity.mangaId
+      ? reference
+      : null;
 }
 
 LocalSeriesIdentity? parseLocalSourceSeriesId(String value) {

@@ -9,6 +9,7 @@ import '../desktop/desktop_top_bar.dart';
 import '../ios/apple_glass_capability.dart';
 import '../ios/apple_glass_toolbar.dart';
 import 'big_screen_navigation_bar.dart';
+import 'top_tabs.dart';
 
 /// A detail page's plain app bar with its back button.
 ///
@@ -78,12 +79,18 @@ Widget detailNavigationBar(
 /// The glass back button detail pages use, running [onPressed].
 Widget detailBackButton(VoidCallback onPressed) => Builder(
   builder: (context) {
+    // An iPad's top bar follows iPadOS: a round button with a chevron, glass
+    // when glass is on, never the Material arrow.
+    final wide = context.usesTopTabBar;
     final button = AppleGlassToolbarButton(
       id: 'back',
       symbol: 'chevron.backward',
       label: MaterialLocalizations.of(context).backButtonTooltip,
       onPressed: onPressed,
-      fallback: BackButton(onPressed: onPressed),
+      wide: wide,
+      fallback: wide
+          ? RoundBackButton(onPressed: onPressed)
+          : BackButton(onPressed: onPressed),
     );
     if (!supportsAppleGlass(context)) return button;
     // Mirrors the trailing actions' margin so both edges line up.
@@ -98,9 +105,43 @@ Widget detailBackButton(VoidCallback onPressed) => Builder(
   },
 );
 
+/// A back button shaped like the iPadOS one, for where glass is off or not
+/// there: a 44pt round button with a chevron, in a 48pt box like the glass one.
+class RoundBackButton extends StatelessWidget {
+  const RoundBackButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 48,
+    child: Center(
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        style: IconButton.styleFrom(
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+          fixedSize: const Size.square(44),
+          minimumSize: const Size.square(44),
+          padding: EdgeInsets.zero,
+          shape: const CircleBorder(),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+      ),
+    ),
+  );
+}
+
 /// Shell ModalRoute.canPop misses outer pages; consult GoRouter for back navigation.
 Widget? detailNavigationBackButton(BuildContext context) {
   const back = detailBackButton;
+  // A page pushed as a plain route (Sync, Advanced) is unknown to GoRouter,
+  // which would answer for the tab below it and show no button at all.
+  final route = ModalRoute.of(context);
+  if (route != null && route.settings is! Page && route.canPop) {
+    return back(Navigator.of(context).maybePop);
+  }
   final router = GoRouter.maybeOf(context);
   if (router == null) {
     final navigator = Navigator.of(context);
@@ -143,6 +184,19 @@ Widget? detailNavigationBackButton(BuildContext context) {
   return back(press);
 }
 
+/// Keeps a page clear of the sensor housing on a phone on its side.
+class PhonePageFrame extends StatelessWidget {
+  const PhonePageFrame({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: SafeArea(top: false, bottom: false, child: child),
+  );
+}
+
 class DetailNavigationShellScreen extends ConsumerWidget {
   const DetailNavigationShellScreen({
     super.key,
@@ -156,11 +210,17 @@ class DetailNavigationShellScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (context.windowSizeClass == WindowSizeClass.compact) return child;
+    if (context.windowSizeClass == WindowSizeClass.compact) {
+      return framed ? PhonePageFrame(child: child) : child;
+    }
 
     final shell = ref.read(navigationShellStateProvider).shell;
     final selectedIndex = shell?.currentIndex ?? 0;
     void goToBranch(int index) {
+      // Back to the tab shell first. Pages pushed as plain routes (Sync,
+      // Local settings) are not GoRouter's, so a branch change alone left them
+      // on top of the new tab, also under a GoRouter page opened from them.
+      detailNavigator(context).popUntil((route) => route.isFirst);
       if (shell != null) {
         shell.goBranch(index, initialLocation: index == selectedIndex);
         return;
@@ -186,16 +246,22 @@ class DetailNavigationShellScreen extends ConsumerWidget {
       child: SafeArea(
         child: Column(
           children: [
+            if (context.usesTopTabBar)
+              WideTopTabs(
+                selectedBranch: selectedIndex,
+                onSelected: goToBranch,
+              ),
             if (showsMergedTopBar(context)) const DesktopTopBar(),
             // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
             Expanded(
               key: const ValueKey('shellBody'),
               child: Row(
                 children: [
-                  BigScreenNavigationBar(
-                    selectedIndex: selectedIndex,
-                    onDestinationSelected: goToBranch,
-                  ),
+                  if (!context.usesTopTabBar)
+                    BigScreenNavigationBar(
+                      selectedIndex: selectedIndex,
+                      onDestinationSelected: goToBranch,
+                    ),
                   Expanded(
                     child: Scaffold(
                       body: framed ? DesktopPageFrame(child: child) : child,

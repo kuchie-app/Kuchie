@@ -79,9 +79,13 @@ extension ContextExtensions on BuildContext {
 
   double get mediaQueryShortestSide => mediaQuerySize.shortestSide;
 
-  /// Material window size class, determined by width only.
+  /// A phone on its side: wide, but with no height to spare.
+  bool get isLandscapePhone => width >= 600 && height < 500;
+
+  /// Material window size class by width. A phone on its side keeps the
+  /// phone's screens.
   WindowSizeClass get windowSizeClass {
-    if (width < 600) return WindowSizeClass.compact;
+    if (width < 600 || isLandscapePhone) return WindowSizeClass.compact;
     if (width < 840) return WindowSizeClass.medium;
     if (width < 1200) return WindowSizeClass.expanded;
     if (width < 1600) return WindowSizeClass.large;
@@ -92,6 +96,13 @@ extension ContextExtensions on BuildContext {
   bool get usesDesktopShell =>
       windowSizeClass >= WindowSizeClass.medium &&
       mediaQueryShortestSide >= 600;
+
+  /// An iPad keeps the shell's tabs at the top, as iPadOS does, rather than in
+  /// a sidebar.
+  bool get usesTopTabBar =>
+      usesDesktopShell &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   AppLocalizations get l10n => AppLocalizations.of(this)!;
 

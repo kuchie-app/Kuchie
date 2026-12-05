@@ -208,8 +208,13 @@ enum PageLayout {
     PageLayout.automatic => context.l10n.pageLayoutAutomatic,
   };
 
-  bool showsDoublePages({required bool horizontal, required bool landscape, required bool trueDualPageSpread}) =>
-      horizontal && switch (this) {
+  bool showsDoublePages({
+    required bool horizontal,
+    required bool landscape,
+    required bool trueDualPageSpread,
+  }) =>
+      horizontal &&
+      switch (this) {
         PageLayout.doublePages => true,
         PageLayout.singlePage => false,
         PageLayout.automatic => landscape || trueDualPageSpread,
@@ -252,6 +257,48 @@ enum ReaderBackgroundColor {
       Theme.of(context).colorScheme.brightness == Brightness.dark
           ? const Color(0xFF202125)
           : Colors.white,
+  };
+}
+
+/// How a page leaves the screen in the left-right paged modes.
+enum PageTurnAnimation {
+  slide,
+  curl;
+
+  String toLocale(BuildContext context) => switch (this) {
+    PageTurnAnimation.slide => context.l10n.pageAnimationSlide,
+    PageTurnAnimation.curl => context.l10n.pageAnimationCurl,
+  };
+}
+
+/// When a swipe from the left edge closes the reader.
+enum ReaderSwipeBack {
+  always,
+  exceptHorizontal,
+  never;
+
+  String toLocale(BuildContext context) => switch (this) {
+    ReaderSwipeBack.always => context.l10n.swipeBackAlways,
+    ReaderSwipeBack.exceptHorizontal => context.l10n.swipeBackExceptHorizontal,
+    ReaderSwipeBack.never => context.l10n.swipeBackNever,
+  };
+
+  bool allows({required bool horizontal}) => switch (this) {
+    ReaderSwipeBack.always => true,
+    ReaderSwipeBack.exceptHorizontal => !horizontal,
+    ReaderSwipeBack.never => false,
+  };
+}
+
+enum ReaderToolbarStyle {
+  classic,
+  compact,
+  custom;
+
+  String toLocale(BuildContext context) => switch (this) {
+    ReaderToolbarStyle.classic => context.l10n.readerToolbarClassic,
+    ReaderToolbarStyle.compact => context.l10n.readerToolbarCompact,
+    ReaderToolbarStyle.custom => context.l10n.readerToolbarCustom,
   };
 }
 
@@ -558,7 +605,10 @@ enum MangaStatus {
   ongoing("ONGOING", FluentIcons.clock_24_regular),
   completed("COMPLETED", FluentIcons.checkmark_starburst_24_regular),
   licensed("LICENSED", FluentIcons.shield_24_regular),
-  publishingFinished("PUBLISHING_FINISHED", FluentIcons.arrow_upload_24_regular),
+  publishingFinished(
+    "PUBLISHING_FINISHED",
+    FluentIcons.arrow_upload_24_regular,
+  ),
   cancelled("CANCELLED", FluentIcons.dismiss_circle_24_regular),
   onHiatus("ON_HIATUS", FluentIcons.pause_circle_24_regular);
 

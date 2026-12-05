@@ -41,5 +41,20 @@ void main() {
       final positions = [_p(0, -0.5, 0.2), _p(1, 0.2, 0.6), _p(2, 0.6, 0.9)];
       expect(_select(positions, 3), 2);
     });
+
+    test('suggestions after the end card do not delay the last page', () {
+      // Two viewports of suggestions follow the last page in the same item.
+      final positions = [_p(1, -1.2, 0.3), _p(2, 0.3, 2.9)];
+      int? select(double afterEnd) =>
+          InfinityContinuousUtils.selectCurrentIndex(
+            [_p(0, -2, -1.2), _p(1, -1.2, 0.8), _p(2, 0.8, 2.9)],
+            3,
+            minVisibleAreaThreshold: 0.05,
+            afterEnd: afterEnd,
+          );
+      expect(select(0), 1);
+      expect(select(2), 2);
+      expect(_select(positions, 3), 2);
+    });
   });
 }

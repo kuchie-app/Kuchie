@@ -38,9 +38,13 @@ class SettingsGroupRow extends StatelessWidget {
 }
 
 class SettingsGroupCard extends StatelessWidget {
-  const SettingsGroupCard({super.key, required this.children});
+  const SettingsGroupCard({super.key, required this.children, this.inset});
 
   final List<Widget> children;
+
+  /// Room at each side. Null is a settings page's own; a page that already has
+  /// side margins passes 0.
+  final double? inset;
 
   @override
   Widget build(BuildContext context) {
@@ -50,8 +54,12 @@ class SettingsGroupCard extends StatelessWidget {
       rows.add(children[i]);
     }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12)
-          .onDesktopPageLine(context),
+      padding: switch (inset) {
+        final inset? => EdgeInsets.symmetric(horizontal: inset),
+        null => const EdgeInsets.symmetric(
+          horizontal: 12,
+        ).onDesktopPageLine(context),
+      },
       child: Card(
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,

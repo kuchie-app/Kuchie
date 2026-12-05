@@ -4,10 +4,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
+import '../../../features/local_collection/data/local_library_bridge.dart';
+import '../../../features/sync/controller/sync_controller.dart';
+import '../../../features/sync/domain/sync_status.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
 
 part 'manga_cover_providers.g.dart';
@@ -104,9 +108,9 @@ typedef BadgePlacement = ({LibraryBadge badge, BadgeSide side});
 @riverpod
 List<BadgePlacement> libraryBadgeLayout(Ref ref) {
   final savedOrder = ref.watch(badgeOrderProvider) ?? const <String>[];
-  final rightIds = (ref.watch(badgeRightSideProvider) ??
-          DBKeys.badgeRightSide.initial)
-      .toSet();
+  final rightIds =
+      (ref.watch(badgeRightSideProvider) ?? DBKeys.badgeRightSide.initial)
+          .toSet();
 
   final ordered = <LibraryBadge>[
     for (final id in savedOrder) ?LibraryBadge.fromId(id),
@@ -123,3 +127,12 @@ List<BadgePlacement> libraryBadgeLayout(Ref ref) {
       ),
   ];
 }
+
+/// Whether "on this device" says anything: only when chapters can also live
+/// somewhere else, on a connected or synced server. A Local library without
+/// sync keeps everything here, so the badge would mark every saved title.
+final onDeviceBadgeMeaningfulProvider = Provider<bool>(
+  (ref) =>
+      !ref.watch(localLibraryActiveProvider) ||
+      ref.watch(syncControllerProvider.select((o) => o.status is! SyncOff)),
+);

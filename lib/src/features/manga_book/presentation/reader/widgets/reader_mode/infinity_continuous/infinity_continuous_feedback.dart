@@ -24,6 +24,8 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
     required this.chapterName,
     required this.isChapterStart,
     this.nextChapterName,
+    this.chapterGroup,
+    this.nextChapterGroup,
     this.alwaysShow = true,
     this.gapCount = 0,
     this.note,
@@ -36,6 +38,11 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
 
   /// The chapter after [chapterName], once it is known.
   final String? nextChapterName;
+
+  /// The scanlator groups of [chapterName] and [nextChapterName]. They show
+  /// only when they differ, so two releases of one chapter can be told apart.
+  final String? chapterGroup;
+  final String? nextChapterGroup;
   final int gapCount;
   final String? note;
 
@@ -55,6 +62,14 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
     final foreground = readerCanvasForeground(readerBackground);
     final secondary = foreground.withValues(alpha: 0.6);
     final current = isChapterStart ? chapterName : nextChapterName;
+    String? group(String? name) =>
+        name == null || name.trim().isEmpty ? null : name.trim();
+    final showGroups =
+        !isChapterStart &&
+        current != null &&
+        group(chapterGroup) != group(nextChapterGroup);
+    final finishedGroup = showGroups ? group(chapterGroup) : null;
+    final currentGroup = showGroups ? group(nextChapterGroup) : null;
     final loading = loadingNext
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -82,7 +97,7 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Text(
-          current ?? chapterName,
+          [current ?? chapterName, ?currentGroup].join(' · '),
           textAlign: TextAlign.center,
           style: context.textTheme.bodySmall?.copyWith(color: secondary),
           overflow: TextOverflow.ellipsis,
@@ -96,12 +111,14 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
       color: foreground,
       fontWeight: FontWeight.w600,
     );
-    Widget line(String label, String name) => Column(
+    Widget line(String label, String name, String? group) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(label, textAlign: TextAlign.center, style: labelStyle),
         const Gap(2),
         Text(name, textAlign: TextAlign.center, style: nameStyle),
+        if (group != null)
+          Text(group, textAlign: TextAlign.center, style: labelStyle),
       ],
     );
     return Center(
@@ -116,10 +133,18 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (!isChapterStart)
-                  line(context.l10n.readerChapterFinished, chapterName),
+                  line(
+                    context.l10n.readerChapterFinished,
+                    chapterName,
+                    finishedGroup,
+                  ),
                 if (current case final current?) ...[
                   if (!isChapterStart) const Gap(12),
-                  line(context.l10n.readerChapterCurrent, current),
+                  line(
+                    context.l10n.readerChapterCurrent,
+                    current,
+                    currentGroup,
+                  ),
                 ],
                 if (loading != null) ...[const Gap(16), loading],
                 if (note case final note?) ...[
@@ -150,6 +175,8 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
   static ({
     String chapterName,
     String? nextChapterName,
+    String? chapterGroup,
+    String? nextChapterGroup,
     bool isChapterStart,
     int gapCount,
   })?
@@ -167,6 +194,8 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
         return (
           chapterName: chapterData.chapter.name,
           nextChapterName: loadedChapters[i + 1].chapter.name,
+          chapterGroup: chapterData.chapter.scanlator,
+          nextChapterGroup: loadedChapters[i + 1].chapter.scanlator,
           isChapterStart: false,
           gapCount: chapterGap(
             higher: loadedChapters[i + 1].chapter.chapterNumber,

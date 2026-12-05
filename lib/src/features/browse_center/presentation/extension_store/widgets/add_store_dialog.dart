@@ -17,6 +17,17 @@ import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../data/extension_store_repository/extension_store_repository.dart';
+import '../../extension/controller/extension_controller.dart';
+
+/// Whether [text] is a whole http(s) address with a host and no spaces.
+@visibleForTesting
+bool isWebAddress(String text) {
+  if (text.contains(RegExp(r'\s'))) return false;
+  final uri = Uri.tryParse(text);
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
+}
 
 /// Duplicate URLs use exact string equality, as required by the server.
 class AddStoreDialog extends HookConsumerWidget {
@@ -40,6 +51,11 @@ class AddStoreDialog extends HookConsumerWidget {
         canManage && trimmed.isNotEmpty && !isDuplicate && !submitting.value;
 
     Future<void> submit() async {
+      // A store index is a web address; say so instead of a FormatException.
+      if (!isWebAddress(trimmed)) {
+        serverError.value = context.l10n.syncYomiHostInvalid;
+        return;
+      }
       submitting.value = true;
       serverError.value = null;
       try {
@@ -47,6 +63,7 @@ class AddStoreDialog extends HookConsumerWidget {
         if (context.mounted) {
           // ignore: unused_result
           unawaited(ref.refresh(extensionStoreListProvider.future));
+          ref.invalidate(extensionProvider);
           Navigator.pop(context);
         }
       } catch (e) {
@@ -68,6 +85,9 @@ class AddStoreDialog extends HookConsumerWidget {
         controller: controller,
         autofocus: true,
         keyboardType: TextInputType.url,
+        // iOS autocorrect splits words like githubusercontent with spaces.
+        autocorrect: false,
+        enableSuggestions: false,
         maxLines: 1,
         onChanged: (value) {
           url.value = value;

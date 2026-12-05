@@ -113,7 +113,17 @@ void main() {
 
   tearDown(() async {
     client.close();
-    await root.delete(recursive: true);
+    // Chapter lists are saved for the next visit without holding up the
+    // listing; one may still be landing in the folder.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await root.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt == 10) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
   });
 
   test('updates use saved locators and isolate a failed title', () async {
@@ -197,6 +207,44 @@ void main() {
       expect(await check(), isEmpty);
     },
   );
+
+  test('clear removes every extension and store', () async {
+    final index = await sources.addRepository(Uri.parse('$host/index.json'));
+    await sources.install(index.packages.single);
+    await sources.clear();
+    expect(await sources.extensions(), isEmpty);
+    expect(await sources.repositories(), isEmpty);
+    // A fresh start installs again.
+    final again = await sources.addRepository(Uri.parse('$host/index.json'));
+    await sources.install(again.packages.single);
+    expect(await sources.extensions(), hasLength(1));
+  });
+
+  test('a skipped title makes no request in an update check', () async {
+    final index = await sources.addRepository(Uri.parse('$host/index.json'));
+    final source = await sources.install(index.packages.single);
+    final manga = (await sources.browse(source.id)).first;
+    final books = [
+      LocalSeries(
+        id: localSourceSeriesId(source, manga.id),
+        title: manga.title,
+        chapters: const [],
+        source: sources.seriesReference(manga),
+      ),
+    ];
+    requests.clear();
+    final result = await loadLocalUpdates(
+      sources,
+      books,
+      skip: (_) async => true,
+    );
+    expect(result.items, isEmpty);
+    expect(result.failed, 0);
+    expect(
+      requests.map((request) => request.url.path),
+      isNot(contains('/chapters.json')),
+    );
+  });
 
   test(
     'installs a Keiyoushi APK, reopens its sources, and preserves page headers',
@@ -332,6 +380,32 @@ void main() {
       expect(requests.every((request) => request.method == 'GET'), isTrue);
     },
   );
+
+  test('keeps the last chapter list for the next visit', () async {
+    final repo = await sources.addRepository(index);
+    await sources.install(repo.packages.single);
+    final manga = (await sources.browse('qa.sample', query: 'lantern')).single;
+    expect(await sources.savedChapters('qa.sample', manga), isNull);
+    final listed = await sources.chapters('qa.sample', manga);
+    // Saved in the background; a fresh instance stands for an app restart.
+    final restored = LocalSources(root, client: client);
+    List<LocalSourceChapter>? saved;
+    for (var i = 0; i < 50 && saved == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      saved = await restored.savedChapters('qa.sample', manga);
+    }
+    expect(saved?.map((c) => c.id), listed.map((c) => c.id));
+    expect(saved?.single.title, 'Chapter 1');
+    // The saved chapter opens like the listed one.
+    final before = requests.length;
+    expect(await restored.pages('qa.sample', saved!.single), [
+      Uri.parse('$host/1.png'),
+      Uri.parse('$host/2.png'),
+    ]);
+    expect(requests.length, greaterThan(before));
+    await restored.clearCache();
+    expect(await restored.savedChapters('qa.sample', manga), isNull);
+  });
 
   test(
     'update preserves enablement and bad downloads preserve the old package',
@@ -937,325 +1011,83 @@ void main() {
     },
   );
 
-  test(
-    'upgrades the previously saved Keiyoushi store and lists runtime packages',
-    () async {
-      const canonical =
-          'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json';
-      final path = File('${root.path}/sources/sources.json');
-      await path.parent.create(recursive: true);
-      await path.writeAsString(
-        jsonEncode({
-          'repositories': {
-            canonical: {
-              'format': 'kuchie.keiyoushi.v1',
-              'shinigami': {'version': '1.6.85'},
+  test('an extension Kuchie read itself is offered as a normal one', () async {
+    const package = 'eu.kanade.tachiyomi.extension.en.example';
+    const canonical =
+        'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json';
+    final key = ApkTestSigner(1).fingerprint;
+    // As Kuchie 2.1 saved the store and the extension.
+    final state = File('${root.path}/sources/sources.json');
+    await state.parent.create(recursive: true);
+    await state.writeAsString(
+      jsonEncode({
+        'repositories': {
+          canonical: {
+            'format': 'kuchie.mihon-store.v1',
+            'name': 'Keiyoushi',
+            'signingKey': key,
+            'extensions': [
+              {
+                'id': package,
+                'name': 'Example',
+                'version': '1.6.5',
+                'language': 'en',
+                'apk': null,
+              },
+            ],
+          },
+        },
+        'extensions': {
+          package: {
+            'enabled': true,
+            'repository': canonical,
+            'manifest': {
+              'format': 'kuchie.native-example.v1',
+              'id': package,
+              'name': 'Example',
+              'version': '1.6.5',
             },
           },
-          'extensions': {},
-        }),
-      );
-      const package = 'eu.kanade.tachiyomi.extension.en.example';
-      const validApk =
-          'https://github.com/keiyoushi/extensions/releases/download/example/tachiyomi-en.example-v1.6.5.apk';
-      Map<String, Object> entry(String packageName, String apk) => {
-        'name': 'Example',
-        'packageName': packageName,
-        'extensionLib': '1.6',
-        'versionName': '1.6.5',
-        'contentWarning': 'CONTENT_WARNING_NSFW',
-        'resources': {'apkUrl': apk},
-        'sources': [
-          {'id': '12345', 'name': 'Example', 'language': 'en'},
-        ],
-      };
-      server['/keiyoushi/extensions/repo/index.json'] = jsonEncode({
-        'name': 'Keiyoushi',
-        'signingKey': ApkTestSigner(1).fingerprint,
-        'extensionList': {
-          'extensions': [
-            entry(package, validApk),
-            // APKs may live on any host, but never behind plain HTTP.
-            entry(
-              'eu.kanade.tachiyomi.extension.en.invalid',
-              'http://other.example/example.apk',
-            ),
-          ],
         },
-      });
+      }),
+    );
+    expect(await sources.extensions(), isEmpty);
+    expect((await sources.repositories()).single.packages, isEmpty);
 
-      online = false;
-      expect(
-        (await sources.repositories()).single.packages.single.name,
-        'Shinigami',
-      );
-
-      online = true;
-      final connected = LocalSources(root, client: client);
-      final repo = (await connected.repositories()).single;
-      expect(repo.packages.map((item) => item.id), [package]);
-      expect(repo.packages.single.url, Uri.parse(validApk));
-      expect(await connected.extensions(), isEmpty);
-      online = false;
-      expect(
-        (await LocalSources(
-          root,
-          client: client,
-        ).repositories()).single.packages.single.id,
-        package,
-      );
-    },
-  );
-
-  test(
-    'installs Shinigami from an official store alias and reads local pages',
-    () async {
-      const extensionId = 'eu.kanade.tachiyomi.extension.id.shinigami';
-      const canonical =
-          'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json';
-      final storeLink = Uri(
+    const apk = 'https://github.com/keiyoushi/extensions/example.apk';
+    server['/keiyoushi/extensions/repo/index.json'] = jsonEncode({
+      'name': 'Keiyoushi',
+      'signingKey': key,
+      'extensionList': {
+        'extensions': [
+          {
+            'name': 'Example',
+            'packageName': package,
+            'extensionLib': '1.6',
+            'versionName': '1.6.5',
+            'resources': {'apkUrl': apk},
+            'sources': [
+              {'id': '12345', 'name': 'Example', 'language': 'en'},
+            ],
+          },
+        ],
+      },
+    });
+    // Any of the store's official addresses means the same store.
+    final refreshed = await sources.refreshRepository(
+      Uri(
         scheme: 'mihon',
         host: 'extension-store',
         queryParameters: {
           'url': 'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
         },
-      );
-      server['/keiyoushi/extensions/repo/index.json'] = jsonEncode({
-        'name': 'Keiyoushi',
-        'signingKey': ApkTestSigner(1).fingerprint,
-        'extensionList': {
-          'extensions': [
-            {
-              'packageName': extensionId,
-              'extensionLib': '1.6',
-              'versionName': '1.6.85',
-              'sources': [
-                {'id': '3411809758861089969'},
-              ],
-            },
-            {
-              'packageName': 'eu.kanade.tachiyomi.extension.en.example',
-              'extensionLib': '1.6',
-            },
-          ],
-        },
-      });
-      server['/v1/manga/list'] = jsonEncode({
-        'retcode': 0,
-        'meta': {'page': 1, 'total_page': 2},
-        'data': [
-          {
-            'manga_id': 'villain',
-            'title': 'The Villain Wants to Live',
-            'description': 'QA synopsis',
-            'cover_portrait_url': 'https://assets.shngm.id/thumbnail/cover.jpg',
-          },
-        ],
-      });
-      server['/v1/chapter/villain/list'] = jsonEncode({
-        'retcode': 0,
-        'data': [
-          {
-            'chapter_id': 'chapter-1',
-            'chapter_number': 1.0,
-            'chapter_title': '',
-            'release_date': '2026-11-13T14:44:05Z',
-          },
-        ],
-      });
-      server['/v1/chapter/detail/chapter-1'] = jsonEncode({
-        'retcode': 0,
-        'data': {
-          'base_url': 'https://assets.shngm.id',
-          'chapter': {
-            'path': '/chapter/villain/one/',
-            'data': ['1.jpg', '2.jpg'],
-          },
-        },
-      });
-
-      final repo = await sources.addRepository(storeLink);
-      expect(repo.url.toString(), canonical);
-      expect(repo.hasNativeAdapters, isTrue);
-      expect(repo.packages.single.id, extensionId);
-      expect(await sources.extensions(), isEmpty);
-      expect(requests.single.url, repo.url);
-      await sources.install(repo.packages.single);
-      expect(
-        requests,
-        hasLength(1),
-        reason: 'Installing must not fetch the APK',
-      );
-
-      final reopened = LocalSources(root, client: client);
-      final source = (await reopened.extensions()).single;
-      expect(source.supportsLatest, isTrue);
-      expect(source.chaptersNewestFirst, isTrue);
-      expect(source.enabled, isTrue);
-      expect(source.homepage.toString(), 'https://11.shinigami.asia');
-      expect(source.icon, isNotNull);
-      expect(
-        (await reopened.repositories()).single.packages.single.id,
-        extensionId,
-      );
-
-      final cacheStates = <bool>[];
-      final first = await reopened.browsePage(
-        source.id,
-        latest: true,
-        onFreshness: cacheStates.add,
-      );
-      expect(first.hasMore, isTrue);
-      expect(requests.last.url.queryParameters['sort'], 'latest');
-      expect(
-        first.items.single.cover.toString(),
-        'https://assets.shngm.id/thumbnail/cover.jpg',
-      );
-      responseStatuses['/v1/manga/list'] = 403;
-      final cached = await reopened.browsePage(
-        source.id,
-        latest: true,
-        onFreshness: cacheStates.add,
-      );
-      expect(cached.items.single.id, first.items.single.id);
-      expect(cacheStates, [false, true]);
-      await expectLater(
-        reopened.browsePage(source.id, latest: true, page: 3),
-        throwsA(
-          isA<HttpException>().having((e) => e.message, 'status', 'HTTP 403'),
-        ),
-      );
-      responseStatuses['/v1/manga/list'] = 404;
-      await expectLater(
-        reopened.browsePage(source.id, latest: true),
-        throwsA(isA<HttpException>()),
-      );
-      responseStatuses.remove('/v1/manga/list');
-      server['/v1/manga/list'] = jsonEncode({
-        'retcode': 0,
-        'meta': {'page': 2, 'total_page': 2},
-        'data': [
-          {
-            'manga_id': 'villain',
-            'title': 'The Villain Wants to Live',
-            'cover_portrait_url': '',
-            'cover_image_url': 'https://assets.shngm.id/thumbnail/banner.jpg',
-            'description': 'QA synopsis',
-          },
-          {
-            'manga_id': 'other-villain',
-            'title': 'Another villain',
-            'cover_portrait_url':
-                'https://assets.shngm.id/thumbnail/poster.jpg',
-            'cover_image_url': 'https://assets.shngm.id/thumbnail/other.jpg',
-          },
-          {
-            'manga_id': 'bad-cover',
-            'title': 'Untrusted cover',
-            'cover_portrait_url': 'https://untrusted.example/poster.jpg',
-            'cover_image_url': 'https://assets.shngm.id/thumbnail/safe.jpg',
-          },
-        ],
-      });
-      final search = await reopened.browsePage(
-        source.id,
-        query: 'The Villain',
-        page: 2,
-      );
-      expect(requests.last.url.queryParameters['q'], 'The Villain');
-      expect(requests.last.url.host, 'api.shinigami.io');
-      expect(requests.last.url.queryParameters['offset'], '30');
-      expect(requests.last.url.queryParameters['limit'], '30');
-      final manga = search.items.first;
-      expect(manga.title, 'The Villain Wants to Live');
-      expect(manga.description, 'QA synopsis');
-      expect(
-        manga.cover.toString(),
-        'https://assets.shngm.id/thumbnail/banner.jpg',
-      );
-      expect(manga.coverFallback, isNull);
-      expect(
-        search.items[1].cover.toString(),
-        'https://assets.shngm.id/thumbnail/poster.jpg',
-      );
-      expect(
-        search.items[1].coverFallback.toString(),
-        'https://assets.shngm.id/thumbnail/other.jpg',
-      );
-      expect(
-        search.items[2].cover.toString(),
-        'https://assets.shngm.id/thumbnail/safe.jpg',
-      );
-      server['/v1/manga/detail/villain'] = jsonEncode({
-        'retcode': 0,
-        'data': {
-          'title': 'The Villain Wants to Live',
-          'status': 3,
-          'description': 'More about this title',
-          'alternative_title': 'Alternate title',
-          'taxonomy': {
-            'Author': [
-              {'name': 'Writer'},
-            ],
-            'Artist': [
-              {'name': 'Artist'},
-            ],
-            'Genre': [
-              {'name': 'Action'},
-            ],
-            'Format': [
-              {'name': 'Manhwa'},
-            ],
-          },
-        },
-      });
-      final details = await reopened.mangaDetails(source.id, manga);
-      expect(details.author, 'Writer');
-      expect(details.artist, 'Artist');
-      expect(details.status, 6);
-      expect(details.genres, ['Action', 'Manhwa']);
-      expect(details.cover, manga.cover);
-      expect(details.description, 'More about this title');
-      expect(details.alternativeTitle, 'Alternate title');
-      expect(
-        details.webUrl.toString(),
-        'https://11.shinigami.asia/series/villain',
-      );
-      final chapter = (await reopened.chapters(source.id, manga)).single;
-      expect(chapter.title, 'Chapter 1');
-      expect(chapter.number, 1.0);
-      expect(chapter.uploadDate, DateTime.utc(2026, 11, 13, 14, 44, 5));
-      expect(await reopened.pages(source.id, chapter), [
-        Uri.parse('https://assets.shngm.id/chapter/villain/one/1.jpg'),
-        Uri.parse('https://assets.shngm.id/chapter/villain/one/2.jpg'),
-      ]);
-      responseStatuses['/v1/chapter/detail/chapter-1'] = 503;
-      expect(await reopened.pages(source.id, chapter), hasLength(2));
-      responseStatuses.remove('/v1/chapter/detail/chapter-1');
-
-      server['/v1/chapter/detail/chapter-1'] =
-          server['/v1/chapter/detail/chapter-1']!.replaceFirst(
-            'assets.shngm.id',
-            'untrusted.example',
-          );
-      await expectLater(
-        reopened.pages(source.id, chapter),
-        throwsFormatException,
-      );
-      await reopened.setEnabled(source.id, false);
-      await expectLater(reopened.browse(source.id), throwsStateError);
-      final refreshed = await reopened.refreshRepository(
-        Uri.parse(
-          'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json',
-        ),
-      );
-      expect(refreshed.url, repo.url);
-      expect(await reopened.repositories(), hasLength(1));
-      await reopened.removeRepository(storeLink);
-      expect(await reopened.repositories(), isEmpty);
-      expect((await reopened.extensions()).single.id, source.id);
-    },
-  );
+      ),
+    );
+    expect('${refreshed.url}', canonical);
+    expect(refreshed.packages.single.url, Uri.parse(apk));
+    expect(refreshed.packages.single.sourceIds, {'12345'});
+    expect(await sources.repositories(), hasLength(1));
+  });
 }
 
 /// Encodes a Mihon v2 `NetworkExtensionStore` the way protobuf does.

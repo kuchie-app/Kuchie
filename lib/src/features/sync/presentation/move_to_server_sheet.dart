@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/misc/toast/toast.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../controller/move_to_server.dart';
 import '../data/sync_state_store.dart';
@@ -33,22 +34,18 @@ Future<bool> showMoveToServerSheet(
   final plan = await mover.plan(seriesId: seriesId, chapterIds: chapterIds);
   if (!context.mounted) return false;
   if (plan.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          plan.excluded > 0
-              ? localText(
-                  context,
-                  "These chapters can't go to the server: their series come from imports or a Kuchie repo.",
-                  'Chapter ini tidak bisa dipindah ke server: series-nya dari impor atau repo Kuchie.',
-                )
-              : localText(
-                  context,
-                  'Nothing saved here to move.',
-                  'Tidak ada unduhan di iPhone untuk dipindah.',
-                ),
-        ),
-      ),
+    showAppNotice(
+      plan.excluded > 0
+          ? localText(
+              context,
+              "These chapters can't go to the server: their series come from imports or a Kuchie repo.",
+              'Chapter ini tidak bisa dipindah ke server: series-nya dari impor atau repo Kuchie.',
+            )
+          : localText(
+              context,
+              'Nothing saved here to move.',
+              'Tidak ada unduhan di iPhone untuk dipindah.',
+            ),
     );
     return false;
   }
@@ -59,15 +56,11 @@ Future<bool> showMoveToServerSheet(
   );
   if (keepLocal == null || !context.mounted) return false;
   unawaited(mover.start(plan, keepLocal: keepLocal));
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        localText(
-          context,
-          'Moving to the server. Copies here go only once the server has them.',
-          'Memindahkan ke server. Salinan di iPhone baru dihapus setelah server memilikinya.',
-        ),
-      ),
+  showAppNotice(
+    localText(
+      context,
+      'Moving to the server. Copies here go only once the server has them.',
+      'Memindahkan ke server. Salinan di iPhone baru dihapus setelah server memilikinya.',
     ),
   );
   return true;

@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../constants/reader_keyboard_shortcuts.dart';
+import '../../../../../routes/reader_swipe_back_route.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
@@ -276,9 +277,6 @@ class ReaderWrapper extends HookConsumerWidget {
     final bool volumeTap = ref.watch(volumeTapProvider).ifNull();
     final bool volumeTapInvert = ref.watch(volumeTapInvertProvider).ifNull();
 
-    final double localMangaReaderPadding =
-        ref.watch(readerPaddingKeyProvider) ?? DBKeys.readerPadding.initial;
-
     final bool readerSwipeChapterToggle =
         ref.watch(swipeChapterToggleProvider) ?? DBKeys.swipeToggle.initial;
 
@@ -291,8 +289,20 @@ class ReaderWrapper extends HookConsumerWidget {
       sessionVisibility ?? ref.read(readerInitialOverlayProvider).ifNull(),
     );
     final utilsBarExpanded = useState(false);
-    // Padding, tap zones and tap inversion are app-wide, not per series.
-    final mangaReaderPadding = useState(localMangaReaderPadding);
+
+    // The edge closes the reader only where the reader's settings allow it.
+    final swipeBack =
+        (ref.watch(readerSwipeBackKeyProvider) ??
+                DBKeys.readerSwipeBack.initial)
+            .allows(horizontal: scrollDirection == Axis.horizontal);
+    final route = ModalRoute.of(context);
+    useEffect(() {
+      if (route is! ReaderSwipeBackRoute) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) route.swipeEnabled.value = swipeBack;
+      });
+      return null;
+    }, [route, swipeBack]);
 
     // The reading mode is app-wide: Default follows Settings.
     const mangaReaderMode = ReaderMode.defaultReader;
@@ -767,6 +777,7 @@ class ReaderWrapper extends HookConsumerWidget {
                   child: Focus(
                     focusNode: readerFocusNode,
                     child: ReaderEdgeSwipeBack(
+                      enabled: swipeBack,
                       child: RepaintBoundary(
                         child: ReaderView(
                           onNextChapterCommand: () => pushNextChapter(),
@@ -786,7 +797,6 @@ class ReaderWrapper extends HookConsumerWidget {
                           scrollDirection: scrollDirection,
                           mangaId: manga.id,
                           readerScanlatorGroup: readerScanlatorGroup ?? '',
-                          mangaReaderPadding: mangaReaderPadding.value,
                           onNext: onAdvanceNext,
                           onPrevious: onAdvancePrevious,
                           onNextBoundary: tryNextChapter,
@@ -863,7 +873,6 @@ class ReaderWrapper extends HookConsumerWidget {
                     ref: ref,
                     mangaId: manga.id,
                     visibility: visibility,
-                    readerPadding: mangaReaderPadding,
                   );
                   // The reader may have been closed while the sheet was open —
                   // the focus node is disposed by then, so guard before using it.
@@ -1137,7 +1146,6 @@ class ReaderView extends HookConsumerWidget {
     required this.scrollDirection,
     required this.mangaId,
     required this.readerScanlatorGroup,
-    required this.mangaReaderPadding,
     required this.onNext,
     required this.onPrevious,
     required this.prevNextChapterPair,
@@ -1167,7 +1175,6 @@ class ReaderView extends HookConsumerWidget {
   final Axis scrollDirection;
   final int mangaId;
   final String readerScanlatorGroup;
-  final double mangaReaderPadding;
   final VoidCallback onNext;
   final VoidCallback onPrevious;
   final bool Function() onNextBoundary;
@@ -1195,15 +1202,21 @@ class ReaderView extends HookConsumerWidget {
     final readWithLongTap =
         ref.watch(readWithLongTapProvider) ?? DBKeys.readWithLongTap.initial;
 
+    // Paged modes pad each page themselves, so their tap zones keep reaching
+    // the edges; a strip is padded across its scroll direction.
+    final double stripPadding = childHandlesGestures
+        ? 0
+        : ref.watch(
+                readerSidePaddingProvider(
+                  longStrip: true,
+                  landscape: context.isLandscape,
+                ),
+              ) ??
+              DBKeys.readerPadding.initial;
     Widget content = Padding(
-      padding: EdgeInsets.symmetric(
-        vertical:
-            context.height *
-            (scrollDirection != Axis.vertical ? mangaReaderPadding : 0),
-        horizontal:
-            context.width *
-            (scrollDirection == Axis.vertical ? mangaReaderPadding : 0),
-      ),
+      padding: scrollDirection == Axis.vertical
+          ? EdgeInsets.symmetric(horizontal: context.width * stripPadding)
+          : EdgeInsets.symmetric(vertical: context.height * stripPadding),
       child: child,
     );
 
@@ -1288,12 +1301,18 @@ class ReaderView extends HookConsumerWidget {
         child: content,
       );
     } else {
+      final holdToScroll = ref.watch(holdToScrollProvider).ifNull();
+      void setHold(bool on) =>
+          ref.read(readerHoldScrollingProvider.notifier).state = on;
       content = DirectionalSwipeGestureHandler(
+        onLongPressEnd: holdToScroll ? () => setHold(false) : null,
         onNextChapterCommand: onNextChapterCommand,
         onPreviousChapterCommand: onPreviousChapterCommand,
         readerScanlatorGroup: readerScanlatorGroup,
         onTap: toggleVisibility,
-        onLongPressStart: readWithLongTap
+        onLongPressStart: holdToScroll
+            ? (_) => setHold(true)
+            : readWithLongTap
             ? (details) => handleLongPressStart(details.localPosition)
             : null,
         scrollDirection: scrollDirection,

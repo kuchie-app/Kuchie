@@ -23,6 +23,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/theme/brand.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -144,8 +145,9 @@ Future<void> _pumpPhone(
   Map<String, Object> prefs = const {},
   _RecordingBook? book,
   bool glass = false,
+  Size size = const Size(412, 915),
 }) async {
-  tester.view.physicalSize = const Size(412, 915);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -247,4 +249,71 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a phone on its side shows the chapters beside the series', (
+    tester,
+  ) async {
+    await _pumpPhone(
+      tester,
+      size: const Size(874, 402),
+      prefs: {'floatingStartButton': true},
+    );
+    final chapter = tester.getTopLeft(find.text('Chapter 1'));
+    expect(chapter.dx, greaterThan(437));
+    expect(chapter.dy, lessThan(402));
+    expect(tester.getTopLeft(find.text('An author')).dx, lessThan(437));
+    // It would cover the chapters, so it stays in the page.
+    expect(find.byType(BrandFab), findsNothing);
+    expect(find.textContaining('Chapter 2'), findsNWidgets(2));
+
+    // The series stays put while the chapters scroll.
+    final author = tester.getTopLeft(find.text('An author'));
+    await tester.drag(find.text('Chapter 1'), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('An author')), author);
+    expect(
+      tester.getTopLeft(find.text('Chapter 3')).dy,
+      lessThan(chapter.dy + 150),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('turning the phone in the reader leaves the series page whole', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform_views,
+      (_) async => null,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+    await _pumpPhone(tester, glass: true, size: const Size(402, 874));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator).last);
+    navigator.push(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF000000)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    tester.view
+      ..physicalSize = const Size(874, 402) * tester.view.devicePixelRatio
+      ..padding = FakeViewPadding(
+        left: 62 * tester.view.devicePixelRatio,
+        right: 62 * tester.view.devicePixelRatio,
+      );
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('Chapter 1')).dx, greaterThan(437));
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

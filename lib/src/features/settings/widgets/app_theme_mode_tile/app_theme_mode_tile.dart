@@ -33,12 +33,15 @@ extension ThemeModeExtension on ThemeMode {
 }
 
 class AppThemeModeTile extends ConsumerWidget {
-  const AppThemeModeTile({super.key});
+  const AppThemeModeTile({super.key, this.icon});
+
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(appThemeModeProvider);
     return ListTile(
+      leading: icon == null ? null : Icon(icon),
       subtitle: themeMode != null ? Text(themeMode.toLocale(context)) : null,
       title: Text(context.l10n.appTheme),
       onTap: () => showDialog(

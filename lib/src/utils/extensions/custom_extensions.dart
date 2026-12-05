@@ -22,6 +22,7 @@ import '../../widgets/kuchie_character_motion.dart';
 import '../../widgets/server_unauthorized_view.dart';
 import '../../widgets/server_unreachable_view.dart';
 import '../callbacks.dart';
+import '../date_format/app_date_format.dart';
 import '../logger/logger.dart';
 import '../misc/app_utils.dart';
 import '../misc/toast/toast.dart';

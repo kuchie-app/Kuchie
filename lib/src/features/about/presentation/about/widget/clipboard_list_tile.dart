@@ -21,16 +21,14 @@ class ClipboardListTile extends ConsumerWidget {
   final String? value;
   @override
   Widget build(BuildContext context, WidgetRef ref) => ListTile(
-        title: Text(title),
-        subtitle: value.isNotBlank ? Text(value!) : null,
-        onTap: value.isNotBlank
-            ? () {
-                final msg = "$title: $value";
-                Clipboard.setData(ClipboardData(text: msg));
-                ref
-                    .read(toastProvider)
-                    ?.show(context.l10n.copyMsg(msg), instantShow: true);
-              }
-            : null,
-      );
+    title: Text(title),
+    subtitle: value.isNotBlank ? Text(value!) : null,
+    onTap: value.isNotBlank
+        ? () {
+            final msg = "$title: $value";
+            Clipboard.setData(ClipboardData(text: msg));
+            ref.read(toastProvider)?.showCopied(context.l10n.copyMsg(msg));
+          }
+        : null,
+  );
 }

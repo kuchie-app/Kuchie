@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'apple_glass_capability.dart';
+import 'route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_glass/search';
 
@@ -234,12 +235,14 @@ class _AppleGlassSearchControlState extends State<AppleGlassSearchControl> {
         (AppleGlassSearchControl.height - 17);
     final view = SizedBox(
       height: widget.onOpen != null ? AppleGlassSearchControl.height : height,
-      child: UiKitView(
-        viewType: _viewType,
-        layoutDirection: Directionality.of(context),
-        creationParams: _configuration,
-        creationParamsCodec: const StandardMessageCodec(),
-        onPlatformViewCreated: _onCreated,
+      child: RouteGlassView(
+        child: UiKitView(
+          viewType: _viewType,
+          layoutDirection: Directionality.of(context),
+          creationParams: _configuration,
+          creationParamsCodec: const StandardMessageCodec(),
+          onPlatformViewCreated: _onCreated,
+        ),
       ),
     );
     if (widget.focusNode case final node?) {

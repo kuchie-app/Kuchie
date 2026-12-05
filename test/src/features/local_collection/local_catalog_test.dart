@@ -521,6 +521,42 @@ void main() {
     expect((await catalog.remoteHistory()).single.progress, 1);
     expect((await catalog.find('existing'))?.inLibrary, isTrue);
   });
+
+  test(
+    'keeps the page count of online reads, also in older catalogs',
+    () async {
+      final series = LocalSeries(id: 's', title: 'S', chapters: const []);
+      Future<void> read(int page, [int? count]) => catalog.recordRemoteRead(
+        series: series,
+        chapterId: 'c',
+        chapterTitle: 'C',
+        progress: page,
+        pageCount: count,
+      );
+      await read(3);
+      await catalog.close();
+      final db = sqlite3.open(
+        p.join(workspace.path, 'catalog', 'catalog.sqlite'),
+      );
+      try {
+        db.execute(
+          'ALTER TABLE remote_history DROP COLUMN page_count; '
+          'PRAGMA user_version = 7',
+        );
+      } finally {
+        db.close();
+      }
+      catalog = LocalCatalog(Directory(p.join(workspace.path, 'catalog')));
+      var kept = (await catalog.remoteReads('s'))['c'];
+      expect((kept?.progress, kept?.pageCount), (3, null));
+      await read(4, 47);
+      await read(5);
+      kept = (await catalog.remoteReads('s'))['c'];
+      expect((kept?.progress, kept?.pageCount), (5, 47));
+      expect(await catalog.remoteReads('other'), isEmpty);
+    },
+  );
+
   test(
     'keeps rating and notes for any series, including unsaved ones',
     () async {

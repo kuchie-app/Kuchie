@@ -109,11 +109,16 @@ class PullToRefresh extends StatefulWidget {
     required this.onRefresh,
     required this.top,
     required this.child,
+    this.busy = false,
   });
 
   final Future<void> Function() onRefresh;
   final double top;
   final Widget child;
+
+  /// Loading without a pull (the page's first fetch): the arrow spins under
+  /// [top] over the content, the same sign as a refresh.
+  final bool busy;
 
   @override
   State<PullToRefresh> createState() => _PullToRefreshState();
@@ -216,6 +221,29 @@ class _PullToRefreshState extends State<PullToRefresh> {
     );
   }
 
+  /// Fades in and out with [PullToRefresh.busy]; nothing mounted when idle.
+  Widget _busyIndicator(BuildContext context) => Positioned(
+    top: widget.top + 8,
+    left: 0,
+    right: 0,
+    child: IgnorePointer(
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          child: widget.busy && !_refreshing
+              ? const PullRefreshIcon(
+                  key: ValueKey('pull-refresh-busy'),
+                  progress: 1,
+                  refreshing: true,
+                )
+              : const SizedBox.shrink(),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) =>
       NotificationListener<ScrollNotification>(
@@ -236,7 +264,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
             ValueListenableBuilder<double>(
               valueListenable: _pull,
               builder: (context, pull, _) {
-                if (pull <= 0) return const SizedBox.shrink();
+                if (pull <= 0) return _busyIndicator(context);
                 // Centred in the gap the pull opens under the bar, so it
                 // travels with the top of the page.
                 return Positioned(

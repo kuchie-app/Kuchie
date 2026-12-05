@@ -21,6 +21,64 @@ Future<Object?> _decodeMihonDocumentInBackground(Uint8List bytes) =>
 Future<List<String>> _verifyApkSignersInBackground(Uint8List apk) =>
     Isolate.run(() => verifyApkSigners(apk));
 
+final _keiyoushiIndex = Uri.parse(
+  'https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.json',
+);
+
+bool _isKeiyoushiUrl(Uri url) {
+  if (url.scheme != 'https' ||
+      url.hasPort ||
+      url.userInfo.isNotEmpty ||
+      url.hasQuery ||
+      url.hasFragment) {
+    return false;
+  }
+  const filenames = {'index.pb', 'index.json', 'index.min.json', 'repo.json'};
+  final path = url.path;
+  if (url.host == 'keiyoushi.github.io') {
+    return const {'', '/', '/extensions', '/extensions/'}.contains(path);
+  }
+  if (url.host == 'github.com') {
+    if (const {
+      '/keiyoushi/extensions',
+      '/keiyoushi/extensions/',
+    }.contains(path)) {
+      return true;
+    }
+    return filenames.any(
+      (name) =>
+          path == '/keiyoushi/extensions/raw/repo/$name' ||
+          path == '/keiyoushi/extensions/blob/repo/$name' ||
+          path == '/keiyoushi/extensions/raw/refs/heads/repo/$name' ||
+          path == '/keiyoushi/extensions/blob/refs/heads/repo/$name',
+    );
+  }
+  return url.host == 'raw.githubusercontent.com' &&
+      filenames.any(
+        (name) =>
+            path == '/keiyoushi/extensions/repo/$name' ||
+            path == '/keiyoushi/extensions/refs/heads/repo/$name',
+      );
+}
+
+/// The certificate Keiyoushi signs its APKs with, for stores saved before
+/// Kuchie recorded each store's key.
+const keiyoushiSigningKey =
+    '9add655a78e96c4ec7a53ef89dccb557cb5d767489fac5e785d671a5a75d4da2';
+
+Uri? _secureArtifactUri(String raw) {
+  final uri = raw.length <= 2048 ? Uri.tryParse(raw) : null;
+  return uri != null &&
+          uri.scheme == 'https' &&
+          uri.hasAuthority &&
+          uri.host.isNotEmpty &&
+          !uri.hasPort &&
+          uri.userInfo.isEmpty &&
+          !uri.hasFragment
+      ? uri
+      : null;
+}
+
 /// Decodes a store document: JSON (object or legacy array) or v2 protobuf.
 Object? _decodeMihonDocument(Uint8List raw) {
   var bytes = raw;
@@ -155,19 +213,12 @@ String _mihonSigningKey(Object? raw) {
 }
 
 /// Normalises v2 extensions (`extensionList.extensions`) to Kuchie packages.
-List<Map<String, Object?>> _mihonV2Packages(
-  List<Object?> entries, {
-  required bool keiyoushi,
-}) => [
+List<Map<String, Object?>> _mihonV2Packages(List<Object?> entries) => [
   for (final value in entries)
-    if (value is Map<String, Object?>)
-      ?_mihonV2Package(value, keiyoushi: keiyoushi),
+    if (value is Map<String, Object?>) ?_mihonV2Package(value),
 ];
 
-Map<String, Object?>? _mihonV2Package(
-  Map<String, Object?> value, {
-  required bool keiyoushi,
-}) {
+Map<String, Object?>? _mihonV2Package(Map<String, Object?> value) {
   final id = value['packageName'];
   final version = value['versionName'];
   final sources = value['sources'];
@@ -180,23 +231,15 @@ Map<String, Object?>? _mihonV2Package(
       sources.isEmpty) {
     return null;
   }
-  final isShinigami =
-      keiyoushi &&
-      id == _ShinigamiSource.id &&
-      sources.any(
-        (source) =>
-            source is Map && '${source['id']}' == _ShinigamiSource.sourceId,
-      );
   final resources = value['resources'];
   final apk = resources is Map ? resources['apkUrl'] : null;
   final icon = resources is Map ? resources['iconUrl'] : null;
   final name = value['name'];
-  if (!isShinigami &&
-      (apk is! String ||
-          _secureArtifactUri(apk) == null ||
-          name is! String ||
-          name.trim().isEmpty ||
-          name.length > 160)) {
+  if (apk is! String ||
+      _secureArtifactUri(apk) == null ||
+      name is! String ||
+      name.trim().isEmpty ||
+      name.length > 160) {
     return null;
   }
   final languages = {
@@ -205,10 +248,10 @@ Map<String, Object?>? _mihonV2Package(
   };
   return {
     'id': id,
-    'name': isShinigami ? 'Shinigami' : name,
+    'name': name,
     'version': version,
     'language': languages.length == 1 ? languages.single : 'all',
-    'apk': isShinigami ? null : apk,
+    'apk': apk,
     'icon': icon is String ? _secureArtifactUri(icon)?.toString() : null,
     'nsfw': value['contentWarning'] == 'CONTENT_WARNING_NSFW',
     'sources': _mihonSourceIds(sources),

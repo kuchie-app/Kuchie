@@ -27,8 +27,10 @@ import '../../../../offline/data/offline_types.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
+import '../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../../domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../upcoming/controller/upcoming_controller.dart';
@@ -66,6 +68,9 @@ class MangaWithId extends _$MangaWithId {
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
+    // Opened from the Library: its copy fills the page while the server
+    // answers, like Local mode.
+    if (_knownManga() case final known?) state = AsyncData(known);
     // Capture before await; the provider may be disposed while fetching.
     final sync = ref.read(offlineSyncProvider);
     // Ordered against push acks: captured before the fetch goes out.
@@ -119,6 +124,19 @@ class MangaWithId extends _$MangaWithId {
     return manga;
   }
 
+  MangaDto? _knownManga() {
+    if (state.value != null || !ref.read(libraryMangaListProvider.exists)) {
+      return null;
+    }
+    // Data only: a list still reloading may be another server's.
+    return switch (ref.read(libraryMangaListProvider)) {
+      AsyncData(:final value?) => value.firstWhereOrNull(
+        (manga) => manga.id == mangaId,
+      ),
+      _ => null,
+    };
+  }
+
   Future<void> refresh() async {
     ref.invalidateSelf();
   }
@@ -140,10 +158,17 @@ class MangaChapterList extends _$MangaChapterList {
   Future<List<ChapterDto>?> build({required int mangaId}) async {
     // Local mode: the extension's chapters with this iPhone's marks.
     if (ref.watch(localLibraryActiveProvider)) {
-      final chapters = await ref
-          .watch(mangaBookRepositoryProvider)
-          .getStoredChapterList(mangaId);
+      final repo = ref.watch(mangaBookRepositoryProvider);
+      final chapters = await repo.getStoredChapterList(mangaId);
       if (ref.mounted) ref.keepAlive();
+      // Saved on an earlier visit: shown now, checked with the source behind
+      // it, as Server mode does with its stored chapters, unless Library →
+      // Automatic refresh is off; pulling down still checks.
+      if (repo is LocalMangaBookRepository &&
+          repo.showsSavedChapters(mangaId) &&
+          ref.read(refreshChaptersFromSourceProvider).ifNull(true)) {
+        unawaited(Future.microtask(_checkSavedListing));
+      }
       return chapters;
     }
     final sessionCurrent = watchAuthSession(ref);
@@ -209,15 +234,56 @@ class MangaChapterList extends _$MangaChapterList {
         }),
       );
     }
-    if (revalidateFromSource && fromServer) {
+    if (fromServer && !didSourceFetch && (result?.isNotEmpty ?? false)) {
       // refresh() keeps the stored list visible and swaps in the scrape when it lands.
       unawaited(
         Future.microtask(() async {
-          if (current()) await refresh();
+          final incomplete = await _lacksDetails();
+          if (current() && (incomplete || revalidateFromSource)) {
+            await refresh(incomplete);
+          }
         }),
       );
     }
     return result;
+  }
+
+  /// Whether the open series page shows a series the server never fetched the
+  /// details of, or one whose site link only those details hold.
+  Future<bool> _lacksDetails() async {
+    final provider = mangaWithIdProvider(mangaId: mangaId);
+    if (!ref.mounted || !ref.read(provider.exists)) return false;
+    try {
+      final manga = await ref.read(provider.future);
+      if (manga == null || manga.isLocalSource) return false;
+      return !manga.initialized ||
+          (manga.realUrl.isBlank && !manga.url.startsWith(RegExp('/|https?:')));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Swaps the saved chapter list for the source's own once it answers;
+  /// on failure the saved list stays.
+  Future<void> _checkSavedListing() async {
+    if (!ref.mounted) return;
+    final result = await AsyncValue.guard(
+      () => ref.read(mangaBookRepositoryProvider).getChapterList(mangaId),
+    );
+    if (ref.mounted && result.value != null) state = result;
+  }
+
+  /// Shows a chapter as saved the moment its download finishes, before the
+  /// list reloads; a batch of downloads otherwise ticks off all at once.
+  void markDownloaded(int chapterId) {
+    final chapters = state.value;
+    if (chapters == null) return;
+    state = AsyncData([
+      for (final chapter in chapters)
+        chapter.id == chapterId && !chapter.user.isDownloaded
+            ? chapter.copyWith(user: chapter.user.copyWith(isDownloaded: true))
+            : chapter,
+    ]);
   }
 
   Future<void> refresh([bool onlineFetch = false]) async {
@@ -697,6 +763,7 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
     mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
   );
   final filterScanlators = preferredScanlators.isNotEmpty && !showAllVersions;
+  final skipDuplicates = ref.watch(skipDuplicateChaptersProvider).ifNull(true);
   final offline =
       ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
 
@@ -723,7 +790,7 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
 
   return chapterList.copyWithData((data) {
     var list = data ?? const <ChapterDto>[];
-    if (readerScanlatorGroup != null) {
+    if (readerScanlatorGroup != null && skipDuplicates) {
       list = applyReaderSessionScanlator(
         list,
         scanlatorGroup: readerScanlatorGroup,

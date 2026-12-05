@@ -19,6 +19,10 @@ bool get isDesktopPlatform =>
 
 bool get isKeyboardRuntime => kIsWeb || isDesktopPlatform;
 
+/// An iPad or iPhone can have a mouse connected at any time.
+bool get isMouseWheelRuntime =>
+    isKeyboardRuntime || (!kIsWeb && Platform.isIOS);
+
 /// Test override for Android-only controls; null uses the real platform.
 @visibleForTesting
 bool? debugAndroidOverride;

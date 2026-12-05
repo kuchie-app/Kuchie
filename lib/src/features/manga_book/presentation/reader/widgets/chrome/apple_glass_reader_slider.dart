@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../../widgets/ios/route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/reader_slider';
 
@@ -26,6 +27,8 @@ class AppleGlassReaderSlider extends StatelessWidget {
     required this.reversed,
     required this.onChanged,
     required this.fallback,
+    this.shade,
+    this.vertical = false,
   });
 
   final int currentIndex;
@@ -34,12 +37,18 @@ class AppleGlassReaderSlider extends StatelessWidget {
   final ValueChanged<int> onChanged;
   final Widget fallback;
 
+  /// A column bar, first page at the top, for the reader's side seek bar.
+  final bool vertical;
+
+  /// Keeps the glass this colour whatever lies behind it.
+  final Color? shade;
+
   @override
   Widget build(BuildContext context) {
     if (pageCount < 1) return const SizedBox.shrink();
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS ||
-        !supportsAppleGlass(context)) {
+        !appleGlassEnabled(context)) {
       return fallback;
     }
     return _NativeReaderSlider(
@@ -48,6 +57,8 @@ class AppleGlassReaderSlider extends StatelessWidget {
       reversed: reversed,
       locale: Localizations.localeOf(context).toLanguageTag(),
       onChanged: onChanged,
+      shade: shade,
+      vertical: vertical,
     );
   }
 }
@@ -59,12 +70,16 @@ class _NativeReaderSlider extends StatefulWidget {
     required this.reversed,
     required this.locale,
     required this.onChanged,
+    required this.shade,
+    required this.vertical,
   });
 
+  final bool vertical;
   final int index;
   final int count;
   final bool reversed;
   final String locale;
+  final Color? shade;
   final ValueChanged<int> onChanged;
 
   @override
@@ -80,6 +95,8 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
     'reversed': widget.reversed,
     'locale': widget.locale,
     'pageLabel': context.l10n.page(0).replaceFirst('0', '%@'),
+    if (widget.shade != null) 'shade': widget.shade!.toARGB32(),
+    if (widget.vertical) 'vertical': true,
     'tint': _trackColor(Theme.of(context).colorScheme).toARGB32(),
   };
 
@@ -130,17 +147,22 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 46,
-    child: UiKitView(
-      viewType: _viewType,
-      layoutDirection: TextDirection.ltr,
-      gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
-      creationParams: _configuration,
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _created,
-      gestureRecognizers: {
-        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-      },
+    width: widget.vertical ? 46 : null,
+    height: widget.vertical ? null : 46,
+    child: RouteGlassView(
+      child: UiKitView(
+        // The axis is fixed when the native view is made.
+        key: ValueKey(widget.vertical),
+        viewType: _viewType,
+        layoutDirection: TextDirection.ltr,
+        gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
+        creationParams: _configuration,
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _created,
+        gestureRecognizers: {
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
+      ),
     ),
   );
 }

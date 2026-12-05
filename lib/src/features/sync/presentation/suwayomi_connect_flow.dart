@@ -1,21 +1,32 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../../routes/router_config.dart';
+import '../../../utils/device_name.dart';
+import '../../../widgets/compact_switch.dart';
+import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../offline/data/background/background_download_controller_shim.dart';
 import '../../onboarding/presentation/onboarding_screen.dart';
-import '../../security/security_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../controller/connect_analysis.dart';
 import '../controller/extension_sync.dart';
 import '../controller/server_mirror.dart';
 import '../controller/server_mode.dart';
+import '../controller/sync_disconnect.dart';
+import '../controller/sync_library_sizes.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
+import 'scarf_link.dart';
 import 'sync_step_list.dart';
 
 /// Opens the Suwayomi connect flow; it returns the saved choice.
@@ -51,6 +62,18 @@ const syncServerStepHost = ServerStepHost(
   prefix: _prefix,
   finishSignIn: _finishSyncSignIn,
   signedIn: _syncSignedIn,
+  stepLabel: false,
+  intro: _connectIntro,
+);
+
+String _connectIntro(BuildContext context) => localText(
+  context,
+  'Kuchie keeps your library, reading progress and downloads the same as '
+      'Suwayomi on your computer or NAS. Type its address, or let Kuchie look '
+      'for it on this Wi-Fi.',
+  'Kuchie menyamakan library, progres baca, dan unduhan dengan Suwayomi di '
+      'komputer atau NAS-mu. Ketik alamatnya, atau biarkan Kuchie mencarinya '
+      'di Wi-Fi ini.',
 );
 
 enum _Step { server, analysis, progress }
@@ -74,7 +97,7 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   int _nextRequest = 0;
   String? _activity;
   ConnectChoice _choice = ConnectChoice.merge;
-  ConnectChoice? _saved;
+  ConnectChoice _progress = ConnectChoice.merge;
   ConnectAnalysis? _analysis;
 
   /// What stays on this iPhone for when the server can't be reached.
@@ -93,6 +116,8 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   }
 
   Future<void> _save(ConnectChoice choice, ConnectAnalysis analysis) async {
+    // A disconnect finishing in the background would forget this choice.
+    await ref.read(syncDisconnectProvider).settled;
     final store = ref.read(syncStateStoreProvider);
     // The server's screens open when the reader leaves this flow.
     await store.setServerUi(false);
@@ -100,10 +125,13 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
       await store.setKeeps(kind, _keep.contains(kind));
     }
     await ref.read(downloadsTargetProvider.notifier).set(_downloads);
+    await store.setProgressChoice(
+      _progress,
+      series: [for (final id in analysis.match.links.values) '$id'],
+    );
     await store.setConnectChoice(choice);
     if (!mounted) return;
     setState(() {
-      _saved = choice;
       _analysis = analysis;
       _step = _Step.progress;
     });
@@ -117,43 +145,61 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     await ref.read(syncStateStoreProvider).setServerUi(true);
     if (!mounted) return;
     final navigator = Navigator.of(context);
-    // The app moves to the server's screens and closes this page.
+    final router = GoRouter.maybeOf(context);
+    // The app moves to the server's screens. Sync and this flow sit above
+    // the tabs as plain routes, so they don't close with the switch: close
+    // them, then show the server's library. Before, the button did nothing
+    // while the server answered.
     ref.read(serverModeProvider.notifier).refresh();
-    if (!ref.read(serverModeProvider) && navigator.canPop()) {
-      navigator.pop(_saved);
-    }
+    navigator.popUntil((route) => route.settings is Page || route.isFirst);
+    router?.go(const LibraryRoute(categoryId: 0).location);
   }
 
   @override
-  Widget build(BuildContext context) => SettingsListPage(
-    title: localText(context, 'Connect Suwayomi', 'Hubungkan Suwayomi'),
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: switch (_step) {
-          _Step.server => _serverStep(context),
-          _Step.analysis => _AnalysisStep(
-            choice: _choice,
-            keep: _keep,
-            onKeep: (kind, keep) =>
-                setState(() => keep ? _keep.add(kind) : _keep.remove(kind)),
-            downloads: _downloads,
-            onDownloads: (target) => setState(() => _downloads = target),
-            onChoice: (choice) => setState(() => _choice = choice),
-            onSave: _save,
-            onSignInAgain: () => setState(() => _step = _Step.server),
-          ),
-          _Step.progress => ConnectProgress(
-            analysis: _analysis!,
-            onOpen: () => unawaited(_openServer()),
-          ),
-        },
+  Widget build(BuildContext context) => Scaffold(
+    appBar: detailNavigationAppBar(
+      context,
+      title: Text(localText(context, 'Connect Suwayomi', 'Hubungkan Suwayomi')),
+    ),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: settingsPageConstraints(context),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: _ConnectSteps(current: _step.index),
+            ),
+            Expanded(
+              child: switch (_step) {
+                _Step.server => _serverStep(context),
+                _Step.analysis => _AnalysisStep(
+                  choice: _choice,
+                  progress: _progress,
+                  onProgress: (choice) => setState(() => _progress = choice),
+                  keep: _keep,
+                  onKeep: (kind, keep) => setState(
+                    () => keep ? _keep.add(kind) : _keep.remove(kind),
+                  ),
+                  downloads: _downloads,
+                  onDownloads: (target) => setState(() => _downloads = target),
+                  onChoice: (choice) => setState(() => _choice = choice),
+                  onSave: _save,
+                  onSignInAgain: () => setState(() => _step = _Step.server),
+                ),
+                _Step.progress => ConnectProgress(
+                  analysis: _analysis!,
+                  onOpen: () => unawaited(_openServer()),
+                ),
+              },
+            ),
+          ],
+        ),
       ),
-    ],
+    ),
   );
 
-  Widget _serverStep(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _serverStep(BuildContext context) => _StepPage(
     children: [
       ServerStep(
         host: syncServerStepHost,
@@ -182,9 +228,158 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
   );
 }
 
+/// One stage of connecting: what there is to read scrolls, and the way on
+/// stays in the same place at the bottom.
+class _StepPage extends StatelessWidget {
+  const _StepPage({required this.children, this.action});
+
+  final List<Widget> children;
+  final ({String label, VoidCallback? onPressed})? action;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
+        if (action case (:final label, :final onPressed))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: onPressed,
+              child: Text(label),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// What a stage is about, in the style of the address stage's title.
+class _StepTitle extends StatelessWidget {
+  const _StepTitle({required this.title, this.body});
+
+  final String title;
+  final String? body;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 24),
+        Text(
+          title,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (body case final body?) ...[
+          const SizedBox(height: 6),
+          Text(
+            body,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+}
+
+/// A question on the page: its title, what it means, then the answers.
+class _Section extends StatelessWidget {
+  const _Section({required this.child, this.title, this.note});
+
+  final String? title;
+  final String? note;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title case final title?) ...[
+          Text(title, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+        ],
+        if (note case final note?) ...[
+          Text(
+            note,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        child,
+      ],
+    );
+  }
+}
+
+/// Answers to pick one from. Their text lines up with the rows that have an
+/// icon.
+class _Choices<T extends Object> extends StatelessWidget {
+  const _Choices({
+    required this.value,
+    required this.onChanged,
+    required this.options,
+  });
+
+  final T value;
+  final ValueChanged<T> onChanged;
+  final List<({T value, String title, String note})> options;
+
+  @override
+  Widget build(BuildContext context) => ListTileTheme.merge(
+    horizontalTitleGap: 8,
+    child: RadioGroup<T>(
+      groupValue: value,
+      onChanged: (value) {
+        if (value != null) onChanged(value);
+      },
+      child: SettingsGroupCard(
+        inset: 0,
+        children: [
+          for (final option in options)
+            RadioListTile<T>(
+              contentPadding: const EdgeInsetsDirectional.only(
+                start: 8,
+                end: 16,
+              ),
+              value: option.value,
+              title: Text(option.title),
+              subtitle: Text(option.note),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _AnalysisStep extends ConsumerWidget {
   const _AnalysisStep({
     required this.choice,
+    required this.progress,
+    required this.onProgress,
     required this.keep,
     required this.onKeep,
     required this.downloads,
@@ -195,6 +390,8 @@ class _AnalysisStep extends ConsumerWidget {
   });
 
   final ConnectChoice choice;
+  final ConnectChoice progress;
+  final ValueChanged<ConnectChoice> onProgress;
   final Set<KeepOnIphone> keep;
   final void Function(KeepOnIphone kind, bool keep) onKeep;
   final DownloadsTarget downloads;
@@ -206,11 +403,18 @@ class _AnalysisStep extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final analysis = ref.watch(connectAnalysisProvider);
-    final theme = Theme.of(context);
     return analysis.when(
-      loading: () => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      loading: () => _StepPage(
         children: [
+          const SizedBox(height: 16),
+          _ConnectHero(
+            working: true,
+            title: localText(
+              context,
+              'Looking at your server',
+              'Melihat server-mu',
+            ),
+          ),
           const SizedBox(height: 16),
           SyncStepList(
             steps: [
@@ -237,12 +441,21 @@ class _AnalysisStep extends ConsumerWidget {
       ),
       error: (error, _) {
         final signIn = error is ConnectFailure && error.signInNeeded;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        if (error is ConnectFailure && error.anotherServer) {
+          return const _AnotherServer();
+        }
+        return _StepPage(
+          action: (
+            label: signIn
+                ? localText(context, 'Sign in again', 'Masuk lagi')
+                : localText(context, 'Try again', 'Coba lagi'),
+            onPressed: signIn
+                ? onSignInAgain
+                : () => ref.invalidate(connectAnalysisProvider),
+          ),
           children: [
-            const SizedBox(height: 24),
-            Text(
-              signIn
+            _StepTitle(
+              title: signIn
                   ? localText(
                       context,
                       'The server asked to sign in again.',
@@ -260,18 +473,6 @@ class _AnalysisStep extends ConsumerWidget {
                       "The server's library couldn't be read.",
                       'Library server tidak bisa dibaca.',
                     ),
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: signIn
-                  ? onSignInAgain
-                  : () => ref.invalidate(connectAnalysisProvider),
-              child: Text(
-                signIn
-                    ? localText(context, 'Sign in again', 'Masuk lagi')
-                    : localText(context, 'Try again', 'Coba lagi'),
-              ),
             ),
           ],
         );
@@ -279,6 +480,8 @@ class _AnalysisStep extends ConsumerWidget {
       data: (analysis) => ConnectReport(
         analysis: analysis,
         choice: choice,
+        progress: progress,
+        onProgress: onProgress,
         keep: keep,
         onKeep: onKeep,
         downloads: downloads,
@@ -288,6 +491,56 @@ class _AnalysisStep extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A different server answers than the one still connected, such as a
+/// reinstalled one at the same address. It is never merged into silently.
+class _AnotherServer extends ConsumerStatefulWidget {
+  const _AnotherServer();
+
+  @override
+  ConsumerState<_AnotherServer> createState() => _AnotherServerState();
+}
+
+class _AnotherServerState extends ConsumerState<_AnotherServer> {
+  bool _working = false;
+
+  Future<void> _switch() async {
+    setState(() => _working = true);
+    try {
+      await ref.read(syncDisconnectProvider).disconnect();
+    } finally {
+      if (mounted) {
+        setState(() => _working = false);
+        ref.invalidate(connectAnalysisProvider);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _StepPage(
+    action: (
+      label: localText(context, 'Use this server', 'Pakai server ini'),
+      onPressed: _working ? null : _switch,
+    ),
+    children: [
+      _StepTitle(
+        title: localText(
+          context,
+          'This is a different server',
+          'Ini server yang berbeda',
+        ),
+        body: localText(
+          context,
+          "It isn't the one you connected before. To use it, Kuchie "
+              'disconnects the old one first. Your library stays on this '
+              'iPhone.',
+          'Server ini bukan yang dulu kamu hubungkan. Untuk memakainya, '
+              'Kuchie memutus server lama dulu. Library tetap di iPhone ini.',
+        ),
+      ),
+    ],
+  );
 }
 
 /// The analysis numbers and, for libraries that differ, the three choices.
@@ -302,10 +555,16 @@ class ConnectReport extends StatelessWidget {
     this.onKeep,
     this.downloads = DownloadsTarget.server,
     this.onDownloads,
+    this.progress = ConnectChoice.merge,
+    this.onProgress,
   });
 
   final ConnectAnalysis analysis;
   final ConnectChoice choice;
+
+  /// Whose reading progress stays; null [onProgress] hides the choice.
+  final ConnectChoice progress;
+  final ValueChanged<ConnectChoice>? onProgress;
 
   /// What stays on this iPhone; null [onKeep] hides the choice.
   final Set<KeepOnIphone> keep;
@@ -319,7 +578,6 @@ class ConnectReport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final a = analysis;
     String series(int count) =>
         localText(context, '$count series', '$count series');
@@ -335,15 +593,13 @@ class ConnectReport extends StatelessWidget {
         ),
       ),
       ConnectBranch.remoteEmpty => (
-        localText(context, 'Send this library', 'Kirim library ini'),
+        localText(context, 'The server is empty', 'Server masih kosong'),
         localText(
           context,
-          'The server has no series yet, so the first sync sends '
-              '${series(a.sendable + a.matched)} from this iPhone. '
-              '${a.unsendable} stay only on this iPhone.',
-          'Server belum punya series, jadi sync pertama mengirim '
-              '${series(a.sendable + a.matched)} dari iPhone. '
-              '${a.unsendable} tetap hanya di iPhone.',
+          'Choose what happens with the ${series(a.localCount)} on this '
+              'iPhone. Nothing is deleted.',
+          'Pilih apa yang terjadi dengan ${series(a.localCount)} di iPhone '
+              'ini. Tidak ada yang dihapus.',
         ),
       ),
       ConnectBranch.allMatched => (
@@ -366,48 +622,296 @@ class ConnectReport extends StatelessWidget {
       ),
     };
     final implied = a.impliedChoice;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final keepsLibrary = onKeep == null || keep.contains(KeepOnIphone.library);
+    final asksToSend = a.branch == ConnectBranch.remoteEmpty;
+    // Only series on both sides can have two different progresses.
+    final asksProgress = keepsLibrary && a.matched > 0;
+    return _StepPage(
+      action: (
+        label: localText(context, 'Start sync', 'Mulai sinkronisasi'),
+        onPressed: () async {
+          if (keepsLibrary &&
+              !await _confirmLoss(
+                context,
+                implied ?? choice,
+                asksProgress ? progress : ConnectChoice.merge,
+                a,
+              )) {
+            return;
+          }
+          onSave(implied ?? choice);
+        },
+      ),
       children: [
-        const SizedBox(height: 8),
-        Text(title, style: theme.textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text(body, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 16),
+        _StepTitle(title: title, body: body),
         _Numbers(analysis: a),
-        if (onKeep case final onKeep?) ...[
-          const SizedBox(height: 16),
-          _KeepOnIphone(analysis: a, keep: keep, onKeep: onKeep),
-        ],
-        if (onDownloads case final onDownloads?) ...[
-          const SizedBox(height: 16),
-          DownloadsTargetChoice(value: downloads, onChanged: onDownloads),
-        ],
-        if (implied == null) ...[
-          const SizedBox(height: 16),
-          RadioGroup<ConnectChoice>(
-            groupValue: choice,
-            onChanged: (value) {
-              if (value != null) onChoice(value);
-            },
-            child: Column(
-              children: [
-                for (final option in ConnectChoice.values)
-                  RadioListTile<ConnectChoice>(
-                    contentPadding: EdgeInsets.zero,
-                    value: option,
-                    title: Text(_choiceTitle(context, option)),
-                    subtitle: Text(_choiceNote(context, option, a)),
-                  ),
-              ],
-            ),
+        // Kept apart, the two libraries are never put together.
+        if (implied == null && keepsLibrary) ...[
+          const SizedBox(height: 12),
+          _Choices<ConnectChoice>(
+            value: choice,
+            onChanged: onChoice,
+            options: [
+              for (final option in ConnectChoice.values)
+                (
+                  value: option,
+                  title: _choiceTitle(context, option),
+                  note: _choiceNote(context, option, a),
+                ),
+            ],
           ),
         ],
-        const SizedBox(height: 16),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: () => onSave(implied ?? choice),
-          child: Text(localText(context, 'Start sync', 'Mulai sinkronisasi')),
+        if (onProgress case final onProgress? when asksProgress) ...[
+          const SizedBox(height: 28),
+          _ProgressChoice(
+            series: a.matched,
+            value: progress,
+            onChanged: onProgress,
+          ),
+        ],
+        if (onKeep case final onKeep?) ...[
+          if (asksToSend) ...[
+            const SizedBox(height: 12),
+            _EmptyServerChoice(
+              analysis: a,
+              send: keepsLibrary,
+              onSend: (send) => onKeep(KeepOnIphone.library, send),
+            ),
+          ],
+          const SizedBox(height: 28),
+          _KeepOnIphone(
+            analysis: a,
+            keep: keep,
+            onKeep: onKeep,
+            // Chosen above.
+            kinds: [
+              for (final kind in KeepOnIphone.values)
+                if (!asksToSend || kind != KeepOnIphone.library) kind,
+            ],
+          ),
+        ],
+        if (onDownloads case final onDownloads?) ...[
+          const SizedBox(height: 28),
+          DownloadsTargetChoice(value: downloads, onChanged: onDownloads),
+        ],
+      ],
+    );
+  }
+}
+
+/// Asks before a first sync that takes series out of a library or replaces
+/// reading progress.
+Future<bool> _confirmLoss(
+  BuildContext context,
+  ConnectChoice choice,
+  ConnectChoice progress,
+  ConnectAnalysis a,
+) async {
+  final replaced = switch (progress) {
+    ConnectChoice.merge => null,
+    ConnectChoice.useServer => localText(
+      context,
+      'For series on both, the reading progress on this iPhone is replaced.',
+      'Untuk series yang ada di keduanya, progres baca di iPhone ini diganti.',
+    ),
+    ConnectChoice.useLocal => localText(
+      context,
+      'For series on both, the reading progress on the server is replaced.',
+      'Untuk series yang ada di keduanya, progres baca di server diganti.',
+    ),
+  };
+  final (count, title, body) = switch (choice) {
+    ConnectChoice.merge => (0, '', ''),
+    ConnectChoice.useServer => (
+      a.replaceable,
+      localText(
+        context,
+        'Remove ${a.replaceable} series from the iPhone library?',
+        'Hapus ${a.replaceable} series dari library iPhone?',
+      ),
+      localText(
+        context,
+        'They are not on the server. Downloads stay.',
+        'Series ini tidak ada di server. Unduhan tetap ada.',
+      ),
+    ),
+    ConnectChoice.useLocal => (
+      a.onlyRemote,
+      localText(
+        context,
+        'Remove ${a.onlyRemote} series from the server library?',
+        'Hapus ${a.onlyRemote} series dari library server?',
+      ),
+      localText(
+        context,
+        'They are not on this iPhone.',
+        'Series ini tidak ada di iPhone.',
+      ),
+    ),
+  };
+  if (count == 0 && replaced == null) return true;
+  return await showAppDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(
+            count > 0
+                ? title
+                : localText(
+                    context,
+                    'Replace reading progress?',
+                    'Ganti progres baca?',
+                  ),
+          ),
+          content: Text([if (count > 0) body, ?replaced].join(' ')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(MaterialLocalizations.of(dialog).cancelButtonLabel),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(dialog).colorScheme.error,
+              ),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(
+                count > 0
+                    ? localText(dialog, 'Remove', 'Hapus')
+                    : localText(dialog, 'Replace', 'Ganti'),
+              ),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+}
+
+/// Whose reading progress the first sync keeps.
+class _ProgressChoice extends StatelessWidget {
+  const _ProgressChoice({
+    required this.series,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final int series;
+  final ConnectChoice value;
+  final ValueChanged<ConnectChoice> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _Section(
+    title: localText(context, 'Reading progress', 'Progres baca'),
+    note: localText(
+      context,
+      'For the $series series on both.',
+      'Untuk $series series yang ada di keduanya.',
+    ),
+    child: _Choices<ConnectChoice>(
+      value: value,
+      onChanged: onChanged,
+      options: [
+        for (final option in ConnectChoice.values)
+          (
+            value: option,
+            title: switch (option) {
+              ConnectChoice.merge => localText(
+                context,
+                'Merge both',
+                'Gabungkan keduanya',
+              ),
+              ConnectChoice.useServer => localText(
+                context,
+                'From the server',
+                'Dari server',
+              ),
+              ConnectChoice.useLocal => localText(
+                context,
+                'From this iPhone',
+                'Dari iPhone ini',
+              ),
+            },
+            note: _progressNote(context, option),
+          ),
+      ],
+    ),
+  );
+}
+
+String _progressNote(
+  BuildContext context,
+  ConnectChoice choice,
+) => switch (choice) {
+  ConnectChoice.merge => localText(
+    context,
+    'Read chapters stay read. The latest page counts.',
+    'Chapter yang sudah dibaca tetap terbaca. Halaman terakhir yang dipakai.',
+  ),
+  ConnectChoice.useServer => localText(
+    context,
+    'Replaces the reading progress on this iPhone.',
+    'Mengganti progres baca di iPhone ini.',
+  ),
+  ConnectChoice.useLocal => localText(
+    context,
+    'Replaces the reading progress on the server.',
+    'Mengganti progres baca di server.',
+  ),
+};
+
+/// An empty server: send the iPhone library there, or keep it apart and
+/// start with nothing. Apart, it waits here until the server disconnects.
+class _EmptyServerChoice extends StatelessWidget {
+  const _EmptyServerChoice({
+    required this.analysis,
+    required this.send,
+    required this.onSend,
+  });
+
+  final ConnectAnalysis analysis;
+  final bool send;
+  final ValueChanged<bool> onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = analysis;
+    return _Choices<bool>(
+      value: send,
+      onChanged: onSend,
+      options: [
+        (
+          value: true,
+          title: localText(
+            context,
+            "Send this iPhone's library",
+            'Kirim library iPhone ke server',
+          ),
+          note: a.unsendable == 0
+              ? localText(
+                  context,
+                  '${a.sendable} series go to the server.',
+                  '${a.sendable} series dikirim ke server.',
+                )
+              : localText(
+                  context,
+                  '${a.sendable} series go to the server. ${a.unsendable} '
+                      'stay only on this iPhone.',
+                  '${a.sendable} series dikirim ke server. '
+                      '${a.unsendable} tetap hanya di iPhone.',
+                ),
+        ),
+        (
+          value: false,
+          title: localText(
+            context,
+            'Start empty on the server',
+            'Mulai kosong di server',
+          ),
+          note: localText(
+            context,
+            "This iPhone's library stays saved and comes back when you "
+                'disconnect.',
+            'Library iPhone tetap tersimpan dan kembali saat koneksi '
+                'diputus.',
+          ),
         ),
       ],
     );
@@ -439,10 +943,20 @@ String _choiceNote(
     'Keep every series from both.',
     'Simpan semua series dari keduanya.',
   ),
+  ConnectChoice.useServer when a.replaceable == 0 => localText(
+    context,
+    'Nothing leaves the iPhone library.',
+    'Tidak ada yang dihapus dari library iPhone.',
+  ),
   ConnectChoice.useServer => localText(
     context,
-    '${a.onlyLocal} series leave the iPhone library. Downloads stay.',
-    '${a.onlyLocal} series dihapus dari library iPhone. Unduhan tetap ada.',
+    '${a.replaceable} series leave the iPhone library. Downloads stay.',
+    '${a.replaceable} series dihapus dari library iPhone. Unduhan tetap ada.',
+  ),
+  ConnectChoice.useLocal when a.onlyRemote == 0 => localText(
+    context,
+    'Nothing leaves the server library.',
+    'Tidak ada yang dihapus dari library server.',
   ),
   ConnectChoice.useLocal => localText(
     context,
@@ -451,6 +965,7 @@ String _choiceNote(
   ),
 };
 
+/// How many series each side has, then only the differences that exist.
 class _Numbers extends StatelessWidget {
   const _Numbers({required this.analysis});
 
@@ -459,48 +974,107 @@ class _Numbers extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = analysis;
-    Widget row(String label, String value, {String? note}) => ListTile(
-      dense: true,
+    final theme = Theme.of(context);
+    Widget side(IconData icon, String label, int count) => Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$count',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    Widget row(String label, int count, {String? note}) => ListTile(
       title: Text(label),
       subtitle: note == null ? null : Text(note),
       trailing: Text(
-        value,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+        '$count',
+        style: theme.textTheme.titleMedium?.copyWith(
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );
+    // An empty side makes everything on the other one different.
+    final differ = a.branch == ConnectBranch.differs;
     return SettingsGroupCard(
+      inset: 0,
       children: [
-        row('iPhone', '${a.localCount}'),
-        row(localText(context, 'Server', 'Server'), '${a.remoteCount}'),
-        row(localText(context, 'Matched', 'Cocok'), '${a.matched}'),
-        row(
-          localText(context, 'Only on iPhone', 'Hanya di iPhone'),
-          '${a.onlyLocal}',
-          note: a.onlyLocal == 0
-              ? null
-              : localText(
-                  context,
-                  '${a.sendable} can be sent, ${a.unsendable} can\'t '
-                      '(imports, Kuchie repo, or an extension the server lacks)',
-                  '${a.sendable} bisa dikirim, ${a.unsendable} tidak bisa '
-                      '(import, repo Kuchie, atau extension yang belum ada di server)',
-                ),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              side(
+                FluentIcons.phone_24_regular,
+                kuchieDeviceName,
+                a.localCount,
+              ),
+              const VerticalDivider(width: 1),
+              side(FluentIcons.server_24_regular, 'Server', a.remoteCount),
+            ],
+          ),
         ),
-        row(
-          localText(context, 'Only on the server', 'Hanya di server'),
-          '${a.onlyRemote}',
-          note: a.onlyRemote == 0
-              ? null
-              : localText(
-                  context,
-                  '${a.readableHere} have their extension on this iPhone, '
-                      '${a.notReadableHere} don\'t yet',
-                  '${a.readableHere} extension terpasang di iPhone, '
-                      '${a.notReadableHere} belum',
-                ),
-        ),
+        if (differ && a.matched > 0)
+          row(localText(context, 'On both', 'Ada di keduanya'), a.matched),
+        if (differ && a.onlyLocal > 0)
+          row(
+            localText(context, 'Only on iPhone', 'Hanya di iPhone'),
+            a.onlyLocal,
+          ),
+        if (a.unsendable > 0)
+          row(
+            localText(context, "Can't be sent", 'Tidak bisa dikirim'),
+            a.unsendable,
+            note: localText(
+              context,
+              'Imports, the Kuchie repo, or an extension the server lacks.',
+              'Import, repo Kuchie, atau extension yang belum ada di server.',
+            ),
+          ),
+        if (differ && a.onlyRemote > 0)
+          row(
+            localText(context, 'Only on the server', 'Hanya di server'),
+            a.onlyRemote,
+          ),
+        if (a.notReadableHere > 0)
+          row(
+            localText(
+              context,
+              'Readable only through the server',
+              'Hanya bisa dibaca lewat server',
+            ),
+            a.notReadableHere,
+          ),
       ],
     );
   }
@@ -513,15 +1087,18 @@ class _KeepOnIphone extends StatelessWidget {
     required this.analysis,
     required this.keep,
     required this.onKeep,
+    this.kinds = KeepOnIphone.values,
   });
 
   final ConnectAnalysis analysis;
   final Set<KeepOnIphone> keep;
   final void Function(KeepOnIphone kind, bool keep) onKeep;
 
+  /// The ones to ask about.
+  final List<KeepOnIphone> kinds;
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final extensions = analysis.toInstall.length;
     (String, String) copy(KeepOnIphone kind) => switch (kind) {
       KeepOnIphone.stores => (
@@ -555,37 +1132,25 @@ class _KeepOnIphone extends StatelessWidget {
         ),
       ),
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          localText(context, 'Keep on this iPhone', 'Simpan di iPhone'),
-          style: theme.textTheme.titleMedium,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          localText(
-            context,
-            "While connected you use the server's library. What you keep here stays usable when the server can't be reached or you disconnect.",
-            'Selama terhubung, Anda memakai library server. Yang disimpan di sini tetap bisa dipakai saat server tidak terjangkau atau koneksi diputus.',
-          ),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SettingsGroupCard(
-          children: [
-            for (final kind in KeepOnIphone.values)
-              CheckboxListTile(
-                value: keep.contains(kind),
-                onChanged: (value) => onKeep(kind, value ?? false),
-                title: Text(copy(kind).$1),
-                subtitle: Text(copy(kind).$2),
-              ),
-          ],
-        ),
-      ],
+    return _Section(
+      title: localText(context, 'Keep on this iPhone', 'Simpan di iPhone'),
+      note: localText(
+        context,
+        "While connected you use the server's library. What you keep here stays usable when the server can't be reached or you disconnect.",
+        'Selama terhubung, Anda memakai library server. Yang disimpan di sini tetap bisa dipakai saat server tidak terjangkau atau koneksi diputus.',
+      ),
+      child: SettingsGroupCard(
+        inset: 0,
+        children: [
+          for (final kind in kinds)
+            CompactSwitchListTile(
+              value: keep.contains(kind),
+              onChanged: (value) => onKeep(kind, value),
+              title: Text(copy(kind).$1),
+              subtitle: Text(copy(kind).$2),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -608,7 +1173,6 @@ class DownloadsTargetChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     (String, String) copy(DownloadsTarget target) => switch (target) {
       DownloadsTarget.server => (
         localText(context, 'Server', 'Server'),
@@ -635,50 +1199,29 @@ class DownloadsTargetChoice extends StatelessWidget {
         ),
       ),
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (showTitle) ...[
-          Text(
-            localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
-            style: theme.textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
+    return _Section(
+      title: showTitle
+          ? localText(context, 'Downloaded chapters', 'Chapter yang diunduh')
+          : null,
+      note: showTitle
+          ? localText(
+              context,
+              'Where chapters you download are kept. You can change this later in Sync.',
+              'Tempat chapter yang Anda unduh disimpan. Bisa diubah nanti di Sync.',
+            )
+          : localText(
+              context,
+              'Where chapters you download from the server\'s screens are kept.',
+              'Tempat chapter yang Anda unduh dari layar server disimpan.',
+            ),
+      child: _Choices<DownloadsTarget>(
+        value: value,
+        onChanged: onChanged,
+        options: [
+          for (final target in DownloadsTarget.values)
+            (value: target, title: copy(target).$1, note: copy(target).$2),
         ],
-        Text(
-          showTitle
-              ? localText(
-                  context,
-                  'Where chapters you download are kept. You can change this later in Sync.',
-                  'Tempat chapter yang Anda unduh disimpan. Bisa diubah nanti di Sync.',
-                )
-              : localText(
-                  context,
-                  'Where chapters you download from the server\'s screens are kept.',
-                  'Tempat chapter yang Anda unduh dari layar server disimpan.',
-                ),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        RadioGroup<DownloadsTarget>(
-          groupValue: value,
-          onChanged: (target) {
-            if (target != null) onChanged(target);
-          },
-          child: SettingsGroupCard(
-            children: [
-              for (final target in DownloadsTarget.values)
-                RadioListTile<DownloadsTarget>(
-                  value: target,
-                  title: Text(copy(target).$1),
-                  subtitle: Text(copy(target).$2),
-                ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -699,9 +1242,18 @@ class ConnectProgress extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final mirror = ref.watch(serverMirrorProvider);
+    // What the server holds now: the count read before connecting stays 0
+    // for an empty server while this iPhone's library is being sent.
+    final shared = ref.watch(syncLibrarySizesProvider).value?.server;
     return ValueListenableBuilder<MirrorProgress>(
       valueListenable: mirror.progress,
       builder: (context, progress, _) {
+        // Until the first sync ends only part of the library is counted.
+        // After it, the server can have fewer series than before.
+        final serverSeries =
+            shared != null && progress.library == MirrorStep.done
+            ? shared
+            : math.max(analysis.remoteCount, shared ?? 0);
         SyncStepState state(MirrorStep step) => switch (step) {
           MirrorStep.waiting => SyncStepState.waiting,
           MirrorStep.running => SyncStepState.running,
@@ -748,9 +1300,30 @@ class ConnectProgress extends ConsumerWidget {
           ].join(' · '),
           _ => localText(context, 'Checking stores…', 'Memeriksa store…'),
         };
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        final working = {progress.library, progress.extensions}.any(
+          (step) => step == MirrorStep.running || step == MirrorStep.waiting,
+        );
+        return _StepPage(
+          action: (
+            label: localText(
+              context,
+              'Open the server library',
+              'Buka library server',
+            ),
+            onPressed: onOpen,
+          ),
           children: [
+            const SizedBox(height: 16),
+            _ConnectHero(
+              working: working,
+              title: working
+                  ? localText(
+                      context,
+                      'Setting things up',
+                      'Menyiapkan semuanya',
+                    )
+                  : localText(context, 'All set', 'Semua siap'),
+            ),
             const SizedBox(height: 16),
             SyncStepList(
               steps: [
@@ -768,8 +1341,8 @@ class ConnectProgress extends ConsumerWidget {
                   ),
                   detail: localText(
                     context,
-                    '${analysis.remoteCount} series',
-                    '${analysis.remoteCount} series',
+                    '$serverSeries series',
+                    '$serverSeries series',
                   ),
                 ),
                 SyncStepView(
@@ -782,13 +1355,13 @@ class ConnectProgress extends ConsumerWidget {
                   detail: switch (progress.library) {
                     MirrorStep.off => localText(
                       context,
-                      'Not kept on this iPhone',
-                      'Tidak disimpan di iPhone',
+                      'Stays as it is, apart from the server',
+                      'Tetap seperti semula, terpisah dari server',
                     ),
                     MirrorStep.done => localText(
                       context,
-                      '${progress.librarySeries} series copied',
-                      '${progress.librarySeries} series tersalin',
+                      '${progress.librarySeries} series on this iPhone',
+                      '${progress.librarySeries} series di iPhone ini',
                     ),
                     MirrorStep.failed => localText(
                       context,
@@ -814,34 +1387,107 @@ class ConnectProgress extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              localText(
-                context,
-                'Copying goes on in the background; the server library is ready now.',
-                'Penyalinan berjalan di latar belakang; library server sudah bisa dibuka sekarang.',
-              ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-              ),
-              onPressed: onOpen,
-              child: Text(
+            if (working) ...[
+              const SizedBox(height: 16),
+              Text(
                 localText(
                   context,
-                  'Open the server library',
-                  'Buka library server',
+                  'Copying goes on in the background; the server library is ready now.',
+                  'Penyalinan berjalan di latar belakang; library server sudah bisa dibuka sekarang.',
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-            ),
+            ],
           ],
         );
       },
     );
   }
+}
+
+/// Where the reader is in connecting: the address, what to sync, then the
+/// copy. Done stages take the accent colour.
+class _ConnectSteps extends StatelessWidget {
+  const _ConnectSteps({required this.current});
+
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final labels = [
+      localText(context, 'Address', 'Alamat'),
+      localText(context, 'What to sync', 'Yang disinkron'),
+      localText(context, 'Copy', 'Salin'),
+    ];
+    return Semantics(
+      label: localText(
+        context,
+        'Step ${current + 1} of ${labels.length}: ${labels[current]}',
+        'Langkah ${current + 1} dari ${labels.length}: ${labels[current]}',
+      ),
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: i <= current
+                          ? scheme.primary
+                          : scheme.outlineVariant.withValues(alpha: .5),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: i == current
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                      fontWeight: i == current ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The scarf between the iPhone and the server, with what it is doing.
+class _ConnectHero extends StatelessWidget {
+  const _ConnectHero({required this.working, required this.title});
+
+  final bool working;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      ScarfLink(working: working),
+      const SizedBox(height: 4),
+      Text(
+        title,
+        textAlign: TextAlign.center,
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    ],
+  );
 }

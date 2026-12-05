@@ -94,12 +94,4 @@ void main() {
     expect(suggestions.unknownSources, {'99': 3});
     expect(suggestions.seriesUnknown, 3);
   });
-
-  test('Shinigami on the server is offered for the built-in adapter', () {
-    final suggestions = compareExtensions(
-      server: [_ext('eu.kanade.tachiyomi.extension.id.shinigami')],
-      here: const {},
-    );
-    expect(suggestions.toInstall, hasLength(1));
-  });
 }

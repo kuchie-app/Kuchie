@@ -6,9 +6,15 @@ import 'package:material_ui/material_ui.dart';
 /// back swipe. Only the thin edge strip listens, so page swipes and the
 /// strip's own scrolling are untouched everywhere else.
 class ReaderEdgeSwipeBack extends StatefulWidget {
-  const ReaderEdgeSwipeBack({super.key, required this.child, this.onBack});
+  const ReaderEdgeSwipeBack({
+    super.key,
+    required this.child,
+    this.onBack,
+    this.enabled = true,
+  });
 
   final Widget child;
+  final bool enabled;
 
   /// Defaults to popping the reader's route.
   final VoidCallback? onBack;
@@ -44,28 +50,29 @@ class _ReaderEdgeSwipeBackState extends State<ReaderEdgeSwipeBack> {
       fit: StackFit.expand,
       children: [
         widget.child,
-        Positioned(
-          top: 0,
-          bottom: 0,
-          left: rtl ? null : 0,
-          right: rtl ? 0 : null,
-          width: _edgeWidth + MediaQuery.paddingOf(context).left,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (_) {
-              _dx = 0;
-              _done = false;
-            },
-            onHorizontalDragUpdate: (details) {
-              _dx += rtl ? -details.delta.dx : details.delta.dx;
-              if (_dx > _distance) _back();
-            },
-            onHorizontalDragEnd: (details) {
-              final v = details.primaryVelocity ?? 0;
-              if ((rtl ? -v : v) > _flingVelocity && _dx > 16) _back();
-            },
+        if (widget.enabled)
+          Positioned(
+            top: 0,
+            bottom: 0,
+            left: rtl ? null : 0,
+            right: rtl ? 0 : null,
+            width: _edgeWidth + MediaQuery.paddingOf(context).left,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: (_) {
+                _dx = 0;
+                _done = false;
+              },
+              onHorizontalDragUpdate: (details) {
+                _dx += rtl ? -details.delta.dx : details.delta.dx;
+                if (_dx > _distance) _back();
+              },
+              onHorizontalDragEnd: (details) {
+                final v = details.primaryVelocity ?? 0;
+                if ((rtl ? -v : v) > _flingVelocity && _dx > 16) _back();
+              },
+            ),
           ),
-        ),
       ],
     );
   }

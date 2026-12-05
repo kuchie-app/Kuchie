@@ -50,6 +50,8 @@ enum DBKeys<T> {
   showNSFW(true),
   showRecommendations(true),
   recommendsInOverflow(false),
+  // Provider keys the user turned off; every source is on by default.
+  disabledRecommendationSources(<String>[]),
   mangaThumbnailBackdrop(null),
   downloadedBadge(false),
   onDeviceBadge(true),
@@ -155,6 +157,10 @@ enum DBKeys<T> {
   localDownloadProtectionWindow(false),
   // Applies only to phones.
   forcePortrait(false),
+  // '' follows the app language's own date; else an intl pattern.
+  dateFormat(''),
+  // Today / Yesterday / N days ago before switching to the date.
+  relativeTimestamps(true),
   dismissedUpdateVersion(''),
   lastSeenServerVersion(''),
   webUIVersion(null),
@@ -246,7 +252,23 @@ enum DBKeys<T> {
   readerFullscreen(true),
   drawUnderCutout(true),
   readWithLongTap(true),
+  holdToScroll(false),
+  scrollIndicator(false),
+  pageTurnAnimation(PageTurnAnimation.slide),
+  readerSwipeBack(ReaderSwipeBack.always),
+  readerToolbarStyle(ReaderToolbarStyle.classic),
+  // Button names with their slots; see ReaderToolbarButton. Null until the
+  // Custom toolbar is saved, which means the standard one.
+  readerToolbarButtons(null),
+  skipDuplicateChapters(true),
+  floatingStartButton(false),
+  // Side padding per viewer and orientation, seeded from readerPadding.
+  pagedPaddingPortrait(null),
+  pagedPaddingLandscape(null),
+  webtoonPaddingPortrait(null),
+  webtoonPaddingLandscape(null),
   alwaysShowChapterTransition(true),
+  recommendAfterLastChapter(true),
   flashOnPageChange(false),
   // Slider ticks represent 100 ms.
   flashDuration(1),

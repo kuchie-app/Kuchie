@@ -46,14 +46,50 @@ class RecommendationCard extends HookConsumerWidget {
     }
     if (!context.mounted) return;
     if (match != null) {
-      unawaited(MangaRoute(mangaId: match.id).push(context));
+      unawaited(
+        pushDetailPage(context, MangaRoute(mangaId: match.id).location),
+      );
     } else {
       openGlobalSearch(context, query: rec.title, fromSuggestion: true);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => SuggestionTile(
+    title: rec.title,
+    width: width,
+    onTap: () => _open(context, ref),
+    cover: rec.coverUrl == null
+        ? null
+        : Image.network(
+            rec.coverUrl!,
+            fit: BoxFit.cover,
+            // Covers arrive several times larger than they are shown.
+            cacheWidth: (width * MediaQuery.devicePixelRatioOf(context))
+                .round(),
+            errorBuilder: (_, _, _) =>
+                ColoredBox(color: context.colorScheme.surfaceContainerHighest),
+          ),
+  );
+}
+
+/// A suggested series: its cover with the title below.
+class SuggestionTile extends HookWidget {
+  const SuggestionTile({
+    super.key,
+    required this.title,
+    required this.width,
+    required this.onTap,
+    this.cover,
+  });
+
+  final String title;
+  final double width;
+  final VoidCallback onTap;
+  final Widget? cover;
+
+  @override
+  Widget build(BuildContext context) {
     final hovered = useState(false);
     final cs = context.colorScheme;
     return SizedBox(
@@ -61,7 +97,7 @@ class RecommendationCard extends HookConsumerWidget {
       child: InkWell(
         onHover: (value) => hovered.value = value,
         borderRadius: KBorderRadius.r8.radius,
-        onTap: () => _open(context, ref),
+        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -74,15 +110,7 @@ class RecommendationCard extends HookConsumerWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (rec.coverUrl != null)
-                      Image.network(
-                        rec.coverUrl!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            ColoredBox(color: cs.surfaceContainerHighest),
-                      )
-                    else
-                      ColoredBox(color: cs.surfaceContainerHighest),
+                    cover ?? ColoredBox(color: cs.surfaceContainerHighest),
                     if (context.windowSizeClass >= WindowSizeClass.large &&
                         hovered.value)
                       DecoratedBox(
@@ -98,7 +126,7 @@ class RecommendationCard extends HookConsumerWidget {
                       color: Colors.transparent,
                       child: InkWell(
                         onHover: (value) => hovered.value = value,
-                        onTap: () => _open(context, ref),
+                        onTap: onTap,
                         borderRadius: KBorderRadius.r8.radius,
                       ),
                     ),
@@ -108,7 +136,7 @@ class RecommendationCard extends HookConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              rec.title,
+              title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.textTheme.bodySmall?.copyWith(

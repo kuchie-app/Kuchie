@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,7 +14,6 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../history/presentation/history_controller.dart';
@@ -32,7 +30,6 @@ import '../../../settings/presentation/reader/widgets/reader_ignore_safe_area_ti
 import '../../../settings/presentation/reader/widgets/reader_keep_screen_on_tile/reader_keep_screen_on_tile.dart';
 import '../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import '../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
-import '../../../tracking/domain/track_progress_gate.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
@@ -41,8 +38,6 @@ import 'controller/auto_webtoon.dart';
 import 'controller/display_cutout.dart';
 import 'controller/reader_controller.dart';
 import 'utils/download_ahead.dart';
-import 'utils/flush_progress_on_lifecycle.dart';
-import 'utils/reader_progress_queue.dart';
 import 'widgets/chrome/reader_chrome.dart';
 import 'widgets/reader_mode/infinity_continuous/multichapter_continuous_reader_mode.dart';
 import 'widgets/reader_mode/multichapter_paged_reader_mode.dart';
@@ -92,7 +87,6 @@ class ReaderScreen extends HookConsumerWidget {
             genres: autoSource.genre,
             sourceName: autoSource.source?.name,
           );
-    final toast = ref.watch(toastProvider);
     // No toast for automatic webtoon detection: the reader stays free of
     // pop-ups, and the mode setting shows what was chosen.
 
@@ -129,143 +123,8 @@ class ReaderScreen extends HookConsumerWidget {
     });
     useEffect(() => recordReading, const []);
 
-    final debounce = useRef<Timer?>(null);
-    // Keep the latest page for an exit flush before the debounce fires.
-    final latestPage = useRef<int>(-1);
-    final progressQueue = ref
-        .read(readerProgressQueuesProvider)
-        .putIfAbsent(chapterId, ReaderProgressQueue.new);
-    final progressGeneration = useRef(progressQueue.generation);
-    // The initial emit restores position; counting it as reading can complete a chapter on open.
-    final initialEmitConsumed = useRef<bool>(false);
-    // Set once a flush has run, so the unmount cleanup doesn't re-flush after a
-    // PopScope pop already did.
-    final didFlush = useRef<bool>(false);
-
-    final updateLastRead = useCallback((int currentPage) async {
-      // Incognito suppresses progress/history writes while exit invalidations still run.
-      if (incognitoMode ||
-          progressQueue.syncing ||
-          progressGeneration.value != progressQueue.generation) {
-        return;
-      }
-      final chapterValue = pinnedChapter;
-      final chapterPagesValue = pinnedChapterPages;
-      if (chapterValue == null || chapterPagesValue == null) return;
-
-      final actualPageCount = chapterPagesValue.pages.length;
-
-      final isReadingCompleted =
-          (currentPage >= (actualPageCount - 1)) && actualPageCount > 0;
-
-      if (isReadingCompleted && context.mounted) {
-        unawaited(
-          maybeTrackProgressOnReadFetch(
-            ref.read,
-            mangaId: mangaId,
-            isRead: true,
-            manual: false,
-          ),
-        );
-      }
-
-      // Persist locally before pushing so offline progress survives restart and syncs later.
-      final progressResult = await recordReadingProgress(
-        ref,
-        mangaId: mangaId,
-        chapterId: chapterValue.id,
-        lastPageRead: currentPage,
-        isRead: isReadingCompleted,
-        generation: progressGeneration.value,
-      );
-      // Online-only users have no pending retry row, so surface failed pushes.
-      if (progressResult.hasError && context.mounted) {
-        toast?.showError(context.l10n.errorSomethingWentWrong);
-      }
-
-      // Await the delete enqueue so the pop-time flush includes chapters completed on exit.
-      if (isReadingCompleted && context.mounted) {
-        await noteChapterFinishedInReader(
-          ref,
-          mangaId: mangaId,
-          chapterId: chapterValue.id,
-        );
-      }
-
-      // Defer history invalidation because this callback may resume during build.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => providerContainer.invalidate(readingHistoryProvider),
-      );
-    }, [pinnedChapter, pinnedChapterPages, incognitoMode, providerContainer]);
-
-    final onPageChanged = useCallback<AsyncValueSetter<int>>((int index) async {
-      // Incognito: don't track progress (also avoids needless debounce churn).
-      if (ref.read(incognitoModeProvider)) return;
-      final chapterValue = pinnedChapter;
-      final chapterPagesValue = pinnedChapterPages;
-      if (chapterValue == null || chapterPagesValue == null) return;
-
-      // Consume the initial restore emit — don't record or complete off it.
-      if (!initialEmitConsumed.value) {
-        initialEmitConsumed.value = true;
-        return;
-      }
-
-      unawaited(
-        downloadAhead(
-          ref,
-          mangaId,
-          chapterValue.id,
-          index,
-          readerScanlatorGroup: readerScanlatorGroup,
-        ).catchError((Object error) {
-          debugPrint('$error');
-        }),
-      );
-
-      // Every page move counts, back as well as forward and in read
-      // chapters: progress follows the latest page.
-      if (progressQueue.syncing) return;
-      progressGeneration.value = progressQueue.generation;
-      latestPage.value = index;
-      final finalDebounce = debounce.value;
-      if ((finalDebounce?.isActive).ifNull()) {
-        finalDebounce?.cancel();
-      }
-
-      final actualPageCount = chapterPagesValue.pages.length;
-
-      if (index >= (actualPageCount - 1) && actualPageCount > 0) {
-        unawaited(updateLastRead(index));
-      } else {
-        debounce.value = Timer(const Duration(seconds: 2), () {
-          if (!context.mounted) return;
-          unawaited(updateLastRead(index));
-        });
-      }
-      return;
-    }, [pinnedChapter, pinnedChapterPages, updateLastRead]);
-
-    // The unmount callback must read the latest chapter data, not its first-build closure.
-    final updateRef = useRef(updateLastRead);
-    updateRef.value = updateLastRead;
-    useEffect(() {
-      return () {
-        debounce.value?.cancel();
-        // Chapter changes use pushReplacement without a pop callback; flush pending progress on teardown.
-        if (!didFlush.value && latestPage.value >= 0) {
-          unawaited(updateRef.value(latestPage.value));
-        }
-      };
-    }, []);
-
-    // Desktop window close may skip pop/dispose; flush on background and exit too.
-    useFlushProgressOnAppLifecycle(() async {
-      debounce.value?.cancel();
-      if (latestPage.value >= 0) {
-        await updateRef.value(latestPage.value);
-      }
-    });
+    // The reading mode's own save; it knows the page being read.
+    final saveOnExit = useRef<Future<void> Function()?>(null);
 
     useEffect(() {
       final fullscreen =
@@ -339,13 +198,9 @@ class ReaderScreen extends HookConsumerWidget {
               overlays: SystemUiOverlay.values,
             ),
           );
-          // Await the progress flush before invalidating lists so they refetch the saved read state.
-          debounce.value?.cancel();
+          // Save the page before invalidating lists so they refetch the saved read state.
           try {
-            if (latestPage.value >= 0) {
-              didFlush.value = true;
-              await updateLastRead(latestPage.value);
-            }
+            await saveOnExit.value?.call();
           } finally {
             // Drain read deletes on reader exit through the container; writes may outlive the route ref.
             unawaited(flushPendingReadDeletes(providerContainer));
@@ -358,6 +213,7 @@ class ReaderScreen extends HookConsumerWidget {
               providerContainer.invalidate(
                 mangaChapterListProvider(mangaId: mangaId),
               );
+              providerContainer.invalidate(readingHistoryProvider);
               providerContainer.invalidate(libraryMangaListProvider);
               providerContainer.invalidate(categoryMangaListProvider);
             });
@@ -412,7 +268,7 @@ class ReaderScreen extends HookConsumerWidget {
                           MultiChapterPagedReaderMode(
                             chapter: chapterData,
                             manga: data,
-                            onPageChanged: onPageChanged,
+                            saveOnExit: saveOnExit,
                             scrollDirection: Axis.vertical,
                             showReaderLayoutAnimation:
                                 showReaderLayoutAnimation,
@@ -426,7 +282,7 @@ class ReaderScreen extends HookConsumerWidget {
                           MultiChapterPagedReaderMode(
                             chapter: chapterData,
                             manga: data,
-                            onPageChanged: onPageChanged,
+                            saveOnExit: saveOnExit,
                             reverse: true,
                             showReaderLayoutAnimation:
                                 showReaderLayoutAnimation,
@@ -440,7 +296,7 @@ class ReaderScreen extends HookConsumerWidget {
                           MultiChapterPagedReaderMode(
                             chapter: chapterData,
                             manga: data,
-                            onPageChanged: onPageChanged,
+                            saveOnExit: saveOnExit,
                             chapterPages: chapterPagesData,
                             openAtEnd: openAtEnd,
                             readerScanlatorGroup:
@@ -451,7 +307,7 @@ class ReaderScreen extends HookConsumerWidget {
                           MultiChapterContinuousReaderMode(
                             chapter: chapterData,
                             manga: data,
-                            onPageChanged: onPageChanged,
+                            saveOnExit: saveOnExit,
                             scrollDirection: Axis.horizontal,
                             reverse: true,
                             effectiveReaderMode:
@@ -468,7 +324,7 @@ class ReaderScreen extends HookConsumerWidget {
                           MultiChapterContinuousReaderMode(
                             chapter: chapterData,
                             manga: data,
-                            onPageChanged: onPageChanged,
+                            saveOnExit: saveOnExit,
                             scrollDirection: Axis.horizontal,
                             effectiveReaderMode:
                                 ReaderMode.continuousHorizontalLTR,
@@ -484,7 +340,7 @@ class ReaderScreen extends HookConsumerWidget {
                           MultiChapterContinuousReaderMode(
                             chapter: chapterData,
                             manga: data,
-                            onPageChanged: onPageChanged,
+                            saveOnExit: saveOnExit,
                             effectiveReaderMode: ReaderMode.continuousVertical,
                             showReaderLayoutAnimation:
                                 showReaderLayoutAnimation,
@@ -497,7 +353,7 @@ class ReaderScreen extends HookConsumerWidget {
                         ReaderMode.webtoon => MultiChapterContinuousReaderMode(
                           chapter: chapterData,
                           manga: data,
-                          onPageChanged: onPageChanged,
+                          saveOnExit: saveOnExit,
                           showReaderLayoutAnimation: showReaderLayoutAnimation,
                           chapterPages: chapterPagesData,
                           openAtEnd: openAtEnd,
@@ -512,7 +368,7 @@ class ReaderScreen extends HookConsumerWidget {
                             MultiChapterPagedReaderMode(
                               chapter: chapterData,
                               manga: data,
-                              onPageChanged: onPageChanged,
+                              saveOnExit: saveOnExit,
                               chapterPages: chapterPagesData,
                               openAtEnd: openAtEnd,
                               readerScanlatorGroup:
@@ -523,7 +379,7 @@ class ReaderScreen extends HookConsumerWidget {
                             MultiChapterPagedReaderMode(
                               chapter: chapterData,
                               manga: data,
-                              onPageChanged: onPageChanged,
+                              saveOnExit: saveOnExit,
                               reverse: true,
                               showReaderLayoutAnimation:
                                   showReaderLayoutAnimation,
@@ -537,7 +393,7 @@ class ReaderScreen extends HookConsumerWidget {
                             MultiChapterContinuousReaderMode(
                               chapter: chapterData,
                               manga: data,
-                              onPageChanged: onPageChanged,
+                              saveOnExit: saveOnExit,
                               scrollDirection: Axis.horizontal,
                               effectiveReaderMode:
                                   ReaderMode.continuousHorizontalLTR,
@@ -553,7 +409,7 @@ class ReaderScreen extends HookConsumerWidget {
                             MultiChapterContinuousReaderMode(
                               chapter: chapterData,
                               manga: data,
-                              onPageChanged: onPageChanged,
+                              saveOnExit: saveOnExit,
                               scrollDirection: Axis.horizontal,
                               reverse: true,
                               effectiveReaderMode:
@@ -570,7 +426,7 @@ class ReaderScreen extends HookConsumerWidget {
                             MultiChapterPagedReaderMode(
                               chapter: chapterData,
                               manga: data,
-                              onPageChanged: onPageChanged,
+                              saveOnExit: saveOnExit,
                               scrollDirection: Axis.vertical,
                               showReaderLayoutAnimation:
                                   showReaderLayoutAnimation,
@@ -584,7 +440,7 @@ class ReaderScreen extends HookConsumerWidget {
                             MultiChapterContinuousReaderMode(
                               chapter: chapterData,
                               manga: data,
-                              onPageChanged: onPageChanged,
+                              saveOnExit: saveOnExit,
                               effectiveReaderMode:
                                   ReaderMode.continuousVertical,
                               showReaderLayoutAnimation:
@@ -599,7 +455,7 @@ class ReaderScreen extends HookConsumerWidget {
                           _ => MultiChapterContinuousReaderMode(
                             chapter: chapterData,
                             manga: data,
-                            onPageChanged: onPageChanged,
+                            saveOnExit: saveOnExit,
                             showReaderLayoutAnimation:
                                 showReaderLayoutAnimation,
                             chapterPages: chapterPagesData,

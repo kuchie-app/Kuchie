@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../local_collection/presentation/local_ui.dart';
@@ -160,15 +161,17 @@ class SyncHeroCard extends StatelessWidget {
                   ),
                   _StepDots(step: explainer.step!, onStep: explainer.goTo),
                 ] else ...[
-                  _Legend(
-                    items: switch (downloadsAt) {
-                      final where? => legendWithDownloadsAt(
-                        shown.method.legend,
-                        where,
-                      ),
-                      null => shown.method.legend,
-                    },
-                  ),
+                  // Apart, nothing syncs: no list of it and no Sync now.
+                  if (!shown.figures.apart)
+                    _Legend(
+                      items: switch (downloadsAt) {
+                        final where? => legendWithDownloadsAt(
+                          shown.method.legend,
+                          where,
+                        ),
+                        null => shown.method.legend,
+                      },
+                    ),
                   const SizedBox(height: 12),
                   Padding(
                     padding: EdgeInsets.only(right: kiri == null ? 0 : 84),
@@ -198,11 +201,15 @@ class SyncHeroCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  _PrimaryButton(
-                    cta: explainer.scene == null ? cta ?? shown.cta : shown.cta,
-                    onPressed: onPrimary,
-                  ),
+                  if (!shown.figures.apart) ...[
+                    const SizedBox(height: 14),
+                    _PrimaryButton(
+                      cta: explainer.scene == null
+                          ? cta ?? shown.cta
+                          : shown.cta,
+                      onPressed: onPrimary,
+                    ),
+                  ],
                 ],
               ],
             ),
@@ -239,7 +246,10 @@ class _MethodPill extends StatelessWidget {
         if (icon != null) ...[
           Icon(
             switch (icon!) {
-              MethodPillIcon.phone => Icons.smartphone_rounded,
+              MethodPillIcon.phone =>
+                kuchieOnTablet
+                    ? Icons.tablet_mac_rounded
+                    : Icons.smartphone_rounded,
               MethodPillIcon.server => Icons.dns_outlined,
               MethodPillIcon.cloud => Icons.cloud_outlined,
             },

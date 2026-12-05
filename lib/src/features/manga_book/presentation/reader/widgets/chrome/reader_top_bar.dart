@@ -5,29 +5,25 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/launch_url_in_web.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
-import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../../widgets/server_image.dart';
-import '../../../../../security/app_security.dart';
 import '../../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/manga/manga_model.dart';
-import '../../../manga_details/server_web_url.dart';
 import '../../../manga_details/widgets/chapter_context_menu.dart';
 import '../../utils/koreader_progress_actions.dart';
 import 'reader_bookmark_button.dart';
+import 'reader_chapter_link.dart';
+import 'reader_side_seekbar.dart';
 
 /// Measure this bar together with ReaderUtilsBar so expanded controls are included in the top inset.
 /// Server adapter: derives titles, links, bookmark and KOReader actions from
@@ -44,6 +40,7 @@ class ReaderTopBar extends HookConsumerWidget {
     this.floating = false,
     this.onOpenChapters,
     this.onOpenReaderMode,
+    this.onOpenSettings,
     this.onToggleAutoScrollControls,
     this.autoScrollLabel,
   });
@@ -57,6 +54,9 @@ class ReaderTopBar extends HookConsumerWidget {
   final bool floating;
   final VoidCallback? onOpenChapters;
   final VoidCallback? onOpenReaderMode;
+
+  /// The toolbar need not have a button for it.
+  final VoidCallback? onOpenSettings;
   final VoidCallback? onToggleAutoScrollControls;
   final String? autoScrollLabel;
 
@@ -65,14 +65,11 @@ class ReaderTopBar extends HookConsumerWidget {
     final connected =
         koSyncOnline(ref) &&
         ref.watch(koSyncStatusProvider).value?.isLoggedIn == true;
-    final link = chapter.realUrl.isNotBlank ? chapter.realUrl : chapter.url;
-    final serverMangaUrl = serverMangaWebUrl(ref, manga.id);
-    final serverWebView = serverMangaUrl == null
-        ? null
-        : serverWebViewLink(
-            '${serverMangaUrl.substring(0, serverMangaUrl.lastIndexOf('/manga/'))}/api/v1',
-            link,
-          );
+    final (:link, :serverWebView) = watchReaderChapterLink(
+      ref,
+      manga: manga,
+      chapter: chapter,
+    );
     Future<void> sync({required bool push}) => syncKoReaderChapter(
       context: context,
       ref: ref,
@@ -86,7 +83,7 @@ class ReaderTopBar extends HookConsumerWidget {
       seriesTitle: manga.title,
       chapterTitle: chapter.name,
       sourceUrl: chapter.realUrl.isNotBlank ? chapter.realUrl : null,
-      webLink: link.isNotBlank ? link : null,
+      webLink: link,
       serverWebViewUrl: serverWebView,
       onBack: onBack,
       floating: floating,
@@ -100,6 +97,14 @@ class ReaderTopBar extends HookConsumerWidget {
         fallbackIsBookmarked: chapter.user.isBookmarked,
       ),
       extraMenu: [
+        if (onOpenSettings case final open?)
+          AppleGlassToolbarMenuItem(
+            id: 'settings',
+            title: context.l10n.settings,
+            symbol: 'gearshape',
+            fallbackIcon: FluentIcons.settings_24_regular,
+            onSelected: open,
+          ),
         if (connected) ...[
           AppleGlassToolbarMenuItem(
             id: 'push',
@@ -171,20 +176,6 @@ class ReaderTopBarView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final source = sourceUrl;
     final link = webLink;
-    Future<void> share(String link) async {
-      if (!contentSharingAllowed(context)) return;
-      if (kIsWeb || isDesktopPlatform) {
-        await Clipboard.setData(ClipboardData(text: link));
-        if (context.mounted) {
-          ref.read(toastProvider)?.show(context.l10n.copiedToClipboard);
-        }
-      } else {
-        await SharePlus.instance.share(
-          ShareParams(uri: Uri.parse(link), title: chapterTitle),
-        );
-      }
-    }
-
     final menu = [
       if (onOpenReaderMode case final open?)
         AppleGlassToolbarMenuItem(
@@ -236,7 +227,12 @@ class ReaderTopBarView extends ConsumerWidget {
           title: context.l10n.shareChapterLink,
           symbol: 'square.and.arrow.up',
           fallbackIcon: FluentIcons.share_24_regular,
-          onSelected: () => share(link),
+          onSelected: () => shareReaderChapterLink(
+            context,
+            ref,
+            link: link,
+            title: chapterTitle,
+          ),
         ),
       ],
       ...extraMenu,
@@ -307,6 +303,7 @@ class FloatingReaderTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final corner = ReaderCornerInset.of(context);
     final systemTopInset = MediaQuery.viewPaddingOf(context).top;
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -318,7 +315,12 @@ class FloatingReaderTopBar extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(14, systemTopInset + 4, 14, 14),
+        padding: EdgeInsets.fromLTRB(
+          14 + corner,
+          systemTopInset + 4,
+          14 + corner,
+          14,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final pillWidth = (constraints.maxWidth - 108).clamp(48.0, 174.0);
@@ -333,6 +335,7 @@ class FloatingReaderTopBar extends StatelessWidget {
                   label: '${context.l10n.includeChapters}: $chapterTitle',
                   width: pillWidth,
                   dark: true,
+                  shade: ReaderOverlayColors.glassShade,
                   onPressed: onOpenChapters,
                   fallback: SizedBox(
                     width: pillWidth,
@@ -392,6 +395,7 @@ class ReaderToolbarBack extends StatelessWidget {
       label: context.l10n.back,
       onPressed: onBack,
       dark: floating ? true : null,
+      shade: floating ? ReaderOverlayColors.glassShade : null,
       fallback: IconButton(
         onPressed: onBack,
         color: floating ? OnImage.text : null,
@@ -420,6 +424,7 @@ class ReaderToolbarMore extends StatelessWidget {
             symbol: 'ellipsis',
             label: context.l10n.more,
             dark: true,
+            shade: ReaderOverlayColors.glassShade,
             onPressed: null,
             fallbackIcon: FluentIcons.more_horizontal_24_regular,
             menu: menu,

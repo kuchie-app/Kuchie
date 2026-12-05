@@ -3,6 +3,8 @@ import 'package:kuchie/src/routes/reader_swipe_back_route.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  late ReaderSwipeBackRoute<void> route;
+
   Future<void> openReader(WidgetTester tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
@@ -14,7 +16,7 @@ void main() {
             body: Center(
               child: TextButton(
                 onPressed: () => Navigator.of(context).push<void>(
-                  ReaderSwipeBackRoute(
+                  route = ReaderSwipeBackRoute(
                     builder: (_) => const ColoredBox(
                       color: Colors.black,
                       child: Center(child: Text('Reader')),
@@ -68,6 +70,17 @@ void main() {
   ) async {
     await openReader(tester);
     await tester.dragFrom(const Offset(200, 400), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Reader'), findsOneWidget);
+  });
+
+  testWidgets('the edge does nothing once the reader turns it off', (
+    tester,
+  ) async {
+    await openReader(tester);
+    route.swipeEnabled.value = false;
+    await tester.pump();
+    await tester.dragFrom(const Offset(5, 400), const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(find.text('Reader'), findsOneWidget);
   });

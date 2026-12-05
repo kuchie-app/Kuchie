@@ -80,7 +80,6 @@ Future<void> showReaderSettingsSheet({
   String? localSeriesId,
   ReaderFormatMetadata? localFormat,
   required ValueNotifier<bool> visibility,
-  required ValueNotifier<double> readerPadding,
 }) {
   final navigator = Navigator.of(context);
   final route = _ReaderSettingsSheetRoute<void>(
@@ -94,7 +93,6 @@ Future<void> showReaderSettingsSheet({
       mangaId: mangaId,
       localSeriesId: localSeriesId,
       localFormat: localFormat,
-      readerPadding: readerPadding,
     ),
   );
 
@@ -143,15 +141,11 @@ class ReaderSettingsDialog extends HookConsumerWidget {
     required this.mangaId,
     this.localSeriesId,
     this.localFormat,
-    required this.readerPadding,
   });
 
   final int mangaId;
   final String? localSeriesId;
   final ReaderFormatMetadata? localFormat;
-
-  /// Share the live padding notifier so slider changes update the open reader.
-  final ValueNotifier<double> readerPadding;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -201,7 +195,6 @@ class ReaderSettingsDialog extends HookConsumerWidget {
                     mangaId: mangaId,
                     localSeriesId: localSeriesId,
                     localFormat: localFormat,
-                    readerPadding: readerPadding,
                   ),
                   GeneralTab(mangaId: mangaId, localSeriesId: localSeriesId),
                   CustomFilterTab(

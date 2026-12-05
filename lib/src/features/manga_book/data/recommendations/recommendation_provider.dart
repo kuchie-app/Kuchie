@@ -92,6 +92,9 @@ abstract class RecommendationProvider {
   /// True only for providers reachable from browsers (CORS allows AniList).
   bool get supportsWeb => false;
 
+  /// False when this build lacks what the provider needs, such as an API key.
+  bool get available => true;
+
   Future<List<Recommendation>> fetch(RecommendationContext ctx);
 }
 

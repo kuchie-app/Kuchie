@@ -52,8 +52,7 @@ String _activeLeafLocation(BuildContext context) {
   if (router != null) {
     try {
       return router.state.matchedLocation;
-    } catch (_) {
-    }
+    } catch (_) {}
   }
   return _matchedLocationOrNull(context) ?? '';
 }
@@ -97,9 +96,7 @@ String _resolveSlotKey(
     );
     if (ownIndex >= 0) {
       final ownKey = ownPages[ownIndex].key;
-      final flatIndex = flat.lastIndexWhere(
-        (match) => match.pageKey == ownKey,
-      );
+      final flatIndex = flat.lastIndexWhere((match) => match.pageKey == ownKey);
       if (flatIndex >= 0) start = flatIndex;
       beneathVisible =
           ownIndex < ownPages.length - 1 &&
@@ -235,9 +232,7 @@ Widget desktopToolbarRow({
         child: Align(
           alignment: Alignment.centerLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: kDesktopSearchMaxWidth,
-            ),
+            constraints: const BoxConstraints(maxWidth: kDesktopSearchMaxWidth),
             child: _desktopToolbarIconTheme(search),
           ),
         ),
@@ -300,15 +295,34 @@ class DesktopTitleSlot extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => _desktopToolbarIconTheme(
-    Row(
-      children: [
-        if (leading != null) _desktopToolbarIconButton(leading!),
-        Expanded(child: title),
-        ...actions,
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    // An iPad bar reads like an iPadOS one: the 48pt round back button and
+    // a 17pt semibold title.
+    final iPad = context.usesTopTabBar;
+    return _desktopToolbarIconTheme(
+      Row(
+        children: [
+          if (leading != null)
+            iPad ? leading! : _desktopToolbarIconButton(leading!),
+          if (leading != null && iPad) const SizedBox(width: 8),
+          Expanded(
+            child: iPad
+                ? DefaultTextStyle.merge(
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    child: title,
+                  )
+                : title,
+          ),
+          ...actions,
+        ],
+      ),
+    );
+  }
 }
 
 /// Route-keyed toolbars stack newest-last so duplicate-location pushes keep separate entries.
@@ -699,8 +713,9 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     return ValueListenableBuilder<LinuxButtonLayout>(
       valueListenable: linuxButtonLayoutNotifier,
       builder: (context, layout, _) {
-        final linuxLeading =
-            linuxButtons ? layout.leading : const <LinuxWindowButton>[];
+        final linuxLeading = linuxButtons
+            ? layout.leading
+            : const <LinuxWindowButton>[];
         // macOS traffic lights and Linux leading buttons free the brand block.
         final brandInSidebar = isMacOS || linuxLeading.isNotEmpty;
         final brandWidth = DesktopSidebar.widthFor(
@@ -720,11 +735,14 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _BrandBlock(
-                    width: brandWidth,
-                    brandInSidebar: brandInSidebar,
-                    linuxLeading: linuxLeading,
-                  ),
+                  // The tabs sit above the bar on an iPad, with no sidebar to
+                  // line up with.
+                  if (!context.usesTopTabBar)
+                    _BrandBlock(
+                      width: brandWidth,
+                      brandInSidebar: brandInSidebar,
+                      linuxLeading: linuxLeading,
+                    ),
                   const SizedBox(width: kDesktopTopBarGap),
                   Expanded(
                     child: _slotContent(
@@ -770,10 +788,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
       child: LimitedBox(
         key: ValueKey(key),
         maxWidth: entry.minWidth,
-        child: Container(
-          alignment: Alignment.center,
-          child: entry.content,
-        ),
+        child: Container(alignment: Alignment.center, child: entry.content),
       ),
     );
   }

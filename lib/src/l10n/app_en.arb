@@ -1410,8 +1410,27 @@
   "showContentInCutoutArea": "Show content in cutout area",
   "showPageNumber": "Show page number",
   "showVerticalSeekbarInLandscape": "Show vertical seekbar in landscape",
-  "refreshChaptersFromSource": "Refresh chapters from source",
-  "refreshChaptersFromSourceSubtitle": "Check the source for new chapters when opening an entry.",
+  "refreshChaptersFromSource": "Automatic refresh",
+  "refreshChaptersFromSourceSubtitle": "Check for new chapters when opening a title.",
+  "refreshLibraryCovers": "Refresh library covers",
+  "refreshLibraryCoversSubtitle": "Fetch covers again from source.",
+  "refreshLibraryCoversServerMessage": "This clears the covers the server keeps, so they are fetched again. Covers whose source is unavailable cannot be restored.",
+  "refreshLibraryCoversStarted": "Covers are being refreshed",
+  "refreshLibraryCoversProgress": "{done} of {total} titles · Tap to stop",
+  "@refreshLibraryCoversProgress": {
+    "placeholders": {
+      "done": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "refreshLibraryCoversDone": "{count, plural, =1{1 cover refreshed} other{{count} covers refreshed}}",
+  "@refreshLibraryCoversDone": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "refreshLibraryCoversFailed": "{count} couldn't be fetched",
+  "@refreshLibraryCoversFailed": {
+    "placeholders": { "count": { "type": "int" } }
+  },
   "automaticallyRefreshMetadata": "Automatically refresh metadata",
   "automaticallyRefreshMetadataSubtitle": "Check for new cover and details when updating library",
   "backup": "Backup and restore",
@@ -1582,7 +1601,7 @@
   "onboardingCheckingConnection": "Checking connection…",
   "onboardingSigningIn": "Signing in…",
   "onboardingSearching": "Searching your network…",
-  "onboardingNoServerFound": "No Suwayomi server found on your network. Enter the address manually.",
+  "onboardingNoServerFound": "Suwayomi wasn't found on your network. Enter the address manually.",
   "onboardingChooseServer": "Choose a server",
   "onboardingNeedsLogin": "This server needs a login",
   "onboardingEnterAddress": "Enter your server's address, or tap Search my network.",
@@ -1593,7 +1612,7 @@
   "onboardingAuthModeBasic": "Basic auth",
   "onboardingAuthModeSimple": "Simple login",
   "onboardingAuthModeUi": "UI login",
-  "onboardingResolvedUnconfirmed": "Reached {url}, but it didn't respond as a Suwayomi server. Check the address and port.",
+  "onboardingResolvedUnconfirmed": "Reached {url}, but it didn't respond as Suwayomi. Check the address and port.",
   "@onboardingResolvedUnconfirmed": {
     "placeholders": {
       "url": {
@@ -2132,6 +2151,31 @@
   "lockToPortrait": "Lock to portrait",
   "manga": "Manga",
   "mangaGridSize": "Manga grid size",
+  "coverGrid": "Cover grid",
+  "@coverGrid": {
+    "description": "Appearance heading over the cover size"
+  },
+  "itemsPerRow": "Items per row",
+  "excludedCategories": "Excluded categories",
+  "portrait": "Portrait",
+  "landscape": "Landscape",
+  "increase": "Increase",
+  "decrease": "Decrease",
+  "badgeUnreadSubtitle": "Chapters left to read",
+  "badgeDownloadedSubtitle": "Chapters downloaded",
+  "badgeOnDeviceSubtitle": "Marks titles with chapters saved on this device",
+  "itemsPerRowAuto": "Auto",
+  "@itemsPerRowAuto": {
+    "description": "Items per row stepper at 0: fit by cover size"
+  },
+  "dates": "Dates",
+  "@dates": {
+    "description": "Appearance heading over the date settings"
+  },
+  "dateFormat": "Date format",
+  "dateFormatDefault": "Language default",
+  "relativeTimestamps": "Relative dates",
+  "relativeTimestampsSubtitle": "Today, Yesterday and 3 days ago for recent dates",
   "mangaThumbnailBackdrop": "Manga thumbnail as background",
   "mangaSortAlphabetical": "Alphabetical",
   "mangaSortDateAdded": "Date added",
@@ -2207,9 +2251,17 @@
   },
   "noCategoryMangaFound": "No entries found in this category",
   "noChaptersFound": "No chapters found",
+  "noChaptersMissingExtension": "{name} isn't installed. Install it to see the chapters.",
+  "@noChaptersMissingExtension": {
+    "description": "Under \"No chapters found\" when the title's extension is not installed",
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
   "noDownloads": "No downloads",
   "noMangaFound": "No manga found",
   "noOfChapters": "{count} chapters",
+  "loadingChapters": "Loading chapters…",
   "notInYourLibrary": "Not in your library",
   "@notInYourLibrary": {
     "description": "Downloads queue group for queued chapters of series outside the current account's library"
@@ -2929,7 +2981,8 @@
   "upcomingCalendarOptions": "Calendar options",
   "upcomingGuide": "What's this?",
   "upcomingGuideBody": "Predicted next-release dates for your library, estimated from each series' recent update cadence. These are estimates, not guarantees, and completed series are left out.",
-  "upcomingEmpty": "No upcoming releases predicted yet. They'll appear here once your library has enough chapter history to estimate from.",
+  "upcomingEmpty": "They'll appear once your library has enough chapter history to estimate from.",
+  "upcomingEmptyTitle": "No releases predicted yet",
   "unifiedSearchHint": "Search your library, app, and sources",
   "unifiedSearchLibrarySection": "Library",
   "unifiedSearchGoToSection": "Go to",
@@ -3639,7 +3692,7 @@
   "@recommendsInOverflow": {
     "description": "Setting to move the recommendations button into the overflow menu"
   },
-  "recommendsInOverflowSubtitle": "Show them from the ⋮ menu instead of as a row on the manga page",
+  "recommendsInOverflowSubtitle": "Show them in the series page's menu instead of as a row on the page",
   "@recommendsInOverflowSubtitle": {
     "description": "Subtitle for the recommendations-in-overflow setting"
   },
@@ -4125,7 +4178,7 @@
   "webInterfaceVUI": "VUI",
   "webInterfaceVUIDescription": "A preview focused web frontend built with svelte",
   "webInterfaceFlutter": "Flutter WebUI",
-  "webInterfaceFlutterDescription": "Serve the Flutter interface from your Suwayomi server.",
+  "webInterfaceFlutterDescription": "Serve the Flutter interface from Suwayomi.",
   "webInterfaceCustom": "Custom",
   "webInterfaceCustomDescription": "Use a custom WebUI. Replace the content of the \"webUI\" directory in the server's root directory with the custom WebUI files.",
   "webInterfaceUnknown": "Unknown interface",
@@ -4444,7 +4497,7 @@
   },
   "appLockReason": "Unlock Kuchie",
   "appLockLocked": "Kuchie is locked",
-  "appLockUnlock": "Unlock",
+  "appLockUnlock": "Tap to unlock Kuchie",
   "securityAndPrivacy": "Security and privacy",
   "appLock": "App lock",
   "appLockSubtitle": "Require Face ID, Touch ID or your passcode to open Kuchie",
@@ -4513,5 +4566,57 @@
       }
     }
   },
-  "readerPageSlow": "Taking longer than usual"
+  "readerPageSlow": "Taking longer than usual",
+  "recommendationSources": "Recommendation sources",
+  "@recommendationSources": {
+    "description": "Heading over one switch per site recommendations come from"
+  },
+  "recommendAfterLastChapter": "Suggestions after the last chapter",
+  "recommendAfterLastChapterSubtitle": "Shows similar manga when there is no next chapter to read.",
+  "similarInSource": "Similar on {source}",
+  "@similarInSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "popularInSource": "Popular on {source}",
+  "@popularInSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "similarElsewhere": "More like this",
+  "pageAnimation": "Page animation",
+  "pageAnimationSubtitle": "For pages that turn left or right.",
+  "pageAnimationSlide": "Slide",
+  "pageAnimationCurl": "Page curl",
+  "swipeBack": "Swipe right to go back",
+  "swipeBackAlways": "Always",
+  "swipeBackExceptHorizontal": "Not in left-right modes",
+  "swipeBackNever": "Never",
+  "readerToolbar": "Bottom toolbar",
+  "readerToolbarClassic": "Classic",
+  "readerToolbarCompact": "Compact",
+  "readerToolbarCustom": "Custom",
+  "readerToolbarButtons": "Toolbar buttons",
+  "readerToolbarFull": "The toolbar is full. Remove a button to add another.",
+  "readerToolbarReorder": "Hold a button or the page slider to drag it. Drag the slider's ends to make it longer or shorter, and tap + to add something.",
+  "readerToolbarSeekBar": "Page slider",
+  "resetToDefault": "Reset to default",
+  "closeReader": "Close reader",
+  "sidePadding": "Side padding",
+  "sidePaddingSubtitle": "Empty space left and right of the page.",
+  "holdToScroll": "Press and hold to scroll",
+  "holdToScrollSubtitle": "In webtoon and continuous modes, instead of the long tap menu.",
+  "scrollIndicator": "Scroll indicator",
+  "scrollIndicatorSubtitle": "Shows your place in the chapter in webtoon and continuous modes.",
+  "skipDuplicateChapters": "Skip duplicate chapters",
+  "skipDuplicateChaptersSubtitle": "When several groups release the same chapter, read it once. Your preferred groups come first.",
+  "floatingStartButton": "Floating start button",
+  "floatingStartButtonSubtitle": "Keeps Start or Resume on screen while you scroll a series page.",
+  "readerGesturesAndDisplay": "Gestures, seek bar and E-Ink"
 }

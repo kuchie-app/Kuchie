@@ -91,6 +91,9 @@ private final class AppleLiquidGlassTabBar: NSObject, FlutterPlatformView, UITab
     self.channel = channel
     super.init()
     container.tabBar.delegate = self
+    container.onBarHeight = { [weak channel] height in
+      channel?.invokeMethod("barHeight", arguments: Double(height))
+    }
     if let configuration = arguments as? [String: Any] {
       update(configuration)
     }
@@ -171,6 +174,11 @@ private final class AppleLiquidGlassTabBar: NSObject, FlutterPlatformView, UITab
 private final class TabBarContainer: UIView {
   let tabBar = UITabBar(frame: .zero)
 
+  /// Flutter reserves more room than the bar takes; touches above the bar go
+  /// to the page below.
+  var onBarHeight: ((CGFloat) -> Void)?
+  private var reportedHeight: CGFloat = 0
+
   override init(frame: CGRect) {
     super.init(frame: frame)
     isOpaque = false
@@ -192,6 +200,10 @@ private final class TabBarContainer: UIView {
     ).height
     let height = fittedHeight > 0 ? min(fittedHeight, bounds.height) : bounds.height
     tabBar.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
+    if height > 0, height != reportedHeight {
+      reportedHeight = height
+      onBarHeight?(height)
+    }
   }
 
   override func safeAreaInsetsDidChange() {

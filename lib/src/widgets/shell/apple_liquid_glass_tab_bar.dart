@@ -8,10 +8,12 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show Factory, listEquals;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/navigation_bar_data.dart';
+import '../ios/route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/tab_bar';
 
@@ -39,14 +41,7 @@ class AppleLiquidGlassTabBar extends StatelessWidget {
       for (final tab in tabs)
         (
           title: tab.label(context),
-          symbol: switch (tab.motion) {
-            NavMotion.library => 'books.vertical.fill',
-            NavMotion.updates => 'bolt.fill',
-            NavMotion.history => 'clock.fill',
-            NavMotion.browse => 'safari',
-            NavMotion.downloads => 'arrow.down.circle',
-            NavMotion.more => 'gearshape.fill',
-          },
+          symbol: tab.symbol,
           badge: switch (tab.motion) {
             NavMotion.browse when extensionUpdates > 0 => '$extensionUpdates',
             NavMotion.downloads || NavMotion.more when downloadsPaused => '',
@@ -105,9 +100,17 @@ class _NativeTabBar extends StatefulWidget {
 class _NativeTabBarState extends State<_NativeTabBar> {
   MethodChannel? _channel;
 
+  /// The native bar's own height; null until it is laid out.
+  double? _barHeight;
+
   void _onCreated(int id) {
     _channel = MethodChannel('$_viewType/$id')
       ..setMethodCallHandler((call) async {
+        if (call.method == 'barHeight') {
+          final height = call.arguments;
+          if (mounted && height is double) setState(() => _barHeight = height);
+          return;
+        }
         if (call.method != 'select') throw MissingPluginException();
         final index = call.arguments;
         if (mounted &&
@@ -148,15 +151,50 @@ class _NativeTabBarState extends State<_NativeTabBar> {
     height:
         (NavigationBarTheme.of(context).height ?? 80) +
         MediaQuery.viewPaddingOf(context).bottom,
-    child: UiKitView(
-      viewType: _viewType,
-      layoutDirection: widget.direction,
-      creationParams: widget.configuration,
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _onCreated,
-      gestureRecognizers: {
-        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-      },
+    child: BottomTouchArea(
+      height: _barHeight,
+      child: RouteGlassView(
+        child: UiKitView(
+          viewType: _viewType,
+          layoutDirection: widget.direction,
+          creationParams: widget.configuration,
+          creationParamsCodec: const StandardMessageCodec(),
+          onPlatformViewCreated: _onCreated,
+          gestureRecognizers: {
+            Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+          },
+        ),
+      ),
     ),
   );
+}
+
+/// Takes touches only in its bottom [height]; those above reach what lies
+/// behind, so a list scrolls from right above the tab bar.
+class BottomTouchArea extends SingleChildRenderObjectWidget {
+  const BottomTouchArea({super.key, required this.height, super.child});
+
+  /// Null takes touches everywhere.
+  final double? height;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBottomTouchArea(height);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderBottomTouchArea).height = height;
+}
+
+class _RenderBottomTouchArea extends RenderProxyBox {
+  _RenderBottomTouchArea(this.height);
+
+  double? height;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final height = this.height;
+    if (height != null && position.dy < size.height - height) return false;
+    return super.hitTest(result, position: position);
+  }
 }

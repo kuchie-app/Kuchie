@@ -96,6 +96,10 @@ abstract class OfflinePageStore {
   Future<int> chapterBytes(int mangaId, int chapterId);
 
   Future<void> clearAll() => throw UnimplementedError();
+
+  /// Whether any chapter's pages are stored, whatever the catalog says.
+  /// Assumes so where it can't look.
+  Future<bool> holdsPages() async => true;
 }
 
 typedef PageBytes = ({List<int> bytes, String ext});

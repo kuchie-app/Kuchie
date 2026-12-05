@@ -78,6 +78,7 @@ import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
 import '../widgets/desktop/desktop_page_frame.dart';
 import '../widgets/shell/detail_navigation_shell_screen.dart';
+import '../widgets/shell/nav_tabs_preference.dart';
 import '../widgets/shell/navigation_shell_screen.dart';
 import 'reader_swipe_back_route.dart';
 
@@ -97,6 +98,14 @@ final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 final _quickOpenNavigatorKey = GlobalKey<NavigatorState>(
   debugLabel: 'Quick Open',
 );
+
+/// The navigator the tab shell and detail pages share. A page pushed here
+/// covers the tab bar like a root page, and go_router routes opened from it
+/// stack on top of it in order. Routes opened from a root page land under it
+/// instead: they look like a dead tap, and back later shows them at random.
+NavigatorState detailNavigator(BuildContext context) =>
+    _quickOpenNavigatorKey.currentState ??
+    Navigator.of(context, rootNavigator: true);
 
 final _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 final _browseNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'browse');
@@ -192,6 +201,14 @@ const localAppearanceLocation = '/local-appearance';
 
 const localReaderSettingsLocation = '/local-reader-settings';
 
+/// A settings page Local mode opens by its own path. It sits in the detail
+/// shell like its Server mode route, so a wide screen keeps its tabs or
+/// sidebar and the top bar that carries the page's title and back button.
+GoRoute localSettingsRoute(String path, Widget screen) => GoRoute(
+  path: path,
+  pageBuilder: (context, state) => detailNavigationPage(context, state, screen),
+);
+
 String localCollectionLocation([String? section, int? request]) => Uri(
   path: Routes.local,
   queryParameters: section == null
@@ -235,23 +252,17 @@ GoRouter routerConfig(Ref ref) {
                 final section => serverCollectionLocation(section),
               },
         ),
-        GoRoute(
-          path: localAppearanceLocation,
-          pageBuilder: (context, state) =>
-              _detailNavigationPage(context, state, const AppearanceScreen()),
-        ),
-        GoRoute(
-          path: localReaderSettingsLocation,
-          pageBuilder: (context, state) => _detailNavigationPage(
-            context,
-            state,
-            const ReaderSettingsScreen(),
-          ),
+        localSettingsRoute(localAppearanceLocation, const AppearanceScreen()),
+        localSettingsRoute(
+          localReaderSettingsLocation,
+          const ReaderSettingsScreen(),
         ),
       ],
     ],
     debugLogDiagnostics: kDebugMode,
-    initialLocation: const LibraryRoute(categoryId: 0).location,
+    initialLocation: serverCollectionLocation(
+      ref.read(startTabProvider.notifier).opening.name,
+    ),
     navigatorKey: rootNavigatorKey,
     redirect: (context, state) {
       final complete = ref.read(onboardingCompleteProvider) ?? false;
@@ -483,6 +494,7 @@ GoRouter routerConfig(Ref ref) {
         TypedGoRoute<LibraryUpdateErrorsRoute>(
           path: Routes.libraryUpdateErrors,
         ),
+        TypedGoRoute<UpcomingRoute>(path: Routes.upcoming),
         TypedGoRoute<GlobalSearchRoute>(
           path: Routes.globalSearch,
           routes: [
@@ -521,16 +533,15 @@ class QuickSearchRoute extends ShellRouteData {
   @override
   Widget builder(context, state, navigator) =>
       AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle(
-          systemNavigationBarColor: Theme.of(
-            context,
-          ).colorScheme.surface.withValues(alpha: 0.60),
-          systemNavigationBarIconBrightness:
-              Theme.of(context).brightness == Brightness.dark
-              ? Brightness.light
-              : Brightness.dark,
-          systemNavigationBarDividerColor: Colors.transparent,
-        ),
+        // Pages without an AppBar, as on iPad, take the status bar from here.
+        value:
+            (Theme.of(context).appBarTheme.systemOverlayStyle ??
+                    const SystemUiOverlayStyle())
+                .copyWith(
+                  systemNavigationBarColor: Theme.of(
+                    context,
+                  ).colorScheme.surface.withValues(alpha: 0.60),
+                ),
         child: GlobalShortcutHost(child: SearchStackScreen(child: navigator)),
       );
 

@@ -143,6 +143,45 @@ class NavTabsNotifier extends Notifier<NavTabs> {
   void reset() => _save(NavTabs.defaults);
 }
 
+/// The tab Kuchie opens on; null opens the one last used.
+final startTabProvider = NotifierProvider<StartTabNotifier, AppTab?>(
+  StartTabNotifier.new,
+);
+
+class StartTabNotifier extends Notifier<AppTab?> {
+  // The Local collection's name for it, so earlier choices count.
+  static const _key = 'local.general.defaultTab';
+  static const _lastKey = 'navLastTab';
+
+  AppTab? _saved(String key) {
+    final name = ref.read(sharedPreferencesProvider).getString(key);
+    return AppTab.values.where((tab) => tab.name == name).firstOrNull;
+  }
+
+  @override
+  AppTab? build() => _saved(_key);
+
+  void set(AppTab? tab) {
+    state = tab;
+    final prefs = ref.read(sharedPreferencesProvider);
+    tab == null ? prefs.remove(_key) : prefs.setString(_key, tab.name);
+  }
+
+  /// More is left out: a look at the settings isn't where reading goes on.
+  void remember(AppTab tab) {
+    if (tab == AppTab.more) return;
+    ref.read(sharedPreferencesProvider).setString(_lastKey, tab.name);
+  }
+
+  /// The tab to open now. A tab hidden from the bar gives way to Library.
+  AppTab get opening {
+    final tab = state ?? _saved(_lastKey) ?? AppTab.library;
+    return ref.read(navTabsProvider).visible.contains(tab)
+        ? tab
+        : AppTab.library;
+  }
+}
+
 /// [data] with its label hidden, for the "Labels" switch.
 NavigationBarData navTabData(AppTab tab, {required bool labels}) {
   final data = tab.data;

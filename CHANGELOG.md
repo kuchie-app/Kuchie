@@ -2,6 +2,56 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [2.3.0] - 2026-12-05
+
+A new reader toolbar and reader settings, an iPhone layout for reading on its side, tabs on top for iPad, suggestions after the last chapter, and a safer first sync. The extension runtime uses less memory, for 2 GB devices.
+
+### Reader
+- Settings → Reader is a short page with sub-pages: tap zones (with pictures), toolbar, side padding per orientation, paged, webtoon and advanced. New: page curl, hold to scroll, a scroll indicator, a choice of swipe back, skip duplicate chapters and a floating start button (off by default).
+- **Bottom toolbar**: Classic, Compact or Custom. Custom is a board of two rows of six slots: add, remove and move every button, and move, resize or remove the page slider.
+- The reader's controls are Liquid Glass, on iPad too, all in one colour that stays readable over white and dark pages. The seek bar can sit at the side as a vertical glass slider, left- or right-handed.
+- Double tap zooms the strip to twice the size, as in paged mode.
+- The chapter list shows more of each title and no longer says "Unknown" without a scanlator. Between two chapters of the same name from different groups, the transition names each group.
+- During auto scroll a tap opens the controls again. The page number hides while the controls are open.
+- Resume stays on the last chapter read when no chapter follows it, also from the Library's continue button right after the app starts.
+
+### Suggestions after the last chapter
+- After the last available chapter, the reader suggests more from the same source (its genres, title words, then what is popular there) and "More like this" from AniList, MangaUpdates and others. Also in Local mode, and on the series page. Each source can be switched off in Library settings → Series page; Reader → "Suggestions after the last chapter" turns the list off.
+
+### iPhone on its side and iPad
+- An iPhone on its side gets its own layout: tabs in the top bar, a two-column series page, and a one-line reader toolbar clear of the camera. The Library's sync cloud is a glass button top left.
+- iPad has its tabs at the top instead of a sidebar, and an iPadOS round back button.
+
+### Sync
+- **First sync**: choose whose reading progress to keep (Merge both, From the server, From this iPhone) apart from which library to keep. A chapter read on either side stays read, and bookmarks, ratings, tags and notes merge instead of being overwritten. Kuchie says when a first sync would replace progress or remove nothing.
+- An empty server is filled only after asking, and only with what it can read.
+- Categories a sync creates show in Server mode at once; the Library reloads itself after a sync changed the server, and an empty category's Refresh asks the server again.
+- More → Sync opens Kuchie's Sync page on every iPhone and iPad, so sync can be paused or disconnected everywhere.
+- Away from the server, a series only the server reads says it needs the server instead of asking for an extension no iPhone can have.
+
+### Library and Browse
+- The extension's name on a series page opens that extension's list (Extensions when it isn't installed); WebView still opens the site.
+- Notices across the app are a compact glass capsule above the tab bar instead of a bar across the screen; copying a title, author, tag or link confirms it with a check mark.
+- Compact grid is the default display; grid titles have a readable scrim, covers keep one size, and a fast-scroll handle comes with long lists.
+- Library search starts at its first result. Local categories can be reordered and hidden on the shared Edit category screen.
+- The update bar is a pill above the tab bar; toasts and selection actions stay above the tab bar too.
+- A new install leads from an empty Library to Browse, from empty Sources to Extensions, and from there to extension stores. Typed URLs are no longer changed by autocorrect.
+- Settings: a Storage page, General leads with the common choices, a swipe theme picker and Live Activity previews.
+- Downloads tell waiting from running and tick each chapter as it finishes.
+- On a phone without Liquid Glass, a source page has search and one menu (display mode, settings, homepage), so the source's name fits on small screens.
+
+### Local mode
+- Local mode no longer asks a server for settings, track records, KOReader status or the search scope, and opens series with their last saved chapter list at once. "Delete download after reading" works again; bookmarked and imported chapters are kept.
+- History opens titles that were read but never saved here.
+
+### Fixes
+- The extension runtime is set up to use less memory on 2 GB devices such as the iPhone 8 and iPad 6.
+- The reader saves its page reliably.
+- Moving a series between categories while the server is out of reach says so, instead of "Something went wrong".
+- A cover the server cannot give in its new version keeps the last one instead of a broken image.
+- Fixed a black block over Upcoming during the back swipe, a layout error when turning the phone in the reader, and the iPad status bar on dark themes.
+- Shinigami is read through its normal extension.
+
 ## [2.2.0] - 2026-12-02
 
 Local and Server now share the same screens, and chapters from the server can be kept on this iPhone.

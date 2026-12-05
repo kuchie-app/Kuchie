@@ -9,8 +9,8 @@ const syncFaq = <(SyncCopy, SyncCopy)>[
   (
     (en: 'What is Sync?', id: 'Apa itu Sinkronisasi?'),
     (
-      en: 'Sync keeps your library, reading progress and bookmarks the same on this iPhone and your own Suwayomi server. The library stays on your iPhone, so Kuchie works even when the server is down.',
-      id: 'Sinkronisasi menyamakan library, progres baca, dan bookmark antara iPhone dan server Suwayomi milikmu. Library tetap tersimpan di iPhone, jadi Kuchie bisa dipakai walau server mati.',
+      en: 'Sync keeps your library, reading progress and bookmarks the same on this iPhone and your own Suwayomi. The library stays on your iPhone, so Kuchie works even when the server is down.',
+      id: 'Sinkronisasi menyamakan library, progres baca, dan bookmark antara iPhone dan Suwayomi milikmu. Library tetap tersimpan di iPhone, jadi Kuchie bisa dipakai walau server mati.',
     ),
   ),
   (
@@ -40,8 +40,8 @@ const syncFaq = <(SyncCopy, SyncCopy)>[
   (
     (en: 'Where are downloads kept?', id: 'Unduhan disimpan di mana?'),
     (
-      en: "Where you choose when connecting, and later in Sync → Suwayomi server → Downloaded chapters: on the server (the default, so your iPhone doesn't fill up), on this iPhone, readable without the server, or both. Save to iPhone in a chapter's menu keeps a single chapter here whatever you chose. Older downloads on your iPhone can move to the server from Storage.",
-      id: 'Di tempat yang Anda pilih saat menghubungkan, dan nanti di Sync → Server Suwayomi → Chapter yang diunduh: di server (bawaan, supaya iPhone tidak penuh), di iPhone ini, bisa dibaca tanpa server, atau keduanya. Simpan di iPhone di menu chapter menyimpan satu chapter di iPhone apa pun pilihannya. Unduhan lama di iPhone bisa dipindahkan ke server lewat Penyimpanan.',
+      en: "Where you choose when connecting, and later in Sync → Suwayomi → Downloaded chapters: on the server (the default, so your iPhone doesn't fill up), on this iPhone, readable without the server, or both. Save to iPhone in a chapter's menu keeps a single chapter here whatever you chose. Older downloads on your iPhone can move to the server from Storage.",
+      id: 'Di tempat yang Anda pilih saat menghubungkan, dan nanti di Sync → Suwayomi → Chapter yang diunduh: di server (bawaan, supaya iPhone tidak penuh), di iPhone ini, bisa dibaca tanpa server, atau keduanya. Simpan di iPhone di menu chapter menyimpan satu chapter di iPhone apa pun pilihannya. Unduhan lama di iPhone bisa dipindahkan ke server lewat Penyimpanan.',
     ),
   ),
   (
@@ -60,8 +60,8 @@ const syncFaq = <(SyncCopy, SyncCopy)>[
       id: 'Bagaimana cara berhenti memakai server?',
     ),
     (
-      en: "Open Suwayomi server, then Disconnect. Your library and progress stay on your iPhone, and chapters on the server aren't deleted.",
-      id: 'Buka Server Suwayomi, lalu Putuskan koneksi. Library dan progres tetap di iPhone, dan chapter di server tidak dihapus.',
+      en: "Open Suwayomi, then Disconnect. Your library and progress stay on your iPhone, and chapters on the server aren't deleted.",
+      id: 'Buka Suwayomi, lalu Putuskan koneksi. Library dan progres tetap di iPhone, dan chapter di server tidak dihapus.',
     ),
   ),
 ];

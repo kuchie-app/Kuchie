@@ -6,7 +6,11 @@ void main() {
   late int holds;
   late int taps;
 
-  Future<void> pumpStrip(WidgetTester tester) async {
+  Future<void> pumpStrip(
+    WidgetTester tester, {
+    bool scrollsByItself = false,
+    ScrollController? controller,
+  }) async {
     holds = 0;
     taps = 0;
     await tester.pumpWidget(
@@ -14,7 +18,9 @@ void main() {
         home: ReaderHoldGestureDetector(
           onTap: () => taps++,
           onLongPressStart: (_) => holds++,
+          scrollsByItself: scrollsByItself,
           child: ListView.builder(
+            controller: controller,
             itemCount: 200,
             itemBuilder: (_, i) => SizedBox(height: 120, child: Text('$i')),
           ),
@@ -104,4 +110,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(taps, 0);
   });
+
+  // Auto scroll never stands still, so a tap could not open the controls.
+  for (final byItself in [true, false]) {
+    testWidgets('a tap on a page that moves, by itself: $byItself', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await pumpStrip(
+        tester,
+        scrollsByItself: byItself,
+        controller: controller,
+      );
+      controller.jumpTo(20);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(ListView)),
+      );
+      controller.jumpTo(40);
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(taps, byItself ? 1 : 0);
+    });
+  }
 }

@@ -111,7 +111,7 @@ void main() {
 
   test('a server chapter is saved here with the server\'s pages', () async {
     final chapter = _chapter(1, '/chapter/1');
-    final localId = localChapterIdFor('s', '/chapter/1');
+    final localId = kuchieLocatorId('/chapter/1');
 
     expect(await save().save(7, [chapter]), 1);
     await services.downloads.idle;

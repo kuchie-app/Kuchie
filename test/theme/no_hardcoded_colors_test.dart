@@ -43,6 +43,8 @@ const _allowlist = <String, String>{
       'overlay over cover art',
   'lib/src/features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart':
       'the black swatch for the pure-black option',
+  'lib/src/features/settings/presentation/appearance/widgets/download_island/download_island_settings_tile.dart':
+      'picture of the Dynamic Island, which iOS draws black in both themes',
 };
 
 bool _isGenerated(String path) =>

@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import 'apple_glass_capability.dart';
+import 'route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/toolbar';
 
@@ -239,8 +240,10 @@ class AppleGlassToolbarButton extends StatelessWidget {
     this.accessibilityValue,
     this.width = 48,
     this.dark,
+    this.shade,
     this.menu = const [],
     this.allowParentScroll = false,
+    this.wide = false,
   }) : assert(fallbackIcon != null || fallback != null);
 
   final String id;
@@ -255,13 +258,21 @@ class AppleGlassToolbarButton extends StatelessWidget {
   final String? accessibilityValue;
   final double width;
   final bool? dark;
+
+  /// Keeps the glass this colour whatever lies behind it.
+  final Color? shade;
   final List<AppleGlassToolbarMenuItem> menu;
   final bool allowParentScroll;
+
+  /// See [AppleGlassToolbar.wide].
+  final bool wide;
 
   @override
   Widget build(BuildContext context) => AppleGlassToolbar(
     dark: dark,
+    shade: shade,
     allowParentScroll: allowParentScroll,
+    wide: wide,
     actions: [
       AppleGlassToolbarAction(
         id: id,
@@ -304,15 +315,23 @@ class AppleGlassToolbar extends StatelessWidget {
     required this.actions,
     this.fallback,
     this.dark,
+    this.shade,
     this.joined = false,
     this.allowParentScroll = false,
+    this.wide = false,
   });
 
   final List<AppleGlassToolbarAction> actions;
   final Widget? fallback;
   final bool? dark;
+  final Color? shade;
   final bool joined;
   final bool allowParentScroll;
+
+  /// Uses native glass on any width while glass is on, not only on a phone:
+  /// for an iPad bar that draws its own room for a 48pt button.
+  /// Shaded glass, which floats over a page in the reader, always does.
+  final bool wide;
 
   Widget _fallback() =>
       fallback ??
@@ -330,7 +349,8 @@ class AppleGlassToolbar extends StatelessWidget {
     if (actions.isEmpty) return const SizedBox.shrink();
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS ||
-        !supportsAppleGlass(context)) {
+        !(supportsAppleGlass(context) ||
+            ((wide || shade != null) && appleGlassEnabled(context)))) {
       return _fallback();
     }
     return Center(
@@ -339,6 +359,7 @@ class AppleGlassToolbar extends StatelessWidget {
       child: _NativeGlassToolbar(
         actions: actions,
         dark: dark ?? (Theme.of(context).brightness == Brightness.dark),
+        shade: shade,
         joined: joined,
         allowParentScroll: allowParentScroll,
         direction: Directionality.of(context),
@@ -351,6 +372,7 @@ class _NativeGlassToolbar extends StatefulWidget {
   const _NativeGlassToolbar({
     required this.actions,
     required this.dark,
+    required this.shade,
     required this.joined,
     required this.allowParentScroll,
     required this.direction,
@@ -358,12 +380,14 @@ class _NativeGlassToolbar extends StatefulWidget {
 
   final List<AppleGlassToolbarAction> actions;
   final bool dark;
+  final Color? shade;
   final bool joined;
   final bool allowParentScroll;
   final TextDirection direction;
 
   Map<String, Object?> get configuration => {
     'dark': dark,
+    if (shade != null) 'shade': shade!.toARGB32(),
     'joined': joined,
     'rtl': direction == TextDirection.rtl,
     'actions': [
@@ -429,6 +453,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
   void didUpdateWidget(_NativeGlassToolbar previous) {
     super.didUpdateWidget(previous);
     if (previous.dark != widget.dark ||
+        previous.shade != widget.shade ||
         previous.joined != widget.joined ||
         previous.direction != widget.direction ||
         previous.actions.length != widget.actions.length ||
@@ -452,15 +477,21 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
       (width, action) => width + action.width,
     ),
     height: 48,
-    child: UiKitView(
-      viewType: _viewType,
-      layoutDirection: widget.direction,
-      creationParams: widget.configuration,
-      creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: _created,
-      gestureRecognizers: widget.allowParentScroll
-          ? const {}
-          : {Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new)},
+    child: RouteGlassView(
+      child: UiKitView(
+        viewType: _viewType,
+        layoutDirection: widget.direction,
+        creationParams: widget.configuration,
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _created,
+        gestureRecognizers: widget.allowParentScroll
+            ? const {}
+            : {
+                Factory<OneSequenceGestureRecognizer>(
+                  EagerGestureRecognizer.new,
+                ),
+              },
+      ),
     ),
   );
 }

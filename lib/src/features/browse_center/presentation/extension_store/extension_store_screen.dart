@@ -32,6 +32,7 @@ import '../../../account/data/account_providers.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/extension_store_repository/extension_store_repository.dart';
 import '../../domain/extension_store/extension_store_model.dart';
+import '../extension/controller/extension_controller.dart';
 import 'widgets/add_store_dialog.dart';
 
 final kStoreHelpUrl = AppUrls.serverExtensions.url;
@@ -67,6 +68,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
       if (!context.mounted) return;
       // ignore: unused_result
       unawaited(ref.refresh(extensionStoreListProvider.future));
+      ref.invalidate(extensionProvider);
     }, ref.read(toastProvider));
 
     final topBar = showsMergedTopBar(context);
@@ -165,7 +167,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
                                       if (context.mounted) {
                                         ref
                                             .read(toastProvider)
-                                            ?.show(context.l10n.copied);
+                                            ?.showCopied(context.l10n.copied);
                                       }
                                     },
                                   ),
@@ -240,7 +242,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
                     children: [
                       Padding(
                         padding: EdgeInsetsDirectional.fromSTEB(
-                          backButton == null ? 16 : 68,
+                          // Where an AppBar puts its title after the glass
+                          // leading slot.
+                          backButton == null ? 16 : 80,
                           4,
                           canManage ? 116 : 68,
                           4,
@@ -254,9 +258,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
                               namesRoute: true,
                               child: Text(
                                 l10n.extensionStores,
-                                style: context.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                                style:
+                                    AppBarTheme.of(context).titleTextStyle ??
+                                    context.textTheme.titleLarge,
                               ),
                             ),
                           ),
@@ -268,7 +272,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
                   // Paint native controls after the Flutter content so it stays
                   // in the base layer rather than the platform-view overlay.
                   if (backButton != null)
-                    PositionedDirectional(start: 12, top: 4, child: backButton),
+                    // The button carries the bar inset itself, like an
+                    // AppBar's leading slot on every other detail page.
+                    PositionedDirectional(start: 0, top: 4, child: backButton),
                   PositionedDirectional(
                     end: 12,
                     top: 4,

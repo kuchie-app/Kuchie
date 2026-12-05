@@ -5,7 +5,9 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:io' show SocketException;
 
+import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +21,7 @@ import '../../../../constants/db_keys.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
+import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
@@ -27,6 +30,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/paging_footer.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
@@ -82,41 +86,48 @@ Widget _dateHeading(BuildContext context, String label, {bool first = false}) {
 }
 
 /// Local mode: how far the check of the library's sources is.
-Widget _localCheckingLine(BuildContext context, (int, int)? progress) =>
-    Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Row(
-        children: [
-          const SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              progress == null
-                  ? localText(context, 'Checking…', 'Memeriksa…')
-                  : localText(
-                      context,
-                      'Checking ${progress.$1} of ${progress.$2} titles',
-                      'Memeriksa ${progress.$1} dari ${progress.$2} judul',
-                    ),
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: context.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+String _checking(BuildContext context, (int, int) progress) => localText(
+  context,
+  'Checking ${progress.$1} of ${progress.$2} titles',
+  'Memeriksa ${progress.$1} dari ${progress.$2} judul',
+);
 
-Widget _lastUpdatedLine(BuildContext context, String lastUpdated) => Padding(
+Widget _localCheckingLine(BuildContext context, (int, int) progress) => Padding(
+  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+  child: Row(
+    children: [
+      const SizedBox.square(
+        dimension: 18,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      const SizedBox(width: 12),
+      Flexible(
+        child: Text(
+          _checking(context, progress),
+          style: context.textTheme.bodyMedium?.copyWith(
+            color: context.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    ],
+  ),
+);
+
+Widget _lastUpdatedLine(
+  BuildContext context,
+  String lastUpdated,
+  (int, int)? progress,
+) => Padding(
   padding: const EdgeInsets.symmetric(
     horizontal: 16,
     vertical: 8,
   ).onDesktopPageLine(context, top: true),
   child: Text(
-    context.l10n.libraryLastUpdated(int.parse(lastUpdated).toTimeAgo(context)),
+    progress == null
+        ? context.l10n.libraryLastUpdated(
+            int.parse(lastUpdated).toTimeAgo(context),
+          )
+        : _checking(context, progress),
     style: context.textTheme.bodyMedium?.copyWith(
       fontStyle: FontStyle.italic,
       color: context.theme.colorScheme.onSurfaceVariant,
@@ -408,6 +419,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
             onRetry: fetchNextPage,
           ),
           firstPageErrorIndicatorBuilder: (context) => Emoticons(
+            face: KuchieFace.sad,
             title: state.error.toString(),
             button: TextButton(
               onPressed: widget.resetList,
@@ -416,15 +428,20 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
           ),
           noItemsFoundIndicatorBuilder: (context) => Consumer(
             builder: (context, ref, _) {
-              // Local mode: nothing to say until every source answered.
               final local = ref.watch(localLibraryActiveProvider);
-              if (local && ref.watch(localUpdatesProvider).running) {
-                return const SizedBox.shrink();
-              }
+              final (checking, checked) = ref.watch(
+                localUpdatesProvider.select(
+                  (state) => (local && state.running, state.checkedAt != null),
+                ),
+              );
+              // Local mode: nothing to say until the first check is done.
+              if (checking && !checked) return const SizedBox.shrink();
               return Emoticons(
                 title: context.l10n.noUpdatesFound,
                 button: TextButton(
-                  onPressed: local
+                  onPressed: checking
+                      ? null
+                      : local
                       ? () => unawaited(
                           ref
                               .read(localUpdatesProvider.notifier)
@@ -703,9 +720,16 @@ class UpdatesScreen extends HookConsumerWidget {
     }, []);
     // Local mode checks when Updates opens, unless a recent check stands,
     // and shows chapters as each source answers.
+    final shownLocal = useRef(local);
     useEffect(() {
       if (local) {
         Future.microtask(() => ref.read(localUpdatesProvider.notifier).check());
+      }
+      // A server connected, or went out of reach: this screen stays open
+      // through the switch, still listing the other mode's chapters.
+      if (shownLocal.value != local) {
+        shownLocal.value = local;
+        resetList();
       }
       return null;
     }, [local]);
@@ -713,7 +737,44 @@ class UpdatesScreen extends HookConsumerWidget {
       previous,
       next,
     ) {
-      if (local && !identical(previous, next)) resetList();
+      if (!local || identical(previous, next)) return;
+      final rows = {for (final item in next) item.id: item.user};
+      if (previous == null ||
+          !const SetEquality<int>().equals({
+            for (final item in previous) item.id,
+          }, rows.keys.toSet())) {
+        return resetList();
+      }
+      // Only marks changed: the list stays where it is.
+      controller.mapItems((row) {
+        final user = rows[row.id];
+        return user == null
+            ? row
+            : row.copyWith(
+                user: row.user.copyWith(
+                  isRead: user.isRead,
+                  isBookmarked: user.isBookmarked,
+                  isDownloaded: user.isDownloaded,
+                ),
+              );
+      });
+    });
+    // A check nobody answered changes nothing on screen, so say why.
+    ref.listen(localUpdatesProvider, (previous, next) {
+      if (local &&
+          (previous?.running ?? false) &&
+          !next.running &&
+          next.failed > 0 &&
+          next.checkedAt == previous?.checkedAt) {
+        ref
+            .read(toastProvider)
+            ?.showError(localErrorMessage(context, const SocketException('')));
+      }
+    });
+    ref.listen(localLibraryIndexProvider, (_, next) {
+      if (local && next.hasValue && !next.isLoading) {
+        unawaited(ref.read(localUpdatesProvider.notifier).refreshMarks());
+      }
     });
     // Custom covers arrive through meta the cached rows were fetched without.
     final coverRevision = ref.watch(customCoverRevisionProvider);
@@ -767,14 +828,17 @@ class UpdatesScreen extends HookConsumerWidget {
       );
     }
 
-    ref.listen(updateRunningSocketProvider, (_, next) {
-      final running = next.value;
-      if (running == null) return;
-      if (lastRunningUpdates.value && !running) {
-        liveUpdate();
-      }
-      lastRunningUpdates.value = running;
-    });
+    // Local mode has no server to poll for library updates.
+    if (!local) {
+      ref.listen(updateRunningSocketProvider, (_, next) {
+        final running = next.value;
+        if (running == null) return;
+        if (lastRunningUpdates.value && !running) {
+          liveUpdate();
+        }
+        lastRunningUpdates.value = running;
+      });
+    }
     // Skip the mount run to avoid fetching page zero twice; later server-side filter changes reset all pages.
     final isFilterMount = useRef(true);
     useEffect(() {
@@ -941,10 +1005,13 @@ class UpdatesScreen extends HookConsumerWidget {
         Tooltip(message: updateState.label, child: buildUpdateBox(true))
       else
         buildUpdateBox(false),
-      if (compact)
-        Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
-      else
-        buildUpcomingBox(false),
+      // Upcoming predicts from the server's chapter history; phones hide it in
+      // Local mode too.
+      if (!local)
+        if (compact)
+          Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
+        else
+          buildUpcomingBox(false),
       if (compact)
         Tooltip(message: context.l10n.filter, child: buildFilterBox(true))
       else
@@ -1058,6 +1125,7 @@ class UpdatesScreen extends HookConsumerWidget {
           : topBar
           ? null
           : AppBar(
+              centerTitle: ApplePageTitle.centered(context),
               title: context.usesDesktopShell
                   ? Align(
                       alignment: Alignment.centerLeft,
@@ -1095,16 +1163,18 @@ class UpdatesScreen extends HookConsumerWidget {
                   : resetList(),
               child: CustomScrollView(
                 slivers: [
-                  if (localUpdates?.running ?? false)
-                    SliverToBoxAdapter(
-                      child: _localCheckingLine(
-                        context,
-                        localUpdates?.progress,
-                      ),
-                    ),
+                  // The list is already there; a check only adds to it.
                   if (showLastUpdated)
                     SliverToBoxAdapter(
-                      child: _lastUpdatedLine(context, lastUpdated),
+                      child: _lastUpdatedLine(
+                        context,
+                        lastUpdated,
+                        localUpdates?.progress,
+                      ),
+                    )
+                  else if (localUpdates?.progress case final progress?)
+                    SliverToBoxAdapter(
+                      child: _localCheckingLine(context, progress),
                     ),
                   _UpdatesPagedList(
                     controller: controller,

@@ -24,10 +24,6 @@ void main() {
       library: [
         _series('import', source: null),
         _series('repo', source: 'kuchie.repo'),
-        _series(
-          'shinigami',
-          source: 'eu.kanade.tachiyomi.extension.id.shinigami',
-        ),
         _series('missing'),
         _series('failed'),
         _series('new'),
@@ -41,8 +37,6 @@ void main() {
       {
         'import': UnsyncedReason.importedFile,
         'repo': UnsyncedReason.kuchieRepo,
-        // Built-in Shinigami syncs as the server's Shinigami extension.
-        'shinigami': UnsyncedReason.waiting,
         'missing': UnsyncedReason.notOnServer,
         'failed': UnsyncedReason.requestFailed,
         'new': UnsyncedReason.waiting,

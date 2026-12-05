@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../utils/device_name.dart';
+import '../../../utils/misc/toast/toast.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../controller/extension_sync.dart';
@@ -155,7 +157,7 @@ Future<bool> installExtensionsFromServer(
     ),
     _ => '',
   };
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  showAppNotice(message);
   return true;
 }
 
@@ -236,22 +238,14 @@ class _ExtensionSuggestionsSectionState
     if (!mounted) return;
     setState(() => _installing = false);
     ref.invalidate(extensionSuggestionsProvider);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          failed.isEmpty
-              ? localText(
-                  context,
-                  'Installed on the server',
-                  'Terpasang di server',
-                )
-              : localText(
-                  context,
-                  "The server couldn't install ${failed.join(', ')}",
-                  'Server gagal memasang ${failed.join(', ')}',
-                ),
-        ),
-      ),
+    showAppNotice(
+      failed.isEmpty
+          ? localText(context, 'Installed on the server', 'Terpasang di server')
+          : localText(
+              context,
+              "The server couldn't install ${failed.join(', ')}",
+              'Server gagal memasang ${failed.join(', ')}',
+            ),
     );
   }
 
@@ -273,7 +267,11 @@ class _ExtensionSuggestionsSectionState
           children: [
             if (suggestions.onlyOnServer.isNotEmpty)
               ListTile(
-                leading: const Icon(Icons.phone_iphone_outlined),
+                leading: Icon(
+                  kuchieOnTablet
+                      ? Icons.tablet_mac_outlined
+                      : Icons.phone_iphone_outlined,
+                ),
                 title: Text(
                   localText(
                     context,

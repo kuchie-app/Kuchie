@@ -74,24 +74,26 @@ Future<void> enqueueLocalChapterRef(
   final series = await services.catalog.find(ref.seriesId);
   if (series == null) throw StateError('The series is no longer here.');
   if (series.chapters.any((chapter) => chapter.id == ref.chapterId)) return;
-  final reference = localSeriesReference(services.sources, series);
+  final reference = localSeriesReference(series);
   if (reference == null) throw StateError('The source is unavailable.');
   final selection = await services.sources.resolveSeries(
     reference,
     series.title,
   );
-  final chapters = await services.sources.chapters(
-    selection.extension.id,
-    selection.manga,
-  );
-  final chapter = chapters.where((chapter) => chapter.id == ref.chapterId);
-  if (chapter.isEmpty) throw StateError('The chapter is no longer listed.');
+  final id = selection.extension.id;
+  LocalSourceChapter? find(List<LocalSourceChapter>? listed) =>
+      listed?.where((item) => item.id == ref.chapterId).firstOrNull;
+  // The saved list first: a long one takes the site half a minute.
+  final chapter =
+      find(await services.sources.savedChapters(id, selection.manga)) ??
+      find(await services.sources.chapters(id, selection.manga));
+  if (chapter == null) throw StateError('The chapter is no longer listed.');
   await enqueueLocalChapterDownload(
     services,
     selection.extension,
     selection.manga,
     series.id,
-    chapter.first,
+    chapter,
   );
 }
 
@@ -101,7 +103,7 @@ Future<int> enqueueLocalSeriesDownloads(
   LocalCollectionServices services,
   LocalSeries series,
 ) async {
-  final reference = localSeriesReference(services.sources, series);
+  final reference = localSeriesReference(series);
   if (reference == null) throw StateError('The source is unavailable.');
   final selection = await services.sources.resolveSeries(
     reference,

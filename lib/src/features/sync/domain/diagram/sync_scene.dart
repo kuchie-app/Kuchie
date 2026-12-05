@@ -404,6 +404,9 @@ class SyncProgress {
 class SyncFigures {
   const SyncFigures({
     this.librarySize = 42,
+    this.serverSize,
+    this.apart = false,
+    this.serverChanged = false,
     this.lastSuccessAt,
     this.pending = 3,
     this.progress,
@@ -413,6 +416,15 @@ class SyncFigures {
   static const sample = SyncFigures();
 
   final int librarySize;
+
+  /// How many of them the server holds too; null for all.
+  final int? serverSize;
+
+  /// The iPhone library is kept apart from the server's: nothing is sent.
+  final bool apart;
+
+  /// A different server answers than the one connected.
+  final bool serverChanged;
   final DateTime? lastSuccessAt;
 
   /// Changes waiting to be sent.
@@ -490,7 +502,10 @@ SyncScene sceneFor(
         : const [];
     if (!method.hasSource) values = values.copyWith(source: 0);
   }
-  final copy = spec.copy ?? method.copy[status]!;
+  final copy =
+      _figuresCopy(method, status, figures) ??
+      spec.copy ??
+      method.copy[status]!;
   final StatusDetail? detail = switch (status) {
     SyncStatusKind.synced when figures.lastSuccessAt != null => AgoDetail(
       figures.lastSuccessAt!,
@@ -517,11 +532,53 @@ SyncScene sceneFor(
     copy: copy,
     detail: detail,
     figures: figures,
-    cta: method.available || status == SyncStatusKind.local
+    cta: figures.serverChanged && status == SyncStatusKind.action
+        ? SyncCta.connect
+        : method.available || status == SyncStatusKind.local
         ? spec.cta
         : status == SyncStatusKind.syncing
         ? SyncCta.syncing
         : SyncCta.comingSoon,
+  );
+}
+
+/// The copy for a server that differs from the connected one, or for
+/// "Synced" while the two libraries are not the same.
+StatusCopy? _figuresCopy(
+  SyncMethodSpec method,
+  SyncStatusKind status,
+  SyncFigures figures,
+) {
+  if (figures.serverChanged && status == SyncStatusKind.action) {
+    return (
+      status: (en: 'A different server answers', id: 'Server berbeda'),
+      explain: (
+        en: "It isn't the one you connected before, so nothing is synced. Connect again to use it.",
+        id: 'Server ini bukan yang dulu kamu hubungkan, jadi tidak ada yang disinkronkan. Hubungkan lagi untuk memakainya.',
+      ),
+    );
+  }
+  if (method.kind != SyncMethodKind.suwayomi ||
+      status != SyncStatusKind.synced) {
+    return null;
+  }
+  if (figures.apart) {
+    return (
+      status: (en: 'Connected', id: 'Terhubung'),
+      explain: (
+        en: "You use the server's own library. This iPhone's library stays saved and comes back when you disconnect.",
+        id: 'Kamu memakai library server sendiri. Library iPhone tetap tersimpan dan kembali saat koneksi diputus.',
+      ),
+    );
+  }
+  final total = figures.librarySize, there = figures.serverSize ?? total;
+  if (there >= total) return null;
+  return (
+    status: method.copy[status]!.status,
+    explain: (
+      en: '$there of $total series are on the server too. The rest stay only on this iPhone.',
+      id: '$there dari $total series juga ada di server. Sisanya hanya di iPhone ini.',
+    ),
   );
 }
 
@@ -559,11 +616,11 @@ class SceneScreens {
 
 /// Screens at [t] seconds into [scene], with [counter] steps of its counter.
 SceneScreens screensFor(SyncScene scene, int counter, double t) {
-  final total = math.max(1, scene.figures.librarySize);
+  final total = scene.figures.librarySize;
   final status = scene.status, method = scene.method.kind;
   NodeScreen pair(int n) {
     final clamped = n.clamp(0, total);
-    return NodeScreen('$clamped/$total', clamped / total);
+    return NodeScreen('$clamped/$total', total == 0 ? 1 : clamped / total);
   }
 
   int lag(int d, int k) => (d - k).clamp(0, total);
@@ -626,6 +683,11 @@ SceneScreens screensFor(SyncScene scene, int counter, double t) {
         en: '${done.clamp(0, total)}/$total series',
         id: '${done.clamp(0, total)}/$total series',
       );
+      if (method == SyncMethodKind.suwayomi) {
+        // The real count, never the sample caption the node is drawn with.
+        final there = scene.figures.serverSize ?? total;
+        hubSub = (en: '$there series', id: '$there series');
+      }
     case SyncStatusKind.waiting:
       final pending = scene.figures.pending;
       screens['phone'] = NodeScreen(pending > 0 ? '+$pending' : '$total', 1);
@@ -636,7 +698,9 @@ SceneScreens screensFor(SyncScene scene, int counter, double t) {
       screens['r1'] = screens['r2'] = NodeScreen(dots, 0);
       hubSub = (en: 'Checking', id: 'Memeriksa');
     case SyncStatusKind.action:
-      hubSub = (en: 'Sign in again', id: 'Perlu masuk lagi');
+      hubSub = scene.figures.serverChanged
+          ? (en: 'Different server', id: 'Server berbeda')
+          : (en: 'Sign in again', id: 'Perlu masuk lagi');
     case SyncStatusKind.serverDownload:
       final transfer = scene.figures.transfer;
       final done = transfer?.done ?? 1 + (t / 1.6).floor() % 4;
@@ -652,8 +716,17 @@ SceneScreens screensFor(SyncScene scene, int counter, double t) {
       final k = 1 + (t / 1.6).floor() % 3;
       screens['phone'] = NodeScreen('$k/3', (t / 1.6) % 1);
     case SyncStatusKind.synced:
-      // In sync, the server holds the same library as this iPhone.
-      if (method == SyncMethodKind.suwayomi) hubSub = series;
+      if (method != SyncMethodKind.suwayomi) break;
+      final there = scene.figures.serverSize ?? total;
+      hubSub = scene.figures.apart
+          ? (en: 'Own library', id: 'Library sendiri')
+          : (en: '$there series', id: '$there series');
+      if (scene.figures.apart || there < total) {
+        screens['r1'] = screens['r2'] = NodeScreen(
+          scene.figures.apart ? '' : '$there',
+          1,
+        );
+      }
   }
   return SceneScreens(screens: screens, hubSub: hubSub, phoneSub: phoneSub);
 }

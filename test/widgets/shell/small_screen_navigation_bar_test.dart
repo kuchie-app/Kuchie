@@ -11,6 +11,7 @@ import 'package:kuchie/src/features/browse_center/presentation/extension/control
 import 'package:kuchie/src/features/offline/data/offline_nav_status.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
+import 'package:kuchie/src/widgets/shell/apple_liquid_glass_tab_bar.dart';
 import 'package:kuchie/src/widgets/shell/small_screen_navigation_bar.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,6 +59,41 @@ Future<void> _pumpBar(
 
 void main() {
   const ios = TargetPlatformVariant({TargetPlatform.iOS});
+
+  testWidgets('touches above the native bar reach the page behind it', (
+    tester,
+  ) async {
+    var page = 0;
+    var bar = 0;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => page++,
+            ),
+            SizedBox(
+              height: 114,
+              child: BottomTouchArea(
+                height: 83,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => bar++,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(400, 600 - 100));
+    expect((page, bar), (1, 0));
+    await tester.tapAt(const Offset(400, 600 - 60));
+    expect((page, bar), (1, 1));
+  });
 
   testWidgets('iOS 26 bridges native tabs, badges and selection to Flutter', (
     tester,

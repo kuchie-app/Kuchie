@@ -5,6 +5,7 @@ import 'package:kuchie/src/features/sync/controller/extension_sync.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine_provider.dart';
+import 'package:kuchie/src/features/sync/controller/sync_library_sizes.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_identity.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_library_reader.dart';
 import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
@@ -88,6 +89,22 @@ void main() {
     expect((a.sendable, a.unsendable), (2, 1));
   });
 
+  test('series kept from a server match it again, under any number', () {
+    LocalSeriesRef kept(int id, String url) => LocalSeriesRef(
+      id: serverOnlySeriesId('$id'),
+      title: url,
+      sourceId: serverOnlySourceId,
+      mangaId: '$id',
+      locator: serverOnlyLocator('9', '/$url'),
+    );
+    final a = _analyze(
+      [kept(1, 'a'), kept(2, 'b')],
+      [_remote(2, 'a', source: '9')],
+    );
+    expect((a.matched, a.onlyLocal, a.onlyRemote), (1, 1, 0));
+    expect((a.sendable, a.replaceable), (0, 0));
+  });
+
   test('matching libraries just sync', () {
     final a = _analyze(
       [_local('a'), _local('b')],
@@ -136,13 +153,11 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: StatefulBuilder(
-              builder: (context, setState) => SingleChildScrollView(
-                child: ConnectReport(
-                  analysis: a,
-                  choice: choice,
-                  onChoice: (value) => setState(() => choice = value),
-                  onSave: saved.add,
-                ),
+              builder: (context, setState) => ConnectReport(
+                analysis: a,
+                choice: choice,
+                onChoice: (value) => setState(() => choice = value),
+                onSave: saved.add,
               ),
             ),
           ),
@@ -169,7 +184,133 @@ void main() {
       await tester.pump();
       await tester.ensureVisible(find.text('Start sync'));
       await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      // Series leave a library: it asks, and Cancel changes nothing.
+      expect(
+        find.text('Remove 1 series from the iPhone library?'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(saved, isEmpty);
+      await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
       expect(saved, [ConnectChoice.useServer]);
+    });
+
+    testWidgets('a choice that removes nothing says so', (tester) async {
+      await pump(
+        tester,
+        _analyze([_local('a')], [_remote(1, 'a'), _remote(2, 'c')]),
+      );
+      expect(find.text('Nothing leaves the iPhone library.'), findsOneWidget);
+    });
+
+    testWidgets('replacing reading progress is a choice, and asks first', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final saved = <ConnectChoice>[];
+      var progress = ConnectChoice.merge;
+      Future<void> pumpReport(ConnectAnalysis analysis) => tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ConnectReport(
+                analysis: analysis,
+                choice: ConnectChoice.merge,
+                onChoice: (_) {},
+                onSave: saved.add,
+                progress: progress,
+                onProgress: (value) => setState(() => progress = value),
+              ),
+            ),
+          ),
+        ),
+      );
+      // Nothing on both sides: no progress to choose.
+      await pumpReport(_analyze([_local('a')], [_remote(1, 'b')]));
+      expect(find.text('Reading progress'), findsNothing);
+
+      // Asked even when the libraries are the same.
+      await pumpReport(_analyze([_local('a')], [_remote(1, 'a')]));
+      expect(find.text('For the 1 series on both.'), findsOneWidget);
+      await tester.tap(find.text('From this iPhone'));
+      await tester.pump();
+      await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replace reading progress?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(saved, isEmpty);
+      await tester.tap(find.text('Merge both'));
+      await tester.pump();
+      await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      expect(saved, [ConnectChoice.merge]);
+    });
+
+    testWidgets('merging removes nothing, so it does not ask', (tester) async {
+      final saved = await pump(
+        tester,
+        _analyze([_local('a')], [_remote(1, 'c')]),
+      );
+      await tester.ensureVisible(find.text('Start sync'));
+      await tester.tap(find.text('Start sync'));
+      await tester.pumpAndSettle();
+      expect(saved, [ConnectChoice.merge]);
+    });
+
+    testWidgets('an empty server asks whether to send or start empty', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(800, 2000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final keep = {...KeepOnIphone.values};
+      final saved = <ConnectChoice>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ConnectReport(
+                analysis: _analyze([
+                  _local('a'),
+                  _local('cbz', source: null),
+                ], []),
+                choice: ConnectChoice.merge,
+                keep: keep,
+                onKeep: (kind, value) =>
+                    setState(() => value ? keep.add(kind) : keep.remove(kind)),
+                onChoice: (_) {},
+                onSave: saved.add,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('The server is empty'), findsOneWidget);
+      expect(
+        find.text('1 series go to the server. 1 stay only on this iPhone.'),
+        findsOneWidget,
+      );
+      // One question, not also a checkbox that could say the opposite.
+      expect(find.text('Library & history'), findsNothing);
+      await tester.tap(find.text('Start empty on the server'));
+      await tester.pump();
+      expect(keep, isNot(contains(KeepOnIphone.library)));
+      await tester.tap(find.text("Send this iPhone's library"));
+      await tester.pump();
+      expect(keep, contains(KeepOnIphone.library));
+      await tester.tap(find.text('Start sync'));
+      await tester.pump();
+      expect(saved, [ConnectChoice.useLocal]);
     });
 
     testWidgets('other branches save their own way without asking', (
@@ -192,7 +333,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final engine = _RecordingEngine(SyncStateStore(prefs));
     final mirror = _FakeMirror();
-    final analysis = _analyze([], [_remote(1, 'a')]);
+    final analysis = _analyze([], [_remote(1, 'a'), _remote(2, 'b')]);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -201,6 +342,9 @@ void main() {
           syncEngineProvider.overrideWithValue(engine),
           serverMirrorProvider.overrideWithValue(mirror),
           extensionSuggestionsProvider.overrideWith((ref) async => null),
+          syncLibrarySizesProvider.overrideWith(
+            (ref) async => (library: 1, server: 1),
+          ),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -234,6 +378,11 @@ void main() {
     expect(store.serverUi, isFalse);
     expect(mirror.started, 1);
     expect(find.text('Server library ready'), findsOneWidget);
+    expect(find.text('2 series'), findsOneWidget);
+    // The first sync took one series out of the server library.
+    mirror.progress.value = const MirrorProgress(library: MirrorStep.done);
+    await tester.pump();
+    expect(find.text('1 series'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Open the server library'));
     await tester.tap(find.text('Open the server library'));

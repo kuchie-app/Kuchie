@@ -185,6 +185,7 @@ class _FakeToast implements Toast {
     String msg, {
     bool withMicrotask = false,
     bool instantShow = false,
+    IconData? icon,
   }) {}
 
   @override
@@ -383,7 +384,10 @@ void main() {
     );
     // Close the selection so the two-column checks below start clean.
     await tester.tap(
-      find.descendant(of: topBar, matching: find.byIcon(FluentIcons.dismiss_24_regular)),
+      find.descendant(
+        of: topBar,
+        matching: find.byIcon(FluentIcons.dismiss_24_regular),
+      ),
     );
     await tester.pumpAndSettle();
     expect(selectAll, findsNothing);

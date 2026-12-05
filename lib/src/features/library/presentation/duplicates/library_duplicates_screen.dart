@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/cover_row_section.dart';
@@ -104,10 +105,7 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
       final message = removed.length < ids.length
           ? context.l10n.duplicatesRemovedPartial(removed.length, ids.length)
           : context.l10n.duplicatesRemoved(removed.length);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-        snackBarAnimationStyle: context.snackBarMotionStyle,
-      );
+      showAppNotice(message);
     }
 
     final body = Column(
@@ -154,11 +152,7 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
     final scaffold = Scaffold(
       appBar: topBar
           ? null
-          : detailNavigationAppBar(
-              context,
-              title: title,
-              actions: actions,
-            ),
+          : detailNavigationAppBar(context, title: title, actions: actions),
       body: PopScope(
         canPop: !selecting,
         onPopInvokedWithResult: (didPop, _) {

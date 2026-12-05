@@ -260,6 +260,9 @@ class FakePageStore implements OfflinePageStore {
       );
 
   @override
+  Future<bool> holdsPages() async => committed.isNotEmpty || staged.isNotEmpty;
+
+  @override
   Future<void> clearAll() async {
     committed.clear();
     staged.clear();

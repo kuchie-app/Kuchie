@@ -16,16 +16,15 @@ import '../../../app_icon/presentation/app_icon_settings_tile.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
-import 'widgets/app_language/app_language_tile.dart';
+import '../general/widgets/force_portrait_tile.dart';
 import 'widgets/app_theme_selector/app_theme_providers.dart';
 import 'widgets/app_theme_selector/app_theme_selector.dart';
+import 'widgets/date_format/date_format_tiles.dart';
 import 'widgets/download_island/download_island_preference.dart';
 import 'widgets/download_island/download_island_settings_tile.dart';
 import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
 import 'widgets/liquid_glass/liquid_glass_tile.dart';
-import 'widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
-import 'widgets/show_recommendations/show_recommendations_tile.dart';
 
 class AppearanceScreen extends ConsumerWidget {
   const AppearanceScreen({super.key});
@@ -34,7 +33,6 @@ class AppearanceScreen extends ConsumerWidget {
   Widget build(context, ref) {
     final themeMode = ref.watch(appThemeModeProvider);
     final theme = ref.watch(appThemeKeyProvider);
-    final showRecommendations = ref.watch(showRecommendationsProvider);
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.appearance);
     final scaffold = Scaffold(
@@ -90,32 +88,37 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'downloadIsland',
                         child: DownloadIslandSettingsTile(),
                       ),
-                    const SettingsHighlightTarget(
-                      id: 'appLanguage',
-                      child: AppLanguageTile(),
-                    ),
-                    const SettingsHighlightTarget(
+                    // Rotation is how the app looks on a phone, so it sits
+                    // with the rest of the display settings.
+                    if (canForcePortrait(
+                      MediaQuery.sizeOf(context).shortestSide,
+                    ))
+                      const SettingsHighlightTarget(
+                        id: 'lockToPortrait',
+                        child: ForcePortraitTile(),
+                      ),
+                  ],
+                ),
+                SettingsGroupHeading(label: context.l10n.coverGrid),
+                const SettingsGroupCard(
+                  children: [
+                    SettingsHighlightTarget(
                       id: 'mangaGridSize',
                       child: GridCoverWidthSlider(),
                     ),
                   ],
                 ),
-                SettingsGroupHeading(label: context.l10n.seriesPage),
-                SettingsGroupCard(
+                SettingsGroupHeading(label: context.l10n.dates),
+                const SettingsGroupCard(
                   children: [
-                    const SettingsHighlightTarget(
-                      id: 'mangaThumbnailBackdrop',
-                      child: MangaThumbnailBackdropTile(),
+                    SettingsHighlightTarget(
+                      id: 'dateFormat',
+                      child: DateFormatTile(),
                     ),
-                    const SettingsHighlightTarget(
-                      id: 'showRecommendations',
-                      child: ShowRecommendationsTile(),
+                    SettingsHighlightTarget(
+                      id: 'relativeTimestamps',
+                      child: RelativeTimestampsTile(),
                     ),
-                    if (showRecommendations.ifNull(true))
-                      const SettingsHighlightTarget(
-                        id: 'recommendsInOverflow',
-                        child: RecommendsInOverflowTile(),
-                      ),
                   ],
                 ),
               ],

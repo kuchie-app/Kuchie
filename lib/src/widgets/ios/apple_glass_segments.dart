@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show Factory, defaultTargetPlatform, kIsWeb, listEquals, setEquals;
@@ -12,7 +13,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../utils/extensions/custom_extensions.dart';
 import 'apple_glass_capability.dart';
+import 'route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_glass_segments/control';
 
@@ -29,10 +32,23 @@ class AppleGlassSegments extends StatelessWidget
     this.actionIndices = const {},
     this.scrollable = false,
     this.position,
+    this.selectedColor,
+    this.margin = 16,
+    this.hug,
   });
+
+  /// Room left and right of the control.
+  final double margin;
+
+  /// Only as wide as its labels, in the middle. Defaults to a phone on its
+  /// side.
+  final bool? hug;
 
   final List<String> labels;
   final List<String> symbols;
+
+  /// Colours the selected label; null keeps it like the others.
+  final Color? selectedColor;
 
   /// A count shown in a small pill beside each label; null shows none.
   final List<int?> counts;
@@ -59,10 +75,10 @@ class AppleGlassSegments extends StatelessWidget
         MediaQuery.textScalerOf(context).scale(14) > 18) {
       return fallback;
     }
-    return SizedBox(
+    final bar = SizedBox(
       height: preferredSize.height,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: margin, vertical: 2),
         child: _NativeSegments(
           key: ValueKey(scrollable),
           labels: labels,
@@ -76,9 +92,52 @@ class AppleGlassSegments extends StatelessWidget
           dark: Theme.of(context).brightness == Brightness.dark,
           direction: Directionality.of(context),
           reduceMotion: MediaQuery.disableAnimationsOf(context),
+          selectedColor: selectedColor,
         ),
       ),
     );
+    if (!(hug ?? context.isLandscapePhone)) return bar;
+    // Only as wide as its labels, in the middle of the wide screen.
+    return Align(
+      widthFactor: 1,
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: _naturalWidth() + margin * 2),
+        child: bar,
+      ),
+    );
+  }
+
+  /// The room the native control takes for its labels and counts.
+  double _naturalWidth() {
+    final painter = TextPainter(textDirection: TextDirection.ltr);
+    double measure(String text, double size) {
+      painter
+        ..text = TextSpan(
+          text: text,
+          style: TextStyle(fontSize: size, fontWeight: FontWeight.w600),
+        )
+        ..layout();
+      return painter.width;
+    }
+
+    final widths = [
+      for (final (index, label) in labels.indexed)
+        math.max(
+          64.0,
+          measure(label, 15) +
+              29 +
+              switch (counts.elementAtOrNull(index)) {
+                final count? => math.max(22, measure('$count', 13) + 14) + 6,
+                null => 0,
+              } +
+              (symbols.length > index ? 24 : 0),
+        ),
+    ];
+    painter.dispose();
+    return scrollable
+        ? widths.fold(0.0, (sum, width) => sum + width)
+        : math.max(120.0, widths.reduce(math.max)) * widths.length;
   }
 }
 
@@ -96,7 +155,10 @@ class _NativeSegments extends StatefulWidget {
     required this.dark,
     required this.direction,
     required this.reduceMotion,
+    required this.selectedColor,
   });
+
+  final Color? selectedColor;
 
   final Animation<double>? position;
 
@@ -121,6 +183,7 @@ class _NativeSegments extends StatefulWidget {
     'dark': dark,
     'rtl': direction == TextDirection.rtl,
     'reduceMotion': reduceMotion,
+    'selectedColor': ?selectedColor?.toARGB32(),
   };
 
   @override
@@ -182,6 +245,7 @@ class _NativeSegmentsState extends State<_NativeSegments> {
     }
     if (oldWidget.selectedIndex != widget.selectedIndex ||
         oldWidget.dark != widget.dark ||
+        oldWidget.selectedColor != widget.selectedColor ||
         oldWidget.direction != widget.direction ||
         oldWidget.reduceMotion != widget.reduceMotion ||
         !listEquals(oldWidget.labels, widget.labels) ||
@@ -200,14 +264,16 @@ class _NativeSegmentsState extends State<_NativeSegments> {
   }
 
   @override
-  Widget build(BuildContext context) => UiKitView(
-    viewType: _viewType,
-    layoutDirection: widget.direction,
-    creationParams: widget.configuration,
-    creationParamsCodec: const StandardMessageCodec(),
-    onPlatformViewCreated: _onCreated,
-    gestureRecognizers: {
-      Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-    },
+  Widget build(BuildContext context) => RouteGlassView(
+    child: UiKitView(
+      viewType: _viewType,
+      layoutDirection: widget.direction,
+      creationParams: widget.configuration,
+      creationParamsCodec: const StandardMessageCodec(),
+      onPlatformViewCreated: _onCreated,
+      gestureRecognizers: {
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
+    ),
   );
 }

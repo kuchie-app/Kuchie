@@ -33,12 +33,6 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
               id: source.id,
               catalogOrigin: source.catalogOrigin,
               name: source.name,
-              // Built-in Shinigami keeps its API feed as the locator.
-              locatorFor: source.id == builtInShinigamiPackage
-                  ? (url) =>
-                        local.legacySeriesReference(source.id, url)?.locator ??
-                        url
-                  : null,
             ),
       };
     },

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../utils/extensions/custom_extensions.dart';
+import '../shell/top_tabs.dart';
 import 'apple_glass_capability.dart';
 
 class ApplePageTitle extends StatelessWidget {
@@ -9,8 +10,24 @@ class ApplePageTitle extends StatelessWidget {
   final String text;
   final bool cloud;
 
+  /// [AppBar.centerTitle] for a tab's page: tabs in the middle, a large title
+  /// at the start.
+  static bool? centered(BuildContext context) =>
+      TopTabsScope.maybeOf(context) != null
+      ? true
+      : supportsAppleGlass(context)
+      ? false
+      : null;
+
   @override
   Widget build(BuildContext context) {
+    // On a phone on its side the tabs name the page. A page opened on top of
+    // a tab keeps its own title. No cloud: it would push the tabs aside on
+    // some pages only.
+    final tabs = TopTabsScope.maybeOf(context);
+    if (tabs != null && (ModalRoute.of(context)?.isFirst ?? true)) {
+      return tabs;
+    }
     if (!supportsAppleGlass(context)) return Text(text);
     return Row(
       mainAxisSize: MainAxisSize.min,

@@ -13,10 +13,13 @@ import 'package:path/path.dart' as p;
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../utils/discard_folder.dart';
+import '../../../utils/versioned_file_image.dart';
 import '../../sync/domain/sync_change.dart';
 import '../../sync/domain/sync_records.dart'
     show ChapterState, SeriesMeta, categoryKey;
 import 'local_cover_thumbnail.dart';
+import 'shinigami_id_migration.dart';
 
 const _maxPages = 4000;
 const _maxPageBytes = 64 * 1024 * 1024;
@@ -51,6 +54,7 @@ class LocalSeriesSource {
     this.cover,
     this.genres = const [],
     this.sourceName,
+    this.webUrl,
   });
 
   final String sourceId;
@@ -59,6 +63,9 @@ class LocalSeriesSource {
   final Uri? cover;
   final List<String> genres;
   final String? sourceName;
+
+  /// The series' page on its source's site, where no extension here knows it.
+  final Uri? webUrl;
 
   static LocalSeriesSource? fromJson(Object? data) => switch (data) {
     {
@@ -79,6 +86,7 @@ class LocalSeriesSource {
         cover: _safeCover((data as Map)['cover']),
         genres: _safeGenres(data['genres']),
         sourceName: _safeFormatText(data['sourceName']),
+        webUrl: _safeCover(data['webUrl']),
       ),
     _ => null,
   };
@@ -90,6 +98,7 @@ class LocalSeriesSource {
     if (includeCover && cover != null) 'cover': cover.toString(),
     if (genres.isNotEmpty) 'genres': _safeGenres(genres),
     'sourceName': ?_safeFormatText(sourceName),
+    'webUrl': ?webUrl?.toString(),
   };
 
   static String? _safeFormatText(Object? value) =>
@@ -192,6 +201,7 @@ class LocalRemoteRead {
     required this.progress,
     required this.lastReadAt,
     this.source,
+    this.pageCount,
   });
 
   final String seriesId;
@@ -200,6 +210,9 @@ class LocalRemoteRead {
   final String chapterId;
   final String chapterTitle;
   final int progress;
+
+  /// Null for reads from before it was kept, and those sync brought here.
+  final int? pageCount;
   final DateTime lastReadAt;
 }
 
@@ -320,6 +333,9 @@ class LocalCatalog {
   Directory get _sourceCovers =>
       Directory(p.join(_root.path, 'covers', 'source'));
 
+  /// What Updates last listed, so it opens with that.
+  File get updatesFile => File(p.join(_root.path, 'updates.json'));
+
   /// Where the source's own cover for [seriesId] is kept on this iPhone.
   ///
   /// Extensions that need cookies or a referrer serve covers through the
@@ -394,19 +410,14 @@ class LocalCatalog {
   }
 
   Future<void> clearSourceCovers() async {
-    try {
-      _keptCovers?.clear();
-      if (await _sourceCovers.exists()) {
-        await _sourceCovers.delete(recursive: true);
-      }
-    } on FileSystemException {
-      // A cover written meanwhile is harmless.
-    }
+    _keptCovers?.clear();
+    await discardFolder(_sourceCovers);
   }
 
-  Future<void> saveSourceCover(String seriesId, Uint8List bytes) async {
+  /// True once the cover is kept; anything but an image leaves the old one.
+  Future<bool> saveSourceCover(String seriesId, Uint8List bytes) async {
     // A site's error or Cloudflare page is no cover.
-    if (bytes.length > _maxCoverBytes || !looksLikeImage(bytes)) return;
+    if (bytes.length > _maxCoverBytes || !looksLikeImage(bytes)) return false;
     final target = sourceCoverFile(seriesId);
     await target.parent.create(recursive: true);
     final partial = File('${target.path}.partial');
@@ -415,7 +426,9 @@ class LocalCatalog {
     // Lists draw covers small; keep no more than they need.
     await shrinkCoverFile(target);
     (_keptCovers ??= {}).add(p.basename(target.path));
+    VersionedFileImage.replaced(target);
     _keptCoverAdded.add(null);
+    return true;
   }
 
   Future<_CatalogDatabase> _open() async {
@@ -431,6 +444,11 @@ class LocalCatalog {
     );
     try {
       await _recover(database);
+      for (final MapEntry(key: old, value: id)
+          in database.movedSeries.entries) {
+        final cover = sourceCoverFile(old);
+        if (await cover.exists()) await cover.rename(sourceCoverFile(id).path);
+      }
       return database;
     } catch (_) {
       await database.close();
@@ -561,6 +579,38 @@ class LocalCatalog {
   Future<LocalSeries?> find(String id) => _metadata.run<LocalSeries?>(
     () async => (await _list(await _database, seriesId: id)).singleOrNull,
   );
+
+  /// Keeps what the source now says about a series: its cover link and
+  /// genres. Not a change to sync, as every device reads its own sources.
+  Future<void> setSourceDetails(
+    String seriesId, {
+    required Uri? cover,
+    required List<String> genres,
+  }) => _metadata.run(() async {
+    final db = await _database;
+    final row = await db
+        .customSelect(
+          'SELECT source FROM series WHERE id = ?',
+          variables: [Variable.withString(seriesId)],
+        )
+        .getSingleOrNull();
+    final source = _decodeSeriesSource(row?.readNullable<String>('source'));
+    if (source == null) return;
+    await db.customStatement('UPDATE series SET source = ? WHERE id = ?', [
+      _encodeSeriesSource(
+        LocalSeriesSource(
+          sourceId: source.sourceId,
+          mangaId: source.mangaId,
+          locator: source.locator,
+          cover: cover,
+          genres: genres,
+          sourceName: source.sourceName,
+          webUrl: source.webUrl,
+        ),
+      ),
+      seriesId,
+    ]);
+  });
 
   Future<void> setInLibrary({
     required String seriesId,
@@ -944,21 +994,23 @@ class LocalCatalog {
     required String chapterId,
     required String chapterTitle,
     required int progress,
+    int? pageCount,
   }) => _metadata.run(() async {
     final db = await _database;
     await db.transaction(() async {
       await db.customStatement(
         '''
       INSERT INTO remote_history
-        (series_id, series_title, source, chapter_id, chapter_title, progress, last_read_at)
+        (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
       -- Reads within one millisecond still order newest first in History.
-      VALUES (?, ?, ?, ?, ?, ?,
+      VALUES (?, ?, ?, ?, ?, ?, ?,
         MAX(?, COALESCE((SELECT MAX(last_read_at) FROM remote_history), 0) + 1))
       ON CONFLICT(series_id, chapter_id) DO UPDATE SET
         series_title = excluded.series_title,
         source = COALESCE(excluded.source, remote_history.source),
         chapter_title = excluded.chapter_title,
         progress = excluded.progress,
+        page_count = COALESCE(excluded.page_count, remote_history.page_count),
         last_read_at = excluded.last_read_at
       ''',
         [
@@ -968,6 +1020,7 @@ class LocalCatalog {
           chapterId,
           _nonEmptyName(chapterTitle, 'chapterTitle'),
           progress < 0 ? 0 : progress,
+          pageCount,
           DateTime.now().millisecondsSinceEpoch,
         ],
       );
@@ -1025,10 +1078,27 @@ class LocalCatalog {
     chapterId: row.read<String>('chapter_id'),
     chapterTitle: row.read<String>('chapter_title'),
     progress: row.read<int>('progress'),
+    pageCount: row.readNullable<int>('page_count'),
     lastReadAt: DateTime.fromMillisecondsSinceEpoch(
       row.read<int>('last_read_at'),
     ),
   );
+
+  /// The chapters of [seriesId] read online, by chapter id.
+  Future<Map<String, LocalRemoteRead>> remoteReads(String seriesId) =>
+      _metadata.run(() async {
+        final db = await _database;
+        final rows = await db
+            .customSelect(
+              'SELECT * FROM remote_history WHERE series_id = ?',
+              variables: [Variable.withString(seriesId)],
+            )
+            .get();
+        return {
+          for (final row in rows)
+            row.read<String>('chapter_id'): _remoteRead(row),
+        };
+      });
 
   Future<int> remoteProgress(
     String seriesId,
@@ -1936,12 +2006,8 @@ class LocalCatalog {
           );
         });
         Future<void> empty(Directory folder) async {
-          try {
-            if (await folder.exists()) await folder.delete(recursive: true);
-            await folder.create(recursive: true);
-          } on FileSystemException {
-            // A file in use goes on the next erase.
-          }
+          await discardFolder(folder);
+          await folder.create(recursive: true);
         }
 
         if (downloads) {
@@ -1952,6 +2018,7 @@ class LocalCatalog {
         if (library) {
           // Custom covers; kept source covers stay for Covers and cache.
           try {
+            if (await updatesFile.exists()) await updatesFile.delete();
             if (await _covers.exists()) {
               await for (final entry in _covers.list()) {
                 if (entry is File) await entry.delete();
@@ -1980,6 +2047,7 @@ class LocalCatalog {
             .getSingleOrNull();
         if (row != null) {
           await db.transaction(() async {
+            await _keepReadingState(db, seriesId, chapterId);
             await db.customStatement(
               'DELETE FROM chapters WHERE series_id = ? AND id = ?',
               [seriesId, chapterId],
@@ -1989,10 +2057,9 @@ class LocalCatalog {
           final stored = Directory(
             p.join(_pages.path, row.read<String>('storage')),
           );
-          if (await stored.exists()) await stored.delete(recursive: true);
+          await discardFolder(stored);
         }
-        final partial = Directory(p.join(_downloads.path, id));
-        if (await partial.exists()) await partial.delete(recursive: true);
+        await discardFolder(Directory(p.join(_downloads.path, id)));
       }),
     );
   }
@@ -2202,8 +2269,11 @@ class _MetadataBackup {
 class _CatalogDatabase extends GeneratedDatabase {
   _CatalogDatabase(super.executor);
 
+  /// Series whose id an upgrade changed, old → new; their covers follow.
+  Map<String, String> movedSeries = const {};
+
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 9;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -2262,6 +2332,12 @@ class _CatalogDatabase extends GeneratedDatabase {
         if (from < 5) await _createSeriesMeta();
         if (from < 6) await _createChapterMarks();
         if (from < 7) await _createSyncTables();
+        if (from >= 4 && from < 8) {
+          await customStatement(
+            'ALTER TABLE remote_history ADD COLUMN page_count INTEGER',
+          );
+        }
+        if (from < 9) movedSeries = await moveOldShinigamiSeries(this);
       });
     },
     beforeOpen: (_) async {
@@ -2351,6 +2427,7 @@ class _CatalogDatabase extends GeneratedDatabase {
         chapter_id TEXT NOT NULL,
         chapter_title TEXT NOT NULL,
         progress INTEGER NOT NULL DEFAULT 0,
+        page_count INTEGER,
         last_read_at INTEGER NOT NULL,
         PRIMARY KEY (series_id, chapter_id)
       )
@@ -2433,6 +2510,50 @@ List<String> _decodeTags(String value) {
   } on FormatException {
     return const [];
   }
+}
+
+/// Moves a saved chapter's page, read time and bookmark to where online reads
+/// keep theirs, so they outlive its files, and keeps its title in the library:
+/// one that was only downloaded shows there too. Imported files can't be read
+/// again, so nothing of them stays.
+Future<void> _keepReadingState(
+  _CatalogDatabase db,
+  String seriesId,
+  String chapterId,
+) async {
+  await db.customStatement(
+    'UPDATE series SET in_library = 1 '
+    'WHERE id = ? AND in_library IS NULL AND source IS NOT NULL',
+    [seriesId],
+  );
+  await db.customStatement(
+    '''
+    INSERT INTO remote_history
+      (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
+    SELECT series.id, series.title, series.source, chapters.id, chapters.title,
+      chapters.progress, json_array_length(chapters.page_names), chapters.last_read_at
+    FROM chapters JOIN series ON series.id = chapters.series_id
+    WHERE chapters.series_id = ? AND chapters.id = ? AND chapters.ready = 1
+      AND chapters.last_read_at IS NOT NULL AND series.source IS NOT NULL
+    ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+      progress = excluded.progress,
+      page_count = excluded.page_count,
+      last_read_at = excluded.last_read_at
+    WHERE excluded.last_read_at > remote_history.last_read_at
+    ''',
+    [seriesId, chapterId],
+  );
+  await db.customStatement(
+    '''
+    INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
+    SELECT chapters.series_id, chapters.id, 0, 1
+    FROM chapters JOIN series ON series.id = chapters.series_id
+    WHERE chapters.series_id = ? AND chapters.id = ? AND chapters.ready = 1
+      AND chapters.bookmarked = 1 AND series.source IS NOT NULL
+    ON CONFLICT(series_id, chapter_id) DO UPDATE SET bookmarked = 1
+    ''',
+    [seriesId, chapterId],
+  );
 }
 
 Future<void> _removeEmptySeries(_CatalogDatabase db) => db.customStatement('''

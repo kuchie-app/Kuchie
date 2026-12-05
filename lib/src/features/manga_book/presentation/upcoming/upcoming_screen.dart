@@ -22,7 +22,9 @@ import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../domain/manga/manga_model.dart';
 import 'controller/upcoming_controller.dart';
 import 'widgets/upcoming_calendar.dart';
@@ -261,7 +263,10 @@ class UpcomingScreen extends HookConsumerWidget {
       }
       dateIndices.value = indices;
       final list = rows.isEmpty
-          ? Center(child: Text(context.l10n.upcomingEmpty))
+          ? Emoticons(
+              title: context.l10n.upcomingEmptyTitle,
+              subTitle: context.l10n.upcomingEmpty,
+            )
           : ScrollablePositionedList.builder(
               itemScrollController: scrollController,
               itemCount: rows.length,
@@ -353,6 +358,7 @@ class UpcomingScreen extends HookConsumerWidget {
           child: upcoming.when(
             loading: () => const CenterKuchieShimmerIndicator(),
             error: (e, _) => Emoticons(
+              face: KuchieFace.sad,
               title: e.toString(),
               button: TextButton(
                 onPressed: () => ref.invalidate(upcomingProvider),
@@ -424,8 +430,14 @@ class UpcomingScreen extends HookConsumerWidget {
         ),
       );
     }
+    // On the detail navigator Upcoming is the first page of its shell, so a
+    // plain AppBar shows no back button.
     return Scaffold(
-      appBar: AppBar(title: Text(context.l10n.upcoming), actions: actions),
+      appBar: detailNavigationAppBar(
+        context,
+        title: Text(context.l10n.upcoming),
+        actions: actions,
+      ),
       body: body,
     );
   }

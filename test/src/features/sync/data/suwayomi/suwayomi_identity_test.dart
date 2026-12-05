@@ -67,7 +67,6 @@ void main() {
     ));
     expect(parseLocalSource('pkg:-42'), (package: 'pkg', sourceId: '-42'));
     expect(parseLocalSource('pkg:99999999999999999999'), isNotNull);
-    expect(parseLocalSource(builtInShinigamiPackage), isNull);
     expect(parseLocalSource('kuchie.native-catalog.v1'), isNull);
     expect(parseLocalSource('pkg:abc'), isNull);
     expect(parseLocalSource(':1'), isNull);
@@ -94,12 +93,6 @@ void main() {
           title: 'Repo',
           sourceId: 'kuchie.native-catalog.v1',
           locator: 'https://repo.example/a',
-        ),
-        LocalSeriesRef(
-          id: 'shinigami',
-          title: 'Built in',
-          sourceId: builtInShinigamiPackage,
-          locator: 'https://api.example/a',
         ),
         LocalSeriesRef(
           id: 'new',
@@ -149,7 +142,6 @@ void main() {
       {
         'cbz': const ImportedFile(),
         'repo': const KuchieRepo(),
-        'shinigami': const ExtensionMissing(builtInShinigamiPackage),
         'new': const Sendable(),
         'missing': const ExtensionMissing('pkg.b'),
       },
@@ -159,34 +151,6 @@ void main() {
       {for (final (manga, here) in match.onlyRemote) manga.id: here},
       {2: true, 3: false},
     );
-  });
-
-  test('built-in Shinigami series match the server extension by API id', () {
-    const uuid = 'bd6e8536-6af4-4bf1-b159-8b79284799d0';
-    final match = matchSeries(
-      local: const [
-        LocalSeriesRef(
-          id: 'shinigami',
-          title: 'S',
-          sourceId: builtInShinigamiPackage,
-          mangaId: uuid,
-          locator: 'https://api.shngm.io/v1/chapter/$uuid/list?page_size=3000',
-        ),
-      ],
-      remote: const [
-        RemoteSeriesRef(
-          id: 315,
-          title: 'S',
-          sourceId: shinigamiSuwayomiSourceId,
-          url: uuid,
-        ),
-      ],
-      serverPackages: {builtInShinigamiPackage},
-      localSourceIds: {shinigamiSuwayomiSourceId},
-    );
-    expect(match.links, {'shinigami': 315});
-    expect(localMangaIdFor(shinigamiSuwayomiSourceId, uuid), uuid);
-    expect(localMangaIdFor('7', '/m/a'), kuchieLocatorId('/m/a'));
   });
 
   test('a server manga links to one Local series only', () {
