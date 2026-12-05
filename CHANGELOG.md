@@ -2,6 +2,12 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Reader
+- **Translate pages**: Settings → Reader → Translation reads the text on each page and writes it over the page in your language, for manga, manhwa, manhua, webtoons and comics in any language. It runs on the device with Apple's Vision and Translation; nothing leaves the iPhone. Pages already in your language stay as they are. Long press a page → Show original switches back to the original text.
+- Translation needs iOS 18 or later. On iOS 16 and 17 the option is shown but switched off, with the iOS version it needs.
+
 ## [2.3.1] - 2026-12-05
 
 Fixes for 2.3.0: going back from More, the incognito banner on iPhones with a Dynamic Island, and the progress of Update all.

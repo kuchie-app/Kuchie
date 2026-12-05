@@ -24,6 +24,9 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/presentation/local_ui.dart';
+import '../../../manga_book/presentation/reader/translation/page_translation_service.dart';
+import '../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
+import '../../../manga_book/presentation/reader/translation/page_translation_text.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
@@ -136,6 +139,8 @@ class ReaderSettingsScreen extends ConsumerWidget {
                 title: page.title(context),
                 subtitle: page == ReaderSettingsSection.advanced
                     ? context.l10n.readerGesturesAndDisplay
+                    : page == ReaderSettingsSection.translation
+                    ? translationRowSubtitle(context, ref)
                     : page == ReaderSettingsSection.toolbar
                     ? (enumOf(readerToolbarStyleKeyProvider) ??
                               ReaderToolbarStyle.classic)
@@ -755,4 +760,17 @@ class ReaderSettingsScreen extends ConsumerWidget {
       child: scaffold,
     );
   }
+}
+
+/// Off, on (with the language) or "Needs iOS 18" on older iPhones.
+String translationRowSubtitle(BuildContext context, WidgetRef ref) {
+  final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
+  if (capabilities != null && !capabilities.available) {
+    return localText(context, 'Needs iOS 18', 'Butuh iOS 18');
+  }
+  if (!(ref.watch(pageTranslationEnabledProvider) ?? false)) {
+    return localText(context, 'Off', 'Mati');
+  }
+  final target = ref.watch(pageTranslationTargetProvider);
+  return translationTargets[target] ?? target;
 }

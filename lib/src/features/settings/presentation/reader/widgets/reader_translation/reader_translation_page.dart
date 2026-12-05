@@ -4,6 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -38,12 +41,7 @@ class ReaderTranslationPage extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 0, 16, 16),
             child: Text(
-              localText(
-                context,
-                'Translating pages needs iOS 18 or later on iPhone or iPad.',
-                'Menerjemahkan halaman butuh iOS 18 atau lebih baru di iPhone '
-                    'atau iPad.',
-              ),
+              translationUnavailableText(context),
               style: TextStyle(color: context.theme.colorScheme.error),
             ),
           ),
@@ -63,7 +61,7 @@ class ReaderTranslationPage extends ConsumerWidget {
                       'ditampilkan dalam bahasamu, di atas teks aslinya.',
                 ),
               ),
-              value: enabled,
+              value: enabled && available,
               onChanged: available
                   ? (value) {
                       ref
@@ -135,4 +133,30 @@ class ReaderTranslationPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Why translation is off on this device: Apple Translation needs iOS 18.
+String translationUnavailableText(BuildContext context) {
+  final version = iosVersion();
+  if (version == null) {
+    return localText(
+      context,
+      'Translating pages needs iOS 18 or later on iPhone or iPad.',
+      'Menerjemahkan halaman butuh iOS 18 atau lebih baru di iPhone atau iPad.',
+    );
+  }
+  return localText(
+    context,
+    'Translating pages needs iOS 18 or later. This device has iOS $version.',
+    'Menerjemahkan halaman butuh iOS 18 atau lebih baru. Perangkat ini memakai '
+        'iOS $version.',
+  );
+}
+
+/// "16.4" from iOS's "Version 16.4 (Build 20E247)"; null elsewhere.
+String? iosVersion() {
+  if (kIsWeb || !Platform.isIOS) return null;
+  return RegExp(
+    r'(\d+(\.\d+)*)',
+  ).firstMatch(Platform.operatingSystemVersion)?.group(1);
 }
