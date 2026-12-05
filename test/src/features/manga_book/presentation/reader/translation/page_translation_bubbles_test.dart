@@ -323,4 +323,133 @@ void main() {
       );
     },
   );
+
+  void expectApart(List<BubbleLayout> layouts) {
+    for (var i = 0; i < layouts.length; i++) {
+      for (var j = i + 1; j < layouts.length; j++) {
+        expect(
+          layouts[i].rect.deflate(0.5).overlaps(layouts[j].rect),
+          isFalse,
+          reason: '${layouts[i].text} / ${layouts[j].text}',
+        );
+      }
+    }
+  }
+
+  test('caption boxes drawn over each other split the space', () {
+    const image = Rect.fromLTWH(0, 0, 400, 600);
+    // Two dark caption boxes; the second is drawn over the first's corner.
+    const bubbles = [
+      TextBubble(
+        text:
+            'Karena dia yang menganggap Yuuto tidak lebih dari sekadar '
+            'produk sampingan, aku jadi tidak mempercayai laki-laki.',
+        rect: Rect.fromLTWH(0.12, 0.12, 0.2, 0.2),
+        vertical: false,
+        area: Rect.fromLTWH(0.1, 0.1, 0.3, 0.3),
+        fill: 0xFF111111,
+      ),
+      TextBubble(
+        text:
+            'Dia meninggalkanku begitu aku hamil Yuuto saat berusia 18 tahun.',
+        rect: Rect.fromLTWH(0.33, 0.06, 0.22, 0.1),
+        vertical: false,
+        area: Rect.fromLTWH(0.3, 0.05, 0.28, 0.14),
+        fill: 0xFF111111,
+      ),
+    ];
+    final layouts = layoutBubbles(bubbles, image);
+    expectApart(layouts);
+    for (final layout in layouts) {
+      expect(
+        widestWord(layout.text, layout.fontSize),
+        lessThanOrEqualTo(layout.rect.width - layout.padding * 2 + 0.5),
+        reason: layout.text,
+      );
+    }
+  });
+
+  test('a box with no free room left shrinks its type, not over others', () {
+    const image = Rect.fromLTWH(0, 0, 300, 300);
+    // Four bubbles fill the page; the first has far too much to say.
+    const bubbles = [
+      TextBubble(
+        text:
+            'Ah... tapi meskipun sudah kupikirkan berkali-kali, aku tetap '
+            'merasa sedikit lelah, mungkin karena aku terlalu memaksakan diri '
+            'hari ini. Kurasa aku perlu istirahat di sini selama seminggu.',
+        rect: Rect.fromLTWH(0.05, 0.05, 0.4, 0.15),
+        vertical: false,
+        area: Rect.fromLTWH(0, 0, 0.5, 0.5),
+      ),
+      TextBubble(
+        text: 'Jadi jangan khawatir.',
+        rect: Rect.fromLTWH(0.6, 0.1, 0.3, 0.2),
+        vertical: false,
+        area: Rect.fromLTWH(0.5, 0, 0.5, 0.5),
+      ),
+      TextBubble(
+        text: 'Kamu naif sekali, Tante.',
+        rect: Rect.fromLTWH(0.1, 0.6, 0.3, 0.2),
+        vertical: false,
+        area: Rect.fromLTWH(0, 0.5, 0.5, 0.5),
+      ),
+      TextBubble(
+        text: 'Kamu sudah berjanji padaku!!',
+        rect: Rect.fromLTWH(0.6, 0.6, 0.3, 0.2),
+        vertical: false,
+        area: Rect.fromLTWH(0.5, 0.5, 0.5, 0.5),
+      ),
+    ];
+    expectApart(layoutBubbles(bubbles, image));
+  });
+
+  test('a label over the art steps out of a speech bubble beside it', () {
+    const image = Rect.fromLTWH(0, 0, 400, 600);
+    const bubbles = [
+      // A sound effect over the art, right against the bubble.
+      TextBubble(
+        text: 'tertawa terbahak-bahak',
+        rect: Rect.fromLTWH(0.3, 0.3, 0.05, 0.12),
+        vertical: true,
+      ),
+      TextBubble(
+        text: 'PELAYARAN NTR',
+        rect: Rect.fromLTWH(0.36, 0.28, 0.3, 0.05),
+        vertical: false,
+        area: Rect.fromLTWH(0.34, 0.26, 0.4, 0.1),
+      ),
+    ];
+    expectApart(layoutBubbles(bubbles, image));
+  });
+
+  test('bubbles with room share one type size', () {
+    const image = Rect.fromLTWH(0, 0, 400, 600);
+    const bubbles = [
+      TextBubble(
+        text: 'Ha... Yuuto!! Jangan merusak suasana!',
+        rect: Rect.fromLTWH(0.05, 0.05, 0.25, 0.12),
+        vertical: false,
+      ),
+      TextBubble(
+        text: 'Ibu menyukainya.',
+        rect: Rect.fromLTWH(0.4, 0.05, 0.25, 0.12),
+        vertical: false,
+      ),
+      TextBubble(
+        text: 'Bukankah baju renang Ibu agak terlalu berani?',
+        rect: Rect.fromLTWH(0.7, 0.05, 0.25, 0.12),
+        vertical: false,
+      ),
+      TextBubble(
+        text: 'Kyaaah, yang terbaik!!',
+        rect: Rect.fromLTWH(0.05, 0.4, 0.25, 0.12),
+        vertical: false,
+      ),
+    ];
+    final sizes = layoutBubbles(bubbles, image).map((l) => l.fontSize).toList()
+      ..sort();
+    // Only a bubble too full for it is smaller; short lines are not larger.
+    expect(sizes.last, lessThanOrEqualTo(sizes[1] + 0.01));
+  });
 }

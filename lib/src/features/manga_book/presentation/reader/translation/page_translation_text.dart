@@ -251,9 +251,11 @@ bool _worthTranslating(String text) {
 
 /// The language a page is written in, from its script: kana means Japanese,
 /// hangul Korean, Chinese characters alone Chinese. Latin and other scripts
-/// go by [recognized], NaturalLanguage's guess.
+/// go by [recognized], NaturalLanguage's guess. A page mostly in another
+/// script (an English page with one sound effect in kana) goes by
+/// [recognized] too.
 String? pageLanguage(String text, String? recognized) {
-  var kana = 0, hangul = 0, han = 0;
+  var kana = 0, hangul = 0, han = 0, other = 0;
   for (final rune in text.runes) {
     final char = String.fromCharCode(rune);
     if (_kana.hasMatch(char)) {
@@ -262,7 +264,18 @@ String? pageLanguage(String text, String? recognized) {
       hangul++;
     } else if (_han.hasMatch(char)) {
       han++;
+    } else if (_letter.hasMatch(char)) {
+      other++;
     }
+  }
+  // One CJK character says about as much as three letters of a word.
+  if (other > (kana + hangul + han) * 3) {
+    if (recognized == null ||
+        recognized == 'und' ||
+        const {'ja', 'ko', 'zh'}.contains(baseLanguage(recognized))) {
+      return null;
+    }
+    return recognized;
   }
   if (hangul > 0 && hangul >= kana) return 'ko';
   if (kana > 0) return 'ja';

@@ -440,10 +440,11 @@ class PageTranslationService {
     }
     if (request.cancelled) return null;
     if (google != null) {
-      final translated = await _google.translate(
+      final translated = await _translateWithGoogle(
+        google,
         [for (final b in bubbles) b.text],
-        config: google,
-        source: request.source,
+        source: source,
+        chosen: request.source != null,
         target: target,
       );
       return _store(key, _withTranslations(size, bubbles, translated));
@@ -712,6 +713,52 @@ class PageTranslationService {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Translates [texts] with Cloud Translation. Lines in the page's script
+  /// go with the page's language [source], not a guess per line: a short
+  /// line such as "Ha..." or "Oke" alone is easily taken for another
+  /// language. Lines in another script (a sound effect in kana on an
+  /// English page) are left for Google to detect, unless the person
+  /// [chosen] the language.
+  Future<List<String>> _translateWithGoogle(
+    GoogleCloudConfig config,
+    List<String> texts, {
+    required String? source,
+    required bool chosen,
+    required String target,
+  }) async {
+    if (source == null || chosen) {
+      return _google.translate(
+        texts,
+        config: config,
+        source: source,
+        target: target,
+      );
+    }
+    final cjkPage = const {'ja', 'ko', 'zh'}.contains(baseLanguage(source));
+    final same = [
+      for (var i = 0; i < texts.length; i++)
+        if (isCjk(texts[i]) == cjkPage) i,
+    ];
+    final other = [
+      for (var i = 0; i < texts.length; i++)
+        if (isCjk(texts[i]) != cjkPage) i,
+    ];
+    final out = List.filled(texts.length, '');
+    for (final (indices, from) in [(same, source), (other, null)]) {
+      if (indices.isEmpty) continue;
+      final translated = await _google.translate(
+        [for (final i in indices) texts[i]],
+        config: config,
+        source: from,
+        target: target,
+      );
+      for (var k = 0; k < indices.length; k++) {
+        out[indices[k]] = translated[k];
+      }
+    }
+    return out;
   }
 
   /// A stable file name for a page and target language (FNV-1a, 64 bit).

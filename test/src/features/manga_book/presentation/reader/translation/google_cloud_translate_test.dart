@@ -385,4 +385,37 @@ void main() {
   test('the cache tag never holds the key', () {
     expect(_config.cacheTag, isNot(contains('test-key')));
   });
+
+  test(
+    'a source language Google refuses is left for Google to detect',
+    () async {
+      final sources = <Object?>[];
+      final google = GoogleCloudTranslator(
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map;
+          sources.add(body['source']);
+          if (body.containsKey('source')) {
+            return _json({
+              'error': {'code': 400, 'message': 'Bad language pair: xx|id'},
+            }, 400);
+          }
+          return _json({
+            'data': {
+              'translations': [
+                {'translatedText': 'Oke'},
+              ],
+            },
+          });
+        }),
+      );
+      final out = await google.translate(
+        ['オッケー'],
+        config: _config,
+        source: 'ja',
+        target: 'id',
+      );
+      expect(out, ['Oke']);
+      expect(sources, ['ja', null]);
+    },
+  );
 }

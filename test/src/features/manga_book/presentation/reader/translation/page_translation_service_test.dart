@@ -320,12 +320,18 @@ void main() {
 
   group('Google Cloud', () {
     late List<Uri> calls;
+    late List<String> sources;
+    late List<String> pageTexts;
+    late String pageLocale;
     late PageTranslationService googleService;
     late String pagePath;
     const google = GoogleCloudConfig(apiKey: 'test-key');
 
     setUp(() async {
       calls = [];
+      sources = [];
+      pageTexts = ['一緒に学校に行こう!', '待って!'];
+      pageLocale = 'ja';
       final directory = await Directory.systemTemp.createTemp('gcloud');
       addTearDown(() => directory.delete(recursive: true));
       pagePath = '${directory.path}/page.png';
@@ -363,7 +369,7 @@ void main() {
                 'responses': [
                   {
                     'textAnnotations': [
-                      {'locale': 'ja'},
+                      {'locale': pageLocale},
                     ],
                     'fullTextAnnotation': {
                       'pages': [
@@ -373,8 +379,8 @@ void main() {
                           'blocks': [
                             {
                               'paragraphs': [
-                                paragraph('一緒に学校に行こう!', 30),
-                                paragraph('待って!', 200),
+                                paragraph(pageTexts[0], 30),
+                                paragraph(pageTexts[1], 200),
                               ],
                             },
                           ],
@@ -385,6 +391,9 @@ void main() {
                 ],
               };
             } else {
+              sources.add(
+                '${body['source']}: ${(body['q'] as List).join(' | ')}',
+              );
               answer = {
                 'data': {
                   'translations': [
@@ -428,6 +437,16 @@ void main() {
       expect(result!.size, const Size(200, 300));
       expect(result.bubbles.map((b) => b.text), ['id:一緒に学校に行こう!', 'id:待って!']);
       expect(result.bubbles.first.rect.top, closeTo(0.1, 0.001));
+      // The page's language, not a guess per bubble.
+      expect(sources, ['ja: 一緒に学校に行こう! | 待って!']);
+    });
+
+    test('a line in another script is left for Google to detect', () async {
+      channel.ocr = 'none';
+      pageTexts = ['Wait for me at the gate.', 'ドン'];
+      pageLocale = 'en';
+      await googleService.translate(request());
+      expect(sources, ['en: Wait for me at the gate.', 'null: ドン']);
     });
 
     test('is kept apart from the other translators in the cache', () async {

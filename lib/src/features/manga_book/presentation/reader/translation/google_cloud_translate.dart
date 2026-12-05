@@ -297,12 +297,24 @@ class GoogleCloudTranslator {
         if (source != null) 'source': googleCloudLanguage(source),
         'format': 'text',
       });
-      final response = await sendWithLimitRetries(
-        () => _http
-            .post(_translateUrl, headers: config.headers, body: body)
-            .timeout(_timeout),
-        wait: _wait,
-      );
+      http.Response response;
+      try {
+        response = await sendWithLimitRetries(
+          () => _http
+              .post(_translateUrl, headers: config.headers, body: body)
+              .timeout(_timeout),
+          wait: _wait,
+        );
+      } on AiTranslateException catch (error) {
+        // A source language Google does not take: let it detect instead.
+        final detail = (error.detail ?? '').toLowerCase();
+        if (source == null ||
+            error.failure != AiTranslateFailure.service ||
+            !(detail.contains('language') || detail.contains('invalid'))) {
+          rethrow;
+        }
+        return translate(texts, config: config, source: null, target: target);
+      }
       final json = _json(response);
       final data = json is Map ? json['data'] : null;
       final list = data is Map ? data['translations'] : null;

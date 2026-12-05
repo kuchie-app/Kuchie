@@ -312,11 +312,15 @@ List<BubbleLayout> layoutBubbles(List<TextBubble> bubbles, Rect image) {
     for (var i = 0; i < bubbles.length; i++)
       fitFontSize(bubbles[i].text, inner(boxes[i])),
   ];
-  if (sizes.length >= 3) {
+  // One type size for the page's dialogue, as a letterer would: a bubble
+  // with room takes the page's size, not the largest that fits. Only a box
+  // with far more room than text (a title, a sound effect) is a little
+  // larger; a bubble too full for the page's size is smaller.
+  if (sizes.length >= 2) {
     final sorted = [...sizes]..sort();
-    final cap = sorted[sorted.length ~/ 2] * 1.3;
+    final page = sorted[(sorted.length - 1) ~/ 2];
     for (var i = 0; i < sizes.length; i++) {
-      sizes[i] = math.min(sizes[i], cap);
+      sizes[i] = math.min(sizes[i], sizes[i] >= page * 2 ? page * 1.3 : page);
     }
   }
   final placed = [...boxes];
@@ -371,8 +375,39 @@ List<BubbleLayout> layoutBubbles(List<TextBubble> bubbles, Rect image) {
     );
   }
   bool tightLabel(int i) => bubbles[i].vertical || bubbles[i].area == null;
+  // Boxes that still cover each other (bubbles drawn over one another, or
+  // a box that found no free room) split the space between their texts
+  // and take smaller type where they must. Two labels over the art step
+  // aside inside their boxes instead, further down.
+  final texts = [for (final bubble in bubbles) _onImage(bubble.rect, image)];
+  void splitApart(List<Rect> rects, int i, int j) {
+    final split = _split(
+      rects[i],
+      rects[j],
+      texts[i],
+      texts[j],
+      bubbles[i].text,
+      bubbles[j].text,
+    );
+    if (split == null) return;
+    rects[i] = split.$1;
+    rects[j] = split.$2;
+    for (final k in [i, j]) {
+      paddings[k] = math.min(paddings[k], paddingOf(rects[k]));
+      sizes[k] = math.min(
+        sizes[k],
+        fitFontSize(bubbles[k].text, inner(rects[k]), min: _smallestFontSize),
+      );
+    }
+  }
+
+  for (var i = 0; i < placed.length; i++) {
+    for (var j = i + 1; j < placed.length; j++) {
+      if (tightLabel(i) && tightLabel(j)) continue;
+      if (placed[i].deflate(0.5).overlaps(placed[j])) splitApart(placed, i, j);
+    }
+  }
   final labels = <Rect>[];
-  final layouts = <BubbleLayout>[];
   for (var i = 0; i < bubbles.length; i++) {
     final box = placed[i];
     final padding = paddings[i];
@@ -403,18 +438,27 @@ List<BubbleLayout> layoutBubbles(List<TextBubble> bubbles, Rect image) {
       );
     }
     labels.add(label);
-    layouts.add(
+  }
+  // Labels that found no clear place: the last resort, so no translation
+  // is ever written over another.
+  for (var i = 0; i < labels.length; i++) {
+    for (var j = i + 1; j < labels.length; j++) {
+      if (labels[i].deflate(0.5).overlaps(labels[j])) splitApart(labels, i, j);
+    }
+  }
+  return [
+    for (var i = 0; i < bubbles.length; i++)
       BubbleLayout(
         text: bubbles[i].text,
-        rect: label,
-        mask: own[i].expandToInclude(label) == label ? label : own[i],
-        padding: padding,
+        rect: labels[i],
+        mask: own[i].expandToInclude(labels[i]) == labels[i]
+            ? labels[i]
+            : own[i],
+        padding: paddings[i],
         fontSize: sizes[i],
         fill: Color(bubbles[i].fill ?? 0xFFFFFFFF),
       ),
-    );
-  }
-  return layouts;
+  ];
 }
 
 /// [label] moved up or down inside [box] to the nearest place clear of
@@ -488,6 +532,74 @@ Rect _widenAside(Rect box, double width, Rect image, List<Rect> others) {
 
   return ways.reduce((a, b) => covered(b) < covered(a) ? b : a);
 }
+
+/// [a] and [b] cut apart on a line half way between their texts [ta] and
+/// [tb], across or down the page: the way that leaves both [textA] and
+/// [textB] the larger type. Null when no cut leaves both boxes room.
+(Rect, Rect)? _split(
+  Rect a,
+  Rect b,
+  Rect ta,
+  Rect tb,
+  String textA,
+  String textB,
+) {
+  (Rect, Rect)? cut({required bool down}) {
+    final aFirst = down
+        ? ta.center.dy <= tb.center.dy
+        : ta.center.dx <= tb.center.dx;
+    final (first, second) = aFirst ? (a, b) : (b, a);
+    final (textFirst, textSecond) = aFirst ? (ta, tb) : (tb, ta);
+    final Rect one, two;
+    if (down) {
+      final line = (textFirst.bottom + textSecond.top) / 2;
+      one = Rect.fromLTRB(
+        first.left,
+        first.top,
+        first.right,
+        math.min(first.bottom, line - 0.5),
+      );
+      two = Rect.fromLTRB(
+        second.left,
+        math.max(second.top, line + 0.5),
+        second.right,
+        second.bottom,
+      );
+    } else {
+      final line = (textFirst.right + textSecond.left) / 2;
+      one = Rect.fromLTRB(
+        first.left,
+        first.top,
+        math.min(first.right, line - 0.5),
+        first.bottom,
+      );
+      two = Rect.fromLTRB(
+        math.max(second.left, line + 0.5),
+        second.top,
+        second.right,
+        second.bottom,
+      );
+    }
+    if (one.width < 8 || one.height < 8 || two.width < 8 || two.height < 8) {
+      return null;
+    }
+    return aFirst ? (one, two) : (two, one);
+  }
+
+  double typeOf((Rect, Rect) split) => math.min(
+    fitFontSize(textA, split.$1.size, min: _smallestFontSize),
+    fitFontSize(textB, split.$2.size, min: _smallestFontSize),
+  );
+
+  final across = cut(down: true);
+  final beside = cut(down: false);
+  if (across == null) return beside;
+  if (beside == null) return across;
+  return typeOf(beside) > typeOf(across) ? beside : across;
+}
+
+/// Type may go this small where bubbles drawn over each other share space.
+const _smallestFontSize = 6.0;
 
 bool _coversAny(Rect rect, List<Rect> others) =>
     others.any((other) => rect.deflate(0.5).overlaps(other));

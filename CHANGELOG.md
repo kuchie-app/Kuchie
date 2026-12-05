@@ -17,6 +17,10 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 - A page's bubbles are translated together, in reading order, so each line is translated with the lines around it (who is speaking, what came before). If the result can't be matched back to the bubbles, each bubble is translated on its own.
 - A page whose translation fails tries again by itself, then shows a retry button instead of a spinner that disappears with nothing on the page. A failed language no longer stays blocked until translation is switched off and on.
 - Fewer missed lines: the last lines of a bubble are no longer skipped.
+- Translations no longer cover each other where speech bubbles or caption boxes are drawn over one another, or where a long translation finds no free room: the space between them is split and the type gets smaller only there.
+- One type size for a page's dialogue, as a letterer would, instead of a different size in every bubble. A title or sound effect with plenty of room is only a little larger.
+- Google Cloud translates with the page's language instead of guessing it per line, so short lines such as "Ha..." or "Oke" are no longer taken for another language. A sound effect in another script is still detected on its own.
+- A page mostly in one script, such as an English page with one sound effect in kana, is no longer taken for the other language.
 
 ## [2.3.1] - 2026-12-05
 

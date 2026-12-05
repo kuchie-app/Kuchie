@@ -166,6 +166,8 @@ void main() {
       expect(pageLanguage('Kenapa kamu di sini?', 'id'), 'id');
       expect(pageLanguage('Hmm', 'und'), isNull);
       expect(pageLanguage('Hmm', null), isNull);
+      // One sound effect in kana does not make an English page Japanese.
+      expect(pageLanguage('Wait for me at the gate.\nドン', 'en'), 'en');
     });
   });
 
