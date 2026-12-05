@@ -31,7 +31,7 @@ A new reader toolbar and reader settings, an iPhone layout for reading on its si
 
 ### Library and Browse
 - The extension's name on a series page opens that extension's list (Extensions when it isn't installed); WebView still opens the site.
-- Notices are a compact glass capsule; copying a title, author, tag or link confirms it with a check mark.
+- Notices across the app are a compact glass capsule above the tab bar instead of a bar across the screen; copying a title, author, tag or link confirms it with a check mark.
 - Compact grid is the default display; grid titles have a readable scrim, covers keep one size, and a fast-scroll handle comes with long lists.
 - Library search starts at its first result. Local categories can be reordered and hidden on the shared Edit category screen.
 - The update bar is a pill above the tab bar; toasts and selection actions stay above the tab bar too.
