@@ -62,6 +62,48 @@ class RecognizedPage {
   final ui.Size size;
 }
 
+/// The page Apple's reader answered with. A long strip comes back in
+/// slices, each block tagged with its own; a bubble two slices read in part
+/// is joined into one.
+@visibleForTesting
+RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
+  final slices = <List<TextBlock>>[];
+  int? lastSlice;
+  for (final item in (map?['blocks'] as List?) ?? const []) {
+    if (item is! Map) continue;
+    final text = item['text'];
+    final x = item['x'], y = item['y'], w = item['w'], h = item['h'];
+    if (text is! String || x is! num || y is! num || w is! num || h is! num) {
+      continue;
+    }
+    final slice = item['slice'] as int?;
+    if (slices.isEmpty || slice != lastSlice) slices.add([]);
+    lastSlice = slice;
+    slices.last.add(
+      TextBlock(
+        text,
+        ui.Rect.fromLTWH(
+          x.toDouble(),
+          y.toDouble(),
+          w.toDouble(),
+          h.toDouble(),
+        ),
+      ),
+    );
+  }
+  return RecognizedPage(
+    blocks: slices.length < 2
+        ? [for (final slice in slices) ...slice]
+        : joinSliceSeams(slices),
+    language: map?['language'] as String?,
+    paragraphs: map?['paragraphs'] == true,
+    size: ui.Size(
+      (map?['width'] as num? ?? 0).toDouble(),
+      (map?['height'] as num? ?? 0).toDouble(),
+    ),
+  );
+}
+
 /// The native side (`ios/Runner/PageTranslationBridge.swift`).
 class PageTranslationChannel {
   const PageTranslationChannel();
@@ -100,47 +142,15 @@ class PageTranslationChannel {
       'width': width,
       'height': height,
     });
-    return _page(map);
+    return recognizedPageOf(map);
   }
 
   /// Reads the image file at [path] (pages drawn in strips).
-  Future<RecognizedPage> recognizeFile(String path) async => _page(
+  Future<RecognizedPage> recognizeFile(String path) async => recognizedPageOf(
     await _channel.invokeMapMethod<String, Object?>('recognizeFile', {
       'path': path,
     }),
   );
-
-  RecognizedPage _page(Map<String, Object?>? map) {
-    final blocks = <TextBlock>[];
-    for (final item in (map?['blocks'] as List?) ?? const []) {
-      if (item is! Map) continue;
-      final text = item['text'];
-      final x = item['x'], y = item['y'], w = item['w'], h = item['h'];
-      if (text is! String || x is! num || y is! num || w is! num || h is! num) {
-        continue;
-      }
-      blocks.add(
-        TextBlock(
-          text,
-          ui.Rect.fromLTWH(
-            x.toDouble(),
-            y.toDouble(),
-            w.toDouble(),
-            h.toDouble(),
-          ),
-        ),
-      );
-    }
-    return RecognizedPage(
-      blocks: blocks,
-      language: map?['language'] as String?,
-      paragraphs: map?['paragraphs'] == true,
-      size: ui.Size(
-        (map?['width'] as num? ?? 0).toDouble(),
-        (map?['height'] as num? ?? 0).toDouble(),
-      ),
-    );
-  }
 
   Future<List<String>> translate(
     List<String> texts, {

@@ -59,6 +59,9 @@ final class PageTranslationBridge {
     var text: String
     /// Pixels in the whole page, origin top left.
     var rect: CGRect
+    /// Which slice of a long strip read it; Dart joins a bubble two slices
+    /// read in part. Nil when the page was read whole.
+    var slice: Int? = nil
   }
 
   private static func recognize(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
@@ -111,13 +114,15 @@ final class PageTranslationBridge {
         let payload: [String: Any] = [
           "language": recognizer.dominantLanguage?.rawValue ?? NSNull(),
           "blocks": blocks.map { block -> [String: Any] in
-            [
+            var item: [String: Any] = [
               "text": block.text,
               "x": Double(block.rect.minX) / Double(width),
               "y": Double(block.rect.minY) / Double(height),
               "w": Double(block.rect.width) / Double(width),
               "h": Double(block.rect.height) / Double(height),
             ]
+            if let slice = block.slice { item["slice"] = slice }
+            return item
           },
           "paragraphs": paragraphsAvailable,
           "width": width,
@@ -151,7 +156,7 @@ final class PageTranslationBridge {
   /// Long strips (webtoons) are read in overlapping slices: Vision scales a
   /// whole strip down until its text is too small to read. A block belongs
   /// to the slice that holds its centre outside the overlap, so a bubble on
-  /// a seam is read once, whole.
+  /// a seam is read once; one that slices read in part, Dart joins.
   @available(iOS 16.0, *)
   private static func recognizeTiles(_ image: CGImage) async throws -> [Block] {
     let width = image.width
@@ -167,6 +172,7 @@ final class PageTranslationBridge {
     let overlap = width / 2
     var blocks: [Block] = []
     var top = 0
+    var slice = 0
     while top < height {
       try Task.checkCancellation()
       let bottom = min(top + tileHeight, height)
@@ -176,11 +182,13 @@ final class PageTranslationBridge {
       let coreBottom = bottom == height ? height : bottom - overlap / 2
       for var block in try await recognizeTile(tile) {
         block.rect = denormalize(block.rect, width: width, height: bottom - top, top: top)
+        block.slice = slice
         let center = Int(block.rect.midY)
         if center >= coreTop && center < coreBottom { blocks.append(block) }
       }
       if bottom == height { break }
       top = bottom - overlap
+      slice += 1
     }
     return blocks
   }

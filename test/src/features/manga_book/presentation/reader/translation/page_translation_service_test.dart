@@ -707,6 +707,48 @@ void main() {
     expect(channel.recognized, ['ja']);
   });
 
+  group("Apple's reader", () {
+    Map<String, Object?> block(String text, double y, double h, [int? slice]) =>
+        {'text': text, 'x': 0.2, 'y': y, 'w': 0.6, 'h': h, 'slice': ?slice};
+
+    test('a bubble cut by a slice seam is lettered once', () {
+      final page = recognizedPageOf({
+        'language': 'en',
+        'paragraphs': true,
+        'width': 800,
+        'height': 8000,
+        'blocks': [
+          block('WE ALWAYS THOUGHT', 0.10, 0.02, 0),
+          block('THAT IF THE TWO OF US', 0.30, 0.01, 0),
+          block(
+            'THAT IF THE TWO OF US CONTROLLED THE WHOLE GAME',
+            0.30,
+            0.03,
+            1,
+          ),
+          block('NOTHING COULD STOP US', 0.50, 0.02, 1),
+        ],
+      });
+      expect(page.blocks.map((b) => b.text), [
+        'WE ALWAYS THOUGHT',
+        'THAT IF THE TWO OF US CONTROLLED THE WHOLE GAME',
+        'NOTHING COULD STOP US',
+      ]);
+    });
+
+    test('a page read whole, or without slices, keeps every block', () {
+      for (final slice in [null, 0]) {
+        final page = recognizedPageOf({
+          'blocks': [
+            block('HELLO THERE MY FRIEND', 0.1, 0.05, slice),
+            block('HELLO THERE MY FRIEND', 0.12, 0.05, slice),
+          ],
+        });
+        expect(page.blocks, hasLength(2));
+      }
+    });
+  });
+
   test('a page whose address moves is found again under its name', () async {
     // Local mode downloads an online chapter into a new temporary folder on
     // each visit; page 0 is still page 0.
