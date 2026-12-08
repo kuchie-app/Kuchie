@@ -17,7 +17,7 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
 - Simulator QA used the "Kuchie QA Translation" iOS 26.5 device with the QA stand-in translation.
 
 ## Not done
-- **The model is not hosted yet.** Upload `MIGAN.mlmodel` (14 MB, sha256 `4e857999…eef12`) as a release asset `clean-model-v1` on kuchie-app/Kuchie. This needs the owner's OK. Until then, bubbles are still cleaned but text over art keeps the plain overlay.
+- (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
 - No end-to-end test yet with a real Google Cloud or AI key; the owner enters the key.
 - Indonesian hyphenation is not done.
 - Several text blocks in one bubble share one inside box; they should be merged.
