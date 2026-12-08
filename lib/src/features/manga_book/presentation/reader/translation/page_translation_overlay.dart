@@ -165,8 +165,9 @@ class _TranslatedPage extends HookConsumerWidget {
           ),
         );
     final translation = snapshot.data;
-    // Clean translation: the translation shows at once as usual, the page
-    // with its original text erased once that is ready.
+    // Clean translation: the page shows as it is until its original text
+    // is erased, then the translation lettered in its place; no plain
+    // boxes first. A page that could not be cleaned shows them after all.
     final cleaner = ref.watch(pageCleanServiceProvider);
     final hasText = translation != null && translation.bubbles.isNotEmpty;
     // Right after a switch (another language) the last translation still
@@ -180,16 +181,22 @@ class _TranslatedPage extends HookConsumerWidget {
           : null,
       [translation, cleanOn, inpaint, job, current],
     );
-    final cleanedNow = useFuture(
+    final cleanSnapshot = useFuture(
       cleanJob,
       initialData: cleanOn && hasText
           ? cleaner.cached(job.$1, inpaint: inpaint)
           : null,
-    ).data;
+    );
+    final cleanedNow = cleanSnapshot.data;
     // A page cleaned for other bubbles would letter the wrong ones.
     final cleaned = hasText && (cleanedNow?.fits(translation) ?? false)
         ? cleanedNow
         : null;
+    final cleanFailed =
+        cleanJob != null &&
+        cleanSnapshot.connectionState == ConnectionState.done &&
+        cleaned == null;
+    final cleaning = cleanOn && hasText && cleaned == null && !cleanFailed;
     final failed =
         translation == null && snapshot.connectionState == ConnectionState.done;
     final willRetry = failed && tries < _retryDelays.length;
@@ -207,7 +214,8 @@ class _TranslatedPage extends HookConsumerWidget {
         child,
         if (translation != null &&
             translation.bubbles.isNotEmpty &&
-            !showOriginal)
+            !showOriginal &&
+            !cleaning)
           Positioned.fill(
             child: IgnorePointer(
               child: cleanOn && cleaned != null
@@ -224,7 +232,7 @@ class _TranslatedPage extends HookConsumerWidget {
                     ),
             ),
           ),
-        if (pending)
+        if (pending || (cleaning && !showOriginal))
           const Positioned(top: 8, right: 8, child: _TranslatingBadge())
         else if (failed)
           Positioned(

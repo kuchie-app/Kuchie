@@ -20,7 +20,7 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
   - While the new translation is still coming, the page is not cleaned.
 - Live test (2026-12-08) with a real Google Cloud key on Shinigami (Eleceed, Demonic Emperor) and Doujindesu, for English and Indonesian:
   - Before/after pairs were made in `build/qa-screens/` (not committed).
-  - Switching English ↔ Indonesian shows plain boxes until the new clean is ready, never the wrong lettering.
+  - Switching English ↔ Indonesian shows the original page with the spinner until the new clean is ready, never the wrong lettering.
 - Lettering stays at the original's place (`_placeIn` in page_translation_clean_text.dart):
   - It starts at the original's box and grows only as far as the translation needs, staying inside the bubble or box (its measured inside, or how far its colour reaches).
   - Japanese and Chinese may break between any two characters; other languages break between words.
@@ -28,6 +28,10 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
   - `_mergeSameArea` (page_translation_bubbles.dart) no longer joins bubbles that are separate items. Separate means letters of quite another size, more than 1.5 lines between them, or far apart side by side.
   - `_listItems` (google_cloud_translate.dart) splits a Vision paragraph that holds a whole list.
   - Checked live on the Eleceed credits page in Indonesian. Pairs are in `build/qa-screens/credits-layout-id.png` and `banner-layout-en.png`.
+- With clean translation on, the page waits for the cleaned page instead of showing plain boxes first (`page_translation_overlay.dart`):
+  - Until the clean is ready, the original page shows with the small spinner badge.
+  - Plain boxes appear only if cleaning fails.
+  - The test is 'clean translation waits for the cleaned page, no boxes' in page_translation_service_test.dart. Checked live on Eleceed page 5.
 
 ## Not done
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
