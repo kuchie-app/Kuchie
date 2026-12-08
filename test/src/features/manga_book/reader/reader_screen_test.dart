@@ -150,6 +150,8 @@ Future<void> _openReader(
   _RecordingRepo? repo,
   VoidCallback? onChapterList,
   ChapterDto? chapter,
+  Future<ChapterDto?>? chapterFetch,
+  bool chapterListLoaded = false,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
@@ -179,7 +181,7 @@ Future<void> _openReader(
         ).overrideWith(() => _FakeMangaWithId(_manga(mode))),
         chapterProvider(
           chapterId: 1,
-        ).overrideWithBuild((ref, _) => chapter ?? _chapter()),
+        ).overrideWithBuild((ref, _) => chapterFetch ?? chapter ?? _chapter()),
         chapterPagesProvider(chapterId: 1).overrideWith(chapterPages),
         if (floating)
           mangaChapterListWithFilterProvider(
@@ -218,6 +220,14 @@ Future<void> _openReader(
       ),
     ),
   );
+  if (chapterListLoaded) {
+    // As after the details page: the series' chapter list is already there.
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Open reader')),
+    );
+    container.listen(mangaChapterListProvider(mangaId: 1), (_, _) {});
+    await tester.pump();
+  }
   await tester.tap(find.text('Open reader'));
   if (settle) {
     await tester.pumpAndSettle();
@@ -568,6 +578,8 @@ void main() {
       firstFetch.completeError(Exception('Chapter is locked'));
       await tester.pumpAndSettle();
       expect(find.text('Exception: Chapter is locked'), findsOneWidget);
+      // No bar on an error either: only the floating back button.
+      expect(find.byType(AppBar), findsNothing);
       expect(find.byType(BackButton), findsOneWidget);
       expect(find.text('Refresh'), findsOneWidget);
 
@@ -581,6 +593,26 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the chapter name shows while the chapter itself loads', (
+    tester,
+  ) async {
+    final chapter = Completer<ChapterDto?>();
+    await _openReader(
+      tester,
+      chapterPages: (_) => _chapterPages(),
+      chapterFetch: chapter.future,
+      onChapterList: () {},
+      chapterListLoaded: true,
+      settle: false,
+    );
+
+    expect(find.text('Current:'), findsOneWidget);
+    expect(find.text('Chapter 1'), findsOneWidget);
+    chapter.complete(_chapter());
+    await tester.pumpAndSettle();
+    expect(find.text('Current:'), findsNothing);
+  });
 
   testWidgets('system back leaves the reader while pages are pending', (
     tester,

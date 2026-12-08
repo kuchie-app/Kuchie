@@ -173,10 +173,20 @@ class ReaderScreen extends HookConsumerWidget {
         ? chapterPages
         : AsyncData<ChapterPagesDto?>(pinnedChapterPages);
 
-    final readerTitle =
-        pinnedChapter?.name ?? mangaData?.title ?? context.l10n.reader;
+    // The chapter's name before the chapter itself has loaded: from the
+    // series' chapter list when the details page or history already has it.
+    // Read, not watched, so a list refresh never rebuilds the reader.
+    final listProvider = mangaChapterListProvider(mangaId: mangaId);
+    final listedName = ref.read(listProvider.exists)
+        ? ref
+              .read(listProvider)
+              .value
+              ?.where((c) => c.id == chapterId)
+              .firstOrNull
+              ?.name
+        : null;
     final loadingChapter = _ReaderChapterLoading(
-      chapterName: pinnedChapter?.name,
+      chapterName: pinnedChapter?.name ?? listedName,
       // Times out like a page does; Retry asks for the chapter again.
       onRetry: () {
         providerContainer.invalidate(chapterProviderWithIndex);
@@ -185,21 +195,28 @@ class ReaderScreen extends HookConsumerWidget {
         );
       },
     );
-    // Loading shows only the loader and its Cancel; an error gets the same
-    // glass back button as other pages.
-    Widget readerStatus(Widget body) => identical(body, loadingChapter)
-        ? Scaffold(body: SafeArea(child: body))
-        : Scaffold(
-            appBar: detailNavigationAppBar(
-              context,
-              title: Text(
-                readerTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    // No bar: loading shows only the loader and its Cancel; an error gets
+    // the glass back button floating at the top, as on the details page.
+    Widget readerStatus(Widget body) {
+      if (identical(body, loadingChapter)) {
+        return Scaffold(body: SafeArea(child: body));
+      }
+      final back = detailNavigationBackButton(context);
+      return Scaffold(
+        body: Stack(
+          children: [
+            SafeArea(child: body),
+            if (back != null)
+              SafeArea(
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: SizedBox(height: kToolbarHeight, child: back),
+                ),
               ),
-            ),
-            body: SafeArea(top: false, child: body),
-          );
+          ],
+        ),
+      );
+    }
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) async {
