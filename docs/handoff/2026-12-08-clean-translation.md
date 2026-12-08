@@ -49,7 +49,14 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
   - Old caches have neither field and letter as before.
 
 ## Not done
-- Size, not font: an oval's measured inside can be narrower than its original text (Knight Commander p.4 "ANDA MEMBAHAYAKAN": inside 140 px, text 150 px), so a longer translation is lettered small. A tiny narrow bubble (p.6 "JIKA INI TERUS BERLANJUT") hits the 6 pt floor and breaks words. Both happened before the lettering change.
+- Knight Commander p.11: "I'M HERE TO REPORT…" and "APPRAISE THIS FOR ME." are two bubbles but became one text with lines interleaved (Vision or grouping, not lettering). Not looked into.
+- The flat erase sometimes wipes a piece of the outline next to the text: a white block over the bubble's edge (p.5 "TAPI JANGAN SALAH PAHAM!", p.11 "KAMU MALAH…").
+- p.6 "ANDA AKAN" starts where an SFX ("HAAAH…") overlaps the bubble's top.
+- Size, not font: an oval's measured inside can be narrower than its original text (Knight Commander p.4 "ANDA MEMBAHAYAKAN": inside 140 px, text 150 px), so a longer translation is lettered small. Fixed (`build/qa-screens/knight-size-p3-4.png`, `knight-size-p6.png`, `knight-size-p11.png`):
+  - The cleaner also returns `wide`: the largest box of the text's own shape grown from its middle, corners checked on the paper.
+  - Lettering tries `inside` and `wide` and keeps the larger type. `wide` is accepted at 85% of the text's area, so it is used instead of the fallback that ran past the outline (p.11).
+  - Rooms keep half a letter (`inside`) or one letter (`wide`) off the sides.
+  - A word too wide even at the floor is narrowed (down to 0.55), then lettered smaller, and is never broken. The widest word keeps 2% spare (`_spare`), because a word that fits exactly broke when drawn.
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
 - Not yet tested with a real AI Translate key (Google Cloud was tested).
 - A credit row's role and name are translated as one text ("Quality Shinigami" became "Shinigami Berkualitas"). Translating each line on its own would fix it.

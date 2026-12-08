@@ -29,6 +29,9 @@ const _cleanStyle = TextStyle(
 
 const _smallest = 6.0;
 
+/// The share of a box's width its widest word may take.
+const _spare = 0.98;
+
 /// Comic Neue Bold's upright stroke and its letters' width (space between
 /// them included), each as a share of a capital's height.
 const _stem = 0.156;
@@ -113,43 +116,61 @@ List<(int, CleanTextLayout)> layoutCleanText(
     final letter = style.flat ? math.max(own, pageLetter * 0.85) : own;
     final text = bubble.caps ? bubble.text.toUpperCase() : bubble.text;
     final title = bubble.vertical;
-    final face = _faceOf(bubble, style, own, image);
+    var face = _faceOf(bubble, style, own, image);
     // The original's letter height: a capital is [_capHeight] of the size.
     final start = math.max(
       _smallest,
       letter * (style.flat ? 0.95 : 0.8) / _capHeight,
     );
     Rect area;
+    // Other places the translation may go: the one lettered largest wins.
+    final others = <Rect>[];
     if (style.flat) {
-      final inside = switch (style.inside) {
-        final r? => onImage(r),
-        null => null,
-      };
       // An inside with less room than the text had, or away from the text
       // (the next bubble's, where two bubbles touch), was measured wrong.
-      if (inside != null &&
-          inside.contains(textRect.center) &&
-          inside.width * inside.height >= textRect.width * textRect.height) {
+      // The one grown in the text's shape from its middle may be a little
+      // smaller: it is where the text was, inside the outline.
+      final insides = [
+        for (final (r, share) in [(style.inside, 1.0), (style.wide, 0.85)])
+          if (r != null)
+            if (onImage(r) case final inside
+                when inside.contains(textRect.center) &&
+                    inside.width * inside.height >=
+                        textRect.width * textRect.height * share)
+              (inside, identical(r, style.wide)),
+      ];
+      if (insides.isNotEmpty) {
         // The bubble's empty inside, as measured on the cleaned page, a
         // little off its outline: the room the translation may take. It
         // stays where the original was and takes only as much as it needs,
         // so in a large box or panel it does not wander off to the middle.
         // Not stretched to the original's box: around lens-shaped text in a
-        // round bubble its corners lie past the outline. A translation
-        // with less room is lettered smaller instead.
-        final room = Rect.fromCenter(
-          center: inside.center,
-          width: inside.width - letter * 0.2,
-          height: inside.height - letter * 0.2,
-        );
-        final own = textRect.intersect(room);
-        area = _placeIn(
-          text,
-          start,
-          own.width > 0 && own.height > 0 ? own : room,
-          room,
-          face,
-        );
+        // round bubble its corners lie past the outline. The box of the
+        // bubble's shape and the one of the text's shape (wider, in a
+        // tall oval) are both tried.
+        // Lines keep a little off the outline at the sides, where a long
+        // line of narrow letters would touch it; the text's box reaches the
+        // outline there, so it keeps half a letter off.
+        Rect placed(Rect inside, {required double side}) {
+          final room = Rect.fromCenter(
+            center: inside.center,
+            width: inside.width - letter * side,
+            height: inside.height - letter * 0.2,
+          );
+          final own = textRect.intersect(room);
+          return _placeIn(
+            text,
+            start,
+            own.width > 0 && own.height > 0 ? own : room,
+            room,
+            face,
+          );
+        }
+
+        Rect place((Rect, bool) inside) =>
+            placed(inside.$1, side: inside.$2 ? 1.0 : 0.5);
+        area = place(insides.first);
+        others.addAll(insides.skip(1).map(place));
       } else {
         // The space the bubble's colour reaches, kept off a curved edge;
         // the translation stays at the original's place inside it.
@@ -215,15 +236,41 @@ List<(int, CleanTextLayout)> layoutCleanText(
         area = _placeIn(text, start, textRect, room, face);
       }
     }
-    area = _keepClear(area, textRect, [
-      for (var j = 0; j < texts.length; j++)
-        if (j != i) texts[j],
-    ]).intersect(image);
-    if (area.width < 4 || area.height < 4) continue;
+    final clear = [
+      for (final a in [area, ...others])
+        _keepClear(a, textRect, [
+          for (var j = 0; j < texts.length; j++)
+            if (j != i) texts[j],
+        ]).intersect(image),
+    ].where((a) => a.width >= 4 && a.height >= 4).toList();
+    if (clear.isEmpty) continue;
     // Never smaller than [_smallest], unless the original was: a tiny
     // credit by a title may stay its own size rather than overflow.
     final floor = math.min(_smallest, math.max(3.0, letter * 0.8 / _capHeight));
-    final size = _fit(text, area.size, start, face, floor: floor);
+    var size = 0.0;
+    for (final a in clear) {
+      final fitted = _fit(text, a.size, start, face, floor: floor);
+      if (fitted > size + 0.01) {
+        size = fitted;
+        area = a;
+      }
+    }
+    // A word wider than the box even at the smallest size is narrowed
+    // further, then lettered smaller, but never broken across lines.
+    final widest = _widestUnit(text, face);
+    // A word as wide as the box to the last fraction may still break when
+    // drawn: it keeps 2% to spare.
+    if (widest * size > area.width * _spare) {
+      face = (
+        squeeze: math.max(0.55, face.squeeze * area.width / (widest * size)),
+        bold: face.bold,
+      );
+      size = _fit(text, area.size, start, face, floor: floor);
+      final narrowed = _widestUnit(text, face);
+      if (narrowed * size > area.width * _spare) {
+        size = math.max(3, area.width * _spare / narrowed);
+      }
+    }
     final ink = Color(style.ink);
     Color? outline;
     var outlineWidth = 0.0;
@@ -396,7 +443,7 @@ Rect _placeIn(
 
   var width = math.min(
     room.width,
-    math.max(own.width, _widestUnit(text, face) * size),
+    math.max(own.width, _widestUnit(text, face) * size / _spare),
   );
   // Wider, a step at a time, until it is about as tall as the original.
   // One line as the font sets it, a hair over so rounding never counts.
@@ -438,7 +485,7 @@ double _fit(
 }) {
   final widest = _widestUnit(text, face);
   var high = start;
-  if (widest > 0) high = math.min(high, box.width / widest);
+  if (widest > 0) high = math.min(high, box.width * _spare / widest);
   high = math.max(floor, high);
   bool fits(double size) {
     final painter = _painter(text, size, face)

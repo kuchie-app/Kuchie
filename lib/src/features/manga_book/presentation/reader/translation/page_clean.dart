@@ -50,6 +50,7 @@ class BubbleStyle {
     required this.paper,
     required this.erased,
     this.inside,
+    this.wide,
     this.weight,
   });
 
@@ -71,6 +72,10 @@ class BubbleStyle {
   /// page: room for a translation longer than the original.
   final Rect? inside;
 
+  /// A wider empty inside, in the shape of the original text: a tall oval
+  /// around wide text has room for wide lines at its middle.
+  final Rect? wide;
+
   /// The original letters' stroke width as a share of their height, so the
   /// translation is lettered as heavy; null when it was not measured.
   final double? weight;
@@ -82,21 +87,23 @@ class BubbleStyle {
     if (flat is! bool || ink is! int || rim is! int || paper is! int) {
       return null;
     }
+    Rect? box(Object? value) => switch (value) {
+      [final num x, final num y, final num w, final num h] => Rect.fromLTWH(
+        x.toDouble(),
+        y.toDouble(),
+        w.toDouble(),
+        h.toDouble(),
+      ),
+      _ => null,
+    };
     return BubbleStyle(
       flat: flat,
       ink: ink,
       rim: rim,
       paper: paper,
       erased: erased == true,
-      inside: switch (json['inside']) {
-        [final num x, final num y, final num w, final num h] => Rect.fromLTWH(
-          x.toDouble(),
-          y.toDouble(),
-          w.toDouble(),
-          h.toDouble(),
-        ),
-        _ => null,
-      },
+      inside: box(json['inside']),
+      wide: box(json['wide']),
       weight: switch (json['weight']) {
         final num w when w > 0 => w.toDouble(),
         _ => null,
@@ -111,6 +118,7 @@ class BubbleStyle {
     'paper': paper,
     'erased': erased,
     if (inside case final r?) 'inside': [r.left, r.top, r.width, r.height],
+    if (wide case final r?) 'wide': [r.left, r.top, r.width, r.height],
     'weight': ?weight,
   };
 }

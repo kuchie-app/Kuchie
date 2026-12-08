@@ -28,6 +28,8 @@ void main() {
           'paper': 0xFFFFFFFF,
           'erased': true,
           'weight': 0.22,
+          'inside': [0.4, 0.2, 0.1, 0.2],
+          'wide': [0.35, 0.25, 0.2, 0.1],
         },
         {'flat': 'no'},
       ],
@@ -36,6 +38,7 @@ void main() {
     expect(page.patches.single.path, '/cache/page/patch-0.png');
     expect(page.styles.first!.flat, isTrue);
     expect(page.styles.first!.weight, 0.22);
+    expect(page.styles.first!.wide, const Rect.fromLTWH(0.35, 0.25, 0.2, 0.1));
     expect(BubbleStyle.fromJson(page.styles.first!.toJson())!.weight, 0.22);
     // A broken style still holds its bubble's place.
     expect(page.styles, hasLength(2));
@@ -273,6 +276,105 @@ void main() {
         final back = TextBubble.fromJson(bubble.toJson())!;
         expect(back.letterWidth, bubble.letterWidth);
       });
+    });
+
+    test('in a tall oval, wide text gets the room at its middle', () {
+      // Wide original lines; the box of the oval's own shape is narrower
+      // than they were, the box of their shape is not.
+      const bubble = TextBubble(
+        text: 'ANDA MEMBAHAYAKAN YANG MULIA RAJA',
+        rect: Rect.fromLTWH(0.4, 0.3, 0.2, 0.06),
+        vertical: false,
+        letterSize: 0.015,
+      );
+      const tall = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.43, 0.25, 0.14, 0.16),
+      );
+      const both = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.43, 0.25, 0.14, 0.16),
+        wide: Rect.fromLTWH(0.39, 0.27, 0.22, 0.12),
+      );
+      final narrow = layoutCleanText([bubble], [tall], image).single.$2;
+      final wide = layoutCleanText([bubble], [both], image).single.$2;
+      expect(wide.fontSize, greaterThan(narrow.fontSize));
+      expect(wide.rect.width, greaterThan(0.14 * image.width));
+    });
+
+    test('a box of the text\'s shape a little smaller than it still holds the '
+        'translation, inside the outline', () {
+      // The bubble's own box was measured too small; the text's own one
+      // is 90% of the text: lettering stays in it, not out past the outline.
+      const bubble = TextBubble(
+        text: 'SAYA DI SINI UNTUK MELAPORKAN PENYELESAIAN QUEST',
+        rect: Rect.fromLTWH(0.13, 0.09, 0.2, 0.08),
+        vertical: false,
+        area: Rect.fromLTWH(0.12, 0.07, 0.22, 0.11),
+        letterSize: 0.012,
+      );
+      const style = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.17, 0.09, 0.11, 0.08),
+        wide: Rect.fromLTWH(0.135, 0.094, 0.19, 0.076),
+      );
+      final layout = layoutCleanText([bubble], [style], image).single.$2;
+      final wide = Rect.fromLTWH(
+        0.135 * image.width,
+        0.094 * image.height,
+        0.19 * image.width,
+        0.076 * image.height,
+      );
+      expect(wide.inflate(0.5).contains(layout.rect.topLeft), isTrue);
+      expect(wide.inflate(0.5).contains(layout.rect.bottomRight), isTrue);
+    });
+
+    test('a word too wide for a tiny bubble is narrowed, never broken', () {
+      const bubble = TextBubble(
+        text: 'JIKA INI TERUS BERLANJUT, KOMANDAN AKAN...!!!',
+        rect: Rect.fromLTWH(0.4, 0.3, 0.05, 0.05),
+        vertical: false,
+        letterSize: 0.008,
+      );
+      const tiny = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.4, 0.29, 0.05, 0.07),
+      );
+      final layout = layoutCleanText([bubble], [tiny], image).single.$2;
+      final word = painting.TextPainter(
+        text: painting.TextSpan(
+          text: 'BERLANJUT,',
+          style: painting.TextStyle(
+            fontFamily: cleanFontFamily,
+            fontWeight: FontWeight.w700,
+            fontSize: layout.fontSize,
+            letterSpacing: layout.fontSize * layout.bold / 2,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      expect(
+        word.width * layout.squeeze,
+        lessThan(layout.rect.width * 0.99),
+      );
+      expect(layout.squeeze, lessThan(1));
+      word.dispose();
     });
 
     test('a long word uses the whole bubble, not only where the text was', () {

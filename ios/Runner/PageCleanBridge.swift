@@ -441,10 +441,12 @@ final class PageCleaner {
           "flat": work.flat, "ink": work.ink, "rim": work.rim, "paper": work.paper, "erased": work.erased,
         ]
         if let weight = work.weight { block["weight"] = weight }
-        if work.flat, let inside = insideOf(work) {
-          block["inside"] = [
-            Double(inside.x0) / pw, Double(inside.y0) / ph, Double(inside.w) / pw, Double(inside.h) / ph,
-          ]
+        if work.flat, let (inside, wide) = insideOf(work) {
+          func json(_ b: Box) -> [Double] {
+            [Double(b.x0) / pw, Double(b.y0) / ph, Double(b.w) / pw, Double(b.h) / ph]
+          }
+          block["inside"] = json(inside)
+          if let wide, wide.w > inside.w { block["wide"] = json(wide) }
         }
         return block
       },
@@ -458,7 +460,9 @@ final class PageCleaner {
   /// gone: the paper flooded out from the text up to the bubble's outline,
   /// and the largest box of the bubble's shape that fits in it. Nil when the
   /// paper runs on with no outline (a borderless caption, a white page).
-  private func insideOf(_ work: Work) -> Box? {
+  /// [wide] is the largest box of the text's own shape, grown from its
+  /// middle: wider than the first in a tall oval around wide text.
+  private func insideOf(_ work: Work) -> (Box, wide: Box?)? {
     let rect = work.input.rect
     let area = rect.inflated(Double(max(rect.w, rect.h)) * 1.5, in: page)
     let w = area.w, h = area.h
@@ -555,8 +559,12 @@ final class PageCleaner {
     if found.map({ !(Double($0.0) <= tx && tx <= Double($0.2) && Double($0.1) <= ty && ty <= Double($0.3)) }) ?? true {
       found = grow(tx, ty, Double(rect.w) / 2, Double(rect.h) / 2, from: 0.5, to: 4.0) ?? found
     }
-    guard let (x0, y0, x1, y1) = found else { return nil }
-    return Box(x0: area.x0 + x0, y0: area.y0 + y0, x1: area.x0 + x1, y1: area.y0 + y1)
+    func onPage(_ b: (Int, Int, Int, Int)) -> Box {
+      Box(x0: area.x0 + b.0, y0: area.y0 + b.1, x1: area.x0 + b.2, y1: area.y0 + b.3)
+    }
+    guard let found else { return nil }
+    let wide = grow(tx, ty, Double(rect.w) / 2, Double(rect.h) / 2, from: 0.5, to: 4.0)
+    return (onPage(found), wide.map(onPage))
   }
 
   // MARK: Classify and erase one block
