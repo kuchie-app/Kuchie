@@ -166,6 +166,33 @@ void main() {
       expect(sizes.last, lessThanOrEqualTo(sizes.first * 1.3 + 0.01));
     });
 
+    test('a shout measured far larger than the dialogue keeps its size', () {
+      // Three bubbles of small dialogue and one big "TO" of a shout.
+      TextBubble talk(double top) => TextBubble(
+        text: 'Anda dengan ini dihukum',
+        rect: Rect.fromLTWH(0.1, top, 0.2, 0.04),
+        vertical: false,
+        area: Rect.fromLTWH(0.08, top - 0.02, 0.24, 0.08),
+        letterSize: 0.008,
+      );
+      const shout = TextBubble(
+        text: 'KE',
+        rect: Rect.fromLTWH(0.6, 0.6, 0.05, 0.03),
+        vertical: false,
+        area: Rect.fromLTWH(0.55, 0.55, 0.2, 0.12),
+        letterSize: 0.028,
+      );
+      final layouts = layoutCleanText(
+        [talk(0.1), talk(0.25), talk(0.4), shout],
+        [flat, flat, flat, flat],
+        image,
+      );
+      final talkSize = layouts.first.$2.fontSize;
+      final shoutSize = layouts.last.$2.fontSize;
+      // 0.028 × 600 px letters: about 23 px type, not the dialogue's size.
+      expect(shoutSize, greaterThan(talkSize * 2));
+    });
+
     test('a long word uses the whole bubble, not only where the text was', () {
       // A narrow column of the original; its bubble is three times wider.
       const bubble = TextBubble(

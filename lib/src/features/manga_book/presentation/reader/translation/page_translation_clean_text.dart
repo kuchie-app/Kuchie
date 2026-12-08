@@ -227,7 +227,11 @@ List<(int, CleanTextLayout)> layoutCleanText(
     ));
   }
   // Nor is a roomy bubble lettered far larger than the rest: past the
-  // page's usual size it stays at it, as the shrunk ones cannot grow.
+  // page's usual size it stays at it, as the shrunk ones cannot grow. A
+  // shout whose letters were measured far larger than the dialogue keeps
+  // its size.
+  bool shout(int i) =>
+      bubbles[i].letterSize != null && letterOf(i) > pageLetter * 1.5;
   final fitted = [
     for (final (i, l) in out)
       if (styleOf(i)!.flat) l.fontSize,
@@ -236,7 +240,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
   final most = fitted[(fitted.length - 1) ~/ 2] * 1.3;
   return [
     for (final (i, l) in out)
-      if (styleOf(i)!.flat && l.fontSize > most)
+      if (styleOf(i)!.flat && l.fontSize > most && !shout(i))
         (
           i,
           CleanTextLayout(
