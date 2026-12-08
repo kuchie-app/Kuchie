@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
@@ -643,7 +645,10 @@ void main() {
           ),
         );
 
-    ProviderContainer container({bool active = true}) {
+    ProviderContainer container({
+      bool active = true,
+      PageCleanService? cleaner,
+    }) {
       final container = ProviderContainer(
         overrides: [
           pageTranslationServiceProvider.overrideWithValue(service),
@@ -652,6 +657,11 @@ void main() {
           pageTranslationSourceProvider.overrideWithValue(null),
           pageTranslationAiProvider.overrideWithValue(null),
           pageTranslationGoogleProvider.overrideWithValue(null),
+          pageCleanActiveProvider.overrideWithValue(cleaner != null),
+          if (cleaner != null) ...[
+            pageCleanServiceProvider.overrideWithValue(cleaner),
+            pageCleanModelProvider.overrideWith(_NoModel.new),
+          ],
         ],
       );
       addTearDown(container.dispose);
@@ -684,6 +694,27 @@ void main() {
       scope.read(pageTranslationShowOriginalProvider.notifier).toggle();
       await tester.pump();
       expect(find.text('en:なんでここにいるの？'), findsNothing);
+    });
+
+    testWidgets('clean translation waits for the cleaned page, no boxes', (
+      tester,
+    ) async {
+      final cleaner = _SlowCleaner(service);
+      await tester.pumpWidget(overlay(container(cleaner: cleaner)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      // Translated, still cleaning: the page as it is, and the spinner.
+      expect(cleaner.asked, isTrue);
+      expect(find.text('en:なんでここにいるの？'), findsNothing);
+      expect(_spinner, findsOneWidget);
+      // The page could not be cleaned: the translation shows after all.
+      cleaner.done.complete(null);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+      expect(_spinner, findsNothing);
     });
 
     testWidgets('a failed page tries again, then offers a retry button', (
@@ -835,4 +866,33 @@ void main() {
       expect(fitFontSize('anything', Size.zero), 9);
     });
   });
+}
+
+/// Cleans a page only when the test says so.
+class _SlowCleaner extends PageCleanService {
+  _SlowCleaner(super.translations);
+
+  final done = Completer<CleanedPage?>();
+  var asked = false;
+
+  @override
+  CleanedPage? cached(
+    PageTranslationRequest request, {
+    required bool inpaint,
+  }) => null;
+
+  @override
+  Future<CleanedPage?> clean(
+    PageTranslationRequest request,
+    PageTranslation translation, {
+    required bool inpaint,
+  }) {
+    asked = true;
+    return done.future;
+  }
+}
+
+class _NoModel extends PageCleanModel {
+  @override
+  CleanModelState build() => CleanModelState.missing;
 }

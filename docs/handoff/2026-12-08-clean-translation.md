@@ -1,0 +1,73 @@
+# Handoff: clean page translation (2026-12-08)
+
+Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering and letters the translation in its place.
+
+## Done
+- Settings › Translation › Lettering: "Clean translation" switch (`PageCleanTile`). Only works with Google Cloud or AI Translate (QA builds also allow the stand-in translation).
+- Native cleaner `ios/Runner/PageCleanBridge.swift` (channel `kuchie/page_clean`):
+  - Bubbles are painted with their paper colour. Text over art is redrawn with MI-GAN (Core ML).
+  - Each bubble also returns an `inside` box (paper flooded to the bubble outline).
+- MI-GAN is downloaded when the switch is turned on. It is checked by SHA-256 and compiled into Application Support. The URL is in `CleanModel` in `page_clean.dart`.
+- Lettering (`page_translation_clean_text.dart`):
+  - Bundled Comic Neue font.
+  - Original ink colour, with an outline over art.
+  - One dialogue size per page; roomy bubbles are capped at about 1.3× the page's usual size.
+- Results are cached in `Caches/page_clean_v2/`. Licences are in NOTICE.md and the LicenseRegistry.
+- Tests: `test/.../translation/page_clean_test.dart` plus the translation and settings tests (all in the translation folder pass).
+- Simulator QA used the "Kuchie QA Translation" iOS 26.5 device with the QA stand-in translation.
+- A cleaned page remembers the bubbles it was cleaned for (`basis` in clean.json, `CleanedPage.fits`).
+  - After a language switch, a page cleaned for other bubbles is never used. Before this, Indonesian bubbles were lettered with the English page's styles.
+  - While the new translation is still coming, the page is not cleaned.
+- Live test (2026-12-08) with a real Google Cloud key on Shinigami (Eleceed, Demonic Emperor) and Doujindesu, for English and Indonesian:
+  - Before/after pairs were made in `build/qa-screens/` (not committed).
+  - Switching English ↔ Indonesian shows the original page with the spinner until the new clean is ready, never the wrong lettering.
+- Lettering stays at the original's place (`_placeIn` in page_translation_clean_text.dart):
+  - It starts at the original's box and grows only as far as the translation needs, staying inside the bubble or box (its measured inside, or how far its colour reaches).
+  - Japanese and Chinese may break between any two characters; other languages break between words.
+- Lists keep their rows (credits, a title over its byline):
+  - `_mergeSameArea` (page_translation_bubbles.dart) no longer joins bubbles that are separate items. Separate means letters of quite another size, more than 1.5 lines between them, or far apart side by side.
+  - `_listItems` (google_cloud_translate.dart) splits a Vision paragraph that holds a whole list.
+  - Checked live on the Eleceed credits page in Indonesian. Pairs are in `build/qa-screens/credits-layout-id.png` and `banner-layout-en.png`.
+- With clean translation on, the page waits for the cleaned page instead of showing plain boxes first (`page_translation_overlay.dart`):
+  - Until the clean is ready, the original page shows with the small spinner badge.
+  - Plain boxes appear only if cleaning fails.
+  - The test is 'clean translation waits for the cleaned page, no boxes' in page_translation_service_test.dart. Checked live on Eleceed page 5.
+- Lettering stays inside round and joined bubbles (Eleceed 426 page 6, `build/qa-screens/page6-fit-en.png`):
+  - PageCleanBridge.swift `insideOf`: floods from the words, not the text's whole box. Where bubbles join into one shape, it grows from the text's own middle. The box's corners must be paper, so it stays inside the curve.
+  - page_translation_clean_text.dart: an inside away from the text is not used. The room is no longer stretched to the original's box, so a long translation is lettered smaller instead of past the outline.
+- No line lost on a slice seam (long strips): `visionParagraphs` keeps whole paragraphs from the overlap as spares, and `addSpareParagraphs` adds those no block covers. Before, "KONDISINYA" was dropped when the two slices grouped "KONDISINYA PARAH." differently.
+
+- Links in a box and long translations over art (Asura, Overgeared ch. 0 credits, English → Indonesian, `build/qa-screens/asura-credits-compare.png`):
+  - `_mergeSameArea` no longer joins two rows when the joined box covers another text (a link beside the next one). It repeats until nothing joins, so lines of one bubble join in any order (before, "WHAT / HERE? / ARE YOU DOING" became "WHAT HERE? ARE YOU DOING").
+  - Over art, a translation far longer than its original (Korean credits by a title) takes some art around it, clear of other text, instead of spilling over the next text. A tiny original may be lettered at its own size, under 6 pt.
+
+## Not done
+- (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
+- Not yet tested with a real AI Translate key (Google Cloud was tested).
+- A credit row's role and name are translated as one text ("Quality Shinigami" became "Shinigami Berkualitas"). Translating each line on its own would fix it.
+- Faint traces of the old letters are sometimes left at the edges of erased text.
+- A title over art can come out with a dark outline and light ink (Doujindesu cover). Check the rim/ink choice.
+- Cleaning a page drawn over art takes about 10 s on the simulator. The pages are cleaned one at a time, so the page on screen can wait behind the others.
+- Indonesian hyphenation is not done.
+- Several text blocks in one bubble share one inside box; they should be merged.
+- iPad 6 (iOS 16.4) speed and memory have not been measured.
+- A row that does not fit even at the smallest size still spills a little (Asura links box: "PEMBARUAN SECARA LANGSUNG" runs past the box's bottom edge).
+- Names and logos: Google translated the name "HELIX" as "SPIRAL", and a half-read Korean logo (템빨) is erased and lettered as "EDIA".
+- Not yet tested with sources in Japanese, Chinese, Spanish or French. MangaDex and Doujindesu are blocked by the ISP without the VPN (DNS answers 202.3.218.137).
+
+## QA notes
+- After a restart, a series known only from History showed "No pages found" until its source was browsed. That is a bug in v2.4.1, fixed apart from this PR on branch `fix/history-series-pages` (worktree `.claude/worktrees/history-pages`). Until it is merged, open such a chapter through Browse in builds of this branch.
+
+## How to test
+Build for the simulator, serving the model locally from `python3 -m http.server 8765`:
+
+    flutter build ios --simulator --debug --dart-define=KUCHIE_CLEAN_MODEL_URL=http://localhost:8765/MIGAN.mlmodel --dart-define=KUCHIE_QA_FAKE_TRANSLATION=true
+
+Then open Library → Kuchie Demo → Resume.
+
+## Owner rules
+- Commit as RezaConz with no Claude trailers.
+- No release or merge unless asked.
+- Every fix goes into Local and Server mode.
+- No code specific to one extension.
+- Run targeted tests only.

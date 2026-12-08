@@ -152,6 +152,113 @@ void main() {
     expect(TextBubble.fromJson({'t': 1}), isNull);
   });
 
+  test('clean translation data survives the disk cache round trip', () {
+    const bubble = TextBubble(
+      text: 'Hi',
+      rect: Rect.fromLTWH(0.1, 0.2, 0.3, 0.4),
+      vertical: false,
+      letters: [Rect.fromLTWH(0.1, 0.2, 0.1, 0.05)],
+      letterSize: 0.02,
+      caps: true,
+    );
+    final back = TextBubble.fromJson(bubble.toJson())!;
+    expect(back.letters, bubble.letters);
+    expect(back.letterSize, 0.02);
+    expect(back.caps, isTrue);
+    // Results cached before clean translation have none of it.
+    final old = TextBubble.fromJson({
+      't': 'Hi',
+      'r': [0.1, 0.2, 0.3, 0.4],
+    })!;
+    expect(old.letters, isEmpty);
+    expect(old.letterSize, isNull);
+    expect(old.caps, isFalse);
+  });
+
+  test('a translation is in capitals when its original was', () {
+    const bubble = TextBubble(
+      text: 'WHAT ARE YOU DOING?!',
+      rect: Rect.zero,
+      vertical: false,
+    );
+    expect(bubble.translated('Kamu sedang apa?!').caps, isTrue);
+    expect(
+      bubble.copyWith(text: 'What are you doing?').translated('Apa?').caps,
+      isFalse,
+    );
+    expect(writtenInCapitals('HUH... ok'), isTrue);
+    expect(writtenInCapitals('一緒に'), isFalse);
+  });
+
+  test('bubbles keep their words\' boxes and the letter size', () {
+    final bubbles = groupBubbles(
+      const [
+        TextBlock(
+          'HELLO THERE',
+          Rect.fromLTRB(0.1, 0.1, 0.4, 0.12),
+          letters: [
+            Rect.fromLTRB(0.1, 0.1, 0.2, 0.12),
+            Rect.fromLTRB(0.25, 0.1, 0.4, 0.12),
+          ],
+          letterSize: 0.018,
+        ),
+      ],
+      aspect: 0.7,
+      paragraphs: true,
+    );
+    expect(bubbles.single.letters, hasLength(2));
+    expect(bubbles.single.letterSize, 0.018);
+    // Lines without boxes: the line is the letters, its height their size.
+    final lines = groupBubbles(
+      const [
+        TextBlock('ONE LINE', Rect.fromLTRB(0.1, 0.1, 0.4, 0.13)),
+        TextBlock('AND MORE', Rect.fromLTRB(0.1, 0.135, 0.4, 0.165)),
+      ],
+      aspect: 0.7,
+      paragraphs: false,
+    );
+    expect(lines.single.letters, hasLength(2));
+    expect(lines.single.letterSize, closeTo(0.03, 1e-9));
+  });
+
+  test('a CJK title read row by row is rebuilt into columns', () {
+    // Two columns, 전지적 (left) and 독자시점 (right), that the reader took
+    // as rows: 전 alone, 지독, 적자, then 시 and 점 alone.
+    Rect cell(int column, int row) =>
+        Rect.fromLTWH(0.5 + column * 0.1, 0.1 + row * 0.07, 0.08, 0.06);
+    TextBlock row(List<(String, int, int)> chars) => TextBlock(
+      chars.map((c) => c.$1).join(),
+      chars.map((c) => cell(c.$2, c.$3)).reduce((a, b) => a.expandToInclude(b)),
+      symbols: [for (final c in chars) (c.$1, cell(c.$2, c.$3))],
+    );
+    final blocks = rebuildCjkColumns([
+      const TextBlock('Chapter 1', Rect.fromLTWH(0.1, 0.8, 0.3, 0.03)),
+      row([('전', 0, 0)]),
+      row([('지', 0, 1), ('독', 1, 1)]),
+      row([('적', 0, 2), ('자', 1, 2)]),
+      row([('시', 1, 3)]),
+      row([('점', 1, 4)]),
+    ], 1.0);
+    expect(blocks.map((b) => b.text), ['Chapter 1', '전지적 독자시점']);
+    final title = blocks.last;
+    expect(title.vertical, isTrue);
+    expect(title.letters, hasLength(2));
+    // Whole columns: a character the reader missed is erased too.
+    expect(title.letters.last.top, closeTo(cell(1, 1).top, 1e-9));
+    expect(title.letters.last.bottom, closeTo(cell(1, 4).bottom, 1e-9));
+    // Japanese columns read right to left.
+    final japanese = rebuildCjkColumns([
+      row([('一', 0, 0), ('緒', 1, 0)]),
+      row([('に', 0, 1), ('来', 1, 1)]),
+    ], 1.0);
+    expect(japanese.single.text, '緒来一に');
+    // Text set in rows stays as it was.
+    final rows = [
+      row([('一', 0, 0), ('緒', 1, 0), ('に', 2, 0)]),
+    ];
+    expect(rebuildCjkColumns(rows, 1.0), same(rows));
+  });
+
   group('pageLanguage', () {
     test('goes by script for Japanese, Korean and Chinese', () {
       // Kanji with kana is Japanese even when NaturalLanguage says Chinese.

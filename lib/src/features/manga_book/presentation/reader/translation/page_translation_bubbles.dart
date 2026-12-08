@@ -39,7 +39,7 @@ List<TextBubble> fitBubblesToPage(
   final fitted = [
     for (final bubble in bubbles) _fit(bubble, page, letters) ?? bubble,
   ];
-  return _mergeSameArea(fitted);
+  return _mergeSameArea(fitted, width / height);
 }
 
 TextBubble? _fit(TextBubble bubble, _Pixels page, List<Rect> letters) {
@@ -122,26 +122,53 @@ TextBubble? _fit(TextBubble bubble, _Pixels page, List<Rect> letters) {
 }
 
 /// Joins bubbles that grew into the same space: one speech bubble whose
-/// lines were read apart.
-List<TextBubble> _mergeSameArea(List<TextBubble> bubbles) {
+/// lines were read apart. Separate items in one box (rows of a credits
+/// list, a title over its byline, links in a box) stay apart. [aspect] is
+/// the page's width / height.
+List<TextBubble> _mergeSameArea(List<TextBubble> bubbles, double aspect) {
+  // Again until nothing joins: lines of one bubble join whatever order
+  // Vision listed them in.
+  var current = bubbles;
+  while (true) {
+    final next = _mergeOnce(current, aspect);
+    if (next.length == current.length) return next;
+    current = next;
+  }
+}
+
+List<TextBubble> _mergeOnce(List<TextBubble> bubbles, double aspect) {
   final result = <TextBubble>[];
-  for (final bubble in bubbles) {
+  for (var n = 0; n < bubbles.length; n++) {
+    final bubble = bubbles[n];
     final area = bubble.area;
-    final index = area == null
-        ? -1
-        : result.indexWhere((other) {
-            final otherArea = other.area;
-            if (otherArea == null || other.vertical != bubble.vertical) {
-              return false;
-            }
-            final overlap = area.intersect(otherArea);
-            if (overlap.width <= 0 || overlap.height <= 0) return false;
-            final smaller = math.min(
-              area.width * area.height,
-              otherArea.width * otherArea.height,
-            );
-            return overlap.width * overlap.height >= smaller * 0.5;
-          });
+    var index = -1;
+    for (var k = 0; area != null && k < result.length; k++) {
+      final other = result[k];
+      final otherArea = other.area;
+      if (otherArea == null ||
+          other.vertical != bubble.vertical ||
+          _separateItems(other, bubble, aspect)) {
+        continue;
+      }
+      final overlap = area.intersect(otherArea);
+      if (overlap.width <= 0 || overlap.height <= 0) continue;
+      final smaller = math.min(
+        area.width * area.height,
+        otherArea.width * otherArea.height,
+      );
+      if (overlap.width * overlap.height < smaller * 0.5) continue;
+      // Lines of one bubble have no other text between them; items of a
+      // list or a box of links do (a link beside the next one).
+      final joined = other.rect.expandToInclude(bubble.rect);
+      final between = [
+        for (var j = 0; j < result.length; j++)
+          if (j != k) result[j].rect,
+        for (var j = n + 1; j < bubbles.length; j++) bubbles[j].rect,
+      ].any((r) => _covers(joined, r));
+      if (between) continue;
+      index = k;
+      break;
+    }
     if (index < 0) {
       result.add(bubble);
       continue;
@@ -156,9 +183,35 @@ List<TextBubble> _mergeSameArea(List<TextBubble> bubbles) {
       vertical: bubble.vertical,
       area: other.area!.expandToInclude(area!),
       fill: other.fill,
+      letters: [...first.letters, ...second.letters],
+      letterSize: first.letterSize ?? second.letterSize,
     );
   }
   return result;
+}
+
+/// Whether [a] and [b] are separate items, not lines of one text: letters
+/// of quite another size, more than a line and a half between them, or
+/// far apart side by side. Measured in the page's height.
+bool _separateItems(TextBubble a, TextBubble b, double aspect) {
+  final sa = a.letterSize, sb = b.letterSize;
+  if (sa == null || sb == null || sa <= 0 || sb <= 0) return false;
+  final big = math.max(sa, sb);
+  if (big > math.min(sa, sb) * 1.8) return true;
+  final ra = a.rect, rb = b.rect;
+  final gapX =
+      (math.max(ra.left, rb.left) - math.min(ra.right, rb.right)) * aspect;
+  final gapY = math.max(ra.top, rb.top) - math.min(ra.bottom, rb.bottom);
+  final (across, along) = a.vertical ? (gapY, gapX) : (gapX, gapY);
+  return along > big * 1.5 || across > big * 2;
+}
+
+/// Whether [joined] covers a fair part of [other] (a sliver of a loose
+/// box does not count).
+bool _covers(Rect joined, Rect other) {
+  final overlap = joined.intersect(other);
+  if (overlap.width <= 0 || overlap.height <= 0) return false;
+  return overlap.width * overlap.height >= other.width * other.height * 0.3;
 }
 
 bool _readsFirst(TextBubble a, TextBubble b) => a.vertical

@@ -127,3 +127,7 @@ flutter:
           weight: 600
         - asset: assets/fonts/inter/Inter-Bold.ttf
           weight: 700
+    - family: ComicNeue
+      fonts:
+        - asset: assets/fonts/comic-neue/ComicNeue-Bold.ttf
+          weight: 700

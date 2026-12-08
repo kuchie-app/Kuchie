@@ -1,0 +1,418 @@
+import 'dart:ui';
+
+import 'package:flutter/painting.dart' as painting;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_clean_text.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
+
+void main() {
+  test('the native answer becomes patches and a style per bubble', () {
+    final page = CleanedPage.fromJson({
+      'width': 600,
+      'height': 900,
+      'patches': [
+        {
+          'r': [0.1, 0.2, 0.3, 0.1],
+          'file': 'patch-0.png',
+        },
+        {'r': 'bad', 'file': 'x.png'},
+      ],
+      'blocks': [
+        {
+          'flat': true,
+          'ink': 0xFF111111,
+          'rim': 0xFFFFFFFF,
+          'paper': 0xFFFFFFFF,
+          'erased': true,
+        },
+        {'flat': 'no'},
+      ],
+    }, '/cache/page');
+    expect(page!.patches.single.rect, const Rect.fromLTWH(0.1, 0.2, 0.3, 0.1));
+    expect(page.patches.single.path, '/cache/page/patch-0.png');
+    expect(page.styles.first!.flat, isTrue);
+    // A broken style still holds its bubble's place.
+    expect(page.styles, hasLength(2));
+    expect(page.styles.last, isNull);
+    expect(CleanedPage.fromJson('nope', '/x'), isNull);
+  });
+
+  test('a cleaned page is used only for the bubbles it was cleaned for', () {
+    const wait = TextBubble(
+      text: 'WAIT...',
+      rect: Rect.fromLTWH(0.2, 0.2, 0.3, 0.01),
+      vertical: false,
+      letterSize: 0.003,
+    );
+    const credit = TextBubble(
+      text: 'TRANSLATED BY',
+      rect: Rect.fromLTWH(0.1, 0.01, 0.5, 0.02),
+      vertical: false,
+    );
+    const size = Size(800, 8000);
+    final english = PageTranslation(size: size, bubbles: const [credit, wait]);
+    // The same page in another language: other words, same bubbles.
+    final french = PageTranslation(
+      size: size,
+      bubbles: [
+        credit.copyWith(text: 'TRADUIT PAR'),
+        wait.copyWith(text: 'ATTENDS...'),
+      ],
+    );
+    // A language that leaves out a bubble already in it.
+    final indonesian = PageTranslation(
+      size: size,
+      bubbles: [wait.copyWith(text: 'TUNGGU...')],
+    );
+    final page = CleanedPage.fromJson({
+      'patches': [],
+      'blocks': [{}, {}],
+      'basis': cleanBasis(english.bubbles),
+    }, '/x')!;
+    expect(page.fits(english), isTrue);
+    expect(page.fits(french), isTrue);
+    expect(page.fits(indonesian), isFalse);
+    // Saved before the basis was kept: cleaned again.
+    expect(
+      CleanedPage.fromJson({'patches': [], 'blocks': []}, '/x')!.fits(english),
+      isFalse,
+    );
+  });
+
+  group('layoutCleanText', () {
+    const image = Rect.fromLTWH(0, 0, 400, 600);
+    const flat = BubbleStyle(
+      flat: true,
+      ink: 0xFF101010,
+      rim: 0xFF808080,
+      paper: 0xFFFFFFFF,
+      erased: true,
+    );
+    const art = BubbleStyle(
+      flat: false,
+      ink: 0xFF101010,
+      rim: 0xFFFFFFFF,
+      paper: 0xFF406080,
+      erased: true,
+    );
+
+    test('a bubble is lettered at the original size, in its ink', () {
+      const bubble = TextBubble(
+        text: 'Ya.',
+        rect: Rect.fromLTWH(0.4, 0.4, 0.1, 0.03),
+        vertical: false,
+        area: Rect.fromLTWH(0.3, 0.35, 0.3, 0.15),
+        letterSize: 0.02,
+      );
+      final layouts = layoutCleanText([bubble], [flat], image);
+      final layout = layouts.single.$2;
+      // 0.02 × 600 px letters, a capital 0.69 of the size.
+      expect(layout.fontSize, closeTo(12 * 0.95 / 0.69, 0.01));
+      expect(layout.ink, const Color(0xFF101010));
+      expect(layout.outline, isNull);
+      expect(image.contains(layout.rect.center), isTrue);
+    });
+
+    test('dialogue on one page is lettered at one size', () {
+      // The second bubble was measured at half the size (ruby beside it).
+      const big = TextBubble(
+        text: 'Ya.',
+        rect: Rect.fromLTWH(0.1, 0.1, 0.2, 0.05),
+        vertical: false,
+        area: Rect.fromLTWH(0.05, 0.05, 0.4, 0.2),
+        letterSize: 0.02,
+      );
+      const small = TextBubble(
+        text: 'Oh.',
+        rect: Rect.fromLTWH(0.5, 0.6, 0.2, 0.05),
+        vertical: false,
+        area: Rect.fromLTWH(0.45, 0.55, 0.4, 0.2),
+        letterSize: 0.01,
+      );
+      final sizes = [
+        for (final (_, l) in layoutCleanText([big, small], [flat, flat], image))
+          l.fontSize,
+      ];
+      expect(sizes.last, greaterThanOrEqualTo(sizes.first * 0.85 - 0.01));
+    });
+
+    test('a roomy bubble is not lettered far larger than a full one', () {
+      // Same letters; the first bubble's long word only fits small.
+      const full = TextBubble(
+        text: 'Sebenarnya',
+        rect: Rect.fromLTWH(0.1, 0.1, 0.1, 0.05),
+        vertical: false,
+        area: Rect.fromLTWH(0.08, 0.08, 0.14, 0.09),
+        letterSize: 0.04,
+      );
+      const roomy = TextBubble(
+        text: 'Ya.',
+        rect: Rect.fromLTWH(0.3, 0.5, 0.4, 0.2),
+        vertical: false,
+        area: Rect.fromLTWH(0.25, 0.45, 0.5, 0.3),
+        letterSize: 0.04,
+      );
+      final sizes = [
+        for (final (_, l) in layoutCleanText(
+          [full, roomy],
+          [flat, flat],
+          image,
+        ))
+          l.fontSize,
+      ];
+      expect(sizes.last, lessThanOrEqualTo(sizes.first * 1.3 + 0.01));
+    });
+
+    test('a long word uses the whole bubble, not only where the text was', () {
+      // A narrow column of the original; its bubble is three times wider.
+      const bubble = TextBubble(
+        text: 'Sebenarnya asing.',
+        rect: Rect.fromLTWH(0.45, 0.3, 0.05, 0.2),
+        vertical: true,
+        area: Rect.fromLTWH(0.43, 0.28, 0.09, 0.24),
+        letterSize: 0.03,
+      );
+      const inside = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.35, 0.3, 0.25, 0.2),
+      );
+      final narrow = layoutCleanText([bubble], [flat], image).single.$2;
+      final wide = layoutCleanText([bubble], [inside], image).single.$2;
+      expect(wide.fontSize, greaterThan(narrow.fontSize * 1.5));
+      expect(wide.rect.width, greaterThan(narrow.rect.width * 2));
+      // An inside smaller than the text was measured wrong: not used.
+      const broken = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.46, 0.35, 0.02, 0.02),
+      );
+      final kept = layoutCleanText([bubble], [broken], image).single.$2;
+      expect(kept.rect, narrow.rect);
+      // So is the next bubble's inside, away from the text (bubbles that
+      // touch): the translation never grows into it.
+      const beside = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.35, 0.0, 0.25, 0.25),
+      );
+      final own = layoutCleanText([bubble], [beside], image).single.$2;
+      expect(own.rect, narrow.rect);
+      // And it survives the cache.
+      expect(BubbleStyle.fromJson(inside.toJson())!.inside, inside.inside);
+    });
+
+    test('in a large box the translation stays where the original was', () {
+      // A name in the top left of a big panel.
+      const bubble = TextBubble(
+        text: 'Penerjemah',
+        rect: Rect.fromLTWH(0.1, 0.1, 0.2, 0.02),
+        vertical: false,
+        letterSize: 0.015,
+      );
+      const panel = Rect.fromLTWH(0.05, 0.05, 0.9, 0.5);
+      const style = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFF303030,
+        erased: true,
+        inside: panel,
+      );
+      final layout = layoutCleanText([bubble], [style], image).single.$2;
+      final original = const Rect.fromLTWH(40, 60, 80, 12);
+      // Not moved to the panel's middle (180, 180).
+      expect((layout.rect.center.dy - original.center.dy).abs(), lessThan(12));
+      // One word: as wide as it needs, not the panel's width.
+      expect((layout.rect.center.dx - original.center.dx).abs(), lessThan(40));
+      expect(layout.rect.width, lessThan(panel.width * 400 / 2));
+      expect(layout.rect.height, lessThan(panel.height * 600 / 3));
+      expect(layout.rect.overlaps(original), isTrue);
+      // Measured only by how far its colour reaches: the same.
+      final reached = layoutCleanText(
+        [bubble.copyWith(area: panel)],
+        [flat],
+        image,
+      ).single.$2;
+      expect((reached.rect.center.dy - original.center.dy).abs(), lessThan(12));
+      expect((reached.rect.center.dx - original.center.dx).abs(), lessThan(40));
+      expect(reached.rect.overlaps(original), isTrue);
+    });
+
+    test('a longer translation grows inside its box, never out of it', () {
+      // At the box's right edge; the translation is three times as long.
+      const bubble = TextBubble(
+        text: 'Pemeriksa ejaan dan tata bahasa',
+        rect: Rect.fromLTWH(0.6, 0.3, 0.15, 0.02),
+        vertical: false,
+        letterSize: 0.015,
+      );
+      const box = Rect.fromLTWH(0.4, 0.25, 0.37, 0.15);
+      const style = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: box,
+      );
+      final layout = layoutCleanText([bubble], [style], image).single.$2;
+      final room = Rect.fromLTWH(160, 150, 148, 90).inflate(1);
+      expect(room.contains(layout.rect.topLeft), isTrue);
+      expect(room.contains(layout.rect.bottomRight), isTrue);
+    });
+
+    test('in a round bubble the lettering stays off the curve', () {
+      // Lens-shaped text: its box is wider than the box that fits inside
+      // the oval, so its corners lie past the outline.
+      const bubble = TextBubble(
+        text: 'But his abilities and all of his life force are gone.',
+        rect: Rect.fromLTWH(0.15, 0.5, 0.6, 0.05),
+        vertical: false,
+        letterSize: 0.01,
+      );
+      const inside = Rect.fromLTWH(0.2, 0.49, 0.5, 0.07);
+      const style = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: inside,
+      );
+      final layout = layoutCleanText([bubble], [style], image).single.$2;
+      final room = const Rect.fromLTWH(80, 294, 200, 42).inflate(1);
+      expect(room.contains(layout.rect.topLeft), isTrue);
+      expect(room.contains(layout.rect.bottomRight), isTrue);
+    });
+
+    test('Japanese and Chinese may break between any two letters', () {
+      // No spaces: the sentence is not one unbreakable word.
+      const bubble = TextBubble(
+        text: 'これはとても長い日本語の文章です',
+        rect: Rect.fromLTWH(0.4, 0.3, 0.15, 0.2),
+        vertical: false,
+        area: Rect.fromLTWH(0.38, 0.28, 0.19, 0.24),
+        letterSize: 0.03,
+      );
+      final layout = layoutCleanText([bubble], [flat], image).single.$2;
+      expect(layout.fontSize, greaterThan(12));
+    });
+
+    test('text over art gets an outline in its rim colour', () {
+      const bubble = TextBubble(
+        text: 'BOOM',
+        rect: Rect.fromLTWH(0.2, 0.2, 0.3, 0.05),
+        vertical: false,
+        letterSize: 0.04,
+        caps: true,
+      );
+      final layout = layoutCleanText([bubble], [art], image).single.$2;
+      expect(layout.outline, const Color(0xFFFFFFFF));
+      expect(layout.outlineWidth, greaterThanOrEqualTo(2));
+    });
+
+    test('capitals follow the original; unerased bubbles are left out', () {
+      const shout = TextBubble(
+        text: 'Awas!',
+        rect: Rect.fromLTWH(0.1, 0.1, 0.2, 0.03),
+        vertical: false,
+        letterSize: 0.02,
+        caps: true,
+      );
+      const kept = TextBubble(
+        text: 'Halo',
+        rect: Rect.fromLTWH(0.1, 0.6, 0.2, 0.03),
+        vertical: false,
+      );
+      final layouts = layoutCleanText(
+        [shout, kept],
+        [
+          flat,
+          const BubbleStyle(
+            flat: false,
+            ink: 0xFF000000,
+            rim: 0xFFFFFFFF,
+            paper: 0xFFFFFFFF,
+            erased: false,
+          ),
+        ],
+        image,
+      );
+      expect(layouts.map((l) => (l.$1, l.$2.text)), [(0, 'AWAS!')]);
+    });
+
+    test('a translation never runs over another bubble\'s text', () {
+      const left = TextBubble(
+        text: 'Ini terjemahan yang cukup panjang sekali',
+        rect: Rect.fromLTWH(0.1, 0.3, 0.2, 0.03),
+        vertical: false,
+        letterSize: 0.02,
+      );
+      const right = TextBubble(
+        text: 'Lain',
+        rect: Rect.fromLTWH(0.38, 0.3, 0.2, 0.03),
+        vertical: false,
+        letterSize: 0.02,
+      );
+      final layouts = layoutCleanText([left, right], [art, art], image);
+      final first = layouts.first.$2.rect;
+      expect(first.right, lessThanOrEqualTo(0.38 * 400));
+    });
+
+    test('a long translation of a tiny credit over art fits, clear of the '
+        'text below', () {
+      // Korean credits by a title: three short lines, translated into a
+      // far longer phrase. The next text sits just under it.
+      const credit = TextBubble(
+        text:
+            'Ilustrasi oleh ITEAM | Diadaptasi oleh Lee Dong-wook | '
+            'Cerita Asli oleh Park Sae-nal',
+        rect: Rect.fromLTWH(0.35, 0.40, 0.056, 0.045),
+        vertical: false,
+        letterSize: 0.006,
+        caps: true,
+      );
+      const below = TextBubble(
+        text: 'DUKUNG MANGAKA DENGAN MEMBELI VERSI RESMI',
+        rect: Rect.fromLTWH(0.05, 0.47, 0.33, 0.04),
+        vertical: false,
+        letterSize: 0.012,
+        caps: true,
+      );
+      final layouts = layoutCleanText([credit, below], [art, art], image);
+      final layout = layouts.firstWhere((l) => l.$1 == 0).$2;
+      final painter = painting.TextPainter(
+        text: painting.TextSpan(
+          text: layout.text,
+          style: painting.TextStyle(
+            fontFamily: cleanFontFamily,
+            fontWeight: FontWeight.w700,
+            height: 1.12,
+            fontSize: layout.fontSize,
+          ),
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: layout.rect.width);
+      // Every line fits its place: nothing spills out.
+      expect(painter.height, lessThanOrEqualTo(layout.rect.height + 0.5));
+      expect(painter.width, lessThanOrEqualTo(layout.rect.width + 0.5));
+      painter.dispose();
+      final belowRect = Rect.fromLTWH(0.05 * 400, 0.47 * 600, 0.33 * 400, 24);
+      expect(layout.rect.overlaps(belowRect), isFalse);
+    });
+  });
+}

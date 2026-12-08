@@ -6,6 +6,7 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/translation/a
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_translation/reader_translation_page.dart';
@@ -60,7 +61,44 @@ void main() {
   }
 
   CompactSwitchListTile tile(WidgetTester tester) =>
-      tester.widget(find.byType(CompactSwitchListTile));
+      tester.widget(find.byType(CompactSwitchListTile).first);
+
+  CompactSwitchListTile cleanTile(WidgetTester tester) =>
+      tester.widget(find.byKey(const ValueKey('translation-clean')));
+
+  testWidgets('clean translation needs Google Cloud or AI Translate', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: true),
+      enabled: true,
+    );
+    expect(cleanTile(tester).onChanged, isNull);
+    expect(find.text('Needs Google Cloud or AI Translate'), findsOneWidget);
+  });
+
+  testWidgets('turning clean translation on fetches the drawing model', (
+    tester,
+  ) async {
+    final container = await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: false),
+      enabled: true,
+      ai: true,
+    );
+    expect(cleanTile(tester).value, isFalse);
+    await tester.ensureVisible(find.byKey(const ValueKey('translation-clean')));
+    await tester.tap(find.byKey(const ValueKey('translation-clean')));
+    await tester.pump();
+    expect(container.read(pageCleanEnabledProvider), isTrue);
+    expect(container.read(pageCleanActiveProvider), isTrue);
+    // Off iOS the model cannot be fetched: the tile says so, and offers to
+    // try again.
+    await tester.pump();
+    expect(container.read(pageCleanModelProvider), CleanModelState.failed);
+    expect(find.textContaining('Tap to try again'), findsOneWidget);
+  });
 
   testWidgets('iOS 16 and 17: the switch is off and says iOS 18 is needed', (
     tester,
