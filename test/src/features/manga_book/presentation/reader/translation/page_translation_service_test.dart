@@ -17,6 +17,7 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/translation/p
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
+import 'package:kuchie/src/utils/page_cache_names.dart';
 
 class _FakeChannel extends PageTranslationChannel {
   _FakeChannel(this.pages);
@@ -679,6 +680,36 @@ void main() {
     final result = await later.translate(_request('ja'));
     expect(result!.bubbles.first.text, 'en:なんでここにいるの？');
     expect(channel.recognized, ['ja']);
+  });
+
+  test('a page whose address moves is found again under its name', () async {
+    // Local mode downloads an online chapter into a new temporary folder on
+    // each visit; page 0 is still page 0.
+    final name = localPageCacheName('series', 'chapter-1', 0);
+    pageCacheNames['file:///tmp/kuchie-reader-a/00000.image'] = name;
+    pageCacheNames['file:///tmp/kuchie-reader-b/00000.image'] = name;
+    addTearDown(pageCacheNames.clear);
+    PageTranslationRequest visit(String folder) => PageTranslationRequest(
+      key: 'file:///tmp/$folder/00000.image',
+      filePath: 'ja',
+      target: 'en',
+      seriesLanguage: null,
+    );
+    await service.translate(visit('kuchie-reader-a'));
+    final again = await service.translate(visit('kuchie-reader-b'));
+    expect(again!.bubbles.first.text, 'en:なんでここにいるの？');
+    expect(channel.recognized, ['ja']);
+    expect(
+      service.cacheKeyOf(visit('kuchie-reader-a')),
+      service.cacheKeyOf(visit('kuchie-reader-b')),
+    );
+    // Another page of the chapter keeps its own result.
+    pageCacheNames['file:///tmp/kuchie-reader-b/00001.image'] =
+        localPageCacheName('series', 'chapter-1', 1);
+    expect(
+      service.cached('file:///tmp/kuchie-reader-b/00001.image', 'en'),
+      isNull,
+    );
   });
 
   test('a spread shows its originals together and goes back together', () {

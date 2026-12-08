@@ -249,7 +249,7 @@ class GoogleCloudTranslator {
     required GoogleCloudConfig config,
     String? languageHint,
   }) async {
-    final blocks = <TextBlock>[], spare = <TextBlock>[];
+    final slices = <List<TextBlock>>[], spare = <TextBlock>[];
     String? language;
     for (var start = 0; start < page.tiles.length; start += _imagesPerRequest) {
       final tiles = page.tiles.sublist(
@@ -295,9 +295,10 @@ class GoogleCloudTranslator {
           );
         }
         language ??= _language(answer);
-        blocks.addAll(visionParagraphs(answer, page, tiles[i], spare: spare));
+        slices.add(visionParagraphs(answer, page, tiles[i], spare: spare));
       }
     }
+    final blocks = joinSliceSeams(slices);
     addSpareParagraphs(blocks, spare);
     return GoogleCloudReading(
       blocks: rebuildCjkColumns(
@@ -608,6 +609,149 @@ List<TextBlock> visionParagraphs(
   }
   return blocks;
 }
+
+/// The blocks of a page's slices, top to bottom, with a bubble the seam
+/// cut read once: slice A reads its upper lines and slice B the rest, the
+/// lines both saw repeated. Overlapping blocks of neighbouring slices are
+/// joined where one's text ends as the other's begins; one whose text the
+/// other holds, or that the other covers nearly whole, is dropped.
+List<TextBlock> joinSliceSeams(List<List<TextBlock>> slices) {
+  final out = <TextBlock?>[];
+  var previous = <int>[];
+  for (final slice in slices) {
+    final current = <int>[];
+    for (final read in slice) {
+      TextBlock? block = read;
+      int? at;
+      for (final i in previous) {
+        final other = out[i];
+        if (other == null || block == null) continue;
+        if (!_overlaps(other.rect, block.rect)) continue;
+        final joined = _joinSeam(other, block);
+        if (joined == null) continue;
+        out[i] = null;
+        at ??= i;
+        block = identical(joined, other) ? null : joined;
+        if (block == null) {
+          // The earlier block holds this one: it stays where it was.
+          out[i] = other;
+          at = null;
+        }
+      }
+      if (block == null) continue;
+      if (at != null) {
+        out[at] = block;
+        current.add(at);
+      } else {
+        out.add(block);
+        current.add(out.length - 1);
+      }
+    }
+    previous = current;
+  }
+  return [for (final block in out) ?block];
+}
+
+bool _overlaps(ui.Rect a, ui.Rect b) {
+  final common = a.intersect(b);
+  return common.width > 0 && common.height > 0;
+}
+
+/// [upper] and [lower] as one block, [upper] itself when it holds [lower],
+/// or null when they are two texts.
+TextBlock? _joinSeam(TextBlock upper, TextBlock lower) {
+  final a = _seamTokens(upper.text), b = _seamTokens(lower.text);
+  if (b.isNotEmpty && _holds(a, b)) return upper;
+  if (a.isNotEmpty && _holds(b, a)) return lower;
+  // The longest run that ends [upper] and begins [lower].
+  for (var k = math.min(a.length, b.length); k > 0; k--) {
+    var same = true, weight = 0;
+    for (var j = 0; j < k && same; j++) {
+      same = a[a.length - k + j].norm == b[j].norm;
+      weight += a[a.length - k + j].weight;
+    }
+    if (!same || weight < 6) continue;
+    final rest = lower.text.substring(b[k - 1].end).trimLeft();
+    final cjk = rest.isNotEmpty && _cjk.hasMatch(rest[0]);
+    return _merged(
+      upper,
+      lower,
+      rest.isEmpty ? upper.text : '${upper.text}${cjk ? '' : ' '}$rest',
+    );
+  }
+  // Read differently but the same place: the fuller text stays.
+  final common = upper.rect.intersect(lower.rect);
+  final smaller = math.min(
+    upper.rect.width * upper.rect.height,
+    lower.rect.width * lower.rect.height,
+  );
+  if (common.width * common.height > smaller * 0.6) {
+    final weightA = a.fold(0, (sum, t) => sum + t.weight);
+    final weightB = b.fold(0, (sum, t) => sum + t.weight);
+    return weightA >= weightB ? upper : lower;
+  }
+  return null;
+}
+
+/// Whether [tokens] runs, whole and in order, inside [outer].
+bool _holds(
+  List<({String norm, int end, int weight})> outer,
+  List<({String norm, int end, int weight})> tokens,
+) {
+  for (var start = 0; start + tokens.length <= outer.length; start++) {
+    var same = true;
+    for (var j = 0; j < tokens.length && same; j++) {
+      same = outer[start + j].norm == tokens[j].norm;
+    }
+    if (same) return true;
+  }
+  return false;
+}
+
+TextBlock _merged(TextBlock upper, TextBlock lower, String text) {
+  bool repeated(ui.Rect r, Iterable<ui.Rect> kept) => kept.any((k) {
+    final common = k.intersect(r);
+    return common.width > 0 &&
+        common.height > 0 &&
+        common.width * common.height > r.width * r.height * 0.5;
+  });
+  return TextBlock(
+    text,
+    upper.rect.expandToInclude(lower.rect),
+    letters: [
+      ...upper.letters,
+      for (final r in lower.letters)
+        if (!repeated(r, upper.letters)) r,
+    ],
+    symbols: [
+      ...upper.symbols,
+      for (final (c, r) in lower.symbols)
+        if (!repeated(r, upper.symbols.map((s) => s.$2))) (c, r),
+    ],
+    letterSize: upper.letterSize ?? lower.letterSize,
+    vertical: upper.vertical ?? lower.vertical,
+  );
+}
+
+final _cjk = RegExp(r'[぀-ヿ㐀-鿿豈-﫿가-힯]');
+final _seamToken = RegExp(
+  r'[぀-ヿ㐀-鿿豈-﫿가-힯]|'
+  r'[^\s぀-ヿ㐀-鿿豈-﫿가-힯]+',
+);
+final _notLetter = RegExp(r'[^\p{L}\p{N}]', unicode: true);
+
+/// [text]'s words (each CJK character one), lower case without marks, with
+/// where each ends in [text]; a CJK character weighs as two letters.
+List<({String norm, int end, int weight})> _seamTokens(String text) => [
+  for (final match in _seamToken.allMatches(text))
+    if (match.group(0)!.toLowerCase().replaceAll(_notLetter, '') case final norm
+        when norm.isNotEmpty)
+      (
+        norm: norm,
+        end: match.end,
+        weight: _cjk.hasMatch(norm) ? 2 : norm.length,
+      ),
+];
 
 /// Adds to [blocks] the [spare] paragraphs of slice overlaps that no block
 /// covers yet, in place by their top: a line one slice grouped with the

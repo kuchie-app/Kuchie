@@ -433,6 +433,81 @@ void main() {
     expect(spareAt(130, 140), ['A']);
   });
 
+  group('a bubble cut by a slice seam', () {
+    TextBlock block(String text, double top, double bottom) =>
+        TextBlock(text, Rect.fromLTRB(0.1, top, 0.6, bottom));
+
+    test('is joined where one slice\'s lines end and the next begin', () {
+      // The upper slice reads the first lines, the lower one the rest; the
+      // lines both saw are lettered once.
+      final blocks = joinSliceSeams([
+        [
+          block('BEFORE.', 0.1, 0.2),
+          block('KITA SELALU MENGIRA\nJIKA KEDUA BELAH PIHAK', 0.40, 0.45),
+          block(
+            'KITALAH YANG MENGENDALIKAN\nSELURUH PERMAINANNYA, DENGAN',
+            0.45,
+            0.50,
+          ),
+        ],
+        [
+          block(
+            'JIKA KEDUA BELAH PIHAK\nKITALAH YANG MENGENDALIKAN\n'
+            'SELURUH PERMAINANNYA, DENGAN\nSEGALANYA BERJALAN SESUAI\n'
+            'DUGAAN KITA,',
+            0.43,
+            0.56,
+          ),
+          block('AFTER.', 0.8, 0.9),
+        ],
+      ]);
+      expect(blocks.map((b) => b.text.replaceAll('\n', ' ')), [
+        'BEFORE.',
+        'KITA SELALU MENGIRA JIKA KEDUA BELAH PIHAK KITALAH YANG '
+            'MENGENDALIKAN SELURUH PERMAINANNYA, DENGAN SEGALANYA BERJALAN '
+            'SESUAI DUGAAN KITA,',
+        'AFTER.',
+      ]);
+      expect(blocks[1].rect, const Rect.fromLTRB(0.1, 0.40, 0.6, 0.56));
+    });
+
+    test('a line both slices read whole is kept once', () {
+      final blocks = joinSliceSeams([
+        [block('WHO SENT YOU?', 0.40, 0.45)],
+        [block('Who sent you', 0.41, 0.46)],
+      ]);
+      expect(blocks.map((b) => b.text), ['WHO SENT YOU?']);
+    });
+
+    test('Chinese is joined by characters', () {
+      final blocks = joinSliceSeams([
+        [block('真是个聪明的', 0.40, 0.45)],
+        [block('个聪明的女人。', 0.42, 0.50)],
+      ]);
+      expect(blocks.map((b) => b.text), ['真是个聪明的女人。']);
+    });
+
+    test('two bubbles apart, or texts that only touch, stay two', () {
+      final apart = joinSliceSeams([
+        [block('HAH!', 0.40, 0.45)],
+        [block('HAH!', 0.60, 0.65)],
+      ]);
+      expect(apart.map((b) => b.text), ['HAH!', 'HAH!']);
+      final touching = joinSliceSeams([
+        [block('WAIT FOR ME', 0.40, 0.46)],
+        [block('I AM COMING', 0.45, 0.52)],
+      ]);
+      expect(touching.map((b) => b.text), ['WAIT FOR ME', 'I AM COMING']);
+    });
+
+    test('blocks of one slice are never joined', () {
+      final blocks = joinSliceSeams([
+        [block('SO TONIGHT', 0.40, 0.45), block('SO TONIGHT', 0.41, 0.46)],
+      ]);
+      expect(blocks, hasLength(2));
+    });
+  });
+
   test('Cloud Vision gets the key in a header, never in the address', () async {
     late http.Request sent;
     final google = GoogleCloudTranslator(

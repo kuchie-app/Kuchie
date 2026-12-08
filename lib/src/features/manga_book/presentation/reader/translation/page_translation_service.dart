@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../utils/page_cache_names.dart';
 import 'ai_translate.dart';
 import 'google_cloud_translate.dart';
 import 'page_translation_bubbles.dart';
@@ -994,7 +995,8 @@ class PageTranslationService {
   ]) {
     var hash = 0xcbf29ce484222325;
     final engine = engineTag == null ? '' : '$engineTag#';
-    for (final byte in utf8.encode('$engine${source ?? ''}>$target|$page')) {
+    final name = pageCacheName(page);
+    for (final byte in utf8.encode('$engine${source ?? ''}>$target|$name')) {
       hash ^= byte;
       // Wraps at 64 bits on the device.
       hash *= 0x100000001b3;

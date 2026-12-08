@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../global_providers/global_providers.dart';
+import '../../../utils/page_cache_names.dart';
 import '../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
@@ -482,6 +483,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
     if (preview == null) return;
     for (final page in preview.pages.chapter.pages) {
       localPagePreparers.remove(page.uri.toString());
+      pageCacheNames.remove(page.uri.toString());
     }
     try {
       await preview.directory.delete(recursive: true);
@@ -534,6 +536,15 @@ class LocalMangaBookRepository extends MangaBookRepository {
       for (final page in pages) {
         localPagePreparers[page] = preview.prepare;
       }
+    }
+    // Read online or downloaded, page i keeps one name: its translation is
+    // found again after the temporary folder or the app's container moves.
+    for (var i = 0; i < pages.length; i++) {
+      pageCacheNames[pages[i]] = localPageCacheName(
+        ref.seriesId,
+        ref.chapterId,
+        i,
+      );
     }
     return ChapterPagesDto.fromJson({
       '__typename': 'FetchChapterPagesPayload',
