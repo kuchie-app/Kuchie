@@ -50,6 +50,7 @@ class BubbleStyle {
     required this.paper,
     required this.erased,
     this.inside,
+    this.weight,
   });
 
   /// The text sat on plain paper (a speech bubble, a caption box).
@@ -69,6 +70,10 @@ class BubbleStyle {
   /// The empty inside of the bubble around flat text, normalized to the
   /// page: room for a translation longer than the original.
   final Rect? inside;
+
+  /// The original letters' stroke width as a share of their height, so the
+  /// translation is lettered as heavy; null when it was not measured.
+  final double? weight;
 
   static BubbleStyle? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -92,6 +97,10 @@ class BubbleStyle {
         ),
         _ => null,
       },
+      weight: switch (json['weight']) {
+        final num w when w > 0 => w.toDouble(),
+        _ => null,
+      },
     );
   }
 
@@ -102,6 +111,7 @@ class BubbleStyle {
     'paper': paper,
     'erased': erased,
     if (inside case final r?) 'inside': [r.left, r.top, r.width, r.height],
+    'weight': ?weight,
   };
 }
 

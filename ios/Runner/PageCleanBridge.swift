@@ -404,6 +404,8 @@ final class PageCleaner {
     var rim = 0xFFFF_FFFF
     var paper = 0xFFFF_FFFF
     var erased = false
+    /// The letters' stroke width as a share of their height, if measured.
+    var weight: Double?
     /// Art letters still to redraw, in page pixels (x, y).
     var art: [Int] = []
   }
@@ -438,6 +440,7 @@ final class PageCleaner {
         var block: [String: Any] = [
           "flat": work.flat, "ink": work.ink, "rim": work.rim, "paper": work.paper, "erased": work.erased,
         ]
+        if let weight = work.weight { block["weight"] = weight }
         if work.flat, let inside = insideOf(work) {
           block["inside"] = [
             Double(inside.x0) / pw, Double(inside.y0) / ph, Double(inside.w) / pw, Double(inside.h) / ph,
@@ -679,6 +682,7 @@ final class PageCleaner {
       mask = glyphMask(lab, box: box, lh: lh) & letters(lh * 0.15)
     }
     (work.ink, work.rim) = inkAndRim(lab, mask: mask, box: box, paper: paper)
+    work.weight = strokeWeight(lab, mask: mask, work: work, paper: paper)
 
     if work.flat {
       mask = mask.dilated(5)
@@ -874,6 +878,37 @@ final class PageCleaner {
     }
     let labels = samples.map { Colour.distance($0, a) <= Colour.distance($0, b) ? 0 : 1 }
     return ((a, b), labels)
+  }
+
+  /// The letters' stroke width as a share of their height: the middle run
+  /// of ink across a row, mostly the upright strokes. Over art an ink pixel
+  /// is nearer the ink than the outline too. Nil with too little ink to say.
+  private func strokeWeight(_ lab: [Lab], mask: Mask, work: Work, paper: Lab) -> Double? {
+    func labOf(_ argb: Int) -> Lab { Colour.lab((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF) }
+    let ink = labOf(work.ink), rim = labOf(work.rim)
+    var runs = [Int]()
+    for y in 0..<mask.h {
+      var run = 0
+      for x in 0...mask.w {
+        var on = false
+        if x < mask.w {
+          let i = y * mask.w + x
+          if mask.v[i] == 1 {
+            let d = Colour.distance(lab[i], ink)
+            on = d < Colour.distance(lab[i], paper) && (work.flat || d < Colour.distance(lab[i], rim))
+          }
+        }
+        if on {
+          run += 1
+        } else if run > 0 {
+          runs.append(run)
+          run = 0
+        }
+      }
+    }
+    guard runs.count >= 20, work.lh > 0 else { return nil }
+    runs.sort()
+    return Double(runs[runs.count / 2]) / work.lh
   }
 
   /// The letters' colour and their outline's (or the second shade).

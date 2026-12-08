@@ -27,6 +27,7 @@ void main() {
           'rim': 0xFFFFFFFF,
           'paper': 0xFFFFFFFF,
           'erased': true,
+          'weight': 0.22,
         },
         {'flat': 'no'},
       ],
@@ -34,6 +35,8 @@ void main() {
     expect(page!.patches.single.rect, const Rect.fromLTWH(0.1, 0.2, 0.3, 0.1));
     expect(page.patches.single.path, '/cache/page/patch-0.png');
     expect(page.styles.first!.flat, isTrue);
+    expect(page.styles.first!.weight, 0.22);
+    expect(BubbleStyle.fromJson(page.styles.first!.toJson())!.weight, 0.22);
     // A broken style still holds its bubble's place.
     expect(page.styles, hasLength(2));
     expect(page.styles.last, isNull);
@@ -191,6 +194,85 @@ void main() {
       final shoutSize = layouts.last.$2.fontSize;
       // 0.028 × 600 px letters: about 23 px type, not the dialogue's size.
       expect(shoutSize, greaterThan(talkSize * 2));
+    });
+
+    group('the original letters\' shape', () {
+      // Words of [chars] letters each [wide] times as wide as tall, on
+      // 12 px letters (0.02 of the page's 600 px).
+      TextBubble original(String text, double wide) {
+        var left = 0.2;
+        final letters = <Rect>[];
+        for (final word in text.split(' ')) {
+          final width = word.length * wide * 12 / 400;
+          letters.add(Rect.fromLTWH(left, 0.3, width, 0.02));
+          left += width + 0.02;
+        }
+        return TextBubble(
+          text: text,
+          rect: Rect.fromLTRB(0.2, 0.3, left, 0.32),
+          vertical: false,
+          area: Rect.fromLTRB(0.1, 0.25, left + 0.1, 0.37),
+          letters: letters,
+          letterSize: 0.02,
+        );
+      }
+
+      const heavy = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        weight: 0.25,
+      );
+
+      test('narrow heavy capitals are lettered narrow and heavy', () {
+        final bubble = original(
+          'YOU ENDANGERED HIS MAJESTY',
+          0.6,
+        ).translated('Anda membahayakan Yang Mulia');
+        expect(bubble.letterWidth, closeTo(0.6 * 12 / 400, 1e-9));
+        final layout = layoutCleanText([bubble], [heavy], image).single.$2;
+        expect(layout.squeeze, closeTo(0.7, 0.01));
+        expect(layout.bold, greaterThan(0.05));
+        // With no stroke measured, nothing is added.
+        final plain = layoutCleanText([bubble], [flat], image).single.$2;
+        expect(plain.squeeze, layout.squeeze);
+        expect(plain.bold, 0);
+      });
+
+      test('letters as wide and light as Comic Neue are left as they are', () {
+        final bubble = original('YOU ARE HERE', 0.9).translated('Kau di sini');
+        const light = BubbleStyle(
+          flat: true,
+          ink: 0xFF101010,
+          rim: 0xFF808080,
+          paper: 0xFFFFFFFF,
+          erased: true,
+          weight: 0.12,
+        );
+        final layout = layoutCleanText([bubble], [light], image).single.$2;
+        expect(layout.squeeze, 1);
+        expect(layout.bold, 0);
+      });
+
+      test('small letters, columns and CJK keep the font\'s width', () {
+        final lower = original('You are here', 0.5).translated('Kau di sini');
+        expect(layoutCleanText([lower], [flat], image).single.$2.squeeze, 1);
+        final japanese = original('ここにいる', 0.5).translated('Kau di sini');
+        expect(japanese.letterWidth, isNull);
+        final intoJapanese = original('YOU ARE HERE', 0.5).translated('ここにいる');
+        expect(
+          layoutCleanText([intoJapanese], [flat], image).single.$2.squeeze,
+          1,
+        );
+      });
+
+      test('the width is kept with the translation', () {
+        final bubble = original('YOU ARE HERE', 0.6).translated('KAU DI SINI');
+        final back = TextBubble.fromJson(bubble.toJson())!;
+        expect(back.letterWidth, bubble.letterWidth);
+      });
     });
 
     test('a long word uses the whole bubble, not only where the text was', () {

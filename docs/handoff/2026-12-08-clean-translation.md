@@ -42,8 +42,14 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
   - Over art, a translation far longer than its original (Korean credits by a title) takes some art around it, clear of other text, instead of spilling over the next text. A tiny original may be lettered at its own size, under 6 pt.
 - A shout keeps its size (MangaDex, Knight Commander ch. 1, `build/qa-screens/mangadex-shout-id.png`): the 1.3× page cap no longer shrinks a bubble whose letters were measured over 1.5× the page's dialogue ("TO" over "DAWNBARTH!" came out at dialogue size).
 - Lines stacked tight join even without a measured area (MangaDex, Knight Commander ch. 1, `build/qa-screens/knight-dawnbarth-id-fixed.png`): a see-through bubble has no area, so "TO" and "DAWNBARTH!" were translated apart, and "DAWNBARTH!" stayed in the original font. `_stacked` joins horizontal lines with about one letter size (≤1.5×), less than 0.8 line between them, lined up on the centre or the left. Now "KE DAWNBARTH!" is one text in one font.
+- Lettering follows the original font (`build/qa-screens/knight-face-p3.png`, `knight-face-p5-6.png`). Before this, every translation was plain Comic Neue Bold: lighter and wider than scanlation lettering. How it works:
+  - The native cleaner measures `weight`: the median ink run across rows ÷ letter height, before erasing.
+  - `TextBubble.translated` keeps `letterWidth` (`l`): word boxes ÷ letters of the original.
+  - `_faceOf` narrows capitals to original/Comic width (0.7–1, never for CJK) and adds an ink stroke up to the measured weight. Comic Neue Bold measures stem 0.156 and advance 0.856 of cap height.
+  - Old caches have neither field and letter as before.
 
 ## Not done
+- Size, not font: an oval's measured inside can be narrower than its original text (Knight Commander p.4 "ANDA MEMBAHAYAKAN": inside 140 px, text 150 px), so a longer translation is lettered small. A tiny narrow bubble (p.6 "JIKA INI TERUS BERLANJUT") hits the 6 pt floor and breaks words. Both happened before the lettering change.
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
 - Not yet tested with a real AI Translate key (Google Cloud was tested).
 - A credit row's role and name are translated as one text ("Quality Shinigami" became "Shinigami Berkualitas"). Translating each line on its own would fix it.

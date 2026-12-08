@@ -29,6 +29,18 @@ const _cleanStyle = TextStyle(
 
 const _smallest = 6.0;
 
+/// Comic Neue Bold's upright stroke and its letters' width (space between
+/// them included), each as a share of a capital's height.
+const _stem = 0.156;
+const _advance = 0.856;
+
+/// How the original's letters were drawn, for Comic Neue to follow:
+/// [squeeze] narrows them (1 as the font draws them) and [bold] is the
+/// stroke added around each, as a share of the font size.
+typedef _Face = ({double squeeze, double bold});
+
+const _Face _plain = (squeeze: 1, bold: 0);
+
 /// Where and how one translation is lettered on a cleaned page.
 class CleanTextLayout {
   const CleanTextLayout({
@@ -39,6 +51,8 @@ class CleanTextLayout {
     this.outline,
     this.outlineWidth = 0,
     this.shadow = false,
+    this.squeeze = 1,
+    this.bold = 0,
   });
 
   final String text;
@@ -53,6 +67,13 @@ class CleanTextLayout {
 
   /// Titles in columns: a soft shadow lifts them off the art.
   final bool shadow;
+
+  /// The letters narrowed to this share of their width, as the original's.
+  final double squeeze;
+
+  /// A stroke of the ink around the letters, as a share of [fontSize]: as
+  /// heavy as the original's.
+  final double bold;
 }
 
 /// Lays out the translations of [bubbles] whose original was erased
@@ -92,6 +113,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
     final letter = style.flat ? math.max(own, pageLetter * 0.85) : own;
     final text = bubble.caps ? bubble.text.toUpperCase() : bubble.text;
     final title = bubble.vertical;
+    final face = _faceOf(bubble, style, own, image);
     // The original's letter height: a capital is [_capHeight] of the size.
     final start = math.max(
       _smallest,
@@ -126,6 +148,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
           start,
           own.width > 0 && own.height > 0 ? own : room,
           room,
+          face,
         );
       } else {
         // The space the bubble's colour reaches, kept off a curved edge;
@@ -139,7 +162,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
           width: reach.width * 0.92,
           height: reach.height * 0.94,
         ).expandToInclude(textRect);
-        area = _placeIn(text, start, textRect, room);
+        area = _placeIn(text, start, textRect, room, face);
       }
     } else if (title) {
       final width = math.max(textRect.width, textRect.height * 0.8);
@@ -161,7 +184,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
       final single = textRect.height < letter * 1.6;
       var extra = letter * 0.1;
       if (single) {
-        final need = _width(text, start);
+        final need = _width(text, start, face);
         extra += math.min(
           math.max(0, need - textRect.width) / 2,
           textRect.width * 0.35,
@@ -176,7 +199,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
       // A translation far longer than its original (Korean and Japanese
       // say a phrase in a few letters) takes some of the art around it,
       // clear of other text, instead of spilling over the next text.
-      if (!_fits(text, area.size, start * 0.8)) {
+      if (!_fits(text, area.size, start * 0.8, face)) {
         final room = _keepClear(
           Rect.fromCenter(
             center: textRect.center,
@@ -189,7 +212,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
               if (j != i) texts[j],
           ],
         ).intersect(image).expandToInclude(area);
-        area = _placeIn(text, start, textRect, room);
+        area = _placeIn(text, start, textRect, room, face);
       }
     }
     area = _keepClear(area, textRect, [
@@ -200,7 +223,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
     // Never smaller than [_smallest], unless the original was: a tiny
     // credit by a title may stay its own size rather than overflow.
     final floor = math.min(_smallest, math.max(3.0, letter * 0.8 / _capHeight));
-    final size = _fit(text, area.size, start, floor: floor);
+    final size = _fit(text, area.size, start, face, floor: floor);
     final ink = Color(style.ink);
     Color? outline;
     var outlineWidth = 0.0;
@@ -211,7 +234,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
           : (ink.computeLuminance() < 0.4
                 ? const Color(0xFFFFFFFF)
                 : const Color(0xFF0F0F0F));
-      outlineWidth = math.max(2, size * 0.09);
+      outlineWidth = math.max(2, size * 0.09) + size * face.bold / 2;
     }
     out.add((
       i,
@@ -223,6 +246,8 @@ List<(int, CleanTextLayout)> layoutCleanText(
         outline: outline,
         outlineWidth: outlineWidth,
         shadow: title && !style.flat,
+        squeeze: face.squeeze,
+        bold: face.bold,
       ),
     ));
   }
@@ -251,11 +276,36 @@ List<(int, CleanTextLayout)> layoutCleanText(
             outline: l.outline,
             outlineWidth: l.outlineWidth,
             shadow: l.shadow,
+            squeeze: l.squeeze,
+            bold: l.bold,
           ),
         )
       else
         (i, l),
   ];
+}
+
+/// The original's letters as Comic Neue can follow them: as narrow, from
+/// its words' width over [letter] (its height, on screen), and as heavy,
+/// from [style]'s stroke. Narrowed only for capitals (small letters have
+/// no one height to measure the width by) and never in Japanese or Chinese.
+_Face _faceOf(TextBubble bubble, BubbleStyle style, double letter, Rect image) {
+  var squeeze = 1.0;
+  final width = bubble.letterWidth;
+  if (width != null &&
+      bubble.letterSize != null &&
+      bubble.caps &&
+      letter > 0 &&
+      !isCjk(bubble.text)) {
+    squeeze = (width * image.width / letter / _advance).clamp(0.7, 1.0);
+  }
+  var bold = 0.0;
+  if (style.weight case final weight?) {
+    // Narrowed letters have narrower upright strokes, so more is added.
+    final stem = math.min(weight, 0.3) / squeeze - _stem;
+    bold = (stem * _capHeight).clamp(0.0, 0.12 * _capHeight);
+  }
+  return (squeeze: squeeze, bold: bold);
 }
 
 /// [area] shrunk so it covers none of [others] (other bubbles' text): from
@@ -293,31 +343,35 @@ double _distance(Color a, Color b) {
   return math.sqrt(dr * dr + dg * dg + db * db);
 }
 
-TextPainter _painter(String text, double size) => TextPainter(
-  text: TextSpan(
-    text: text,
-    style: _cleanStyle.copyWith(fontSize: size),
-  ),
+/// The style [face] letters at [size] with: heavier letters a little
+/// apart, so they do not run into each other.
+TextStyle _faceStyle(double size, _Face face) =>
+    _cleanStyle.copyWith(fontSize: size, letterSpacing: size * face.bold / 2);
+
+/// [text] at [size] laid out for [face]: widths in its own units, before
+/// [_Face.squeeze] narrows them.
+TextPainter _painter(String text, double size, _Face face) => TextPainter(
+  text: TextSpan(text: text, style: _faceStyle(size, face)),
   textAlign: TextAlign.center,
   textDirection: TextDirection.ltr,
 );
 
-double _width(String text, double size) {
-  final painter = _painter(text, size)..layout();
-  final width = painter.width;
+double _width(String text, double size, [_Face face = _plain]) {
+  final painter = _painter(text, size, face)..layout();
+  final width = painter.width * face.squeeze;
   painter.dispose();
   return width;
 }
 
 /// The widest piece of [text] that may not be broken across lines, at size
 /// 1: a word, or in Japanese and Chinese (no spaces) one character.
-double _widestUnit(String text) {
+double _widestUnit(String text, [_Face face = _plain]) {
   final spaceless = isCjk(text) && !text.trim().contains(RegExp(r'\s'));
   final units = spaceless ? text.characters : text.split(RegExp(r'\s+'));
   var widest = 0.0;
   for (final unit in units) {
     if (unit.trim().isEmpty) continue;
-    widest = math.max(widest, _width(unit, 10) / 10);
+    widest = math.max(widest, _width(unit, 10, face) / 10);
   }
   return widest;
 }
@@ -325,9 +379,16 @@ double _widestUnit(String text) {
 /// Where [text] goes in [room] (a bubble's or box's empty inside): around
 /// [own], the original's place, as wide as it needs at size [size] and
 /// moved only to stay in [room]; all of [room] when it needs that much.
-Rect _placeIn(String text, double size, Rect own, Rect room) {
+Rect _placeIn(
+  String text,
+  double size,
+  Rect own,
+  Rect room, [
+  _Face face = _plain,
+]) {
   double heightAt(double width) {
-    final painter = _painter(text, size)..layout(maxWidth: width);
+    final painter = _painter(text, size, face)
+      ..layout(maxWidth: width / face.squeeze);
     final height = painter.height;
     painter.dispose();
     return height;
@@ -335,7 +396,7 @@ Rect _placeIn(String text, double size, Rect own, Rect room) {
 
   var width = math.min(
     room.width,
-    math.max(own.width, _widestUnit(text) * size),
+    math.max(own.width, _widestUnit(text, face) * size),
   );
   // Wider, a step at a time, until it is about as tall as the original.
   // One line as the font sets it, a hair over so rounding never counts.
@@ -357,9 +418,10 @@ Rect _placeIn(String text, double size, Rect own, Rect room) {
 }
 
 /// Whether [text] at [size] fits [box] with no word broken across lines.
-bool _fits(String text, Size box, double size) {
-  if (_widestUnit(text) * size > box.width) return false;
-  final painter = _painter(text, size)..layout(maxWidth: box.width);
+bool _fits(String text, Size box, double size, [_Face face = _plain]) {
+  if (_widestUnit(text, face) * size > box.width) return false;
+  final painter = _painter(text, size, face)
+    ..layout(maxWidth: box.width / face.squeeze);
   final ok = painter.height <= box.height;
   painter.dispose();
   return ok;
@@ -367,13 +429,20 @@ bool _fits(String text, Size box, double size) {
 
 /// The largest size up to [start] at which [text] fits [box] with no word
 /// broken across lines, and not under [floor].
-double _fit(String text, Size box, double start, {double floor = _smallest}) {
-  final widest = _widestUnit(text);
+double _fit(
+  String text,
+  Size box,
+  double start,
+  _Face face, {
+  double floor = _smallest,
+}) {
+  final widest = _widestUnit(text, face);
   var high = start;
   if (widest > 0) high = math.min(high, box.width / widest);
   high = math.max(floor, high);
   bool fits(double size) {
-    final painter = _painter(text, size)..layout(maxWidth: box.width);
+    final painter = _painter(text, size, face)
+      ..layout(maxWidth: box.width / face.squeeze);
     final ok = painter.height <= box.height;
     painter.dispose();
     return ok;
@@ -402,8 +471,9 @@ class CleanText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = _cleanStyle.copyWith(
-      fontSize: layout.fontSize,
+    final face = (squeeze: layout.squeeze, bold: layout.bold);
+    final bold = layout.fontSize * layout.bold;
+    final style = _faceStyle(layout.fontSize, face).copyWith(
       shadows: layout.shadow
           ? [
               Shadow(
@@ -424,23 +494,46 @@ class CleanText extends StatelessWidget {
       style: style,
     );
     final outline = layout.outline;
-    return Center(
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          if (outline != null)
-            text(
-              style.copyWith(
-                foreground: Paint()
-                  ..style = PaintingStyle.stroke
-                  ..strokeWidth = layout.outlineWidth * 2
-                  ..strokeJoin = StrokeJoin.round
-                  ..color = outline,
-                shadows: const [],
-              ),
+    final letters = Stack(
+      alignment: Alignment.center,
+      children: [
+        if (outline != null)
+          text(
+            style.copyWith(
+              foreground: Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = layout.outlineWidth * 2
+                ..strokeJoin = StrokeJoin.round
+                ..color = outline,
+              shadows: const [],
             ),
-          text(style.copyWith(color: layout.ink)),
-        ],
+          ),
+        text(style.copyWith(color: layout.ink)),
+        if (bold > 0)
+          text(
+            style.copyWith(
+              foreground: Paint()
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = bold
+                ..strokeJoin = StrokeJoin.round
+                ..color = layout.ink,
+              shadows: const [],
+            ),
+          ),
+      ],
+    );
+    if (layout.squeeze >= 1) return Center(child: letters);
+    // Laid out as wide as the box before narrowing, so it wraps where the
+    // layout measured it would.
+    return LayoutBuilder(
+      builder: (context, constraints) => OverflowBox(
+        minWidth: 0,
+        maxWidth: constraints.maxWidth / layout.squeeze,
+        child: Transform.scale(
+          scaleX: layout.squeeze,
+          scaleY: 1,
+          child: Center(child: letters),
+        ),
       ),
     );
   }

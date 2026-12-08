@@ -48,6 +48,7 @@ class TextBubble {
     this.fill,
     this.letters = const [],
     this.letterSize,
+    this.letterWidth,
     this.caps = false,
   });
 
@@ -62,6 +63,11 @@ class TextBubble {
   /// One letter's height as a share of the page's height, or null.
   final double? letterSize;
 
+  /// The original's letters' width, space between them included, as a share
+  /// of the page's width: how narrow its font is. Set on translation; null
+  /// for columns, Japanese, Chinese and Korean, or with no word boxes.
+  final double? letterWidth;
+
   /// The original was written in capitals, so its translation is too.
   final bool caps;
 
@@ -72,21 +78,38 @@ class TextBubble {
   /// The bubble's background colour (ARGB), to paint over the original text.
   final int? fill;
 
-  TextBubble copyWith({String? text, Rect? area, int? fill, bool? caps}) =>
-      TextBubble(
-        text: text ?? this.text,
-        rect: rect,
-        vertical: vertical,
-        area: area ?? this.area,
-        fill: fill ?? this.fill,
-        letters: letters,
-        letterSize: letterSize,
-        caps: caps ?? this.caps,
-      );
+  TextBubble copyWith({
+    String? text,
+    Rect? area,
+    int? fill,
+    bool? caps,
+    double? letterWidth,
+  }) => TextBubble(
+    text: text ?? this.text,
+    rect: rect,
+    vertical: vertical,
+    area: area ?? this.area,
+    fill: fill ?? this.fill,
+    letters: letters,
+    letterSize: letterSize,
+    letterWidth: letterWidth ?? this.letterWidth,
+    caps: caps ?? this.caps,
+  );
 
   /// This bubble holding [translation] of its text.
-  TextBubble translated(String translation) =>
-      copyWith(text: translation, caps: writtenInCapitals(text));
+  TextBubble translated(String translation) => copyWith(
+    text: translation,
+    caps: writtenInCapitals(text),
+    letterWidth: _letterWidth(),
+  );
+
+  /// The words' boxes shared out over the letters they hold.
+  double? _letterWidth() {
+    if (vertical || letters.isEmpty || isCjk(text)) return null;
+    final count = text.replaceAll(RegExp(r'\s'), '').runes.length;
+    if (count < 2) return null;
+    return letters.fold(0.0, (sum, r) => sum + r.width) / count;
+  }
 
   Map<String, Object> toJson() => {
     't': text,
@@ -96,6 +119,7 @@ class TextBubble {
     'f': ?fill,
     if (letters.isNotEmpty) 'g': [for (final l in letters) _rectJson(l)],
     's': ?letterSize,
+    'l': ?letterWidth,
     if (caps) 'c': true,
   };
 
@@ -118,7 +142,7 @@ class TextBubble {
     if (text is! String || rect == null) return null;
     final fill = json['f'];
     final letters = json['g'];
-    final size = json['s'];
+    final size = json['s'], width = json['l'];
     return TextBubble(
       text: text,
       rect: rect,
@@ -130,6 +154,7 @@ class TextBubble {
           for (final l in letters) ?_rectFrom(l),
       ],
       letterSize: size is num ? size.toDouble() : null,
+      letterWidth: width is num ? width.toDouble() : null,
       caps: json['c'] == true,
     );
   }
