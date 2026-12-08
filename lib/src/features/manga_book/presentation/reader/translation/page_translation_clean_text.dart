@@ -107,23 +107,28 @@ List<(int, CleanTextLayout)> layoutCleanText(
       if (inside != null &&
           inside.width * inside.height >= textRect.width * textRect.height) {
         // The bubble's empty inside, as measured on the cleaned page, a
-        // little off its outline.
-        area = Rect.fromCenter(
+        // little off its outline: the room the translation may take. It
+        // stays where the original was and takes only as much as it needs,
+        // so in a large box or panel it does not wander off to the middle.
+        final room = Rect.fromCenter(
           center: inside.center,
           width: inside.width - letter * 0.2,
           height: inside.height - letter * 0.2,
-        );
+        ).expandToInclude(textRect);
+        area = _placeIn(text, start, textRect, room);
       } else {
-        // Around the text, kept off a curved edge.
-        area = switch (bubble.area) {
+        // The space the bubble's colour reaches, kept off a curved edge;
+        // the translation stays at the original's place inside it.
+        final reach = switch (bubble.area) {
           final a? => onImage(a).expandToInclude(textRect),
           null => textRect.inflate(letter * 0.3),
         };
-        area = Rect.fromCenter(
-          center: area.center,
-          width: area.width * 0.92,
-          height: area.height * 0.94,
-        );
+        final room = Rect.fromCenter(
+          center: reach.center,
+          width: reach.width * 0.92,
+          height: reach.height * 0.94,
+        ).expandToInclude(textRect);
+        area = _placeIn(text, start, textRect, room);
       }
     } else if (title) {
       final width = math.max(textRect.width, textRect.height * 0.8);
@@ -268,13 +273,57 @@ double _width(String text, double size) {
   return width;
 }
 
+/// The widest piece of [text] that may not be broken across lines, at size
+/// 1: a word, or in Japanese and Chinese (no spaces) one character.
+double _widestUnit(String text) {
+  final spaceless = isCjk(text) && !text.trim().contains(RegExp(r'\s'));
+  final units = spaceless ? text.characters : text.split(RegExp(r'\s+'));
+  var widest = 0.0;
+  for (final unit in units) {
+    if (unit.trim().isEmpty) continue;
+    widest = math.max(widest, _width(unit, 10) / 10);
+  }
+  return widest;
+}
+
+/// Where [text] goes in [room] (a bubble's or box's empty inside): around
+/// [own], the original's place, as wide as it needs at size [size] and
+/// moved only to stay in [room]; all of [room] when it needs that much.
+Rect _placeIn(String text, double size, Rect own, Rect room) {
+  double heightAt(double width) {
+    final painter = _painter(text, size)..layout(maxWidth: width);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  var width = math.min(
+    room.width,
+    math.max(own.width, _widestUnit(text) * size),
+  );
+  // Wider, a step at a time, until it is about as tall as the original.
+  // One line as the font sets it, a hair over so rounding never counts.
+  final tall = math.max(own.height * 1.25, heightAt(double.infinity) * 1.02);
+  var height = heightAt(width);
+  while (height > tall && width < room.width) {
+    width = math.min(room.width, width + (room.width - own.width) / 8 + 1);
+    height = heightAt(width);
+  }
+  height = math.min(room.height, math.max(height, own.height));
+  double keep(double start, double length, double low, double high) =>
+      start.clamp(low, math.max(low, high - length));
+  return Rect.fromLTWH(
+    keep(own.center.dx - width / 2, width, room.left, room.right),
+    keep(own.center.dy - height / 2, height, room.top, room.bottom),
+    width,
+    height,
+  );
+}
+
 /// The largest size up to [start] at which [text] fits [box] with no word
 /// broken across lines.
 double _fit(String text, Size box, double start) {
-  var widest = 0.0;
-  for (final word in text.split(RegExp(r'\s+'))) {
-    if (word.isNotEmpty) widest = math.max(widest, _width(word, 10) / 10);
-  }
+  final widest = _widestUnit(text);
   var high = start;
   if (widest > 0) high = math.min(high, box.width / widest);
   high = math.max(_smallest, high);

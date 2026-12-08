@@ -94,6 +94,98 @@ void main() {
     );
     expect(bubbles, hasLength(1));
     expect(bubbles.single.text, 'WHAT ARE YOU DOING HERE?');
+    // Measured letters say the same: still one bubble.
+    final measured = fitBubblesToPage(
+      [
+        TextBubble(
+          text: 'WHAT ARE YOU',
+          rect: page.norm(const Rect.fromLTRB(150, 120, 250, 134)),
+          vertical: false,
+          letterSize: 14 / 400,
+        ),
+        TextBubble(
+          text: 'DOING HERE?',
+          rect: page.norm(const Rect.fromLTRB(160, 150, 240, 164)),
+          vertical: false,
+          letterSize: 14 / 400,
+        ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(measured, hasLength(1));
+  });
+
+  test('rows of a list in one box each keep their own place', () {
+    // A dark credits panel: a header across from a name, then rows of a
+    // role over a name, a wide gap between rows.
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 40, 40, 40);
+    final rows = <Rect>[
+      const Rect.fromLTRB(40, 40, 120, 54), // Credits
+      const Rect.fromLTRB(260, 40, 360, 54), // SHINIGAMI
+      const Rect.fromLTRB(60, 100, 160, 114), // Translator
+      const Rect.fromLTRB(60, 118, 150, 132), // Shinigami
+      const Rect.fromLTRB(60, 170, 170, 184), // Proofreader
+      const Rect.fromLTRB(60, 188, 150, 202), // Shinigami
+    ];
+    for (final row in rows) {
+      page.fill(row, 230, 230, 230);
+    }
+    const texts = [
+      'Credits',
+      'SHINIGAMI',
+      'Translator',
+      'Shinigami',
+      'Proofreader',
+      'Shinigami',
+    ];
+    final bubbles = fitBubblesToPage(
+      [
+        for (var i = 0; i < rows.length; i++)
+          TextBubble(
+            text: texts[i],
+            rect: page.norm(rows[i]),
+            vertical: false,
+            letterSize: 14 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      'Credits',
+      'SHINIGAMI',
+      'Translator Shinigami',
+      'Proofreader Shinigami',
+    ]);
+    // A title over its small byline stays apart too.
+    final title = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 40, 40, 40)
+      ..fill(const Rect.fromLTRB(40, 40, 200, 80), 230, 230, 230)
+      ..fill(const Rect.fromLTRB(40, 86, 180, 100), 230, 230, 230);
+    final card = fitBubblesToPage(
+      [
+        TextBubble(
+          text: 'Eleceed',
+          rect: title.norm(const Rect.fromLTRB(40, 40, 200, 80)),
+          vertical: false,
+          letterSize: 40 / 400,
+        ),
+        TextBubble(
+          text: 'By Son Jeho',
+          rect: title.norm(const Rect.fromLTRB(40, 86, 180, 100)),
+          vertical: false,
+          letterSize: 14 / 400,
+        ),
+      ],
+      title.rgba,
+      title.width,
+      title.height,
+    );
+    expect(card, hasLength(2));
   });
 
   test('a dark caption box keeps its colour and gets light text', () {

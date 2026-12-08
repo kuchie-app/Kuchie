@@ -39,7 +39,7 @@ List<TextBubble> fitBubblesToPage(
   final fitted = [
     for (final bubble in bubbles) _fit(bubble, page, letters) ?? bubble,
   ];
-  return _mergeSameArea(fitted);
+  return _mergeSameArea(fitted, width / height);
 }
 
 TextBubble? _fit(TextBubble bubble, _Pixels page, List<Rect> letters) {
@@ -122,8 +122,10 @@ TextBubble? _fit(TextBubble bubble, _Pixels page, List<Rect> letters) {
 }
 
 /// Joins bubbles that grew into the same space: one speech bubble whose
-/// lines were read apart.
-List<TextBubble> _mergeSameArea(List<TextBubble> bubbles) {
+/// lines were read apart. Separate items in one box (rows of a credits
+/// list, a title over its byline) stay apart. [aspect] is the page's
+/// width / height.
+List<TextBubble> _mergeSameArea(List<TextBubble> bubbles, double aspect) {
   final result = <TextBubble>[];
   for (final bubble in bubbles) {
     final area = bubble.area;
@@ -131,7 +133,9 @@ List<TextBubble> _mergeSameArea(List<TextBubble> bubbles) {
         ? -1
         : result.indexWhere((other) {
             final otherArea = other.area;
-            if (otherArea == null || other.vertical != bubble.vertical) {
+            if (otherArea == null ||
+                other.vertical != bubble.vertical ||
+                _separateItems(other, bubble, aspect)) {
               return false;
             }
             final overlap = area.intersect(otherArea);
@@ -161,6 +165,22 @@ List<TextBubble> _mergeSameArea(List<TextBubble> bubbles) {
     );
   }
   return result;
+}
+
+/// Whether [a] and [b] are separate items, not lines of one text: letters
+/// of quite another size, more than a line and a half between them, or
+/// far apart side by side. Measured in the page's height.
+bool _separateItems(TextBubble a, TextBubble b, double aspect) {
+  final sa = a.letterSize, sb = b.letterSize;
+  if (sa == null || sb == null || sa <= 0 || sb <= 0) return false;
+  final big = math.max(sa, sb);
+  if (big > math.min(sa, sb) * 1.8) return true;
+  final ra = a.rect, rb = b.rect;
+  final gapX =
+      (math.max(ra.left, rb.left) - math.min(ra.right, rb.right)) * aspect;
+  final gapY = math.max(ra.top, rb.top) - math.min(ra.bottom, rb.bottom);
+  final (across, along) = a.vertical ? (gapY, gapX) : (gapX, gapY);
+  return along > big * 1.5 || across > big * 2;
 }
 
 bool _readsFirst(TextBubble a, TextBubble b) => a.vertical

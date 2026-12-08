@@ -13,7 +13,7 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
   - Original ink colour, with an outline over art.
   - One dialogue size per page; roomy bubbles are capped at about 1.3× the page's usual size.
 - Results are cached in `Caches/page_clean_v2/`. Licences are in NOTICE.md and the LicenseRegistry.
-- Tests: `test/.../translation/page_clean_test.dart` plus the translation and settings tests (112 pass).
+- Tests: `test/.../translation/page_clean_test.dart` plus the translation and settings tests (all in the translation folder pass).
 - Simulator QA used the "Kuchie QA Translation" iOS 26.5 device with the QA stand-in translation.
 - A cleaned page remembers the bubbles it was cleaned for (`basis` in clean.json, `CleanedPage.fits`).
   - After a language switch, a page cleaned for other bubbles is never used. Before this, Indonesian bubbles were lettered with the English page's styles.
@@ -21,11 +21,18 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
 - Live test (2026-12-08) with a real Google Cloud key on Shinigami (Eleceed, Demonic Emperor) and Doujindesu, for English and Indonesian:
   - Before/after pairs were made in `build/qa-screens/` (not committed).
   - Switching English ↔ Indonesian shows plain boxes until the new clean is ready, never the wrong lettering.
+- Lettering stays at the original's place (`_placeIn` in page_translation_clean_text.dart):
+  - It starts at the original's box and grows only as far as the translation needs, staying inside the bubble or box (its measured inside, or how far its colour reaches).
+  - Japanese and Chinese may break between any two characters; other languages break between words.
+- Lists keep their rows (credits, a title over its byline):
+  - `_mergeSameArea` (page_translation_bubbles.dart) no longer joins bubbles that are separate items. Separate means letters of quite another size, more than 1.5 lines between them, or far apart side by side.
+  - `_listItems` (google_cloud_translate.dart) splits a Vision paragraph that holds a whole list.
+  - Checked live on the Eleceed credits page in Indonesian. Pairs are in `build/qa-screens/credits-layout-id.png` and `banner-layout-en.png`.
 
 ## Not done
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
 - Not yet tested with a real AI Translate key (Google Cloud was tested).
-- List-like credit pages lose their layout. Google merges the rows into one bubble, the rows are erased one by one, and the translation is lettered as one block (seen on the Shinigami credits page, target Indonesian).
+- A credit row's role and name are translated as one text ("Quality Shinigami" became "Shinigami Berkualitas"). Translating each line on its own would fix it.
 - Faint traces of the old letters are sometimes left at the edges of erased text.
 - A title over art can come out with a dark outline and light ink (Doujindesu cover). Check the rim/ink choice.
 - Cleaning a page drawn over art takes about 10 s on the simulator. The pages are cleaned one at a time, so the page on screen can wait behind the others.

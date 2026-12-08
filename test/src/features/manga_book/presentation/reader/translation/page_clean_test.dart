@@ -200,6 +200,79 @@ void main() {
       expect(BubbleStyle.fromJson(inside.toJson())!.inside, inside.inside);
     });
 
+    test('in a large box the translation stays where the original was', () {
+      // A name in the top left of a big panel.
+      const bubble = TextBubble(
+        text: 'Penerjemah',
+        rect: Rect.fromLTWH(0.1, 0.1, 0.2, 0.02),
+        vertical: false,
+        letterSize: 0.015,
+      );
+      const panel = Rect.fromLTWH(0.05, 0.05, 0.9, 0.5);
+      const style = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFF303030,
+        erased: true,
+        inside: panel,
+      );
+      final layout = layoutCleanText([bubble], [style], image).single.$2;
+      final original = const Rect.fromLTWH(40, 60, 80, 12);
+      // Not moved to the panel's middle (180, 180).
+      expect((layout.rect.center.dy - original.center.dy).abs(), lessThan(12));
+      // One word: as wide as it needs, not the panel's width.
+      expect((layout.rect.center.dx - original.center.dx).abs(), lessThan(40));
+      expect(layout.rect.width, lessThan(panel.width * 400 / 2));
+      expect(layout.rect.height, lessThan(panel.height * 600 / 3));
+      expect(layout.rect.overlaps(original), isTrue);
+      // Measured only by how far its colour reaches: the same.
+      final reached = layoutCleanText(
+        [bubble.copyWith(area: panel)],
+        [flat],
+        image,
+      ).single.$2;
+      expect((reached.rect.center.dy - original.center.dy).abs(), lessThan(12));
+      expect((reached.rect.center.dx - original.center.dx).abs(), lessThan(40));
+      expect(reached.rect.overlaps(original), isTrue);
+    });
+
+    test('a longer translation grows inside its box, never out of it', () {
+      // At the box's right edge; the translation is three times as long.
+      const bubble = TextBubble(
+        text: 'Pemeriksa ejaan dan tata bahasa',
+        rect: Rect.fromLTWH(0.6, 0.3, 0.15, 0.02),
+        vertical: false,
+        letterSize: 0.015,
+      );
+      const box = Rect.fromLTWH(0.4, 0.25, 0.37, 0.15);
+      const style = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: box,
+      );
+      final layout = layoutCleanText([bubble], [style], image).single.$2;
+      final room = Rect.fromLTWH(160, 150, 148, 90).inflate(1);
+      expect(room.contains(layout.rect.topLeft), isTrue);
+      expect(room.contains(layout.rect.bottomRight), isTrue);
+    });
+
+    test('Japanese and Chinese may break between any two letters', () {
+      // No spaces: the sentence is not one unbreakable word.
+      const bubble = TextBubble(
+        text: 'これはとても長い日本語の文章です',
+        rect: Rect.fromLTWH(0.4, 0.3, 0.15, 0.2),
+        vertical: false,
+        area: Rect.fromLTWH(0.38, 0.28, 0.19, 0.24),
+        letterSize: 0.03,
+      );
+      final layout = layoutCleanText([bubble], [flat], image).single.$2;
+      expect(layout.fontSize, greaterThan(12));
+    });
+
     test('text over art gets an outline in its rim colour', () {
       const bubble = TextBubble(
         text: 'BOOM',

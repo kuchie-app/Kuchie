@@ -549,21 +549,44 @@ List<TextBlock> visionParagraphs(
         // One letter's size, as a share of the page's height: its height,
         // or for a column of CJK text its width.
         final vertical = symbols.length >= 2 && box.height > box.width * 1.8;
-        final sizes = [
-          for (final symbol in symbols)
-            vertical
-                ? symbol.width / pageWidth * page.scaledWidth
-                : symbol.height * scaleY,
-        ]..sort();
+        double? letterSize(Iterable<ui.Rect> symbols) {
+          final sizes = [
+            for (final symbol in symbols)
+              vertical
+                  ? symbol.width / pageWidth * page.scaledWidth
+                  : symbol.height * scaleY,
+          ]..sort();
+          return sizes.isEmpty
+              ? null
+              : sizes[sizes.length ~/ 2] / page.scaledHeight;
+        }
+
+        // A list (credits, a menu) read as one paragraph: each item keeps
+        // its own place, or all of it is lettered as one block.
+        final items = vertical ? null : _listItems(paragraph);
+        if (items != null) {
+          for (final item in items) {
+            blocks.add(
+              TextBlock(
+                item.text,
+                normalized(item.box),
+                letters: [for (final w in item.words) normalized(w)],
+                symbols: [
+                  for (final (c, r) in item.symbols) (c, normalized(r)),
+                ],
+                letterSize: letterSize(item.symbols.map((s) => s.$2)),
+              ),
+            );
+          }
+          continue;
+        }
         blocks.add(
           TextBlock(
             text,
             normalized(box),
             letters: words,
             symbols: characters,
-            letterSize: sizes.isEmpty
-                ? null
-                : sizes[sizes.length ~/ 2] / page.scaledHeight,
+            letterSize: letterSize(symbols),
           ),
         );
       }
@@ -592,6 +615,138 @@ String _paragraphText(Map<Object?, Object?> paragraph) {
     }
   }
   return out.toString();
+}
+
+/// Part of a paragraph: its text, box, words' boxes and characters, in the
+/// image's pixels.
+class _Piece {
+  _Piece(this.line);
+
+  final int line;
+  final text = StringBuffer();
+  final words = <ui.Rect>[];
+  final symbols = <(String, ui.Rect)>[];
+
+  ui.Rect get box => words.reduce((a, b) => a.expandToInclude(b));
+
+  /// A letter's height: the middle one.
+  double get size {
+    final heights = [for (final (_, r) in symbols) r.height]..sort();
+    if (heights.isEmpty) return box.height * 0.7;
+    return heights[heights.length ~/ 2];
+  }
+}
+
+/// The items of a [paragraph] laid out as a list or table, each to be
+/// translated and lettered in its own place; null for one text (most
+/// paragraphs). Items are parts of lines far apart from the rest of the line
+/// (a name across from its title) and runs of lines with a gap of more than
+/// a letter, or letters of quite another size, between them.
+List<
+  ({
+    String text,
+    ui.Rect box,
+    List<ui.Rect> words,
+    List<(String, ui.Rect)> symbols,
+  })
+>?
+_listItems(Map<Object?, Object?> paragraph) {
+  // Lines, as Vision broke them; each word with its box.
+  final lines = <List<(_Piece, String)>>[[]];
+  for (final word in (paragraph['words'] as List?) ?? const []) {
+    if (word is! Map) continue;
+    final box = _box(word['boundingBox']);
+    if (box == null) return null;
+    final piece = _Piece(lines.length - 1)..words.add(box);
+    var after = '';
+    for (final symbol in (word['symbols'] as List?) ?? const []) {
+      if (symbol is! Map) continue;
+      final char = symbol['text'];
+      if (char is! String) continue;
+      piece.text.write(char);
+      if (_box(symbol['boundingBox']) case final r?) {
+        piece.symbols.add((char, r));
+      }
+      final property = symbol['property'];
+      final detected = property is Map ? property['detectedBreak'] : null;
+      after = switch (detected is Map ? detected['type'] : null) {
+        'SPACE' || 'SURE_SPACE' => ' ',
+        'EOL_SURE_SPACE' || 'LINE_BREAK' || 'HYPHEN' => '\n',
+        _ => '',
+      };
+    }
+    if (piece.text.isEmpty) continue;
+    lines.last.add((piece, after));
+    if (after == '\n') lines.add([]);
+  }
+  // Each line cut where its words are far apart.
+  final pieces = <_Piece>[];
+  for (var l = 0; l < lines.length; l++) {
+    final line = lines[l];
+    if (line.isEmpty) continue;
+    final heights = [for (final (w, _) in line) w.size]..sort();
+    final letter = heights[heights.length ~/ 2];
+    _Piece? current;
+    ui.Rect? last;
+    // What Vision put after the last word: a space, or nothing.
+    var space = '';
+    for (final (word, after) in line) {
+      final box = word.words.single;
+      if (current == null ||
+          last == null ||
+          box.left - last.right > letter * 2) {
+        current = _Piece(l);
+        pieces.add(current);
+      } else {
+        current.text.write(space);
+      }
+      current.text.write(word.text.toString());
+      current.words.add(box);
+      current.symbols.addAll(word.symbols);
+      last = box;
+      space = after == '' ? '' : ' ';
+    }
+  }
+  if (pieces.length < 2) return null;
+  // Pieces stacked close, at about one size, are one item.
+  final parent = List<int>.generate(pieces.length, (i) => i);
+  int find(int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  }
+
+  for (var i = 0; i < pieces.length; i++) {
+    for (var j = i + 1; j < pieces.length; j++) {
+      final a = pieces[i], b = pieces[j];
+      if (a.line == b.line) continue;
+      final ra = a.box, rb = b.box;
+      final small = math.min(a.size, b.size);
+      final overlap = math.min(ra.right, rb.right) - math.max(ra.left, rb.left);
+      final gap = math.max(ra.top, rb.top) - math.min(ra.bottom, rb.bottom);
+      if (overlap > 0.15 * math.min(ra.width, rb.width) &&
+          gap < small &&
+          math.max(a.size, b.size) < small * 1.8) {
+        parent[find(i)] = find(j);
+      }
+    }
+  }
+  final groups = <int, List<_Piece>>{};
+  for (var i = 0; i < pieces.length; i++) {
+    (groups[find(i)] ??= []).add(pieces[i]);
+  }
+  if (groups.length < 2) return null;
+  return [
+    for (final group in groups.values)
+      (
+        text: group.map((p) => p.text.toString().trim()).join('\n'),
+        box: group.map((p) => p.box).reduce((a, b) => a.expandToInclude(b)),
+        words: [for (final p in group) ...p.words],
+        symbols: [for (final p in group) ...p.symbols],
+      ),
+  ];
 }
 
 ui.Rect? _box(Object? box) {
