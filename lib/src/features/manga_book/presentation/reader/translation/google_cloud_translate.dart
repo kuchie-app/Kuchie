@@ -249,7 +249,7 @@ class GoogleCloudTranslator {
     required GoogleCloudConfig config,
     String? languageHint,
   }) async {
-    final blocks = <TextBlock>[];
+    final blocks = <TextBlock>[], spare = <TextBlock>[];
     String? language;
     for (var start = 0; start < page.tiles.length; start += _imagesPerRequest) {
       final tiles = page.tiles.sublist(
@@ -295,9 +295,10 @@ class GoogleCloudTranslator {
           );
         }
         language ??= _language(answer);
-        blocks.addAll(visionParagraphs(answer, page, tiles[i]));
+        blocks.addAll(visionParagraphs(answer, page, tiles[i], spare: spare));
       }
     }
+    addSpareParagraphs(blocks, spare);
     return GoogleCloudReading(
       blocks: rebuildCjkColumns(
         blocks,
@@ -496,12 +497,14 @@ class GoogleCloudServiceException implements Exception {
 
 /// Cloud Vision's paragraphs on [tile], as blocks normalized to the whole
 /// page; those whose centre lies in the slice's overlap are left to the
-/// slice next to it.
+/// slice next to it. Whole ones there go to [spare]: the next slice may
+/// group the same lines otherwise and leave a line on this side.
 List<TextBlock> visionParagraphs(
   Map<Object?, Object?> answer,
   GoogleCloudTiles page,
-  GoogleCloudTile tile,
-) {
+  GoogleCloudTile tile, {
+  List<TextBlock>? spare,
+}) {
   final full = answer['fullTextAnnotation'];
   final pages = full is Map ? full['pages'] : null;
   if (pages is! List) return const [];
@@ -521,7 +524,18 @@ List<TextBlock> visionParagraphs(
         // Into the scaled page's pixels.
         final scaleY = tile.height / pageHeight;
         final centre = tile.top + (box.top + box.bottom) / 2 * scaleY;
-        if (centre < tile.coreTop || centre >= tile.coreBottom) continue;
+        final List<TextBlock> out;
+        if (centre >= tile.coreTop && centre < tile.coreBottom) {
+          out = blocks;
+        } else {
+          // Not cut by the slice's edge, where the page runs on.
+          final cutTop = tile.top > 0 && box.top <= 2;
+          final cutBottom =
+              tile.top + tile.height < page.scaledHeight &&
+              box.bottom >= pageHeight - 2;
+          if (spare == null || cutTop || cutBottom) continue;
+          out = spare;
+        }
         ui.Rect normalized(ui.Rect r) => ui.Rect.fromLTRB(
           (r.left / pageWidth).clamp(0, 1),
           ((tile.top + r.top * scaleY) / page.scaledHeight).clamp(0, 1),
@@ -566,7 +580,7 @@ List<TextBlock> visionParagraphs(
         final items = vertical ? null : _listItems(paragraph);
         if (items != null) {
           for (final item in items) {
-            blocks.add(
+            out.add(
               TextBlock(
                 item.text,
                 normalized(item.box),
@@ -580,7 +594,7 @@ List<TextBlock> visionParagraphs(
           }
           continue;
         }
-        blocks.add(
+        out.add(
           TextBlock(
             text,
             normalized(box),
@@ -593,6 +607,27 @@ List<TextBlock> visionParagraphs(
     }
   }
   return blocks;
+}
+
+/// Adds to [blocks] the [spare] paragraphs of slice overlaps that no block
+/// covers yet, in place by their top: a line one slice grouped with the
+/// next and the other slice read on its own is kept, a repeat is not.
+void addSpareParagraphs(List<TextBlock> blocks, List<TextBlock> spare) {
+  for (final extra in spare) {
+    final r = extra.rect;
+    final covered = blocks.any((b) {
+      final common = b.rect.intersect(r);
+      if (common.width <= 0 || common.height <= 0) return false;
+      final smaller = math.min(
+        b.rect.width * b.rect.height,
+        r.width * r.height,
+      );
+      return common.width * common.height > smaller * 0.2;
+    });
+    if (covered) continue;
+    final at = blocks.indexWhere((b) => b.rect.top > r.top);
+    blocks.insert(at < 0 ? blocks.length : at, extra);
+  }
 }
 
 /// The paragraph's letters, with Vision's spaces and line breaks.

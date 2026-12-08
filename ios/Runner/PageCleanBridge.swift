@@ -468,11 +468,17 @@ final class PageCleaner {
       return Colour.distance(Colour.lab(r, g, b), paper) < 14
     }
     var stack = [Int]()
-    for y in (rect.y0 - area.y0)..<(rect.y1 - area.y0) {
-      for x in (rect.x0 - area.x0)..<(rect.x1 - area.x0) {
-        let i = y * w + x
-        state[i] = paperAt(i) ? 1 : 2
-        if state[i] == 1 { stack.append(i) }
+    // Flooded from the words, not the text's whole box: a box around
+    // lens-shaped text reaches past the outline into a bubble beside it.
+    let seeds = work.input.letters.isEmpty ? [rect] : work.input.letters
+    for seed in seeds {
+      for y in stride(from: max(seed.y0, area.y0), to: min(seed.y1, area.y1), by: 1) {
+        for x in stride(from: max(seed.x0, area.x0), to: min(seed.x1, area.x1), by: 1) {
+          let i = (y - area.y0) * w + (x - area.x0)
+          if state[i] != 0 { continue }
+          state[i] = paperAt(i) ? 1 : 2
+          if state[i] == 1 { stack.append(i) }
+        }
       }
     }
     var filled = 0, sx = 0, sy = 0
@@ -510,23 +516,43 @@ final class PageCleaner {
     }
     // Grown from the paper's centre in the bubble's proportions; a few
     // stray dots (a missed accent, noise) do not stop it.
-    let cx = Double(sx) / Double(filled), cy = Double(sy) / Double(filled)
-    let hx = Double(bx1 - bx0) / 2, hy = Double(by1 - by0) / 2
-    func box(_ s: Double) -> (Int, Int, Int, Int) {
-      (max(0, Int(cx - hx * s)), max(0, Int(cy - hy * s)), min(w, Int(cx + hx * s) + 1), min(h, Int(cy + hy * s) + 1))
+    func grow(_ cx: Double, _ cy: Double, _ hx: Double, _ hy: Double, from: Double, to: Double)
+      -> (Int, Int, Int, Int)?
+    {
+      func box(_ s: Double) -> (Int, Int, Int, Int) {
+        (max(0, Int(cx - hx * s)), max(0, Int(cy - hy * s)), min(w, Int(cx + hx * s) + 1), min(h, Int(cy + hy * s) + 1))
+      }
+      func fits(_ s: Double) -> Bool {
+        let (x0, y0, x1, y1) = box(s)
+        let size = (x1 - x0) * (y1 - y0)
+        guard size > 0, Double(holesIn(x0, y0, x1, y1)) <= Double(size) * 0.02 else { return false }
+        // Its corners on the paper too: in a round bubble the box stays
+        // inside the curve, so lettering in it never touches the outline.
+        let c = max(1, min(x1 - x0, y1 - y0) / 16)
+        return [(x0, y0), (x1 - c, y0), (x0, y1 - c), (x1 - c, y1 - c)].allSatisfy { x, y in
+          holesIn(x, y, x + c, y + c) * 2 <= c * c
+        }
+      }
+      var low = from, high = to
+      guard fits(low) else { return nil }
+      for _ in 0..<10 {
+        let mid = (low + high) / 2
+        if fits(mid) { low = mid } else { high = mid }
+      }
+      return box(low)
     }
-    func fits(_ s: Double) -> Bool {
-      let (x0, y0, x1, y1) = box(s)
-      let size = (x1 - x0) * (y1 - y0)
-      return size > 0 && Double(holesIn(x0, y0, x1, y1)) <= Double(size) * 0.02
+    let tx = Double(rect.x0 + rect.x1) / 2 - Double(area.x0)
+    let ty = Double(rect.y0 + rect.y1) / 2 - Double(area.y0)
+    var found = grow(
+      Double(sx) / Double(filled), Double(sy) / Double(filled),
+      Double(bx1 - bx0) / 2, Double(by1 - by0) / 2, from: 0.2, to: 1.0)
+    // Bubbles joined into one shape share their paper: grown from the
+    // middle of all of it, the box lands in another lobe. Then it grows
+    // from this text's own middle, in its proportions, up to its outline.
+    if found.map({ !(Double($0.0) <= tx && tx <= Double($0.2) && Double($0.1) <= ty && ty <= Double($0.3)) }) ?? true {
+      found = grow(tx, ty, Double(rect.w) / 2, Double(rect.h) / 2, from: 0.5, to: 4.0) ?? found
     }
-    var low = 0.2, high = 1.0
-    guard fits(low) else { return nil }
-    for _ in 0..<10 {
-      let mid = (low + high) / 2
-      if fits(mid) { low = mid } else { high = mid }
-    }
-    let (x0, y0, x1, y1) = box(low)
+    guard let (x0, y0, x1, y1) = found else { return nil }
     return Box(x0: area.x0 + x0, y0: area.y0 + y0, x1: area.x0 + x1, y1: area.y0 + y1)
   }
 

@@ -32,6 +32,10 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
   - Until the clean is ready, the original page shows with the small spinner badge.
   - Plain boxes appear only if cleaning fails.
   - The test is 'clean translation waits for the cleaned page, no boxes' in page_translation_service_test.dart. Checked live on Eleceed page 5.
+- Lettering stays inside round and joined bubbles (Eleceed 426 page 6, `build/qa-screens/page6-fit-en.png`):
+  - PageCleanBridge.swift `insideOf`: floods from the words, not the text's whole box. Where bubbles join into one shape, it grows from the text's own middle. The box's corners must be paper, so it stays inside the curve.
+  - page_translation_clean_text.dart: an inside away from the text is not used. The room is no longer stretched to the original's box, so a long translation is lettered smaller instead of past the outline.
+- No line lost on a slice seam (long strips): `visionParagraphs` keeps whole paragraphs from the overlap as spares, and `addSpareParagraphs` adds those no block covers. Before, "KONDISINYA" was dropped when the two slices grouped "KONDISINYA PARAH." differently.
 
 ## Not done
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.

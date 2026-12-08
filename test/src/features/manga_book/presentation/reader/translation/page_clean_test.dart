@@ -196,6 +196,18 @@ void main() {
       );
       final kept = layoutCleanText([bubble], [broken], image).single.$2;
       expect(kept.rect, narrow.rect);
+      // So is the next bubble's inside, away from the text (bubbles that
+      // touch): the translation never grows into it.
+      const beside = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTWH(0.35, 0.0, 0.25, 0.25),
+      );
+      final own = layoutCleanText([bubble], [beside], image).single.$2;
+      expect(own.rect, narrow.rect);
       // And it survives the cache.
       expect(BubbleStyle.fromJson(inside.toJson())!.inside, inside.inside);
     });
@@ -256,6 +268,30 @@ void main() {
       );
       final layout = layoutCleanText([bubble], [style], image).single.$2;
       final room = Rect.fromLTWH(160, 150, 148, 90).inflate(1);
+      expect(room.contains(layout.rect.topLeft), isTrue);
+      expect(room.contains(layout.rect.bottomRight), isTrue);
+    });
+
+    test('in a round bubble the lettering stays off the curve', () {
+      // Lens-shaped text: its box is wider than the box that fits inside
+      // the oval, so its corners lie past the outline.
+      const bubble = TextBubble(
+        text: 'But his abilities and all of his life force are gone.',
+        rect: Rect.fromLTWH(0.15, 0.5, 0.6, 0.05),
+        vertical: false,
+        letterSize: 0.01,
+      );
+      const inside = Rect.fromLTWH(0.2, 0.49, 0.5, 0.07);
+      const style = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: inside,
+      );
+      final layout = layoutCleanText([bubble], [style], image).single.$2;
+      final room = const Rect.fromLTWH(80, 294, 200, 42).inflate(1);
       expect(room.contains(layout.rect.topLeft), isTrue);
       expect(room.contains(layout.rect.bottomRight), isTrue);
     });

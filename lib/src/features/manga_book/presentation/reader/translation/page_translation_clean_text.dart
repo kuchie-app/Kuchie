@@ -103,19 +103,30 @@ List<(int, CleanTextLayout)> layoutCleanText(
         final r? => onImage(r),
         null => null,
       };
-      // An inside with less room than the text had was measured wrong.
+      // An inside with less room than the text had, or away from the text
+      // (the next bubble's, where two bubbles touch), was measured wrong.
       if (inside != null &&
+          inside.contains(textRect.center) &&
           inside.width * inside.height >= textRect.width * textRect.height) {
         // The bubble's empty inside, as measured on the cleaned page, a
         // little off its outline: the room the translation may take. It
         // stays where the original was and takes only as much as it needs,
         // so in a large box or panel it does not wander off to the middle.
+        // Not stretched to the original's box: around lens-shaped text in a
+        // round bubble its corners lie past the outline. A translation
+        // with less room is lettered smaller instead.
         final room = Rect.fromCenter(
           center: inside.center,
           width: inside.width - letter * 0.2,
           height: inside.height - letter * 0.2,
-        ).expandToInclude(textRect);
-        area = _placeIn(text, start, textRect, room);
+        );
+        final own = textRect.intersect(room);
+        area = _placeIn(
+          text,
+          start,
+          own.width > 0 && own.height > 0 ? own : room,
+          room,
+        );
       } else {
         // The space the bubble's colour reaches, kept off a curved edge;
         // the translation stays at the original's place inside it.

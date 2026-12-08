@@ -327,6 +327,101 @@ void main() {
     expect(read(135), isEmpty); // centre at 240
   });
 
+  test('a line two slices group differently is kept once', () {
+    // "KONDISINYA" over "PARAH." on the seam: the upper slice reads both as
+    // one paragraph whose centre is past its core; the lower one reads
+    // them apart, and "KONDISINYA" is short of its core.
+    const page = GoogleCloudTiles(
+      width: 100,
+      height: 300,
+      scaledWidth: 100,
+      scaledHeight: 300,
+      tiles: [],
+    );
+    final upper = GoogleCloudTile(
+      jpeg: Uint8List(0),
+      top: 0,
+      height: 200,
+      coreTop: 0,
+      coreBottom: 150,
+    );
+    final lower = GoogleCloudTile(
+      jpeg: Uint8List(0),
+      top: 100,
+      height: 200,
+      coreTop: 150,
+      coreBottom: 300,
+    );
+    List<Map<String, int>> box(int top, int bottom) => [
+      {'x': 10, 'y': top},
+      {'x': 60, 'y': bottom},
+    ];
+    final spare = <TextBlock>[];
+    final blocks = [
+      ...visionParagraphs(
+        _vision(100, 200, [
+          (box(140, 162), [_symbol('K'), _symbol('P')]),
+        ]),
+        page,
+        upper,
+        spare: spare,
+      ),
+      ...visionParagraphs(
+        _vision(100, 200, [
+          (box(40, 48), [_symbol('K')]),
+          (box(52, 62), [_symbol('P')]),
+        ]),
+        page,
+        lower,
+        spare: spare,
+      ),
+    ];
+    expect(blocks.map((b) => b.text), ['P']);
+    expect(spare.map((b) => b.text), ['KP', 'K']);
+    addSpareParagraphs(blocks, spare);
+    expect(blocks.map((b) => b.text), ['K', 'P']);
+  });
+
+  test('a paragraph cut by a slice\'s edge is no spare', () {
+    const page = GoogleCloudTiles(
+      width: 100,
+      height: 300,
+      scaledWidth: 100,
+      scaledHeight: 300,
+      tiles: [],
+    );
+    final tile = GoogleCloudTile(
+      jpeg: Uint8List(0),
+      top: 100,
+      height: 150,
+      coreTop: 125,
+      coreBottom: 225,
+    );
+    List<String> spareAt(int top, int bottom) {
+      final spare = <TextBlock>[];
+      visionParagraphs(
+        _vision(100, 150, [
+          (
+            [
+              {'x': 10, 'y': top},
+              {'x': 50, 'y': bottom},
+            ],
+            [_symbol('A')],
+          ),
+        ]),
+        page,
+        tile,
+        spare: spare,
+      );
+      return spare.map((b) => b.text).toList();
+    }
+
+    expect(spareAt(0, 10), isEmpty); // runs on above the slice
+    expect(spareAt(5, 15), ['A']);
+    expect(spareAt(140, 150), isEmpty); // runs on below
+    expect(spareAt(130, 140), ['A']);
+  });
+
   test('Cloud Vision gets the key in a header, never in the address', () async {
     late http.Request sent;
     final google = GoogleCloudTranslator(
