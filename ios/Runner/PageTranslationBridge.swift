@@ -62,6 +62,10 @@ final class PageTranslationBridge {
     /// Which slice of a long strip read it; Dart joins a bubble two slices
     /// read in part. Nil when the page was read whole.
     var slice: Int? = nil
+    /// The words' own boxes, in the same space as [rect]: clean translation
+    /// erases around these, not the paragraph's whole box, so art behind
+    /// the text stays. Empty when the reader gives none.
+    var letters: [CGRect] = []
   }
 
   private static func recognize(_ arguments: [String: Any]?, result: @escaping FlutterResult) {
@@ -122,6 +126,14 @@ final class PageTranslationBridge {
               "h": Double(block.rect.height) / Double(height),
             ]
             if let slice = block.slice { item["slice"] = slice }
+            if !block.letters.isEmpty {
+              item["g"] = block.letters.map { r -> [Double] in
+                [
+                  Double(r.minX) / Double(width), Double(r.minY) / Double(height),
+                  Double(r.width) / Double(width), Double(r.height) / Double(height),
+                ]
+              }
+            }
             return item
           },
           "paragraphs": paragraphsAvailable,
@@ -166,6 +178,9 @@ final class PageTranslationBridge {
       return try await recognizeTile(image).map { block in
         var block = block
         block.rect = denormalize(block.rect, width: width, height: height, top: 0)
+        block.letters = block.letters.map {
+          denormalize($0, width: width, height: height, top: 0)
+        }
         return block
       }
     }
@@ -182,6 +197,9 @@ final class PageTranslationBridge {
       let coreBottom = bottom == height ? height : bottom - overlap / 2
       for var block in try await recognizeTile(tile) {
         block.rect = denormalize(block.rect, width: width, height: bottom - top, top: top)
+        block.letters = block.letters.map {
+          denormalize($0, width: width, height: bottom - top, top: top)
+        }
         block.slice = slice
         let center = Int(block.rect.midY)
         if center >= coreTop && center < coreBottom { blocks.append(block) }
@@ -219,7 +237,13 @@ final class PageTranslationBridge {
         observation.document.paragraphs.compactMap { paragraph -> Block? in
           let text = paragraph.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
           guard !text.isEmpty else { return nil }
-          return Block(text: text, rect: paragraph.boundingRegion.boundingBox.cgRect)
+          // Words where the reader splits them, else lines: both on the
+          // device, read with the paragraph.
+          let pieces = paragraph.words ?? paragraph.lines
+          return Block(
+            text: text,
+            rect: paragraph.boundingRegion.boundingBox.cgRect,
+            letters: pieces.map { $0.boundingBox.cgRect })
         }
       }
     }

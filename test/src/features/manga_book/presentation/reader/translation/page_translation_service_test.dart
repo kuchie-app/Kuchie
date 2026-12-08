@@ -719,13 +719,24 @@ void main() {
         'height': 8000,
         'blocks': [
           block('WE ALWAYS THOUGHT', 0.10, 0.02, 0),
-          block('THAT IF THE TWO OF US', 0.30, 0.01, 0),
-          block(
-            'THAT IF THE TWO OF US CONTROLLED THE WHOLE GAME',
-            0.30,
-            0.03,
-            1,
-          ),
+          {
+            ...block('THAT IF THE TWO OF US', 0.30, 0.01, 0),
+            'g': [
+              [0.2, 0.30, 0.6, 0.01],
+            ],
+          },
+          {
+            ...block(
+              'THAT IF THE TWO OF US CONTROLLED THE WHOLE GAME',
+              0.30,
+              0.03,
+              1,
+            ),
+            'g': [
+              [0.2, 0.30, 0.6, 0.01],
+              [0.2, 0.31, 0.6, 0.02],
+            ],
+          },
           block('NOTHING COULD STOP US', 0.50, 0.02, 1),
         ],
       });
@@ -734,6 +745,82 @@ void main() {
         'THAT IF THE TWO OF US CONTROLLED THE WHOLE GAME',
         'NOTHING COULD STOP US',
       ]);
+      // The bubble's line both slices read is erased once.
+      expect(page.blocks[1].letters, hasLength(2));
+    });
+
+    test("the words' boxes reach the bubble clean translation erases", () {
+      final page = recognizedPageOf({
+        'paragraphs': true,
+        'width': 800,
+        'height': 1000,
+        'blocks': [
+          {
+            'text': 'KOMIK INI\nDITERJEMAHKAN',
+            'x': 0.1,
+            'y': 0.1,
+            'w': 0.6,
+            'h': 0.2,
+            'g': [
+              [0.1, 0.1, 0.25, 0.08],
+              [0.4, 0.1, 0.2, 0.08],
+              [0.1, 0.2, 0.6, 0.1],
+              'not a box',
+            ],
+          },
+        ],
+      });
+      const words = [
+        Rect.fromLTWH(0.1, 0.1, 0.25, 0.08),
+        Rect.fromLTWH(0.4, 0.1, 0.2, 0.08),
+        Rect.fromLTWH(0.1, 0.2, 0.6, 0.1),
+      ];
+      expect(page.blocks.single.letters, words);
+      // The middle word's height: what clean translation measures by.
+      expect(page.blocks.single.letterSize, closeTo(0.08, 1e-9));
+      final bubble = groupBubbles(
+        page.blocks,
+        aspect: 0.8,
+        paragraphs: true,
+      ).single;
+      expect(bubble.letters, words);
+    });
+
+    test('letter size from word boxes, across columns too', () {
+      expect(wordLetterSize(const [], aspect: 0.5), isNull);
+      // Rows: the words' height.
+      expect(
+        wordLetterSize(const [
+          Rect.fromLTWH(0, 0, 0.3, 0.02),
+          Rect.fromLTWH(0, 0, 0.1, 0.03),
+          Rect.fromLTWH(0, 0, 0.5, 0.02),
+        ], aspect: 0.5),
+        0.02,
+      );
+      // Columns on a page twice as tall as wide: a word 0.1 of the width
+      // is 0.05 of the height.
+      expect(
+        wordLetterSize(const [
+          Rect.fromLTWH(0, 0, 0.1, 0.3),
+          Rect.fromLTWH(0, 0, 0.1, 0.4),
+        ], aspect: 0.5),
+        closeTo(0.05, 1e-9),
+      );
+    });
+
+    test('a block without word boxes is erased by its own box', () {
+      final page = recognizedPageOf({
+        'paragraphs': true,
+        'blocks': [block('HELLO THERE', 0.1, 0.05)],
+      });
+      expect(page.blocks.single.letters, isEmpty);
+      expect(page.blocks.single.letterSize, isNull);
+      final bubble = groupBubbles(
+        page.blocks,
+        aspect: 0.8,
+        paragraphs: true,
+      ).single;
+      expect(bubble.letters, [page.blocks.single.rect]);
     });
 
     test('a page read whole, or without slices, keeps every block', () {

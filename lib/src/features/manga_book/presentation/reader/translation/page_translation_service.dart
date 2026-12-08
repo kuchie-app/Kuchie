@@ -64,9 +64,12 @@ class RecognizedPage {
 
 /// The page Apple's reader answered with. A long strip comes back in
 /// slices, each block tagged with its own; a bubble two slices read in part
-/// is joined into one.
+/// is joined into one. A block may carry its words' boxes ("g"), for clean
+/// translation to erase around.
 @visibleForTesting
 RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
+  final pageWidth = (map?['width'] as num? ?? 0).toDouble();
+  final pageHeight = (map?['height'] as num? ?? 0).toDouble();
   final slices = <List<TextBlock>>[];
   int? lastSlice;
   for (final item in (map?['blocks'] as List?) ?? const []) {
@@ -77,6 +80,16 @@ RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
       continue;
     }
     final slice = item['slice'] as int?;
+    final letters = <ui.Rect>[
+      for (final box in (item['g'] as List?) ?? const [])
+        if (box case [final num x, final num y, final num w, final num h])
+          ui.Rect.fromLTWH(
+            x.toDouble(),
+            y.toDouble(),
+            w.toDouble(),
+            h.toDouble(),
+          ),
+    ];
     if (slices.isEmpty || slice != lastSlice) slices.add([]);
     lastSlice = slice;
     slices.last.add(
@@ -88,6 +101,11 @@ RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
           w.toDouble(),
           h.toDouble(),
         ),
+        letters: letters,
+        letterSize: wordLetterSize(
+          letters,
+          aspect: pageWidth > 0 && pageHeight > 0 ? pageWidth / pageHeight : 1,
+        ),
       ),
     );
   }
@@ -97,11 +115,27 @@ RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
         : joinSliceSeams(slices),
     language: map?['language'] as String?,
     paragraphs: map?['paragraphs'] == true,
-    size: ui.Size(
-      (map?['width'] as num? ?? 0).toDouble(),
-      (map?['height'] as num? ?? 0).toDouble(),
-    ),
+    size: ui.Size(pageWidth, pageHeight),
   );
+}
+
+/// How tall one letter is (for columns, how wide) as a share of the page's
+/// height, from the boxes of a block's words, or null without any. Clean
+/// translation measures around the letters by it: guessed from the pixels
+/// instead, text over a dark banner reads as one tall run of ink.
+/// [aspect] is the page's width / height.
+@visibleForTesting
+double? wordLetterSize(List<ui.Rect> words, {required double aspect}) {
+  if (words.isEmpty) return null;
+  double median(Iterable<double> values) {
+    final sorted = values.toList()..sort();
+    return sorted[sorted.length ~/ 2];
+  }
+
+  // In real proportions: a box's width is in shares of the page's width.
+  final height = median(words.map((w) => w.height));
+  final width = median(words.map((w) => w.width * aspect));
+  return height > width * 1.5 ? width : height;
 }
 
 /// The native side (`ios/Runner/PageTranslationBridge.swift`).
