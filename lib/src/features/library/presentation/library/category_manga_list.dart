@@ -15,6 +15,7 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/download_presets_menu.dart';
@@ -98,8 +99,10 @@ class CategoryMangaList extends HookConsumerWidget {
     useEffect(() {
       // Effects run during build, when provider invalidation is forbidden.
       // Local mode reloads when the catalog changes instead.
+      // Waiting for the page swipe to settle keeps the regroup's grid
+      // rebuild out of the slide-in.
       if (!local && mangaList.isNotLoading) {
-        Future.microtask(() {
+        runAfterAnimations(() {
           if (context.mounted) refresh();
         });
       }

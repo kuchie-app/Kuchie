@@ -153,6 +153,19 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   var _pointerFocused = false;
   late final _focusNode = FocusNode(onKeyEvent: _onKeyEvent);
 
+  /// The card is the costly part (cover image, badges, title). A library
+  /// reload hands every tile a fresh but equal series, so the card is kept
+  /// while nothing it draws has changed and only changed tiles rebuild.
+  Widget? _card;
+  Object? _cardInputs;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Theme or media changes reach the card through this context.
+    _card = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -192,11 +205,41 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   @override
   Widget build(BuildContext context) {
     final freeform = widget.gridStyle.isFreeform;
-    final card = _card(
-      context,
-      outline: widget.outlineOnCovers,
-      freeform: freeform,
+    final inputs = (
+      widget.manga,
+      widget.coverImage,
+      widget.fallbackCoverImage,
+      widget.coverUrlOverride,
+      widget.coverVersionOverride,
+      widget.fallbackImageUrlOverride,
+      widget.fallbackCoverVersionOverride,
+      widget.titleOverride,
+      widget.badgeCountOverride,
+      widget.onContinueReading != null,
+      widget.showTitle,
+      widget.titleBelow,
+      widget.showBadges,
+      widget.showCountBadges,
+      widget.showDarkOverlay,
+      widget.selected,
+      widget.showSelectedCheck,
+      widget.gridStyle,
+      widget.outlineOnCovers,
+      widget.borderRadius,
+      widget.highlighted,
+      widget.dimmed,
+      _hovered,
+      _keyboardFocused,
     );
+    if (_card == null || inputs != _cardInputs) {
+      _cardInputs = inputs;
+      _card = _buildCard(
+        context,
+        outline: widget.outlineOnCovers,
+        freeform: freeform,
+      );
+    }
+    final card = _card!;
     return WebRouteLink(
       location: widget.linkLocation,
       builder: (context, openInNewTab) => InkResponse(
@@ -279,7 +322,10 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
     );
   }
 
-  Widget _card(
+  /// Always the latest callback, so a kept card never calls a stale one.
+  void _continueReading() => widget.onContinueReading?.call();
+
+  Widget _buildCard(
     BuildContext context, {
     required bool outline,
     required bool freeform,
@@ -350,9 +396,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
             Positioned(
               right: 6,
               bottom: 6,
-              child: ContinueReadingButton(
-                onPressed: widget.onContinueReading!,
-              ),
+              child: ContinueReadingButton(onPressed: _continueReading),
             ),
           if (widget.showBadges && widget.manga != null)
             Positioned(
@@ -395,7 +439,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
             ),
             trailing: widget.onContinueReading != null
                 ? ContinueReadingButton(
-                    onPressed: widget.onContinueReading!,
+                    onPressed: _continueReading,
                     size: 28,
                     iconSize: 16,
                   )
