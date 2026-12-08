@@ -150,15 +150,13 @@ class _TranslatedPage extends HookConsumerWidget {
     useEffect(() {
       return () => job.$1.cancelled = true;
     }, [job]);
-    final snapshot = useFuture(
-      job.$2,
-      initialData: service.cached(
-        imageUrl,
-        target,
-        source: source,
-        engineTag: engineTag,
-      ),
+    final cachedNow = service.cached(
+      imageUrl,
+      target,
+      source: source,
+      engineTag: engineTag,
     );
+    final snapshot = useFuture(job.$2, initialData: cachedNow);
     final showOriginal =
         ref.watch(pageTranslationShowOriginalProvider) ||
         ref.watch(
@@ -171,18 +169,27 @@ class _TranslatedPage extends HookConsumerWidget {
     // with its original text erased once that is ready.
     final cleaner = ref.watch(pageCleanServiceProvider);
     final hasText = translation != null && translation.bubbles.isNotEmpty;
+    // Right after a switch (another language) the last translation still
+    // shows until the new one comes: not one to clean the page for.
+    final current =
+        snapshot.connectionState == ConnectionState.done ||
+        identical(translation, cachedNow);
     final cleanJob = useMemoized(
-      () => cleanOn && hasText
+      () => cleanOn && hasText && current
           ? cleaner.clean(job.$1, translation, inpaint: inpaint)
           : null,
-      [translation, cleanOn, inpaint, job],
+      [translation, cleanOn, inpaint, job, current],
     );
-    final cleaned = useFuture(
+    final cleanedNow = useFuture(
       cleanJob,
       initialData: cleanOn && hasText
           ? cleaner.cached(job.$1, inpaint: inpaint)
           : null,
     ).data;
+    // A page cleaned for other bubbles would letter the wrong ones.
+    final cleaned = hasText && (cleanedNow?.fits(translation) ?? false)
+        ? cleanedNow
+        : null;
     final failed =
         translation == null && snapshot.connectionState == ConnectionState.done;
     final willRetry = failed && tries < _retryDelays.length;

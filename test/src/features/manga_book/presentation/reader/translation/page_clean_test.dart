@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_clean_text.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
 
 void main() {
@@ -35,6 +36,48 @@ void main() {
     expect(page.styles, hasLength(2));
     expect(page.styles.last, isNull);
     expect(CleanedPage.fromJson('nope', '/x'), isNull);
+  });
+
+  test('a cleaned page is used only for the bubbles it was cleaned for', () {
+    const wait = TextBubble(
+      text: 'WAIT...',
+      rect: Rect.fromLTWH(0.2, 0.2, 0.3, 0.01),
+      vertical: false,
+      letterSize: 0.003,
+    );
+    const credit = TextBubble(
+      text: 'TRANSLATED BY',
+      rect: Rect.fromLTWH(0.1, 0.01, 0.5, 0.02),
+      vertical: false,
+    );
+    const size = Size(800, 8000);
+    final english = PageTranslation(size: size, bubbles: const [credit, wait]);
+    // The same page in another language: other words, same bubbles.
+    final french = PageTranslation(
+      size: size,
+      bubbles: [
+        credit.copyWith(text: 'TRADUIT PAR'),
+        wait.copyWith(text: 'ATTENDS...'),
+      ],
+    );
+    // A language that leaves out a bubble already in it.
+    final indonesian = PageTranslation(
+      size: size,
+      bubbles: [wait.copyWith(text: 'TUNGGU...')],
+    );
+    final page = CleanedPage.fromJson({
+      'patches': [],
+      'blocks': [{}, {}],
+      'basis': cleanBasis(english.bubbles),
+    }, '/x')!;
+    expect(page.fits(english), isTrue);
+    expect(page.fits(french), isTrue);
+    expect(page.fits(indonesian), isFalse);
+    // Saved before the basis was kept: cleaned again.
+    expect(
+      CleanedPage.fromJson({'patches': [], 'blocks': []}, '/x')!.fits(english),
+      isFalse,
+    );
   });
 
   group('layoutCleanText', () {

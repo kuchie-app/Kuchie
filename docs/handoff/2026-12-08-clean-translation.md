@@ -15,10 +15,20 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
 - Results are cached in `Caches/page_clean_v2/`. Licences are in NOTICE.md and the LicenseRegistry.
 - Tests: `test/.../translation/page_clean_test.dart` plus the translation and settings tests (112 pass).
 - Simulator QA used the "Kuchie QA Translation" iOS 26.5 device with the QA stand-in translation.
+- A cleaned page remembers the bubbles it was cleaned for (`basis` in clean.json, `CleanedPage.fits`).
+  - After a language switch, a page cleaned for other bubbles is never used. Before this, Indonesian bubbles were lettered with the English page's styles.
+  - While the new translation is still coming, the page is not cleaned.
+- Live test (2026-12-08) with a real Google Cloud key on Shinigami (Eleceed, Demonic Emperor) and Doujindesu, for English and Indonesian:
+  - Before/after pairs were made in `build/qa-screens/` (not committed).
+  - Switching English ↔ Indonesian shows plain boxes until the new clean is ready, never the wrong lettering.
 
 ## Not done
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
-- No end-to-end test yet with a real Google Cloud or AI key; the owner enters the key.
+- Not yet tested with a real AI Translate key (Google Cloud was tested).
+- List-like credit pages lose their layout. Google merges the rows into one bubble, the rows are erased one by one, and the translation is lettered as one block (seen on the Shinigami credits page, target Indonesian).
+- Faint traces of the old letters are sometimes left at the edges of erased text.
+- A title over art can come out with a dark outline and light ink (Doujindesu cover). Check the rim/ink choice.
+- Cleaning a page drawn over art takes about 10 s on the simulator. The pages are cleaned one at a time, so the page on screen can wait behind the others.
 - Indonesian hyphenation is not done.
 - Several text blocks in one bubble share one inside box; they should be merged.
 - iPad 6 (iOS 16.4) speed and memory have not been measured.

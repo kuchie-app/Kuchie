@@ -119,10 +119,19 @@ class CleanPatch {
 /// A page with its original text erased: the patches to draw over it and a
 /// style for each of the translation's bubbles, in order.
 class CleanedPage {
-  const CleanedPage({required this.patches, required this.styles});
+  const CleanedPage({required this.patches, required this.styles, this.basis});
 
   final List<CleanPatch> patches;
   final List<BubbleStyle?> styles;
+
+  /// The bubbles it was cleaned for ([cleanBasis]): another translation of
+  /// the page (a language that skips a bubble) has other bubbles, and the
+  /// styles, one per bubble, would land on the wrong ones.
+  final String? basis;
+
+  /// Cleaned for [translation]'s bubbles, so its styles are theirs.
+  bool fits(PageTranslation translation) =>
+      basis == cleanBasis(translation.bubbles);
 
   /// [json] as the native side answers, its files in [directory]; null when
   /// it is not one.
@@ -130,7 +139,9 @@ class CleanedPage {
     if (json is! Map) return null;
     final patches = json['patches'], blocks = json['blocks'];
     if (patches is! List || blocks is! List) return null;
+    final basis = json['basis'];
     return CleanedPage(
+      basis: basis is String ? basis : null,
       patches: [
         for (final patch in patches)
           if (patch case {
@@ -151,6 +162,21 @@ class CleanedPage {
     );
   }
 }
+
+/// What cleaning a page depends on: where its bubbles' text is, in order.
+/// The words do not count, so every language with the same bubbles shares
+/// the same erased page.
+String cleanBasis(List<TextBubble> bubbles) => [
+  for (final b in bubbles)
+    [
+          b.rect.left,
+          b.rect.top,
+          b.rect.width,
+          b.rect.height,
+          b.letterSize ?? -1,
+        ].map((v) => v.toStringAsFixed(4)).join(',') +
+        (b.vertical ? 'v' : 'h'),
+].join(';');
 
 /// The native side (`ios/Runner/PageCleanBridge.swift`).
 class PageCleanChannel {
@@ -250,12 +276,13 @@ class PageCleanService {
     required bool inpaint,
   }) {
     final key = _key(request, inpaint);
+    final basis = cleanBasis(translation.bubbles);
     final hit = _memory[key];
-    if (hit != null) return SynchronousFuture(hit);
+    if (hit != null && hit.basis == basis) return SynchronousFuture(hit);
     final result = _last.then((_) async {
       if (request.cancelled) return null;
       try {
-        return await _run(key, request, translation, inpaint);
+        return await _run(key, request, translation, basis, inpaint);
       } catch (_) {
         return null;
       }
@@ -268,6 +295,7 @@ class PageCleanService {
     String key,
     PageTranslationRequest request,
     PageTranslation translation,
+    String basis,
     bool inpaint,
   ) async {
     final base = await _translations.cacheDirectory;
@@ -279,9 +307,7 @@ class PageCleanService {
         jsonDecode(await saved.readAsString()),
         directory,
       );
-      if (page != null && page.styles.length == translation.bubbles.length) {
-        return _remember(key, page);
-      }
+      if (page != null && page.basis == basis) return _remember(key, page);
     }
     final pixels = await _translations.pixelsOf(request);
     if (request.cancelled) return null;
@@ -307,12 +333,14 @@ class PageCleanService {
     } else {
       return null;
     }
-    final page = CleanedPage.fromJson(answer, directory);
+    if (answer is! Map) return null;
+    final json = {...answer, 'basis': basis};
+    final page = CleanedPage.fromJson(json, directory);
     if (page == null || page.styles.length != translation.bubbles.length) {
       return null;
     }
     try {
-      await saved.writeAsString(jsonEncode(answer));
+      await saved.writeAsString(jsonEncode(json));
     } catch (_) {
       // A result that cannot be saved is cleaned again next time.
     }
