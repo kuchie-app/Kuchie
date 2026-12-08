@@ -1,6 +1,6 @@
 # Handoff: clean page translation (2026-12-08)
 
-Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering and letters the translation in its place.
+Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not released yet. It started as `feature/clean-translation` (draft PR #22). Clean translation erases the original lettering and letters the translation in its place.
 
 ## Done
 - Settings › Translation › Lettering: "Clean translation" switch (`PageCleanTile`). Only works with Google Cloud or AI Translate (QA builds also allow the stand-in translation).
@@ -56,7 +56,7 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
 - Not yet tested with sources in Japanese, Chinese, Spanish or French. MangaDex and Doujindesu are blocked by the ISP without the VPN (DNS answers 202.3.218.137).
 
 ## QA notes
-- After a restart, a series known only from History showed "No pages found" until its source was browsed. That is a bug in v2.4.1, fixed apart from this PR on branch `fix/history-series-pages` (worktree `.claude/worktrees/history-pages`). Until it is merged, open such a chapter through Browse in builds of this branch.
+- Fixed on this branch (v2.4.1 bug, every extension): after a restart, a series known only from History showed "No pages found", and its reading progress went unsaved, until its source was browsed. `getChapterPages` and `modifyBulkChapters` in `local_manga_book_repository.dart` now fall back to History, as `_series` already did. Checked in the simulator; no automated test yet.
 
 ## How to test
 Build for the simulator, serving the model locally from `python3 -m http.server 8765`:
