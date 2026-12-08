@@ -37,6 +37,10 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
   - page_translation_clean_text.dart: an inside away from the text is not used. The room is no longer stretched to the original's box, so a long translation is lettered smaller instead of past the outline.
 - No line lost on a slice seam (long strips): `visionParagraphs` keeps whole paragraphs from the overlap as spares, and `addSpareParagraphs` adds those no block covers. Before, "KONDISINYA" was dropped when the two slices grouped "KONDISINYA PARAH." differently.
 
+- Links in a box and long translations over art (Asura, Overgeared ch. 0 credits, English → Indonesian, `build/qa-screens/asura-credits-compare.png`):
+  - `_mergeSameArea` no longer joins two rows when the joined box covers another text (a link beside the next one). It repeats until nothing joins, so lines of one bubble join in any order (before, "WHAT / HERE? / ARE YOU DOING" became "WHAT HERE? ARE YOU DOING").
+  - Over art, a translation far longer than its original (Korean credits by a title) takes some art around it, clear of other text, instead of spilling over the next text. A tiny original may be lettered at its own size, under 6 pt.
+
 ## Not done
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
 - Not yet tested with a real AI Translate key (Google Cloud was tested).
@@ -47,6 +51,12 @@ Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering 
 - Indonesian hyphenation is not done.
 - Several text blocks in one bubble share one inside box; they should be merged.
 - iPad 6 (iOS 16.4) speed and memory have not been measured.
+- A row that does not fit even at the smallest size still spills a little (Asura links box: "PEMBARUAN SECARA LANGSUNG" runs past the box's bottom edge).
+- Names and logos: Google translated the name "HELIX" as "SPIRAL", and a half-read Korean logo (템빨) is erased and lettered as "EDIA".
+- Not yet tested with sources in Japanese, Chinese, Spanish or French. MangaDex and Doujindesu are blocked by the ISP without the VPN (DNS answers 202.3.218.137).
+
+## QA notes
+- After a restart, a series known only from History showed "No pages found" until its source was browsed. That is a bug in v2.4.1, fixed apart from this PR on branch `fix/history-series-pages` (worktree `.claude/worktrees/history-pages`). Until it is merged, open such a chapter through Browse in builds of this branch.
 
 ## How to test
 Build for the simulator, serving the model locally from `python3 -m http.server 8765`:
