@@ -557,15 +557,24 @@ String baseLanguage(String code) =>
     code.split(RegExp('[-_]')).first.toLowerCase();
 
 /// Whether text in [source] needs translating to [target]. Simplified and
-/// Traditional Chinese count as different.
+/// Traditional Chinese count as different; Indonesian and Malay, which
+/// readers take for each other, count as one.
 bool needsTranslation(String? source, String target) {
   if (source == null) return true;
-  if (baseLanguage(source) != baseLanguage(target)) return true;
+  if (_languageFamily(source) != _languageFamily(target)) return true;
   if (baseLanguage(source) == 'zh') {
     return _chineseScript(source) != _chineseScript(target);
   }
   return false;
 }
+
+/// [code]'s base language, with languages one reads as the other joined:
+/// an Indonesian page is often recognized as Malay ("in" is Indonesian's
+/// old code).
+String _languageFamily(String code) => switch (baseLanguage(code)) {
+  'in' || 'ms' => 'id',
+  final base => base,
+};
 
 String _chineseScript(String code) {
   final lower = code.toLowerCase();

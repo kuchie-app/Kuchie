@@ -92,6 +92,14 @@ final _english = _page(const [
   TextBlock('What are you doing here?', Rect.fromLTWH(0.3, 0.1, 0.4, 0.1)),
 ], language: 'en');
 
+/// An Indonesian page that the reader took for Malay.
+final _indonesianAsMalay = _page(const [
+  TextBlock(
+    'GAWAT! Kita harus pergi sekarang',
+    Rect.fromLTWH(0.3, 0.1, 0.4, 0.1),
+  ),
+], language: 'ms');
+
 final _unclear = _page(const [
   TextBlock('Ahh', Rect.fromLTWH(0.3, 0.1, 0.2, 0.05)),
 ]);
@@ -131,6 +139,7 @@ void main() {
       'ja2': _japanese,
       'en': _english,
       'unclear': _unclear,
+      'malay': _indonesianAsMalay,
     });
     service = PageTranslationService(
       channel: channel,
@@ -184,6 +193,22 @@ void main() {
     expect(other!.bubbles.single.text, 'id:Ahh');
     expect(channel.translated.single.$1, 'en');
   });
+
+  test(
+    'an Indonesian page read as Malay stays as drawn for Indonesian',
+    () async {
+      final same = await service.translate(_request('malay', target: 'id'));
+      expect(same!.bubbles, isEmpty);
+      expect(channel.translated, isEmpty);
+
+      // To another language it goes out as the series' Indonesian.
+      final other = await service.translate(
+        _request('malay', target: 'en', series: 'id'),
+      );
+      expect(other!.bubbles.single.text, 'en:GAWAT! Kita harus pergi sekarang');
+      expect(channel.translated.single.$1, 'id');
+    },
+  );
 
   test('a page is read once; the next visit comes from memory', () async {
     await service.translate(_request('ja'));

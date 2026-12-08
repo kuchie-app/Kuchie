@@ -322,6 +322,15 @@ void main() {
       expect(needsTranslation('zh', 'zh-Hans'), isFalse);
       expect(needsTranslation('zh-TW', 'zh-Hant'), isFalse);
     });
+
+    test('Indonesian read as Malay is not translated to Indonesian', () {
+      expect(needsTranslation('ms', 'id'), isFalse);
+      expect(needsTranslation('id', 'ms'), isFalse);
+      expect(needsTranslation('in', 'id'), isFalse);
+      expect(needsTranslation('ms-MY', 'id'), isFalse);
+      expect(needsTranslation('ms', 'en'), isTrue);
+      expect(needsTranslation('en', 'id'), isTrue);
+    });
   });
 
   test('seriesLanguage ignores sources of many languages', () {

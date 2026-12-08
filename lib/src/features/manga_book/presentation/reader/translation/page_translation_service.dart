@@ -574,10 +574,16 @@ class PageTranslationService {
     }
     pixels = null;
     bubbles = leaveSoundEffects(bubbles);
-    final language = pageLanguage(
+    var language = pageLanguage(
       bubbles.map((b) => b.text).join('\n'),
       page.language,
     );
+    // Readers take close languages for each other (Indonesian for Malay):
+    // the series' own language names the same language better.
+    if (request.seriesLanguage case final series?
+        when language != null && !needsTranslation(language, series)) {
+      language = series;
+    }
     final target = request.target;
     // The series' language decides when the page's own text is unclear.
     // A language the person chose wins over the guess, but a page already
