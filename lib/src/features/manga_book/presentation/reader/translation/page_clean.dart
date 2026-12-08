@@ -49,6 +49,7 @@ class BubbleStyle {
     required this.rim,
     required this.paper,
     required this.erased,
+    this.inside,
   });
 
   /// The text sat on plain paper (a speech bubble, a caption box).
@@ -65,6 +66,10 @@ class BubbleStyle {
   /// False when the art behind it could not be redrawn (no model yet).
   final bool erased;
 
+  /// The empty inside of the bubble around flat text, normalized to the
+  /// page: room for a translation longer than the original.
+  final Rect? inside;
+
   static BubbleStyle? fromJson(Object? json) {
     if (json is! Map) return null;
     final flat = json['flat'], ink = json['ink'], rim = json['rim'];
@@ -78,6 +83,15 @@ class BubbleStyle {
       rim: rim,
       paper: paper,
       erased: erased == true,
+      inside: switch (json['inside']) {
+        [final num x, final num y, final num w, final num h] => Rect.fromLTWH(
+          x.toDouble(),
+          y.toDouble(),
+          w.toDouble(),
+          h.toDouble(),
+        ),
+        _ => null,
+      },
     );
   }
 
@@ -87,6 +101,7 @@ class BubbleStyle {
     'rim': rim,
     'paper': paper,
     'erased': erased,
+    if (inside case final r?) 'inside': [r.left, r.top, r.width, r.height],
   };
 }
 
@@ -257,7 +272,7 @@ class PageCleanService {
   ) async {
     final base = await _translations.cacheDirectory;
     if (base == null) return null;
-    final directory = '${base.path}/page_clean_v1/$key';
+    final directory = '${base.path}/page_clean_v2/$key';
     final saved = File('$directory/clean.json');
     if (saved.existsSync()) {
       final page = CleanedPage.fromJson(
@@ -328,8 +343,10 @@ class PageCleanEnabled extends _$PageCleanEnabled
 
 /// Clean translation can run: Google Cloud or AI Translate is the
 /// translator (Apple's on-device reading gives no letter boxes worth it).
+/// QA builds with a stand-in translation try it on Apple's reading too.
 @riverpod
 bool pageCleanPossible(Ref ref) =>
+    PageTranslationChannel.qaFakeTranslation ||
     ref.watch(pageTranslationGoogleProvider) != null ||
     ref.watch(pageTranslationAiProvider) != null;
 

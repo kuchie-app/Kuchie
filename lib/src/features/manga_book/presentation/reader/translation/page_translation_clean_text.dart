@@ -69,16 +69,27 @@ List<(int, CleanTextLayout)> layoutCleanText(
     r.height * image.height,
   );
   final texts = [for (final bubble in bubbles) onImage(bubble.rect)];
+  double letterOf(int i) => switch (bubbles[i].letterSize) {
+    final size? => size * image.height,
+    null => math.min(texts[i].width, texts[i].height) * 0.6,
+  };
+  BubbleStyle? styleOf(int i) => i < styles.length ? styles[i] : null;
+  // One letter size for the page's dialogue, as a letterer would: a bubble
+  // measured small (ruby beside its text, a whisper) is not lettered at
+  // half the size of the next; one with little room still shrinks to fit.
+  final dialogue = [
+    for (var i = 0; i < bubbles.length; i++)
+      if (styleOf(i) case BubbleStyle(flat: true, erased: true)) letterOf(i),
+  ]..sort();
+  final pageLetter = dialogue.isEmpty ? 0.0 : dialogue[dialogue.length ~/ 2];
   final out = <(int, CleanTextLayout)>[];
   for (var i = 0; i < bubbles.length; i++) {
-    final style = i < styles.length ? styles[i] : null;
+    final style = styleOf(i);
     if (style == null || !style.erased) continue;
     final bubble = bubbles[i];
     final textRect = texts[i];
-    final letter = switch (bubble.letterSize) {
-      final size? => size * image.height,
-      null => math.min(textRect.width, textRect.height) * 0.6,
-    };
+    final own = letterOf(i);
+    final letter = style.flat ? math.max(own, pageLetter * 0.85) : own;
     final text = bubble.caps ? bubble.text.toUpperCase() : bubble.text;
     final title = bubble.vertical;
     // The original's letter height: a capital is [_capHeight] of the size.
@@ -88,16 +99,32 @@ List<(int, CleanTextLayout)> layoutCleanText(
     );
     Rect area;
     if (style.flat) {
-      // The bubble's empty inside, kept off its curved edge.
-      area = switch (bubble.area) {
-        final a? => onImage(a).expandToInclude(textRect),
-        null => textRect.inflate(letter * 0.3),
+      final inside = switch (style.inside) {
+        final r? => onImage(r),
+        null => null,
       };
-      area = Rect.fromCenter(
-        center: area.center,
-        width: area.width * 0.92,
-        height: area.height * 0.94,
-      );
+      // An inside with less room than the text had was measured wrong.
+      if (inside != null &&
+          inside.width * inside.height >= textRect.width * textRect.height) {
+        // The bubble's empty inside, as measured on the cleaned page, a
+        // little off its outline.
+        area = Rect.fromCenter(
+          center: inside.center,
+          width: inside.width - letter * 0.2,
+          height: inside.height - letter * 0.2,
+        );
+      } else {
+        // Around the text, kept off a curved edge.
+        area = switch (bubble.area) {
+          final a? => onImage(a).expandToInclude(textRect),
+          null => textRect.inflate(letter * 0.3),
+        };
+        area = Rect.fromCenter(
+          center: area.center,
+          width: area.width * 0.92,
+          height: area.height * 0.94,
+        );
+      }
     } else if (title) {
       final width = math.max(textRect.width, textRect.height * 0.8);
       area = Rect.fromCenter(
@@ -162,7 +189,32 @@ List<(int, CleanTextLayout)> layoutCleanText(
       ),
     ));
   }
-  return out;
+  // Nor is a roomy bubble lettered far larger than the rest: past the
+  // page's usual size it stays at it, as the shrunk ones cannot grow.
+  final fitted = [
+    for (final (i, l) in out)
+      if (styleOf(i)!.flat) l.fontSize,
+  ]..sort();
+  if (fitted.length < 2) return out;
+  final most = fitted[(fitted.length - 1) ~/ 2] * 1.3;
+  return [
+    for (final (i, l) in out)
+      if (styleOf(i)!.flat && l.fontSize > most)
+        (
+          i,
+          CleanTextLayout(
+            text: l.text,
+            rect: l.rect,
+            fontSize: most,
+            ink: l.ink,
+            outline: l.outline,
+            outlineWidth: l.outlineWidth,
+            shadow: l.shadow,
+          ),
+        )
+      else
+        (i, l),
+  ];
 }
 
 /// [area] shrunk so it covers none of [others] (other bubbles' text): from

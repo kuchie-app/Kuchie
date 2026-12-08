@@ -429,15 +429,105 @@ final class PageCleaner {
       }
     }
     let patches = writePatches(works.filter(\.erased).map { $0.box.inflated(12, in: page) }, to: directory)
+    let pw = Double(page.width), ph = Double(page.height)
     return [
       "width": page.width,
       "height": page.height,
       "windows": windows,
       "blocks": works.map { work -> [String: Any] in
-        ["flat": work.flat, "ink": work.ink, "rim": work.rim, "paper": work.paper, "erased": work.erased]
+        var block: [String: Any] = [
+          "flat": work.flat, "ink": work.ink, "rim": work.rim, "paper": work.paper, "erased": work.erased,
+        ]
+        if work.flat, let inside = insideOf(work) {
+          block["inside"] = [
+            Double(inside.x0) / pw, Double(inside.y0) / ph, Double(inside.w) / pw, Double(inside.h) / ph,
+          ]
+        }
+        return block
       },
       "patches": patches,
     ]
+  }
+
+  // MARK: Bubble inside
+
+  /// The empty inside of the bubble around a flat block, once its text is
+  /// gone: the paper flooded out from the text up to the bubble's outline,
+  /// and the largest box of the bubble's shape that fits in it. Nil when the
+  /// paper runs on with no outline (a borderless caption, a white page).
+  private func insideOf(_ work: Work) -> Box? {
+    let rect = work.input.rect
+    let area = rect.inflated(Double(max(rect.w, rect.h)) * 1.5, in: page)
+    let w = area.w, h = area.h
+    guard w > 2, h > 2 else { return nil }
+    let paper = Colour.lab((work.paper >> 16) & 0xFF, (work.paper >> 8) & 0xFF, work.paper & 0xFF)
+    // 0 not looked at, 1 the bubble's paper, 2 something else.
+    var state = [UInt8](repeating: 0, count: w * h)
+    @inline(__always) func paperAt(_ i: Int) -> Bool {
+      let (r, g, b) = page.rgb(area.x0 + i % w, area.y0 + i / w)
+      return Colour.distance(Colour.lab(r, g, b), paper) < 14
+    }
+    var stack = [Int]()
+    for y in (rect.y0 - area.y0)..<(rect.y1 - area.y0) {
+      for x in (rect.x0 - area.x0)..<(rect.x1 - area.x0) {
+        let i = y * w + x
+        state[i] = paperAt(i) ? 1 : 2
+        if state[i] == 1 { stack.append(i) }
+      }
+    }
+    var filled = 0, sx = 0, sy = 0
+    var bx0 = w, by0 = h, bx1 = 0, by1 = 0
+    while let i = stack.popLast() {
+      let x = i % w, y = i / w
+      filled += 1
+      sx += x
+      sy += y
+      bx0 = min(bx0, x); by0 = min(by0, y); bx1 = max(bx1, x + 1); by1 = max(by1, y + 1)
+      // Paper reaching the edge of the search runs on: no outline holds it.
+      // The page's own edge holds a bubble cut off by it.
+      if (x == 0 && area.x0 > 0) || (y == 0 && area.y0 > 0)
+        || (x == w - 1 && area.x1 < page.width) || (y == h - 1 && area.y1 < page.height) {
+        return nil
+      }
+      for n in [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]
+      where n >= 0 && state[n] == 0 {
+        state[n] = paperAt(n) ? 1 : 2
+        if state[n] == 1 { stack.append(n) }
+      }
+    }
+    guard filled > 0 else { return nil }
+    // Pixels outside the paper, summed over areas, to test boxes quickly.
+    var holes = [Int](repeating: 0, count: (w + 1) * (h + 1))
+    for y in 0..<h {
+      var row = 0
+      for x in 0..<w {
+        if state[y * w + x] != 1 { row += 1 }
+        holes[(y + 1) * (w + 1) + x + 1] = holes[y * (w + 1) + x + 1] + row
+      }
+    }
+    func holesIn(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int) -> Int {
+      holes[y1 * (w + 1) + x1] - holes[y0 * (w + 1) + x1] - holes[y1 * (w + 1) + x0] + holes[y0 * (w + 1) + x0]
+    }
+    // Grown from the paper's centre in the bubble's proportions; a few
+    // stray dots (a missed accent, noise) do not stop it.
+    let cx = Double(sx) / Double(filled), cy = Double(sy) / Double(filled)
+    let hx = Double(bx1 - bx0) / 2, hy = Double(by1 - by0) / 2
+    func box(_ s: Double) -> (Int, Int, Int, Int) {
+      (max(0, Int(cx - hx * s)), max(0, Int(cy - hy * s)), min(w, Int(cx + hx * s) + 1), min(h, Int(cy + hy * s) + 1))
+    }
+    func fits(_ s: Double) -> Bool {
+      let (x0, y0, x1, y1) = box(s)
+      let size = (x1 - x0) * (y1 - y0)
+      return size > 0 && Double(holesIn(x0, y0, x1, y1)) <= Double(size) * 0.02
+    }
+    var low = 0.2, high = 1.0
+    guard fits(low) else { return nil }
+    for _ in 0..<10 {
+      let mid = (low + high) / 2
+      if fits(mid) { low = mid } else { high = mid }
+    }
+    let (x0, y0, x1, y1) = box(low)
+    return Box(x0: area.x0 + x0, y0: area.y0 + y0, x1: area.x0 + x1, y1: area.y0 + y1)
   }
 
   // MARK: Classify and erase one block
