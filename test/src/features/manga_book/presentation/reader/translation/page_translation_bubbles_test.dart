@@ -188,6 +188,75 @@ void main() {
     expect(card, hasLength(2));
   });
 
+  test('links in a box stay apart: no row joins across another', () {
+    // A grey links box, rows a line apart: a header, one link, two links
+    // side by side, then a line under them.
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 40, 40, 40)
+      ..fill(const Rect.fromLTRB(40, 90, 360, 200), 120, 120, 120);
+    final rows = <(String, Rect)>[
+      ('LINKS', const Rect.fromLTRB(170, 100, 230, 114)),
+      ('patreon.com/scans', const Rect.fromLTRB(130, 126, 270, 140)),
+      ('discord.gg/abc', const Rect.fromLTRB(60, 152, 180, 166)),
+      ('scans.com', const Rect.fromLTRB(220, 152, 340, 166)),
+      ('JOIN OUR DISCORD', const Rect.fromLTRB(80, 178, 320, 192)),
+    ];
+    for (final (_, rect) in rows) {
+      page.fill(rect, 230, 230, 230);
+    }
+    final bubbles = fitBubblesToPage(
+      [
+        for (final (text, rect) in rows)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 14 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      'LINKS patreon.com/scans',
+      'discord.gg/abc',
+      'scans.com',
+      'JOIN OUR DISCORD',
+    ]);
+  });
+
+  test('lines of one bubble join whatever order they come in', () {
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 120, 120, 120)
+      ..fill(const Rect.fromLTRB(96, 76, 304, 244), 0, 0, 0)
+      ..fill(const Rect.fromLTRB(100, 80, 300, 240), 255, 255, 255);
+    final lines = <(String, Rect)>[
+      ('WHAT', const Rect.fromLTRB(170, 110, 230, 124)),
+      ('HERE?', const Rect.fromLTRB(165, 150, 235, 164)),
+      ('ARE YOU DOING', const Rect.fromLTRB(140, 130, 260, 144)),
+    ];
+    for (final (_, rect) in lines) {
+      page.fill(rect, 0, 0, 0);
+    }
+    final bubbles = fitBubblesToPage(
+      [
+        for (final (text, rect) in lines)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 14 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles, hasLength(1));
+    expect(bubbles.single.text, 'WHAT ARE YOU DOING HERE?');
+  });
+
   test('a dark caption box keeps its colour and gets light text', () {
     final page = _Page(300, 200)
       ..fill(const Rect.fromLTWH(0, 0, 300, 200), 255, 255, 255)

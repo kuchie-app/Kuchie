@@ -173,13 +173,34 @@ List<(int, CleanTextLayout)> layoutCleanText(
         textRect.right + extra,
         textRect.bottom + letter * 0.1,
       );
+      // A translation far longer than its original (Korean and Japanese
+      // say a phrase in a few letters) takes some of the art around it,
+      // clear of other text, instead of spilling over the next text.
+      if (!_fits(text, area.size, start * 0.8)) {
+        final room = _keepClear(
+          Rect.fromCenter(
+            center: textRect.center,
+            width: textRect.width * 2.5,
+            height: textRect.height * 1.8,
+          ),
+          textRect,
+          [
+            for (var j = 0; j < texts.length; j++)
+              if (j != i) texts[j],
+          ],
+        ).intersect(image).expandToInclude(area);
+        area = _placeIn(text, start, textRect, room);
+      }
     }
     area = _keepClear(area, textRect, [
       for (var j = 0; j < texts.length; j++)
         if (j != i) texts[j],
     ]).intersect(image);
     if (area.width < 4 || area.height < 4) continue;
-    final size = _fit(text, area.size, start);
+    // Never smaller than [_smallest], unless the original was: a tiny
+    // credit by a title may stay its own size rather than overflow.
+    final floor = math.min(_smallest, math.max(3.0, letter * 0.8 / _capHeight));
+    final size = _fit(text, area.size, start, floor: floor);
     final ink = Color(style.ink);
     Color? outline;
     var outlineWidth = 0.0;
@@ -331,13 +352,22 @@ Rect _placeIn(String text, double size, Rect own, Rect room) {
   );
 }
 
+/// Whether [text] at [size] fits [box] with no word broken across lines.
+bool _fits(String text, Size box, double size) {
+  if (_widestUnit(text) * size > box.width) return false;
+  final painter = _painter(text, size)..layout(maxWidth: box.width);
+  final ok = painter.height <= box.height;
+  painter.dispose();
+  return ok;
+}
+
 /// The largest size up to [start] at which [text] fits [box] with no word
-/// broken across lines.
-double _fit(String text, Size box, double start) {
+/// broken across lines, and not under [floor].
+double _fit(String text, Size box, double start, {double floor = _smallest}) {
   final widest = _widestUnit(text);
   var high = start;
   if (widest > 0) high = math.min(high, box.width / widest);
-  high = math.max(_smallest, high);
+  high = math.max(floor, high);
   bool fits(double size) {
     final painter = _painter(text, size)..layout(maxWidth: box.width);
     final ok = painter.height <= box.height;
@@ -346,7 +376,7 @@ double _fit(String text, Size box, double start) {
   }
 
   if (fits(high)) return high;
-  var low = _smallest;
+  var low = floor;
   if (!fits(low)) return low;
   for (var i = 0; i < 8; i++) {
     final mid = (low + high) / 2;

@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:flutter/painting.dart' as painting;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_clean_text.dart';
@@ -368,6 +370,49 @@ void main() {
       final layouts = layoutCleanText([left, right], [art, art], image);
       final first = layouts.first.$2.rect;
       expect(first.right, lessThanOrEqualTo(0.38 * 400));
+    });
+
+    test('a long translation of a tiny credit over art fits, clear of the '
+        'text below', () {
+      // Korean credits by a title: three short lines, translated into a
+      // far longer phrase. The next text sits just under it.
+      const credit = TextBubble(
+        text:
+            'Ilustrasi oleh ITEAM | Diadaptasi oleh Lee Dong-wook | '
+            'Cerita Asli oleh Park Sae-nal',
+        rect: Rect.fromLTWH(0.35, 0.40, 0.056, 0.045),
+        vertical: false,
+        letterSize: 0.006,
+        caps: true,
+      );
+      const below = TextBubble(
+        text: 'DUKUNG MANGAKA DENGAN MEMBELI VERSI RESMI',
+        rect: Rect.fromLTWH(0.05, 0.47, 0.33, 0.04),
+        vertical: false,
+        letterSize: 0.012,
+        caps: true,
+      );
+      final layouts = layoutCleanText([credit, below], [art, art], image);
+      final layout = layouts.firstWhere((l) => l.$1 == 0).$2;
+      final painter = painting.TextPainter(
+        text: painting.TextSpan(
+          text: layout.text,
+          style: painting.TextStyle(
+            fontFamily: cleanFontFamily,
+            fontWeight: FontWeight.w700,
+            height: 1.12,
+            fontSize: layout.fontSize,
+          ),
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: layout.rect.width);
+      // Every line fits its place: nothing spills out.
+      expect(painter.height, lessThanOrEqualTo(layout.rect.height + 0.5));
+      expect(painter.width, lessThanOrEqualTo(layout.rect.width + 0.5));
+      painter.dispose();
+      final belowRect = Rect.fromLTWH(0.05 * 400, 0.47 * 600, 0.33 * 400, 24);
+      expect(layout.rect.overlaps(belowRect), isFalse);
     });
   });
 }
