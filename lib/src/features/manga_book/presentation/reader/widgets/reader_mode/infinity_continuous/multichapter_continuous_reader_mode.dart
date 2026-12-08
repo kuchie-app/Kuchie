@@ -151,6 +151,19 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final dimensions = useMemoized(TallPageDimensionCache.new);
     final prefetchAnchor = useRef<int?>(null);
     final prefetchInProgress = useRef(false);
+    // Pages read and translated ahead, by address: each one's cancel.
+    final preparedPages = useRef(<String, VoidCallback>{});
+    useEffect(
+      () => () {
+        for (final cancel in preparedPages.value.values) {
+          cancel();
+        }
+      },
+      const [],
+    );
+    final pagesAhead =
+        ref.watch(readerPagesAheadProvider) ?? DBKeys.readerPagesAhead.initial;
+    final pagesAheadRef = useRef(pagesAhead)..value = pagesAhead;
     // Suppress neighbour loads while programmatic jumps settle so transient positions cannot shift indices.
     final isAdjustingScroll = useRef<bool>(false);
     final adjustIdleTimer = useRef<Timer?>(null);
@@ -454,10 +467,21 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
               final total = InfinityContinuousUtils.getTotalPages(loaded);
               if (total == 0) continue;
               final start = anchor.clamp(0, total - 1);
+              final ahead = pagesAheadRef.value;
               final indices = <int>[
-                for (var i = start; i < total && i <= start + 6; i++) i,
+                for (var i = start; i < total && i <= start + ahead; i++) i,
                 for (var i = start - 1; i >= 0 && i >= start - 2; i--) i,
               ];
+              // Pages no longer ahead stop being translated.
+              final wanted = {
+                for (final i in indices)
+                  if (i >= start) ?_locate(i, loaded)?.imageUrl,
+              };
+              preparedPages.value.removeWhere((url, cancel) {
+                if (wanted.contains(url)) return false;
+                cancel();
+                return true;
+              });
               for (final index in indices) {
                 if (!context.mounted ||
                     !canPrefetch.value ||
@@ -468,6 +492,22 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                 if (page == null) continue;
                 try {
                   await cachePageExtent(page.imageUrl);
+                  // Translated ahead too, when translation is on.
+                  if (index >= start &&
+                      context.mounted &&
+                      !preparedPages.value.containsKey(page.imageUrl)) {
+                    final (:path, size: _) = await probePage(page.imageUrl);
+                    if (context.mounted) {
+                      preparedPages.value[page.imageUrl] =
+                          prepareTranslatedPage(
+                            context,
+                            ref,
+                            imageUrl: page.imageUrl,
+                            file: path,
+                            ahead: index - start,
+                          );
+                    }
+                  }
                 } catch (_) {
                   // The visible page can still load or be retried normally.
                 }

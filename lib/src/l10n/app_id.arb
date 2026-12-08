@@ -424,6 +424,7 @@
     "flashColorWhiteBlack": "Hitam Putih",
     "flashDuration": "Durasi lampu kilat",
     "flashEvery": "Flash setiap",
+    "readerPagesAhead": "Muat halaman lebih awal",
     "flashOnPageChange": "Perlihatkan kilatan saat halaman berubah",
     "flashWith": "Flash dengan",
     "readerBackgroundColor": "Warna latar",

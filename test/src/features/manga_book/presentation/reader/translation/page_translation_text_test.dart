@@ -278,6 +278,27 @@ void main() {
     });
   });
 
+  group('leaveSoundEffects', () {
+    TextBubble b(String text) =>
+        TextBubble(text: text, rect: Rect.zero, vertical: false);
+    List<String> kept(List<String> texts) => leaveSoundEffects([
+      for (final t in texts) b(t),
+    ]).map((b) => b.text).toList();
+
+    test('a few letters in the page\'s other script are left', () {
+      expect(kept(['Wait for me at the gate.', 'ギョッ', 'ドン!!']), [
+        'Wait for me at the gate.',
+      ]);
+      expect(kept(['お前を待っていたんだ', 'BAM!']), ['お前を待っていたんだ']);
+    });
+
+    test('longer text in the other script, and the page\'s own, stay', () {
+      expect(kept(['Wait for me.', 'ちょっと待ってよ']), ['Wait for me.', 'ちょっと待ってよ']);
+      expect(kept(['ドン', 'ゴゴゴ']), ['ドン', 'ゴゴゴ']);
+      expect(kept(['OK', 'NO']), ['OK', 'NO']);
+    });
+  });
+
   group('needsTranslation', () {
     test('only for another language', () {
       expect(needsTranslation('ja', 'en'), isTrue);

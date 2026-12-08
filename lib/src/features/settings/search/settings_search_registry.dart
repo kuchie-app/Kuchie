@@ -651,6 +651,14 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     visible: (ref, _) => ref.watch(flashOnPageChangeProvider).ifNull(false),
   ),
   SettingsSearchEntry(
+    id: 'readerPagesAhead',
+    title: (l) => l.readerPagesAhead,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',
+    open: (c) =>
+        const ReaderSettingsRoute(highlight: 'readerPagesAhead').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'alwaysShowChapterTransition',
     title: (l) => l.alwaysShowChapterTransition,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupReading}',

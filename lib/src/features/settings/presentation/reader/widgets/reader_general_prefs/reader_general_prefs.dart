@@ -99,6 +99,15 @@ class FlashPageInterval extends _$FlashPageInterval
   int? build() => initialize(DBKeys.flashPageInterval);
 }
 
+/// Pages after the one on screen loaded ahead, and translated when
+/// translation is on: 1..15.
+@riverpod
+class ReaderPagesAhead extends _$ReaderPagesAhead
+    with SharedPreferenceClientMixin<int> {
+  @override
+  int? build() => initialize(DBKeys.readerPagesAhead);
+}
+
 @riverpod
 class FlashColorKey extends _$FlashColorKey
     with SharedPreferenceEnumClientMixin<FlashColor> {

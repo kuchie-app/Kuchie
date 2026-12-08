@@ -1028,6 +1028,49 @@ class _TranslatingBadge extends StatelessWidget {
   }
 }
 
+/// Reads, translates and cleans a page the reader loads ahead, [file] being
+/// its image, so it is ready when it comes on screen. [ahead] counts pages
+/// after the one on screen: pages on screen, then nearer ones, go first.
+/// Nothing happens while translation is off. Call the result when the page
+/// is no longer wanted.
+VoidCallback prepareTranslatedPage(
+  BuildContext context,
+  WidgetRef ref, {
+  required String imageUrl,
+  required String file,
+  required int ahead,
+}) {
+  if (!ref.read(pageTranslationActiveProvider)) return () {};
+  final cleanOn = ref.read(pageCleanActiveProvider);
+  final inpaint =
+      cleanOn && ref.read(pageCleanModelProvider) == CleanModelState.ready;
+  final request = PageTranslationRequest(
+    key: imageUrl,
+    filePath: file,
+    target: ref.read(pageTranslationTargetProvider),
+    seriesLanguage: seriesLanguage(PageTranslationScope.languageOf(context)),
+    source: ref.read(pageTranslationSourceProvider),
+    ai: ref.read(pageTranslationAiProvider),
+    google: ref.read(pageTranslationGoogleProvider),
+    keepPixels: cleanOn,
+  )..distance = () => 1e6 * ahead;
+  final cleaner = ref.read(pageCleanServiceProvider);
+  unawaited(
+    ref
+        .read(pageTranslationServiceProvider)
+        .translate(request)
+        .then((translation) async {
+          if (!cleanOn || request.cancelled) return;
+          if (translation == null || translation.bubbles.isEmpty) return;
+          await cleaner.clean(request, translation, inpaint: inpaint);
+        })
+        .catchError((Object _) {
+          // The page asks again when it comes on screen.
+        }),
+  );
+  return () => request.cancelled = true;
+}
+
 /// How far [context]'s page is from the screen, in logical pixels: 0 while
 /// any of it shows, infinity once it is gone.
 double _offScreen(BuildContext context) {

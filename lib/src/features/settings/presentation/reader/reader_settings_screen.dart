@@ -230,6 +230,19 @@ class ReaderSettingsScreen extends ConsumerWidget {
       SettingsGroupCard(
         children: [
           SettingsHighlightTarget(
+            id: 'readerPagesAhead',
+            child: ReaderIntSliderTile(
+              title: context.l10n.readerPagesAhead,
+              value:
+                  ref.watch(readerPagesAheadProvider) ??
+                  DBKeys.readerPagesAhead.initial,
+              min: 1,
+              max: 15,
+              labelOf: (v) => context.l10n.flashEveryPages(v),
+              onChanged: ref.read(readerPagesAheadProvider.notifier).update,
+            ),
+          ),
+          SettingsHighlightTarget(
             id: 'alwaysShowChapterTransition',
             child: ReaderBoolTile(
               title: context.l10n.alwaysShowChapterTransition,

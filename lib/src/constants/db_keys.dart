@@ -294,6 +294,8 @@ enum DBKeys<T> {
   // Slider ticks represent 100 ms.
   flashDuration(1),
   flashPageInterval(1),
+  // Pages after the one on screen loaded (and translated) ahead, 1..15.
+  readerPagesAhead(6),
   flashColor(FlashColor.black),
   customBrightness(false),
   // Negative values dim with an overlay; positive values require native window brightness.

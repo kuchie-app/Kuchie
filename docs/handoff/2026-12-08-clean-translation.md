@@ -58,7 +58,12 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
   - Translation and cleaning take the waiting page nearest the screen first (`PageTranslationRequest.distance`, measured from the page's render box when a slot frees; `nearestPage`). Picking waits a microtask, so every page asked in a frame is laid out first.
   - Kept pixels hold one page per slot, so cleaning does not decode the page again.
   - `insideOf`'s flood fill no longer makes an array per pixel.
+  - Pages ahead follow a new setting, Settings › Reader › Reading › "Load pages ahead" (`readerPagesAhead`, 1–15, default 6). Before this, long strip preloaded a fixed 6 and paged mode none. Translation and cleaning run for those pages before they are shown (`prepareTranslatedPage` in page_translation_overlay.dart):
+    - Long strip (`multichapter_continuous_reader_mode.dart`) loads files and translations for the window.
+    - Paged (`multichapter_paged_reader_mode.dart`) loads them only while translation is on.
+    - Pages that leave the window are cancelled. Prepared pages queue behind the visible ones (distance 1e6 × pages ahead).
   - Where the time goes now: Vision ~1.5–2 s and Translate ~0.5 s per page (network); flat erase 30–60 ms; MI-GAN ~1.3 s a window on the simulator CPU (the device's Neural Engine should be far faster, not measured).
+- Short sound effects are left as drawn (`leaveSoundEffects`, page_translation_text.dart): on a page mostly in one script, text of 4 letters or fewer in another script is not translated. Before, "ギョ" came out as "IKAN".
 
 ## Not done
 - Knight Commander p.11: "I'M HERE TO REPORT…" and "APPRAISE THIS FOR ME." are two bubbles but became one text with lines interleaved (Vision or grouping, not lettering). Not looked into.
@@ -73,7 +78,7 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
 - A credit row's role and name are translated as one text ("Quality Shinigami" became "Shinigami Berkualitas"). Translating each line on its own would fix it.
 - Faint traces of the old letters are sometimes left at the edges of erased text.
 - A title over art can come out with a dark outline and light ink (Doujindesu cover). Check the rim/ink choice.
-- Pages are only prepared once the reader builds them (about one screen ahead). Preparing 2–3 pages further ahead would hide the wait fully; needs a per-reader-mode hook, not done.
+- A fast fling past the pages-ahead window still shows the spinner on the page it lands on.
 - Cleaning could start right after Vision reads the page, before Translate answers (~0.5 s saved); not done.
 - MI-GAN speed on a real iPhone not measured.
 - Indonesian hyphenation is not done.

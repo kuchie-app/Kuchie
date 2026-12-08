@@ -1392,6 +1392,10 @@
     }
   },
   "flashEvery": "Flash every",
+  "readerPagesAhead": "Load pages ahead",
+  "@readerPagesAhead": {
+    "description": "Reader setting: how many pages after the one on screen are loaded, and translated, before they are reached"
+  },
   "flashEveryPages": "{count, plural, =1{1 page} other{{count} pages}}",
   "@flashEveryPages": {
     "placeholders": {

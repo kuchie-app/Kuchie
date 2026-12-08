@@ -620,10 +620,23 @@ void main() {
 
     test('a line in another script is left for Google to detect', () async {
       channel.ocr = 'none';
-      pageTexts = ['Wait for me at the gate.', 'ドン'];
+      const english =
+          'Wait for me at the gate. I will be there soon, I promise.';
+      pageTexts = [english, 'ちょっと待って'];
       pageLocale = 'en';
       await googleService.translate(request());
-      expect(sources, ['en: Wait for me at the gate.', 'null: ドン']);
+      expect(sources, ['en: $english', 'null: ちょっと待って']);
+    });
+
+    test('a sound effect in another script is left as drawn', () async {
+      channel.ocr = 'none';
+      pageTexts = ['Wait for me at the gate.', 'ギョッ'];
+      pageLocale = 'en';
+      final result = await googleService.translate(request());
+      expect(sources, ['en: Wait for me at the gate.']);
+      expect(result!.bubbles.map((b) => b.text), [
+        'id:Wait for me at the gate.',
+      ]);
     });
 
     test('is kept apart from the other translators in the cache', () async {

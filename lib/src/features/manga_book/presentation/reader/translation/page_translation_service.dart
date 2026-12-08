@@ -572,6 +572,7 @@ class PageTranslationService {
       }
     }
     pixels = null;
+    bubbles = leaveSoundEffects(bubbles);
     final language = pageLanguage(
       bubbles.map((b) => b.text).join('\n'),
       page.language,

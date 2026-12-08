@@ -185,6 +185,32 @@ final _letter = RegExp(r'\p{L}', unicode: true);
 bool isCjk(String text) =>
     _kana.hasMatch(text) || _han.hasMatch(text) || _hangul.hasMatch(text);
 
+/// [bubbles] without the sound effects left in another script: a few
+/// letters of kana on an English page ("ドン", "ギョッ"), or of Latin on a
+/// Japanese one. Scanlators leave those drawn as they are; translated they
+/// read as nonsense ("ギョ" came out as "IKAN", fish). A longer text in the
+/// other script is still translated.
+List<TextBubble> leaveSoundEffects(List<TextBubble> bubbles) {
+  int letters(String text) => text
+      .replaceAll(RegExp(r'[\s\p{P}\p{S}\p{N}]', unicode: true), '')
+      .runes
+      .length;
+  var cjk = 0, other = 0;
+  for (final b in bubbles) {
+    if (isCjk(b.text)) {
+      cjk += letters(b.text);
+    } else {
+      other += letters(b.text);
+    }
+  }
+  if (cjk == other) return bubbles;
+  final pageCjk = cjk > other;
+  return [
+    for (final b in bubbles)
+      if (isCjk(b.text) == pageCjk || letters(b.text) > 4) b,
+  ];
+}
+
 bool _spaceless(String text) => _kana.hasMatch(text) || _han.hasMatch(text);
 
 /// Groups [blocks] into bubbles. With [paragraphs] each block already is a
