@@ -310,4 +310,16 @@ void main() {
     expect(container.read(pageTranslationEnabledProvider), isTrue);
     expect(container.read(pageTranslationActiveProvider), isTrue);
   });
+
+  testWidgets('a question says why translation is in beta', (tester) async {
+    await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: true),
+    );
+    final question = find.text('Why is translation in beta?');
+    await tester.ensureVisible(question);
+    await tester.tap(question);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('still being tried out'), findsOneWidget);
+  });
 }

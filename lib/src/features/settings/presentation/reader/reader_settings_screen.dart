@@ -19,6 +19,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../utils/texture_limit.dart';
+import '../../../../widgets/coming_soon_badge.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
@@ -145,7 +146,9 @@ class ReaderSettingsScreen extends ConsumerWidget {
                               ReaderToolbarStyle.classic)
                           .toLocale(context)
                     : null,
-                trailing: const Icon(FluentIcons.chevron_right_24_regular),
+                trailing: page == ReaderSettingsSection.translation
+                    ? const TranslationRowTrailing()
+                    : const Icon(FluentIcons.chevron_right_24_regular),
                 onTap: () => ReaderSettingsRoute(section: page).push(context),
               ),
         ],
@@ -721,7 +724,17 @@ class ReaderSettingsScreen extends ConsumerWidget {
     ];
 
     final topBar = showsMergedTopBar(context);
-    final title = Text(section?.title(context) ?? context.l10n.reader);
+    final titleText = Text(section?.title(context) ?? context.l10n.reader);
+    final title = section == ReaderSettingsSection.translation
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: titleText),
+              const SizedBox(width: 8),
+              const BetaBadge(),
+            ],
+          )
+        : titleText;
     final actions = [
       if (section == ReaderSettingsSection.toolbar)
         const ReaderToolbarSaveButton(),
@@ -789,10 +802,25 @@ class TranslationSettingsRow extends ConsumerWidget {
     icon: ReaderSettingsSection.translation.icon,
     title: ReaderSettingsSection.translation.title(context),
     subtitle: translationRowSubtitle(context, ref),
-    trailing: const Icon(FluentIcons.chevron_right_24_regular),
+    trailing: const TranslationRowTrailing(),
     onTap: () => const ReaderSettingsRoute(
       section: ReaderSettingsSection.translation,
     ).push(context),
+  );
+}
+
+/// The Beta pill and the chevron on a row that opens Translation.
+class TranslationRowTrailing extends StatelessWidget {
+  const TranslationRowTrailing({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      BetaBadge(),
+      SizedBox(width: 8),
+      Icon(FluentIcons.chevron_right_24_regular),
+    ],
   );
 }
 

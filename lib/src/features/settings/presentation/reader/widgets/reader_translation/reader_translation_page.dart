@@ -62,6 +62,22 @@ class ReaderTranslationPage extends ConsumerWidget {
             (
               localText(
                 context,
+                'Why is translation in beta?',
+                'Kenapa terjemahan masih beta?',
+              ),
+              localText(
+                context,
+                'It is still being tried out. A translation can be wrong, or '
+                    'text can land outside its bubble. In the reader, Show '
+                    'original brings back the page as drawn.',
+                'Fitur ini masih uji coba. Terjemahan bisa salah, atau teks '
+                    'bisa keluar dari balonnya. Di reader, Tampilkan teks asli '
+                    'mengembalikan halaman aslinya.',
+              ),
+            ),
+            (
+              localText(
+                context,
                 'When should I pick the page language?',
                 'Kapan perlu memilih bahasa halaman?',
               ),

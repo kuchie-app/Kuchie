@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/coming_soon_badge.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import 'ai_translate.dart';
@@ -424,6 +425,7 @@ class _PageTranslationSheet extends ConsumerWidget {
         children: [
           AppSheetHeader(
             title: localText(context, 'Translation', 'Terjemahan'),
+            trailing: const BetaBadge(),
           ),
           if (possible == false)
             Padding(
