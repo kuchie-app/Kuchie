@@ -142,21 +142,17 @@ List<TextBubble> _mergeOnce(List<TextBubble> bubbles, double aspect) {
     final bubble = bubbles[n];
     final area = bubble.area;
     var index = -1;
-    for (var k = 0; area != null && k < result.length; k++) {
+    for (var k = 0; k < result.length; k++) {
       final other = result[k];
-      final otherArea = other.area;
-      if (otherArea == null ||
-          other.vertical != bubble.vertical ||
+      if (other.vertical != bubble.vertical ||
           _separateItems(other, bubble, aspect)) {
         continue;
       }
-      final overlap = area.intersect(otherArea);
-      if (overlap.width <= 0 || overlap.height <= 0) continue;
-      final smaller = math.min(
-        area.width * area.height,
-        otherArea.width * otherArea.height,
-      );
-      if (overlap.width * overlap.height < smaller * 0.5) continue;
+      // One area, or lines stacked tight like one text (a see-through
+      // bubble has no area to measure).
+      if (!_sameArea(area, other.area) && !_stacked(other, bubble, aspect)) {
+        continue;
+      }
       // Lines of one bubble have no other text between them; items of a
       // list or a box of links do (a link beside the next one).
       final joined = other.rect.expandToInclude(bubble.rect);
@@ -181,8 +177,8 @@ List<TextBubble> _mergeOnce(List<TextBubble> bubbles, double aspect) {
       text: '${first.text}${cjk ? '' : ' '}${second.text}',
       rect: first.rect.expandToInclude(second.rect),
       vertical: bubble.vertical,
-      area: other.area!.expandToInclude(area!),
-      fill: other.fill,
+      area: _joinArea(other, bubble),
+      fill: other.fill ?? bubble.fill,
       letters: [...first.letters, ...second.letters],
       letterSize: first.letterSize ?? second.letterSize,
     );
@@ -204,6 +200,46 @@ bool _separateItems(TextBubble a, TextBubble b, double aspect) {
   final gapY = math.max(ra.top, rb.top) - math.min(ra.bottom, rb.bottom);
   final (across, along) = a.vertical ? (gapY, gapX) : (gapX, gapY);
   return along > big * 1.5 || across > big * 2;
+}
+
+/// Whether [a] and [b] are one area: they overlap by half the smaller.
+bool _sameArea(Rect? a, Rect? b) {
+  if (a == null || b == null) return false;
+  final overlap = a.intersect(b);
+  if (overlap.width <= 0 || overlap.height <= 0) return false;
+  final smaller = math.min(a.width * a.height, b.width * b.height);
+  return overlap.width * overlap.height >= smaller * 0.5;
+}
+
+/// Whether [a] and [b] are lines of one text set one under the other:
+/// letters of about one size, less than a line between them, and lined up
+/// on the centre or the left. Measured in the page's height.
+bool _stacked(TextBubble a, TextBubble b, double aspect) {
+  if (a.vertical || b.vertical) return false;
+  final sa = a.letterSize, sb = b.letterSize;
+  if (sa == null || sb == null || sa <= 0 || sb <= 0) return false;
+  final big = math.max(sa, sb);
+  if (big > math.min(sa, sb) * 1.5) return false;
+  final ra = a.rect, rb = b.rect;
+  final gap = math.max(ra.top, rb.top) - math.min(ra.bottom, rb.bottom);
+  if (gap < -big * 0.5 || gap > big * 0.8) return false;
+  final narrow = math.min(ra.width, rb.width);
+  final wide = math.max(ra.width, rb.width);
+  final shared = math.min(ra.right, rb.right) - math.max(ra.left, rb.left);
+  if (narrow <= 0 || shared < narrow * 0.6) return false;
+  final centred = (ra.center.dx - rb.center.dx).abs() <= wide * 0.25;
+  final leftAligned = (ra.left - rb.left).abs() <= big / aspect;
+  return centred || leftAligned;
+}
+
+/// The area of two joined lines: both areas, or the one there is grown
+/// over the other line.
+Rect? _joinArea(TextBubble a, TextBubble b) {
+  final aa = a.area, ab = b.area;
+  if (aa != null && ab != null) return aa.expandToInclude(ab);
+  if (aa != null) return aa.expandToInclude(b.rect);
+  if (ab != null) return ab.expandToInclude(a.rect);
+  return null;
 }
 
 /// Whether [joined] covers a fair part of [other] (a sliver of a loose

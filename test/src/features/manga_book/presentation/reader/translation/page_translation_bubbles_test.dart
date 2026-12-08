@@ -257,6 +257,71 @@ void main() {
     expect(bubbles.single.text, 'WHAT ARE YOU DOING HERE?');
   });
 
+  test('lines of a see-through bubble stacked tight become one text', () {
+    final page = _Page(400, 400);
+    // The art shows through the bubble: stripes every 3 pixels.
+    for (var x = 0; x < 400; x += 3) {
+      page.fill(Rect.fromLTWH(x.toDouble(), 0, 1, 400), 255, 255, 255);
+    }
+    final lines = <(String, Rect)>[
+      ('TO', const Rect.fromLTRB(180, 100, 220, 120)),
+      ('DAWNBARTH!', const Rect.fromLTRB(140, 128, 260, 148)),
+    ];
+    final bubbles = fitBubblesToPage(
+      [
+        for (final (text, rect) in lines)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 20 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles, hasLength(1));
+    expect(bubbles.single.text, 'TO DAWNBARTH!');
+  });
+
+  test('lines over art a line apart, or out of line, stay apart', () {
+    final page = _Page(400, 400);
+    for (var x = 0; x < 400; x += 3) {
+      page.fill(Rect.fromLTWH(x.toDouble(), 0, 1, 400), 255, 255, 255);
+    }
+    List<TextBubble> fit(List<(String, Rect)> lines) => fitBubblesToPage(
+      [
+        for (final (text, rect) in lines)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 20 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    // A line's height between them.
+    expect(
+      fit([
+        ('BOOM', const Rect.fromLTRB(160, 100, 240, 120)),
+        ('CRASH', const Rect.fromLTRB(150, 144, 250, 164)),
+      ]),
+      hasLength(2),
+    );
+    // Close, but one starts where the other ends.
+    expect(
+      fit([
+        ('BOOM', const Rect.fromLTRB(60, 100, 160, 120)),
+        ('CRASH', const Rect.fromLTRB(140, 126, 300, 146)),
+      ]),
+      hasLength(2),
+    );
+  });
+
   test('a dark caption box keeps its colour and gets light text', () {
     final page = _Page(300, 200)
       ..fill(const Rect.fromLTWH(0, 0, 300, 200), 255, 255, 255)

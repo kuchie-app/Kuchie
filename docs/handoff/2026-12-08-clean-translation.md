@@ -41,6 +41,7 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
   - `_mergeSameArea` no longer joins two rows when the joined box covers another text (a link beside the next one). It repeats until nothing joins, so lines of one bubble join in any order (before, "WHAT / HERE? / ARE YOU DOING" became "WHAT HERE? ARE YOU DOING").
   - Over art, a translation far longer than its original (Korean credits by a title) takes some art around it, clear of other text, instead of spilling over the next text. A tiny original may be lettered at its own size, under 6 pt.
 - A shout keeps its size (MangaDex, Knight Commander ch. 1, `build/qa-screens/mangadex-shout-id.png`): the 1.3× page cap no longer shrinks a bubble whose letters were measured over 1.5× the page's dialogue ("TO" over "DAWNBARTH!" came out at dialogue size).
+- Lines stacked tight join even without a measured area (MangaDex, Knight Commander ch. 1, `build/qa-screens/knight-dawnbarth-id-fixed.png`): a see-through bubble has no area, so "TO" and "DAWNBARTH!" were translated apart, and "DAWNBARTH!" stayed in the original font. `_stacked` joins horizontal lines with about one letter size (≤1.5×), less than 0.8 line between them, lined up on the centre or the left. Now "KE DAWNBARTH!" is one text in one font.
 
 ## Not done
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
