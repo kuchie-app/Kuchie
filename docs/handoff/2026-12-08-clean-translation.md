@@ -40,6 +40,7 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
 - Links in a box and long translations over art (Asura, Overgeared ch. 0 credits, English → Indonesian, `build/qa-screens/asura-credits-compare.png`):
   - `_mergeSameArea` no longer joins two rows when the joined box covers another text (a link beside the next one). It repeats until nothing joins, so lines of one bubble join in any order (before, "WHAT / HERE? / ARE YOU DOING" became "WHAT HERE? ARE YOU DOING").
   - Over art, a translation far longer than its original (Korean credits by a title) takes some art around it, clear of other text, instead of spilling over the next text. A tiny original may be lettered at its own size, under 6 pt.
+- A shout keeps its size (MangaDex, Knight Commander ch. 1, `build/qa-screens/mangadex-shout-id.png`): the 1.3× page cap no longer shrinks a bubble whose letters were measured over 1.5× the page's dialogue ("TO" over "DAWNBARTH!" came out at dialogue size).
 
 ## Not done
 - (Done 2026-12-08) The model is hosted as pre-release `clean-model-v1` on kuchie-app/Kuchie. The asset's checksum matches `CleanModel.sha256`.
@@ -53,7 +54,7 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
 - iPad 6 (iOS 16.4) speed and memory have not been measured.
 - A row that does not fit even at the smallest size still spills a little (Asura links box: "PEMBARUAN SECARA LANGSUNG" runs past the box's bottom edge).
 - Names and logos: Google translated the name "HELIX" as "SPIRAL", and a half-read Korean logo (템빨) is erased and lettered as "EDIA".
-- Not yet tested with sources in Japanese, Chinese, Spanish or French. MangaDex and Doujindesu are blocked by the ISP without the VPN (DNS answers 202.3.218.137).
+- Not yet tested with sources in Japanese, Chinese, Spanish or French. MangaDex English → Indonesian works. MangaDex and Doujindesu need the VPN (without it the ISP's DNS answers 202.3.218.137).
 
 ## QA notes
 - Fixed on this branch (v2.4.1 bug, every extension): after a restart, a series known only from History showed "No pages found", and its reading progress went unsaved, until its source was browsed. `getChapterPages` and `modifyBulkChapters` in `local_manga_book_repository.dart` now fall back to History, as `_series` already did. Checked in the simulator; no automated test yet.
