@@ -91,6 +91,12 @@ class LocalMangaBookRepository extends MangaBookRepository {
       // Read but never saved here: History still knows its source.
       (await _ref.read(localHistoryIndexProvider.future)).series[mangaId];
 
+  /// A series read but never saved, after a restart: History still knows
+  /// it, though it is neither in the library nor browsed this time.
+  Future<LocalSeries?> _readSeries(String seriesId) async => (await _ref.read(
+    localHistoryIndexProvider.future,
+  )).series[localLibraryId(seriesId)];
+
   /// The series' extension listing; null offline or when it isn't here.
   Future<({LocalExtension extension, LocalSourceManga manga})?> _source(
     LocalCollectionServices services,
@@ -493,7 +499,8 @@ class LocalMangaBookRepository extends MangaBookRepository {
         await services.catalog.find(ref.seriesId) ??
         _ref
             .read(localBrowsedSeriesProvider)[localLibraryId(ref.seriesId)]
-            ?.series;
+            ?.series ??
+        await _readSeries(ref.seriesId);
     if (series == null) return null;
     List<String> pages;
     final kept = series.chapters.where((c) => c.id == ref.chapterId);
@@ -569,7 +576,8 @@ class LocalMangaBookRepository extends MangaBookRepository {
             await services.catalog.find(series) ??
             _ref
                 .read(localBrowsedSeriesProvider)[localLibraryId(series)]
-                ?.series;
+                ?.series ??
+            await _readSeries(series);
         final saved = {for (final c in book?.chapters ?? const []) c.id};
         for (final chapter in chapters) {
           if (saved.contains(chapter)) {
