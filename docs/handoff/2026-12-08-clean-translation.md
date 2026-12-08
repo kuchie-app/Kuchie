@@ -1,0 +1,38 @@
+# Handoff: clean page translation (2026-12-08)
+
+Branch `feature/clean-translation` (from v2.4.1). Erases the original lettering and letters the translation in its place.
+
+## Done
+- Settings › Translation › Lettering: "Clean translation" switch (`PageCleanTile`). Only works with Google Cloud or AI Translate (QA builds also allow the stand-in translation).
+- Native cleaner `ios/Runner/PageCleanBridge.swift` (channel `kuchie/page_clean`):
+  - Bubbles are painted with their paper colour. Text over art is redrawn with MI-GAN (Core ML).
+  - Each bubble also returns an `inside` box (paper flooded to the bubble outline).
+- MI-GAN is downloaded when the switch is turned on. It is checked by SHA-256 and compiled into Application Support. The URL is in `CleanModel` in `page_clean.dart`.
+- Lettering (`page_translation_clean_text.dart`):
+  - Bundled Comic Neue font.
+  - Original ink colour, with an outline over art.
+  - One dialogue size per page; roomy bubbles are capped at about 1.3× the page's usual size.
+- Results are cached in `Caches/page_clean_v2/`. Licences are in NOTICE.md and the LicenseRegistry.
+- Tests: `test/.../translation/page_clean_test.dart` plus the translation and settings tests (112 pass).
+- Simulator QA used the "Kuchie QA Translation" iOS 26.5 device with the QA stand-in translation.
+
+## Not done
+- **The model is not hosted yet.** Upload `MIGAN.mlmodel` (14 MB, sha256 `4e857999…eef12`) as a release asset `clean-model-v1` on kuchie-app/Kuchie. This needs the owner's OK. Until then, bubbles are still cleaned but text over art keeps the plain overlay.
+- No end-to-end test yet with a real Google Cloud or AI key; the owner enters the key.
+- Indonesian hyphenation is not done.
+- Several text blocks in one bubble share one inside box; they should be merged.
+- iPad 6 (iOS 16.4) speed and memory have not been measured.
+
+## How to test
+Build for the simulator, serving the model locally from `python3 -m http.server 8765`:
+
+    flutter build ios --simulator --debug --dart-define=KUCHIE_CLEAN_MODEL_URL=http://localhost:8765/MIGAN.mlmodel --dart-define=KUCHIE_QA_FAKE_TRANSLATION=true
+
+Then open Library → Kuchie Demo → Resume.
+
+## Owner rules
+- Commit as RezaConz with no Claude trailers.
+- No release or merge unless asked.
+- Every fix goes into Local and Server mode.
+- No code specific to one extension.
+- Run targeted tests only.
