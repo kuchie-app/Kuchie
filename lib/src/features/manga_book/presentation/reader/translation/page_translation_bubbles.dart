@@ -156,6 +156,8 @@ List<TextBubble> _mergeSameArea(List<TextBubble> bubbles) {
       vertical: bubble.vertical,
       area: other.area!.expandToInclude(area!),
       fill: other.fill,
+      letters: [...first.letters, ...second.letters],
+      letterSize: first.letterSize ?? second.letterSize,
     );
   }
   return result;

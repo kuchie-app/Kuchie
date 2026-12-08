@@ -244,7 +244,12 @@ class PageTranslationRequest {
     this.source,
     this.ai,
     this.google,
+    this.keepPixels = false,
   });
+
+  /// Clean translation will look at the page next: the pixels read are kept
+  /// for it instead of decoding the page twice.
+  final bool keepPixels;
 
   /// The page's address; with [target] it names the cached result.
   final String key;
@@ -373,6 +378,38 @@ class PageTranslationService {
   Future<PageTranslationCapabilities> get capabilities =>
       _capabilities ??= _channel.capabilities();
 
+  /// The last page read for clean translation: one page's pixels at most.
+  (String, (Uint8List, int, int))? _keptPixels;
+
+  /// Names [request]'s result, in memory and on disk.
+  String cacheKeyOf(PageTranslationRequest request) =>
+      _cacheKey(request.key, request.target, request.source, request.engineTag);
+
+  /// Where results are kept on disk; null when there is no such place.
+  Future<Directory?> get cacheDirectory => _cacheDirectory();
+
+  /// The pixels of [request]'s page, as read for its translation when they
+  /// were kept, otherwise decoded again. Null when the page cannot be read.
+  Future<(Uint8List, int, int)?> pixelsOf(
+    PageTranslationRequest request,
+  ) async {
+    if (_keptPixels case (
+      final key,
+      final pixels,
+    ) when key == cacheKeyOf(request)) {
+      _keptPixels = null;
+      return pixels;
+    }
+    if (request.filePath case final path?) {
+      final bytes = await File(path).readAsBytes().timeout(stepTimeout);
+      return _decodeScaled(bytes).timeout(stepTimeout, onTimeout: () => null);
+    }
+    if (request.image case final image?) {
+      return _pixels(image).timeout(stepTimeout, onTimeout: () => null);
+    }
+    return null;
+  }
+
   /// Asks again for the language pairs that failed.
   void resetFailures() => _failedPairs.clear();
 
@@ -461,6 +498,7 @@ class PageTranslationService {
     // The pixels show how far each bubble reaches and its colour.
     if (pixels case (final rgba, final width, final height)) {
       bubbles = fitBubblesToPage(bubbles, rgba, width, height);
+      if (request.keepPixels) _keptPixels = (key, (rgba, width, height));
     }
     pixels = null;
     final language = pageLanguage(
@@ -540,7 +578,7 @@ class PageTranslationService {
           if (i < translated.length &&
               translated[i].trim().isNotEmpty &&
               translated[i].trim() != bubbles[i].text.trim())
-            bubbles[i].copyWith(text: translated[i].trim()),
+            bubbles[i].translated(translated[i].trim()),
       ],
     );
     return _store(key, result);
@@ -622,7 +660,7 @@ class PageTranslationService {
         if (i < translated.length &&
             translated[i].trim().isNotEmpty &&
             translated[i].trim() != bubbles[i].text.trim())
-          bubbles[i].copyWith(text: translated[i].trim()),
+          bubbles[i].translated(translated[i].trim()),
     ],
   );
 
@@ -654,7 +692,7 @@ class PageTranslationService {
         for (var i = 0; i < bubbles.length; i++)
           if (translated[i].trim().isNotEmpty &&
               translated[i].trim() != bubbles[i].text.trim())
-            bubbles[i].copyWith(text: translated[i].trim()),
+            bubbles[i].translated(translated[i].trim()),
       ],
     );
   }

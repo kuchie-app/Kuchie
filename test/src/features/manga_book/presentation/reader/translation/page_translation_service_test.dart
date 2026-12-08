@@ -10,6 +10,7 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
@@ -652,6 +653,7 @@ void main() {
           pageTranslationSourceProvider.overrideWithValue(null),
           pageTranslationAiProvider.overrideWithValue(null),
           pageTranslationGoogleProvider.overrideWithValue(null),
+          pageCleanActiveProvider.overrideWithValue(false),
         ],
       );
       addTearDown(container.dispose);

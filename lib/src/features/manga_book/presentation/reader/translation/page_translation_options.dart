@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -19,6 +20,7 @@ import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
 import 'google_cloud_screen.dart';
 import 'google_cloud_translate.dart';
+import 'page_clean.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
@@ -55,6 +57,65 @@ class PageTranslationSwitchTile extends ConsumerWidget {
           ? (value) {
               ref.read(pageTranslationEnabledProvider.notifier).update(value);
               ref.read(pageTranslationServiceProvider).resetFailures();
+            }
+          : null,
+    );
+  }
+}
+
+/// Clean translation on or off: the original text is erased and the
+/// translation lettered in its place. Turning it on fetches the drawing
+/// model that redraws art behind text.
+class PageCleanTile extends ConsumerWidget {
+  const PageCleanTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final possible =
+        (ref.watch(pageTranslationPossibleProvider) ?? false) &&
+        ref.watch(pageCleanPossibleProvider);
+    final enabled = ref.watch(pageCleanEnabledProvider) ?? false;
+    final model = ref.watch(pageCleanModelProvider);
+    final on = enabled && possible;
+    final String subtitle;
+    if (!possible) {
+      subtitle = localText(
+        context,
+        'Needs Google Cloud or AI Translate',
+        'Butuh Google Cloud atau AI Translate',
+      );
+    } else if (on && model == CleanModelState.downloading) {
+      subtitle = localText(
+        context,
+        'Downloading the drawing model (${CleanModel.sizeMb} MB)…',
+        'Mengunduh model gambar (${CleanModel.sizeMb} MB)…',
+      );
+    } else if (on && model == CleanModelState.failed) {
+      subtitle = localText(
+        context,
+        'Drawing model not downloaded. Tap to try again.',
+        'Model gambar belum terunduh. Ketuk untuk mencoba lagi.',
+      );
+    } else {
+      subtitle = localText(
+        context,
+        'Erases the original text and writes the translation in its place',
+        'Menghapus teks asli dan menulis terjemahan di tempatnya',
+      );
+    }
+    return CompactSwitchListTile(
+      key: const ValueKey('translation-clean'),
+      controlAffinity: ListTileControlAffinity.trailing,
+      secondary: const Icon(FluentIcons.paint_brush_24_regular),
+      title: Text(localText(context, 'Clean translation', 'Terjemahan bersih')),
+      subtitle: Text(subtitle),
+      value: on,
+      onChanged: possible
+          ? (value) {
+              ref.read(pageCleanEnabledProvider.notifier).update(value);
+              if (value) {
+                unawaited(ref.read(pageCleanModelProvider.notifier).download());
+              }
             }
           : null,
     );

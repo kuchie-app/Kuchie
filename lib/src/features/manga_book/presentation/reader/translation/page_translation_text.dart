@@ -10,10 +10,31 @@ import 'dart:ui';
 /// A piece of text Vision read on a page: a line, or on iOS 26 a whole
 /// paragraph. [rect] is normalized to the page, origin top left.
 class TextBlock {
-  const TextBlock(this.text, this.rect);
+  const TextBlock(
+    this.text,
+    this.rect, {
+    this.letters = const [],
+    this.letterSize,
+    this.symbols = const [],
+    this.vertical,
+  });
 
   final String text;
   final Rect rect;
+
+  /// The words' own boxes (normalized), when the reader gives them: clean
+  /// translation erases inside these only.
+  final List<Rect> letters;
+
+  /// Each character and its box (normalized), when the reader gives them.
+  final List<(String, Rect)> symbols;
+
+  /// Set in columns; null leaves it to the block's shape.
+  final bool? vertical;
+
+  /// How tall one letter is (for columns, how wide), as a share of the
+  /// page's height; null when the reader does not say.
+  final double? letterSize;
 }
 
 /// One speech bubble or caption: its text in reading order and the box it
@@ -25,11 +46,24 @@ class TextBubble {
     required this.vertical,
     this.area,
     this.fill,
+    this.letters = const [],
+    this.letterSize,
+    this.caps = false,
   });
 
   final String text;
   final Rect rect;
   final bool vertical;
+
+  /// The words' boxes (normalized), for clean translation; empty when the
+  /// reader gave lines only.
+  final List<Rect> letters;
+
+  /// One letter's height as a share of the page's height, or null.
+  final double? letterSize;
+
+  /// The original was written in capitals, so its translation is too.
+  final bool caps;
 
   /// The empty inside of the speech bubble around [rect] (normalized), where
   /// the translation has room; null when the page was not looked at.
@@ -38,13 +72,21 @@ class TextBubble {
   /// The bubble's background colour (ARGB), to paint over the original text.
   final int? fill;
 
-  TextBubble copyWith({String? text, Rect? area, int? fill}) => TextBubble(
-    text: text ?? this.text,
-    rect: rect,
-    vertical: vertical,
-    area: area ?? this.area,
-    fill: fill ?? this.fill,
-  );
+  TextBubble copyWith({String? text, Rect? area, int? fill, bool? caps}) =>
+      TextBubble(
+        text: text ?? this.text,
+        rect: rect,
+        vertical: vertical,
+        area: area ?? this.area,
+        fill: fill ?? this.fill,
+        letters: letters,
+        letterSize: letterSize,
+        caps: caps ?? this.caps,
+      );
+
+  /// This bubble holding [translation] of its text.
+  TextBubble translated(String translation) =>
+      copyWith(text: translation, caps: writtenInCapitals(text));
 
   Map<String, Object> toJson() => {
     't': text,
@@ -52,6 +94,9 @@ class TextBubble {
     'v': vertical,
     if (area case final area?) 'a': _rectJson(area),
     'f': ?fill,
+    if (letters.isNotEmpty) 'g': [for (final l in letters) _rectJson(l)],
+    's': ?letterSize,
+    if (caps) 'c': true,
   };
 
   static List<double> _rectJson(Rect r) => [r.left, r.top, r.width, r.height];
@@ -72,14 +117,38 @@ class TextBubble {
     final rect = _rectFrom(json['r']);
     if (text is! String || rect == null) return null;
     final fill = json['f'];
+    final letters = json['g'];
+    final size = json['s'];
     return TextBubble(
       text: text,
       rect: rect,
       vertical: json['v'] == true,
       area: _rectFrom(json['a']),
       fill: fill is int ? fill : null,
+      letters: [
+        if (letters is List)
+          for (final l in letters) ?_rectFrom(l),
+      ],
+      letterSize: size is num ? size.toDouble() : null,
+      caps: json['c'] == true,
     );
   }
+}
+
+/// Whether [text] has more capital letters than small ones.
+bool writtenInCapitals(String text) {
+  var upper = 0, lower = 0;
+  for (final rune in text.runes) {
+    final char = String.fromCharCode(rune);
+    final up = char.toUpperCase(), low = char.toLowerCase();
+    if (up == low) continue;
+    if (char == up) {
+      upper++;
+    } else {
+      lower++;
+    }
+  }
+  return upper > lower;
 }
 
 final _kana = RegExp(r'[぀-ヿㇰ-ㇿｦ-ﾟ]');
@@ -108,6 +177,9 @@ List<TextBubble> groupBubbles(
             ? TextBlock(
                 block.text.replaceAll(RegExp(r'\s*\n\s*'), _join(block.text)),
                 block.rect,
+                letters: block.letters,
+                letterSize: block.letterSize,
+                vertical: block.vertical,
               )
             : block,
   ];
@@ -116,8 +188,7 @@ List<TextBubble> groupBubbles(
   // apart they read as broken sentences that crowd each other.
   bool join(TextBlock a, TextBlock b) =>
       (!paragraphs ||
-          (_isVertical(a.rect, aspect, a.text) &&
-              _isVertical(b.rect, aspect, b.text))) &&
+          (_verticalBlock(a, aspect) && _verticalBlock(b, aspect))) &&
       _belongTogether(a, b, aspect);
 
   // Union-find over lines: two lines belong together when they overlap
@@ -146,7 +217,7 @@ List<TextBubble> groupBubbles(
 
   final bubbles = <TextBubble>[];
   for (final lines in groups.values) {
-    final vertical = lines.every((l) => _isVertical(l.rect, aspect, l.text));
+    final vertical = lines.every((l) => _verticalBlock(l, aspect));
     if (vertical) {
       // Columns read right to left.
       lines.sort((a, b) => b.rect.center.dx.compareTo(a.rect.center.dx));
@@ -156,11 +227,26 @@ List<TextBubble> groupBubbles(
     final rect = lines
         .map((l) => l.rect)
         .reduce((a, b) => a.expandToInclude(b));
+    // Letter size: what the reader measured, else a line's thickness (a
+    // paragraph of several lines says nothing, and the native side
+    // measures it from the pixels).
+    final sizes = [
+      for (final l in lines)
+        if (l.letterSize case final size?)
+          size
+        else if (!paragraphs)
+          vertical ? l.rect.width * aspect : l.rect.height,
+    ]..sort();
     bubbles.add(
       TextBubble(
         text: _joinLines([for (final l in lines) l.text]),
         rect: rect,
         vertical: vertical,
+        letters: [
+          for (final l in lines)
+            if (l.letters.isEmpty) l.rect else ...l.letters,
+        ],
+        letterSize: sizes.isEmpty ? null : sizes[sizes.length ~/ 2],
       ),
     );
   }
@@ -207,6 +293,116 @@ String _joinLines(List<String> lines) {
   return out.toString();
 }
 
+bool _verticalBlock(TextBlock block, double aspect) =>
+    block.vertical ?? _isVertical(block.rect, aspect, block.text);
+
+/// Rebuilds CJK set in columns that the reader took row by row: a cover
+/// title in two columns comes back as rows of two characters, in the wrong
+/// order and with lone characters left over. Characters close together
+/// become one block read column by column (Korean left to right, Japanese
+/// and Chinese right to left), its letters the whole columns, so one the
+/// reader missed is erased too. [aspect] is the page's width / height.
+List<TextBlock> rebuildCjkColumns(List<TextBlock> blocks, double aspect) {
+  bool allCjk(TextBlock b) =>
+      b.symbols.isNotEmpty && b.symbols.every((s) => isCjk(s.$1));
+  // In units of the page's height.
+  Rect real(Rect r) =>
+      Rect.fromLTRB(r.left * aspect, r.top, r.right * aspect, r.bottom);
+  double size(TextBlock b) {
+    final sides = [
+      for (final s in b.symbols) math.max(real(s.$2).width, real(s.$2).height),
+    ]..sort();
+    return sides[sides.length ~/ 2];
+  }
+
+  final candidates = [
+    for (var i = 0; i < blocks.length; i++)
+      if (allCjk(blocks[i])) i,
+  ];
+  if (candidates.length < 2 &&
+      candidates.every((i) => blocks[i].symbols.length < 3)) {
+    return blocks;
+  }
+  final parent = {for (final i in candidates) i: i};
+  int find(int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]!]!;
+      i = parent[i]!;
+    }
+    return i;
+  }
+
+  for (final i in candidates) {
+    for (final j in candidates) {
+      if (j <= i) continue;
+      final a = real(blocks[i].rect), b = real(blocks[j].rect);
+      final letter = math.max(size(blocks[i]), size(blocks[j]));
+      // A missed character leaves a hole of one letter in a column.
+      final gapY = math.max(a.top, b.top) - math.min(a.bottom, b.bottom);
+      final gapX = math.max(a.left, b.left) - math.min(a.right, b.right);
+      final overlapX = math.min(a.right, b.right) - math.max(a.left, b.left);
+      final overlapY = math.min(a.bottom, b.bottom) - math.max(a.top, b.top);
+      final stacked =
+          gapY < letter * 1.6 && overlapX > 0.3 * math.min(a.width, b.width);
+      final sideBySide =
+          gapX < letter * 0.9 && overlapY > 0.3 * math.min(a.height, b.height);
+      if (stacked || sideBySide) parent[find(i)] = find(j);
+    }
+  }
+  final groups = <int, List<int>>{};
+  for (final i in candidates) {
+    (groups[find(i)] ??= []).add(i);
+  }
+
+  final replaced = <int, TextBlock?>{};
+  for (final members in groups.values) {
+    final chars = [for (final i in members) ...blocks[i].symbols];
+    if (chars.length < 3) continue;
+    final widths = [for (final c in chars) real(c.$2).width]..sort();
+    final width = widths[widths.length ~/ 2];
+    chars.sort((a, b) => a.$2.center.dx.compareTo(b.$2.center.dx));
+    final columns = <List<(String, Rect)>>[
+      [chars.first],
+    ];
+    for (final c in chars.skip(1)) {
+      final last = columns.last.last;
+      if ((c.$2.center.dx - last.$2.center.dx) * aspect > width * 0.6) {
+        columns.add([c]);
+      } else {
+        columns.last.add(c);
+      }
+    }
+    if (chars.length / columns.length < 2) continue;
+    final hangul = chars.any((c) => _hangul.hasMatch(c.$1));
+    final ordered = hangul ? columns : columns.reversed.toList();
+    for (final column in ordered) {
+      column.sort((a, b) => a.$2.top.compareTo(b.$2.top));
+    }
+    final boxes = [
+      for (final column in ordered)
+        column.map((c) => c.$2).reduce((a, b) => a.expandToInclude(b)),
+    ];
+    final rebuilt = TextBlock(
+      ordered.map((c) => c.map((s) => s.$1).join()).join(hangul ? ' ' : ''),
+      boxes.reduce((a, b) => a.expandToInclude(b)),
+      letters: boxes,
+      letterSize: width,
+      symbols: chars,
+      vertical: true,
+    );
+    members.sort();
+    replaced[members.first] = rebuilt;
+    for (final i in members.skip(1)) {
+      replaced[i] = null;
+    }
+  }
+  if (replaced.isEmpty) return blocks;
+  return [
+    for (var i = 0; i < blocks.length; i++)
+      if (!replaced.containsKey(i)) blocks[i] else ?replaced[i],
+  ];
+}
+
 bool _isVertical(Rect rect, double aspect, String text) {
   final width = rect.width * aspect;
   return _spaceless(text) &&
@@ -215,8 +411,8 @@ bool _isVertical(Rect rect, double aspect, String text) {
 }
 
 bool _belongTogether(TextBlock a, TextBlock b, double aspect) {
-  final va = _isVertical(a.rect, aspect, a.text);
-  final vb = _isVertical(b.rect, aspect, b.text);
+  final va = _verticalBlock(a, aspect);
+  final vb = _verticalBlock(b, aspect);
   if (va != vb) return false;
   // Work in units of the page's width.
   Rect scaled(Rect r) =>

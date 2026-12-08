@@ -298,7 +298,13 @@ class GoogleCloudTranslator {
         blocks.addAll(visionParagraphs(answer, page, tiles[i]));
       }
     }
-    return GoogleCloudReading(blocks: blocks, language: language);
+    return GoogleCloudReading(
+      blocks: rebuildCjkColumns(
+        blocks,
+        page.scaledWidth / math.max(1, page.scaledHeight),
+      ),
+      language: language,
+    );
   }
 
   /// [texts] translated into [target]; [source] null lets Google detect it.
@@ -514,20 +520,50 @@ List<TextBlock> visionParagraphs(
         if (text.isEmpty || box == null) continue;
         // Into the scaled page's pixels.
         final scaleY = tile.height / pageHeight;
-        final top = tile.top + box.top * scaleY;
-        final bottom = tile.top + box.bottom * scaleY;
-        final centre = (top + bottom) / 2;
+        final centre = tile.top + (box.top + box.bottom) / 2 * scaleY;
         if (centre < tile.coreTop || centre >= tile.coreBottom) continue;
-        final left = box.left / pageWidth, right = box.right / pageWidth;
+        ui.Rect normalized(ui.Rect r) => ui.Rect.fromLTRB(
+          (r.left / pageWidth).clamp(0, 1),
+          ((tile.top + r.top * scaleY) / page.scaledHeight).clamp(0, 1),
+          (r.right / pageWidth).clamp(0, 1),
+          ((tile.top + r.bottom * scaleY) / page.scaledHeight).clamp(0, 1),
+        );
+        final words = <ui.Rect>[];
+        final symbols = <ui.Rect>[];
+        final characters = <(String, ui.Rect)>[];
+        for (final word in (paragraph['words'] as List?) ?? const []) {
+          if (word is! Map) continue;
+          if (_box(word['boundingBox']) case final wordBox?) {
+            words.add(normalized(wordBox));
+          }
+          for (final symbol in (word['symbols'] as List?) ?? const []) {
+            if (symbol is! Map) continue;
+            if (_box(symbol['boundingBox']) case final symbolBox?) {
+              symbols.add(symbolBox);
+              if (symbol['text'] case final String char) {
+                characters.add((char, normalized(symbolBox)));
+              }
+            }
+          }
+        }
+        // One letter's size, as a share of the page's height: its height,
+        // or for a column of CJK text its width.
+        final vertical = symbols.length >= 2 && box.height > box.width * 1.8;
+        final sizes = [
+          for (final symbol in symbols)
+            vertical
+                ? symbol.width / pageWidth * page.scaledWidth
+                : symbol.height * scaleY,
+        ]..sort();
         blocks.add(
           TextBlock(
             text,
-            ui.Rect.fromLTRB(
-              left.clamp(0, 1),
-              (top / page.scaledHeight).clamp(0, 1),
-              right.clamp(0, 1),
-              (bottom / page.scaledHeight).clamp(0, 1),
-            ),
+            normalized(box),
+            letters: words,
+            symbols: characters,
+            letterSize: sizes.isEmpty
+                ? null
+                : sizes[sizes.length ~/ 2] / page.scaledHeight,
           ),
         );
       }

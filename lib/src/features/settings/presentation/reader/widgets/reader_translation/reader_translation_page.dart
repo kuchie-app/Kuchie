@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/faq_card.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
+import '../../../../../manga_book/presentation/reader/translation/page_clean.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_options.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_search_registry.dart';
@@ -51,6 +52,8 @@ class ReaderTranslationPage extends ConsumerWidget {
           label: localText(context, 'Translator', 'Penerjemah'),
         ),
         const SettingsGroupCard(children: [PageTranslationEngineTiles()]),
+        SettingsGroupHeading(label: localText(context, 'Lettering', 'Huruf')),
+        const SettingsGroupCard(children: [PageCleanTile()]),
         SettingsGroupHeading(
           label: localText(context, 'Common questions', 'Pertanyaan umum'),
         ),
@@ -83,6 +86,22 @@ class ReaderTranslationPage extends ConsumerWidget {
                 'Tidak, halaman dibaca dan diterjemahkan di perangkat ini. '
                     'Saat sebuah bahasa pertama kali dibutuhkan, iOS meminta '
                     'izin mengunduhnya.',
+              ),
+            ),
+            (
+              localText(
+                context,
+                'What does clean translation download?',
+                'Apa yang diunduh terjemahan bersih?',
+              ),
+              localText(
+                context,
+                'A ${CleanModel.sizeMb} MB drawing model (MI-GAN), once. It '
+                    'redraws art behind text on this device. Text in plain '
+                    'bubbles is cleaned without it.',
+                'Model gambar ${CleanModel.sizeMb} MB (MI-GAN), sekali saja. '
+                    'Model ini menggambar ulang latar di balik teks, di '
+                    'perangkat ini. Teks di balon polos dibersihkan tanpanya.',
               ),
             ),
             (

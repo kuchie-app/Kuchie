@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -18,6 +19,8 @@ import '../../../../local_collection/presentation/local_ui.dart';
 import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
 import 'google_cloud_translate.dart';
+import 'page_clean.dart';
+import 'page_translation_clean_text.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
@@ -114,6 +117,9 @@ class _TranslatedPage extends HookConsumerWidget {
     final engineTag = PageTranslationRequest.tagFor(google: google, ai: ai);
     final series = seriesLanguage(PageTranslationScope.languageOf(context));
     final service = ref.watch(pageTranslationServiceProvider);
+    final cleanOn = ref.watch(pageCleanActiveProvider);
+    final inpaint =
+        cleanOn && ref.watch(pageCleanModelProvider) == CleanModelState.ready;
     // A rebuilt page may bring a new provider for the same image; the
     // address is what names the page.
     final latestImage = useRef(imageProvider)..value = imageProvider;
@@ -137,9 +143,10 @@ class _TranslatedPage extends HookConsumerWidget {
         source: source,
         ai: ai,
         google: google,
+        keepPixels: cleanOn,
       );
       return (request, service.translate(request));
-    }, [imageUrl, target, source, engineTag, series, tries]);
+    }, [imageUrl, target, source, engineTag, series, tries, cleanOn]);
     useEffect(() {
       return () => job.$1.cancelled = true;
     }, [job]);
@@ -160,6 +167,22 @@ class _TranslatedPage extends HookConsumerWidget {
           ),
         );
     final translation = snapshot.data;
+    // Clean translation: the translation shows at once as usual, the page
+    // with its original text erased once that is ready.
+    final cleaner = ref.watch(pageCleanServiceProvider);
+    final hasText = translation != null && translation.bubbles.isNotEmpty;
+    final cleanJob = useMemoized(
+      () => cleanOn && hasText
+          ? cleaner.clean(job.$1, translation, inpaint: inpaint)
+          : null,
+      [translation, cleanOn, inpaint, job],
+    );
+    final cleaned = useFuture(
+      cleanJob,
+      initialData: cleanOn && hasText
+          ? cleaner.cached(job.$1, inpaint: inpaint)
+          : null,
+    ).data;
     final failed =
         translation == null && snapshot.connectionState == ConnectionState.done;
     final willRetry = failed && tries < _retryDelays.length;
@@ -180,11 +203,18 @@ class _TranslatedPage extends HookConsumerWidget {
             !showOriginal)
           Positioned.fill(
             child: IgnorePointer(
-              child: _Bubbles(
-                translation: translation,
-                fit: fit,
-                alignment: alignment,
-              ),
+              child: cleanOn && cleaned != null
+                  ? _CleanPage(
+                      translation: translation,
+                      cleaned: cleaned,
+                      fit: fit,
+                      alignment: alignment,
+                    )
+                  : _Bubbles(
+                      translation: translation,
+                      fit: fit,
+                      alignment: alignment,
+                    ),
             ),
           ),
         if (pending)
@@ -251,6 +281,74 @@ class _Bubbles extends StatelessWidget {
                 ),
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+/// A cleaned page: the erased parts drawn over the page, each translation
+/// lettered where its original was. Bubbles whose original could not be
+/// erased keep the usual label.
+class _CleanPage extends StatelessWidget {
+  const _CleanPage({
+    required this.translation,
+    required this.cleaned,
+    required this.fit,
+    required this.alignment,
+  });
+
+  final PageTranslation translation;
+  final CleanedPage cleaned;
+  final BoxFit fit;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (!size.isFinite || size.isEmpty) return const SizedBox.shrink();
+        final image = pageImageRect(translation.size, size, fit, alignment);
+        final bubbles = translation.bubbles;
+        final letters = layoutCleanText(bubbles, cleaned.styles, image);
+        final lettered = {for (final (i, _) in letters) i};
+        final rest = [
+          for (var i = 0; i < bubbles.length; i++)
+            if (!lettered.contains(i)) bubbles[i],
+        ];
+        return Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            for (final patch in cleaned.patches)
+              Positioned.fromRect(
+                rect: _onImage(patch.rect, image),
+                child: Image.file(
+                  File(patch.path),
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  // A missing file shows the page as it is.
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            if (rest.isNotEmpty)
+              Positioned.fill(
+                child: _Bubbles(
+                  translation: PageTranslation(
+                    size: translation.size,
+                    bubbles: rest,
+                  ),
+                  fit: fit,
+                  alignment: alignment,
+                ),
+              ),
+            for (final (_, layout) in letters)
+              Positioned.fromRect(
+                rect: layout.rect,
+                child: CleanText(layout: layout),
+              ),
+          ],
         );
       },
     );

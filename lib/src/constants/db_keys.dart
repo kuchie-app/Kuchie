@@ -114,6 +114,9 @@ enum DBKeys<T> {
   // Which translator: 'apple' (Apple Translation), 'google' (Google Cloud)
   // or 'ai' (AI Translate).
   pageTranslationEngine(null),
+  // Clean translation: erase the original text and letter the translation
+  // in its place (Google Cloud and AI Translate only).
+  pageTranslationClean(false),
   // What translates after Google Cloud Vision reads: 'nmt' (Cloud
   // Translation, the default), 'llm' (Translation LLM) or 'ai' (AI
   // Translate), and the Google Cloud project Translation LLM runs in.
