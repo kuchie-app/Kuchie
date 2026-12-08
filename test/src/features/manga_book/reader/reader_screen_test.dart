@@ -544,7 +544,7 @@ void main() {
   });
 
   testWidgets(
-    'page loading keeps back visible and a failed fetch can be retried',
+    'page loading shows only the loader; a failed fetch has back and retry',
     (tester) async {
       final firstFetch = Completer<ChapterPagesDto?>();
       var fetchCount = 0;
@@ -558,8 +558,11 @@ void main() {
       );
 
       expect(fetchCount, 1);
-      expect(find.byType(AppBar), findsOneWidget);
-      expect(find.byType(BackButton), findsOneWidget);
+      // Nothing but the loader and its Cancel while the chapter loads.
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
+      expect(find.text('Current:'), findsOneWidget);
       expect(find.byType(PagedReaderViewport), findsNothing);
 
       firstFetch.completeError(Exception('Chapter is locked'));
@@ -579,13 +582,15 @@ void main() {
     },
   );
 
-  testWidgets('back leaves the reader while the page request is pending', (
+  testWidgets('system back leaves the reader while pages are pending', (
     tester,
   ) async {
     final fetch = Completer<ChapterPagesDto?>();
     await _openReader(tester, chapterPages: (_) => fetch.future, settle: false);
 
-    await _goBack(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderScreen), findsNothing);
     expect(fetch.isCompleted, isFalse);
     fetch.complete(_emptyChapterPages());
     await tester.pumpAndSettle();

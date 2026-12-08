@@ -16,6 +16,7 @@ import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
+import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../history/presentation/history_controller.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
@@ -174,13 +175,8 @@ class ReaderScreen extends HookConsumerWidget {
 
     final readerTitle =
         pinnedChapter?.name ?? mangaData?.title ?? context.l10n.reader;
-    Widget readerStatus(Widget body) => Scaffold(
-      appBar: AppBar(
-        title: Text(readerTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
-      body: SafeArea(top: false, child: body),
-    );
     final loadingChapter = _ReaderChapterLoading(
+      chapterName: pinnedChapter?.name,
       // Times out like a page does; Retry asks for the chapter again.
       onRetry: () {
         providerContainer.invalidate(chapterProviderWithIndex);
@@ -189,6 +185,21 @@ class ReaderScreen extends HookConsumerWidget {
         );
       },
     );
+    // Loading shows only the loader and its Cancel; an error gets the same
+    // glass back button as other pages.
+    Widget readerStatus(Widget body) => identical(body, loadingChapter)
+        ? Scaffold(body: SafeArea(child: body))
+        : Scaffold(
+            appBar: detailNavigationAppBar(
+              context,
+              title: Text(
+                readerTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            body: SafeArea(top: false, child: body),
+          );
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) async {
@@ -496,12 +507,16 @@ class ReaderScreen extends HookConsumerWidget {
   }
 }
 
-/// Shown while a chapter's pages are fetched: the muted Kuchie brush mark,
-/// which keeps moving while it waits, and a retry once it times out.
+/// Shown while a chapter's pages are fetched: the chapter's name on top, the
+/// muted Kuchie brush mark, which keeps moving while it waits, and a retry
+/// once it times out. No bar: Cancel and the back gesture leave.
 class _ReaderChapterLoading extends StatefulWidget {
-  const _ReaderChapterLoading({required this.onRetry});
+  const _ReaderChapterLoading({required this.onRetry, this.chapterName});
 
   final VoidCallback onRetry;
+
+  /// Null until the chapter itself has loaded.
+  final String? chapterName;
 
   @override
   State<_ReaderChapterLoading> createState() => _ReaderChapterLoadingState();
@@ -529,26 +544,68 @@ class _ReaderChapterLoadingState extends State<_ReaderChapterLoading> {
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context);
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: [
-            AnimatedOpacity(
+    final colors = context.theme.colorScheme;
+    final name = widget.chapterName;
+    return Stack(
+      children: [
+        if (name != null)
+          Align(
+            alignment: Alignment.topCenter,
+            child: AnimatedOpacity(
               opacity: _visible ? 1 : 0,
               duration: const Duration(milliseconds: 200),
-              child: ReaderPageLoader(size: 56, onRetry: widget.onRetry),
-            ),
-            if (route?.impliesAppBarDismissal ?? false)
-              TextButton(
-                onPressed: () => Navigator.maybePop(context),
-                child: Text(context.l10n.cancel),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
+                child: MergeSemantics(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        context.l10n.readerChapterCurrent,
+                        textAlign: TextAlign.center,
+                        style: context.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-          ],
+            ),
+          ),
+        Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: ReaderPageLoader(size: 56, onRetry: widget.onRetry),
+                ),
+                if (route?.impliesAppBarDismissal ?? false)
+                  TextButton(
+                    onPressed: () => Navigator.maybePop(context),
+                    child: Text(context.l10n.cancel),
+                  ),
+              ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 }
