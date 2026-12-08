@@ -350,6 +350,15 @@ struct Mask {
     return out
   }
 
+  /// Square erosion of side [size] (odd): what a [size] square fits in.
+  func eroded(_ size: Int) -> Mask {
+    var inverse = self
+    for i in inverse.v.indices { inverse.v[i] ^= 1 }
+    var out = inverse.dilated(size)
+    for i in out.v.indices { out.v[i] ^= 1 }
+    return out
+  }
+
   static func & (a: Mask, b: Mask) -> Mask {
     var out = a
     for i in 0..<out.v.count { out.v[i] = a.v[i] & b.v[i] }
@@ -502,11 +511,16 @@ final class PageCleaner {
         || (x == w - 1 && area.x1 < page.width) || (y == h - 1 && area.y1 < page.height) {
         return nil
       }
-      for n in [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]
-      where n >= 0 && state[n] == 0 {
+      // No array per pixel: this runs over the whole bubble.
+      @inline(__always) func visit(_ n: Int) {
+        guard state[n] == 0 else { return }
         state[n] = paperAt(n) ? 1 : 2
         if state[n] == 1 { stack.append(n) }
       }
+      if x > 0 { visit(i - 1) }
+      if x < w - 1 { visit(i + 1) }
+      if y > 0 { visit(i - w) }
+      if y < h - 1 { visit(i + w) }
     }
     guard filled > 0 else { return nil }
     // Pixels outside the paper, summed over areas, to test boxes quickly.
@@ -679,14 +693,29 @@ final class PageCleaner {
     let ringPaper = Lab(median(rl), median(ra), median(rb))
     work.flat = calm > 0.93 && !rl.isEmpty && Colour.distance(ringPaper, paper) < 3.5
 
-    var mask: Mask
+    var mask = Mask(w: box.w, h: box.h)
+    var keep = Mask(w: box.w, h: box.h)
     if work.flat {
       // On plain paper anything off it near the words goes, faint
       // anti-aliasing included: a ghost of a letter shows on flat paper.
       var faint = Mask(w: box.w, h: box.h)
       for i in lab.indices where Colour.distance(lab[i], paper) > 10 { faint.v[i] = 1 }
+      let tight = letters(lh * 0.1)
+      let found = outlines(faint, box: box, tight: tight)
+      keep = found.keep
       mask = faint & letters(lh * 0.3)
-    } else {
+      for i in mask.v.indices where keep.v[i] == 1 { mask.v[i] = 0 }
+      // Letters over a tone that is not the paper (grey beside dark hair)
+      // would leave a block of paper colour in their boxes: the art's way
+      // redraws them instead. Only a thick patch counts: an outline, or
+      // letters fused to it, are lines that an erosion wipes out.
+      let tone = (found.whole.eroded(max(9, Int(lh * 0.35)) | 1) & tight).count
+      if Double(tone) > lh * lh * 0.4 {
+        work.flat = false
+        keep = Mask(w: box.w, h: box.h)
+      }
+    }
+    if !work.flat {
       mask = glyphMask(lab, box: box, lh: lh) & letters(lh * 0.15)
     }
     (work.ink, work.rim) = inkAndRim(lab, mask: mask, box: box, paper: paper)
@@ -694,6 +723,8 @@ final class PageCleaner {
 
     if work.flat {
       mask = mask.dilated(5)
+      // The bubble's outline and the art past it stay, however near.
+      for i in mask.v.indices where keep.v[i] == 1 { mask.v[i] = 0 }
       let r = UInt8(paperRGB.0.rounded()), g = UInt8(paperRGB.1.rounded()), b = UInt8(paperRGB.2.rounded())
       for i in mask.v.indices where mask.v[i] == 1 {
         let p = ((box.y0 + i / box.w) * page.width + box.x0 + i % box.w) * 4
@@ -708,6 +739,62 @@ final class PageCleaner {
       }
     }
     return work
+  }
+
+  /// What is off the paper but no letter: shapes that run out of the crop
+  /// (an outline, the art past it) or lie mostly outside the letters' own
+  /// boxes (an outline circling a short text), widened by one pixel so
+  /// anti-aliasing beside an outline stays too. Inside a letter's own box
+  /// nothing is kept: a letter touching the outline still goes. [whole] is
+  /// those shapes as found, letter boxes and all.
+  private func outlines(_ off: Mask, box: Box, tight: Mask) -> (keep: Mask, whole: Mask) {
+    let w = off.w, h = off.h
+    var label = [Int32](repeating: -1, count: w * h)
+    var keep = Mask(w: w, h: h)
+    var whole = Mask(w: w, h: h)
+    var stack = [Int]()
+    var members = [Int]()
+    // A side on the page's own edge is no way out: letters may sit there.
+    let openLeft = box.x0 > 0, openTop = box.y0 > 0
+    let openRight = box.x1 < page.width, openBottom = box.y1 < page.height
+    var next: Int32 = 0
+    for start in off.v.indices where off.v[start] == 1 && label[start] < 0 {
+      label[start] = next
+      stack.append(start)
+      members.removeAll(keepingCapacity: true)
+      var out = false, inside = 0
+      while let i = stack.popLast() {
+        members.append(i)
+        let x = i % w, y = i / w
+        if (x == 0 && openLeft) || (y == 0 && openTop)
+          || (x == w - 1 && openRight) || (y == h - 1 && openBottom) { out = true }
+        if tight.v[i] == 1 { inside += 1 }
+        for dy in -1...1 {
+          let ny = y + dy
+          if ny < 0 || ny >= h { continue }
+          for dx in -1...1 {
+            let nx = x + dx
+            if nx < 0 || nx >= w { continue }
+            let j = ny * w + nx
+            if off.v[j] == 1 && label[j] < 0 {
+              label[j] = next
+              stack.append(j)
+            }
+          }
+        }
+      }
+      next += 1
+      if out || inside * 2 < members.count {
+        for i in members {
+          whole.v[i] = 1
+          if tight.v[i] == 0 { keep.v[i] = 1 }
+        }
+      }
+    }
+    guard keep.any else { return (keep, whole) }
+    keep = keep.dilated(3)
+    for i in keep.v.indices where tight.v[i] == 1 { keep.v[i] = 0 }
+    return (keep, whole)
   }
 
   /// The letters, pixel by pixel: what stands out from a background

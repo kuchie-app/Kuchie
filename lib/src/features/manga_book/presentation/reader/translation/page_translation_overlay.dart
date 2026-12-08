@@ -144,7 +144,7 @@ class _TranslatedPage extends HookConsumerWidget {
         ai: ai,
         google: google,
         keepPixels: cleanOn,
-      );
+      )..distance = () => _offScreen(context);
       return (request, service.translate(request));
     }, [imageUrl, target, source, engineTag, series, tries, cleanOn]);
     useEffect(() {
@@ -1026,4 +1026,22 @@ class _TranslatingBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How far [context]'s page is from the screen, in logical pixels: 0 while
+/// any of it shows, infinity once it is gone.
+double _offScreen(BuildContext context) {
+  if (!context.mounted) return double.infinity;
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) {
+    return double.infinity;
+  }
+  // Not View.of: this runs outside build, where no dependency belongs.
+  final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+  if (view == null) return 0;
+  final screen = Offset.zero & (view.physicalSize / view.devicePixelRatio);
+  final page = box.localToGlobal(Offset.zero) & box.size;
+  final dx = math.max(screen.left - page.right, page.left - screen.right);
+  final dy = math.max(screen.top - page.bottom, page.top - screen.bottom);
+  return math.max(0, math.max(dx, dy)).toDouble();
 }

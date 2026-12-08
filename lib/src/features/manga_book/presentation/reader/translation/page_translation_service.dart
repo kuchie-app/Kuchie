@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -282,11 +281,33 @@ class PageTranslationRequest {
         _ => null,
       };
   bool cancelled = false;
+
+  /// How far the page is from the screen right now, 0 while it shows; the
+  /// nearest waiting page goes first. Null counts as on screen.
+  double Function()? distance;
 }
 
-/// Reads and translates one page at a time, in the order they were asked
-/// for, skipping pages scrolled away before their turn. Results stay in
-/// memory for the recent pages and on disk for later visits.
+/// The one of [pages] nearest the screen; the first asked among equals.
+T nearestPage<T>(Iterable<T> pages, double Function(T) distance) {
+  late T best;
+  var bestDistance = double.infinity;
+  var first = true;
+  for (final page in pages) {
+    final d = distance(page);
+    if (first || d < bestDistance) {
+      best = page;
+      bestDistance = d;
+      first = false;
+    }
+  }
+  return best;
+}
+
+/// Reads and translates pages, the one nearest the screen first, skipping
+/// pages scrolled away before their turn. Google Cloud pages go a few at a
+/// time (most of their time is waiting on the network); the others one at a
+/// time. Results stay in memory for the recent pages and on disk for later
+/// visits.
 class PageTranslationService {
   PageTranslationService({
     PageTranslationChannel channel = const PageTranslationChannel(),
@@ -317,8 +338,10 @@ class PageTranslationService {
   final Future<Directory?> Function() _cacheDirectory;
   // Insertion order: the first entry is the one used longest ago.
   final _memory = <String, PageTranslation>{};
-  final _queue = Queue<(PageTranslationRequest, Completer<PageTranslation?>)>();
-  bool _working = false;
+  final _queue = <_Job>[];
+  // Asked and not done yet, by cache key: a page asked twice is read once.
+  final _jobs = <String, _Job>{};
+  int _active = 0;
   // Language pairs that just failed (download declined, pair unsupported)
   // rest for [failureCooldown], so the prompt does not return on every page;
   // after that, or when the settings change, they are asked again. Never
@@ -378,8 +401,14 @@ class PageTranslationService {
   Future<PageTranslationCapabilities> get capabilities =>
       _capabilities ??= _channel.capabilities();
 
-  /// The last page read for clean translation: one page's pixels at most.
-  (String, (Uint8List, int, int))? _keptPixels;
+  /// The pages last read for clean translation, by cache key: as many as
+  /// are read at once, the oldest dropped first.
+  final _keptPixels = <String, (Uint8List, int, int)>{};
+
+  /// Google Cloud pages read at once: fewer on a 2 or 3 GB device, each
+  /// holds its pixels until it is cleaned.
+  Future<int> get _lanes async =>
+      await pixelBudget == _smallDevicePixels ? 2 : 3;
 
   /// Names [request]'s result, in memory and on disk.
   String cacheKeyOf(PageTranslationRequest request) =>
@@ -393,11 +422,7 @@ class PageTranslationService {
   Future<(Uint8List, int, int)?> pixelsOf(
     PageTranslationRequest request,
   ) async {
-    if (_keptPixels case (
-      final key,
-      final pixels,
-    ) when key == cacheKeyOf(request)) {
-      _keptPixels = null;
+    if (_keptPixels.remove(cacheKeyOf(request)) case final pixels?) {
       return pixels;
     }
     if (request.filePath case final path?) {
@@ -428,34 +453,73 @@ class PageTranslationService {
       engineTag: request.engineTag,
     );
     if (hit != null) return SynchronousFuture(hit);
-    final completer = Completer<PageTranslation?>();
-    _queue.add((request, completer));
+    final key = cacheKeyOf(request);
+    final asked = _jobs[key];
+    if (asked != null) {
+      asked.requests.add(request);
+      return asked.completer.future;
+    }
+    final job = _jobs[key] = _Job(request);
+    _queue.add(job);
     unawaited(_drain());
-    return completer.future;
+    return job.completer.future;
   }
 
   Future<void> _drain() async {
-    if (_working) return;
-    _working = true;
-    try {
-      while (_queue.isNotEmpty) {
-        final (request, completer) = _queue.removeFirst();
-        if (request.cancelled) {
-          completer.complete(null);
-          continue;
-        }
-        try {
-          completer.complete(await _run(request));
-        } catch (error, stack) {
-          completer.completeError(error, stack);
-        }
+    // Pages asked for while a frame is built are laid out by the time this
+    // goes on: all of them are known, and where they are.
+    await Future<void>.value();
+    while (_queue.isNotEmpty) {
+      for (final job in _queue.where((job) => job.cancelled).toList()) {
+        _queue.remove(job);
+        _finish(job, null);
       }
-    } finally {
-      _working = false;
+      if (_queue.isEmpty) return;
+      final job = nearestPage(_queue, (job) => job.distance);
+      // AI Translate sends the page before as context, and Apple's reader
+      // and translator take one page at a time: those go alone.
+      final request = job.request;
+      final together = request.google != null && request.ai == null;
+      final lanes = together ? await _lanes : 1;
+      if (_active >= lanes || (!together && _active > 0)) return;
+      if (!_queue.contains(job) || job.cancelled) continue;
+      _queue.remove(job);
+      _active++;
+      unawaited(
+        _run(request, () => job.cancelled)
+            .then(
+              (value) => _finish(job, value),
+              onError: (Object error, StackTrace stack) =>
+                  _finish(job, null, error, stack),
+            )
+            .whenComplete(() {
+              _active--;
+              unawaited(_drain());
+            }),
+      );
     }
   }
 
-  Future<PageTranslation?> _run(PageTranslationRequest request) async {
+  void _finish(
+    _Job job,
+    PageTranslation? value, [
+    Object? error,
+    StackTrace? stack,
+  ]) {
+    if (identical(_jobs[cacheKeyOf(job.request)], job)) {
+      _jobs.remove(cacheKeyOf(job.request));
+    }
+    if (error != null) {
+      job.completer.completeError(error, stack);
+    } else {
+      job.completer.complete(value);
+    }
+  }
+
+  Future<PageTranslation?> _run(
+    PageTranslationRequest request,
+    bool Function() cancelled,
+  ) async {
     final ai = request.ai;
     final google = request.google;
     final key = _cacheKey(
@@ -471,7 +535,7 @@ class PageTranslationService {
     (Uint8List, int, int)? pixels;
     if (google != null) {
       // Google Cloud reads the page itself: no reading on the device.
-      final read = await _readWithGoogle(google, request);
+      final read = await _readWithGoogle(google, request, cancelled);
       if (read == null) return null;
       (page, pixels) = read;
     } else if (!await _canTranslateHere(ai != null)) {
@@ -480,7 +544,7 @@ class PageTranslationService {
       page = await _channel.recognizeFile(path).timeout(stepTimeout);
     } else if (request.image case final image?) {
       pixels = await _pixels(image).timeout(stepTimeout, onTimeout: () => null);
-      if (pixels == null || request.cancelled) return null;
+      if (pixels == null || cancelled()) return null;
       final (rgba, width, height) = pixels;
       page = await _channel
           .recognize(rgba, width: width, height: height)
@@ -498,7 +562,14 @@ class PageTranslationService {
     // The pixels show how far each bubble reaches and its colour.
     if (pixels case (final rgba, final width, final height)) {
       bubbles = fitBubblesToPage(bubbles, rgba, width, height);
-      if (request.keepPixels) _keptPixels = (key, (rgba, width, height));
+      if (request.keepPixels) {
+        _keptPixels.remove(key);
+        _keptPixels[key] = (rgba, width, height);
+        final lanes = await _lanes;
+        while (_keptPixels.length > lanes) {
+          _keptPixels.remove(_keptPixels.keys.first);
+        }
+      }
     }
     pixels = null;
     final language = pageLanguage(
@@ -513,7 +584,7 @@ class PageTranslationService {
     if (bubbles.isEmpty || !needsTranslation(language ?? source, target)) {
       return _store(key, PageTranslation(size: size, bubbles: const []));
     }
-    if (request.cancelled) return null;
+    if (cancelled()) return null;
     if (google != null && ai == null) {
       final translated = await _translateWithGoogle(
         google,
@@ -560,9 +631,9 @@ class PageTranslationService {
           _failedPairs[pair] = DateTime.now();
           rethrow;
         }
-        if (attempt++ > 0 || request.cancelled) rethrow;
+        if (attempt++ > 0 || cancelled()) rethrow;
         await Future<void>.delayed(retryDelay);
-        if (request.cancelled) return null;
+        if (cancelled()) return null;
       } on TimeoutException {
         // Nobody answered the download prompt: not the pair's fault.
         rethrow;
@@ -596,6 +667,7 @@ class PageTranslationService {
   Future<(RecognizedPage, (Uint8List, int, int)?)?> _readWithGoogle(
     GoogleCloudConfig google,
     PageTranslationRequest request,
+    bool Function() cancelled,
   ) async {
     (Uint8List, int, int)? pixels;
     final GoogleCloudImage input;
@@ -629,9 +701,9 @@ class PageTranslationService {
     } else {
       return null;
     }
-    if (request.cancelled) return null;
+    if (cancelled()) return null;
     final tiles = await compute(prepareGoogleCloudTiles, input);
-    if (tiles == null || request.cancelled) return null;
+    if (tiles == null || cancelled()) return null;
     final reading = await _google.read(
       tiles,
       config: google,
@@ -937,3 +1009,20 @@ PageTranslationService pageTranslationService(Ref ref) =>
 @Riverpod(keepAlive: true)
 Future<PageTranslationCapabilities> pageTranslationCapabilities(Ref ref) =>
     ref.watch(pageTranslationServiceProvider).capabilities;
+
+/// A page being read and translated, for everyone who asked for it.
+class _Job {
+  _Job(this.request) : requests = [request];
+
+  final PageTranslationRequest request;
+  final List<PageTranslationRequest> requests;
+  final completer = Completer<PageTranslation?>();
+
+  /// Scrolled away from by everyone who asked.
+  bool get cancelled => requests.every((r) => r.cancelled);
+
+  /// The nearest to the screen of the views still asking.
+  double get distance => requests
+      .where((r) => !r.cancelled)
+      .fold(double.infinity, (d, r) => math.min(d, r.distance?.call() ?? 0));
+}

@@ -263,8 +263,8 @@ class PageCleanChannel {
   }
 }
 
-/// Cleans one page at a time, in the order asked, skipping pages scrolled
-/// away before their turn. Results stay in memory for recent pages and on
+/// Cleans one page at a time, the one nearest the screen first, skipping
+/// pages scrolled away before their turn. Results stay in memory for recent pages and on
 /// disk next to the translations.
 class PageCleanService {
   PageCleanService(this._translations, {PageCleanChannel? channel})
@@ -273,7 +273,15 @@ class PageCleanService {
   final PageTranslationService _translations;
   final PageCleanChannel _channel;
   final _memory = <String, CleanedPage>{};
-  Future<void> _last = Future.value();
+  final _waiting =
+      <
+        (
+          PageTranslationRequest,
+          Future<CleanedPage?> Function(),
+          Completer<CleanedPage?>,
+        )
+      >[];
+  bool _cleaning = false;
 
   static const _memoryPages = 30;
 
@@ -297,16 +305,40 @@ class PageCleanService {
     final basis = cleanBasis(translation.bubbles);
     final hit = _memory[key];
     if (hit != null && hit.basis == basis) return SynchronousFuture(hit);
-    final result = _last.then((_) async {
-      if (request.cancelled) return null;
-      try {
-        return await _run(key, request, translation, basis, inpaint);
-      } catch (_) {
-        return null;
+    final done = Completer<CleanedPage?>();
+    _waiting.add((
+      request,
+      () => _run(key, request, translation, basis, inpaint),
+      done,
+    ));
+    unawaited(_next());
+    return done.future;
+  }
+
+  Future<void> _next() async {
+    if (_cleaning) return;
+    _cleaning = true;
+    try {
+      while (_waiting.isNotEmpty) {
+        final job = nearestPage(
+          _waiting,
+          (job) => job.$1.cancelled ? -1 : (job.$1.distance?.call() ?? 0),
+        );
+        _waiting.remove(job);
+        final (request, work, done) = job;
+        if (request.cancelled) {
+          done.complete(null);
+          continue;
+        }
+        try {
+          done.complete(await work());
+        } catch (_) {
+          done.complete(null);
+        }
       }
-    });
-    _last = result.then((_) {}, onError: (_) {});
-    return result;
+    } finally {
+      _cleaning = false;
+    }
   }
 
   Future<CleanedPage?> _run(

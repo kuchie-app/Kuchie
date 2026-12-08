@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -194,6 +195,16 @@ void main() {
     expect(channel.recognized, ['ja', 'ja']);
   });
 
+  test('the waiting page nearest the screen goes first', () async {
+    channel.pages['far'] = _japanese;
+    final first = service.translate(_request('ja'));
+    final far = service.translate(_request('far')..distance = () => 900);
+    final shown = service.translate(_request('ja2')..distance = () => 0);
+    await Future.wait([first, far, shown]);
+    expect(channel.recognized, ['ja', 'ja2', 'far']);
+    expect(nearestPage([3.0, 1.0, 1.0, 2.0], (d) => d), 1.0);
+  });
+
   test('a page scrolled away before its turn is skipped', () async {
     final first = service.translate(_request('ja'));
     final skipped = _request('ja2');
@@ -329,12 +340,16 @@ void main() {
     late String pageLocale;
     late PageTranslationService googleService;
     late String pagePath;
+    // Vision reads going on at once, and the most there were.
+    var reading = 0, mostReading = 0;
     const google = GoogleCloudConfig(apiKey: 'test-key');
 
     setUp(() async {
       calls = [];
       sources = [];
       sent = [];
+      reading = 0;
+      mostReading = 0;
       pageTexts = ['一緒に学校に行こう!', '待って!'];
       pageLocale = 'ja';
       final directory = await Directory.systemTemp.createTemp('gcloud');
@@ -396,6 +411,9 @@ void main() {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             final Object answer;
             if (request.url.host.startsWith('vision')) {
+              mostReading = math.max(mostReading, ++reading);
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+              reading--;
               for (final r in body['requests'] as List) {
                 final content = ((r as Map)['image'] as Map)['content'];
                 sent.add(img.decodeJpg(base64Decode(content as String))!);
@@ -477,6 +495,47 @@ void main() {
       google: google,
       ai: ai,
     );
+
+    test('pages are read a few at a time; a page asked twice, once', () async {
+      PageTranslationRequest page(int n) => PageTranslationRequest(
+        key: 'https://example.test/cloud$n',
+        filePath: pagePath,
+        target: 'id',
+        seriesLanguage: null,
+        google: google,
+      );
+      final gone = page(0);
+      final asked = [
+        googleService.translate(gone),
+        googleService.translate(page(0)),
+        for (var n = 1; n < 6; n++) googleService.translate(page(n)),
+      ];
+      // Scrolled away from by one view, still on screen in another.
+      gone.cancelled = true;
+      final results = await Future.wait(asked);
+      expect(results, everyElement(isNotNull));
+      expect(identical(results[0], results[1]), isTrue);
+      expect(calls.where((u) => u.host.startsWith('vision')), hasLength(6));
+      expect(mostReading, 3);
+    });
+
+    test('a page everyone scrolled away from is not read', () async {
+      PageTranslationRequest page() => PageTranslationRequest(
+        key: 'https://example.test/cloud-gone',
+        filePath: pagePath,
+        target: 'id',
+        seriesLanguage: null,
+        google: google,
+      )..cancelled = true;
+      expect(
+        await Future.wait([
+          googleService.translate(page()),
+          googleService.translate(page()),
+        ]),
+        [null, null],
+      );
+      expect(calls, isEmpty);
+    });
 
     test('reads and translates where the device can do neither', () async {
       channel

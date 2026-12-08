@@ -47,10 +47,21 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
   - `TextBubble.translated` keeps `letterWidth` (`l`): word boxes ÷ letters of the original.
   - `_faceOf` narrows capitals to original/Comic width (0.7–1, never for CJK) and adds an ink stroke up to the measured weight. Comic Neue Bold measures stem 0.156 and advance 0.856 of cap height.
   - Old caches have neither field and letter as before.
+- The erase no longer wipes the outline (`build/qa-screens/outline-safe-p11.png`, `outline-safe-p13.png`). In `PageCleanBridge.swift`, `classify` → `outlines`:
+  - Off-paper shapes in the crop that run out of it (an outline, the art past it), or lie mostly outside the letter boxes, are kept, even after the erase is widened.
+  - Inside a letter's own box nothing is kept, so a letter touching the outline still goes ("OFFER").
+  - Letters over a thick tone that is not the paper ("JUST" over grey beside black hair) go to the model instead of being painted. The test is a 9 px erosion of those shapes inside the letter boxes, more than 0.4 × letter size²; outlines and fused letters are lines, so they wash out.
+  - Vision's letter boxes are per word here, not per letter: keep that in mind when changing the rule.
+- Faster pages (measured in the simulator with optimized Swift; the debug build's Swift is ~40× slower and misleads):
+  - Google Cloud pages are read 3 at a time (2 on a 2–3 GB device). Before, one at a time: 6 pages took ~12 s, now ~5.5 s. AI Translate and Apple stay one at a time (page-before context, one native session).
+  - A page asked twice is read once (`_Job`, all its askers must scroll away to cancel it).
+  - Translation and cleaning take the waiting page nearest the screen first (`PageTranslationRequest.distance`, measured from the page's render box when a slot frees; `nearestPage`). Picking waits a microtask, so every page asked in a frame is laid out first.
+  - Kept pixels hold one page per slot, so cleaning does not decode the page again.
+  - `insideOf`'s flood fill no longer makes an array per pixel.
+  - Where the time goes now: Vision ~1.5–2 s and Translate ~0.5 s per page (network); flat erase 30–60 ms; MI-GAN ~1.3 s a window on the simulator CPU (the device's Neural Engine should be far faster, not measured).
 
 ## Not done
 - Knight Commander p.11: "I'M HERE TO REPORT…" and "APPRAISE THIS FOR ME." are two bubbles but became one text with lines interleaved (Vision or grouping, not lettering). Not looked into.
-- The flat erase sometimes wipes a piece of the outline next to the text: a white block over the bubble's edge (p.5 "TAPI JANGAN SALAH PAHAM!", p.11 "KAMU MALAH…").
 - p.6 "ANDA AKAN" starts where an SFX ("HAAAH…") overlaps the bubble's top.
 - Size, not font: an oval's measured inside can be narrower than its original text (Knight Commander p.4 "ANDA MEMBAHAYAKAN": inside 140 px, text 150 px), so a longer translation is lettered small. Fixed (`build/qa-screens/knight-size-p3-4.png`, `knight-size-p6.png`, `knight-size-p11.png`):
   - The cleaner also returns `wide`: the largest box of the text's own shape grown from its middle, corners checked on the paper.
@@ -62,7 +73,9 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
 - A credit row's role and name are translated as one text ("Quality Shinigami" became "Shinigami Berkualitas"). Translating each line on its own would fix it.
 - Faint traces of the old letters are sometimes left at the edges of erased text.
 - A title over art can come out with a dark outline and light ink (Doujindesu cover). Check the rim/ink choice.
-- Cleaning a page drawn over art takes about 10 s on the simulator. The pages are cleaned one at a time, so the page on screen can wait behind the others.
+- Pages are only prepared once the reader builds them (about one screen ahead). Preparing 2–3 pages further ahead would hide the wait fully; needs a per-reader-mode hook, not done.
+- Cleaning could start right after Vision reads the page, before Translate answers (~0.5 s saved); not done.
+- MI-GAN speed on a real iPhone not measured.
 - Indonesian hyphenation is not done.
 - Several text blocks in one bubble share one inside box; they should be merged.
 - iPad 6 (iOS 16.4) speed and memory have not been measured.
