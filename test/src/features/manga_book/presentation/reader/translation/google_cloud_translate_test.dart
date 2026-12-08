@@ -292,6 +292,17 @@ void main() {
       ]);
       expect(blocks.map((b) => b.text), ["I DON'T\nKNOW!"]);
     });
+
+    test('a line Vision ran across two columns is cut at the gutter', () {
+      // "WORTHLESS THE" of a small column, "TEACH" of a big one beside it,
+      // read as one line at the big letters' height.
+      final blocks = read([
+        word('WORTHLESS', [100, 100, 171, 120]),
+        word('THE', [173, 100, 197, 120]),
+        word('TEACH', [218, 100, 287, 120], 'EOL_SURE_SPACE'),
+      ]);
+      expect(blocks.map((b) => b.text), ['WORTHLESS THE', 'TEACH']);
+    });
   });
 
   test('a block in a slice\'s overlap is left to the next slice', () {

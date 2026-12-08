@@ -721,15 +721,25 @@ _listItems(Map<Object?, Object?> paragraph) {
     if (line.isEmpty) continue;
     final heights = [for (final (w, _) in line) w.size]..sort();
     final letter = heights[heights.length ~/ 2];
+    // The line's narrowest space between words: a gap many times wider is
+    // a gutter between two columns Vision read as one line.
+    var narrowest = double.infinity;
+    for (var k = 1; k < line.length; k++) {
+      final gap =
+          line[k].$1.words.single.left - line[k - 1].$1.words.single.right;
+      if (gap >= 0 && gap < narrowest) narrowest = gap;
+    }
     _Piece? current;
     ui.Rect? last;
     // What Vision put after the last word: a space, or nothing.
     var space = '';
     for (final (word, after) in line) {
       final box = word.words.single;
+      final gap = last == null ? 0.0 : box.left - last.right;
       if (current == null ||
           last == null ||
-          box.left - last.right > letter * 2) {
+          gap > letter * 2 ||
+          (gap > letter * 0.8 && gap > math.max(narrowest, 1) * 4)) {
         current = _Piece(l);
         pieces.add(current);
       } else {

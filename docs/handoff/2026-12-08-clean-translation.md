@@ -64,6 +64,12 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
     - Pages that leave the window are cancelled. Prepared pages queue behind the visible ones (distance 1e6 × pages ahead).
   - Where the time goes now: Vision ~1.5–2 s and Translate ~0.5 s per page (network); flat erase 30–60 ms; MI-GAN ~1.3 s a window on the simulator CPU (the device's Neural Engine should be far faster, not measured).
 - Short sound effects are left as drawn (`leaveSoundEffects`, page_translation_text.dart): on a page mostly in one script, text of 4 letters or fewer in another script is not translated. Before, "ギョ" came out as "IKAN".
+- One bubble's columns become one text (Knight Commander ch. 1 p.21–22, `build/qa-screens/columns-p22-joined.png`, `columns-p21-lobes.png`). A big "I'LL TEACH YOU" beside a small "JUST HOW WORTHLESS THE WEAK REALLY ARE." came out in 5 pieces ("I'LL" became "SAKIT"):
+  - `_listItems` (google_cloud_translate.dart) cuts a Vision line at a gap far wider than the line's spaces (> 0.8 letter and > 4× its narrowest space). Vision had read "WORTHLESS THE" + "TEACH" as one line.
+  - `_joinColumns` (page_translation_bubbles.dart) joins columns of one bubble (same area, or only paper between) set side by side at sizes ≥1.3× apart. The column that starts higher reads first. It is lettered at the size of the column with the most letters.
+  - Only one sentence run on across the columns joins. Lobes of a joined bubble that each end a sentence ("THEN COME AT ME." / "YOU WANNA FIGHT, DON'T YOU?") stay apart, and so do lists where neither ends one.
+- Latin noises with no vowel ("TCH...!", "HMM", "PSST") are left as drawn (`_noise` in `leaveSoundEffects`). "TCH" had come out as "LIHAT".
+- Context: Google's standard model translates each bubble alone, so whole bubbles (above) are the main fix. The Translation LLM option (Google Cloud setup) and AI Translate read the page's lines together.
 
 ## Not done
 - Knight Commander p.11: "I'M HERE TO REPORT…" and "APPRAISE THIS FOR ME." are two bubbles but became one text with lines interleaved (Vision or grouping, not lettering). Not looked into.
@@ -82,7 +88,7 @@ Branch `release/2.5.0` (from v2.4.1): everything for v2.5.0 lands here, not rele
 - Cleaning could start right after Vision reads the page, before Translate answers (~0.5 s saved); not done.
 - MI-GAN speed on a real iPhone not measured.
 - Indonesian hyphenation is not done.
-- Several text blocks in one bubble share one inside box; they should be merged.
+- Several text blocks in one bubble: side-by-side columns are joined now (above); other splits (a line Vision cut mid-sentence over two areas) still share one inside box.
 - iPad 6 (iOS 16.4) speed and memory have not been measured.
 - A row that does not fit even at the smallest size still spills a little (Asura links box: "PEMBARUAN SECARA LANGSUNG" runs past the box's bottom edge).
 - Names and logos: Google translated the name "HELIX" as "SPIRAL", and a half-read Korean logo (템빨) is erased and lettered as "EDIA".

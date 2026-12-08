@@ -189,7 +189,8 @@ bool isCjk(String text) =>
 /// letters of kana on an English page ("ドン", "ギョッ"), or of Latin on a
 /// Japanese one. Scanlators leave those drawn as they are; translated they
 /// read as nonsense ("ギョ" came out as "IKAN", fish). A longer text in the
-/// other script is still translated.
+/// other script is still translated. Latin noises with no vowel ("TCH...!",
+/// "HMPH", "PSST") are left too: "TCH" came out as "LIHAT".
 List<TextBubble> leaveSoundEffects(List<TextBubble> bubbles) {
   int letters(String text) => text
       .replaceAll(RegExp(r'[\s\p{P}\p{S}\p{N}]', unicode: true), '')
@@ -203,12 +204,29 @@ List<TextBubble> leaveSoundEffects(List<TextBubble> bubbles) {
       other += letters(b.text);
     }
   }
-  if (cjk == other) return bubbles;
   final pageCjk = cjk > other;
   return [
     for (final b in bubbles)
-      if (isCjk(b.text) == pageCjk || letters(b.text) > 4) b,
+      if (!_noise(b.text) &&
+          (cjk == other || isCjk(b.text) == pageCjk || letters(b.text) > 4))
+        b,
   ];
+}
+
+/// Whether [text] is only Latin words with no vowel, short ones: a noise
+/// such as "TCH", "HMM" or "PSST", not a word.
+bool _noise(String text) {
+  final words = text
+      .split(RegExp(r'[\s\p{P}\p{S}\p{N}]+', unicode: true))
+      .where((w) => w.isNotEmpty)
+      .toList();
+  if (words.isEmpty || words.length > 3) return false;
+  return words.every(
+    (w) =>
+        w.length <= 6 &&
+        RegExp(r'^[A-Za-z]+$').hasMatch(w) &&
+        !RegExp('[aeiouyAEIOUY]').hasMatch(w),
+  );
 }
 
 bool _spaceless(String text) => _kana.hasMatch(text) || _han.hasMatch(text);

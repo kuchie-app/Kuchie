@@ -117,6 +117,69 @@ void main() {
     expect(measured, hasLength(1));
   });
 
+  test('a big column beside a small one in a bubble reads as one text', () {
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 120, 120, 120)
+      ..fill(const Rect.fromLTRB(96, 76, 304, 244), 0, 0, 0)
+      ..fill(const Rect.fromLTRB(100, 80, 300, 240), 255, 255, 255);
+    TextBubble piece(String text, Rect px, double size) => TextBubble(
+      text: text,
+      rect: page.norm(px),
+      vertical: false,
+      letterSize: size / 400,
+    );
+    final bubbles = fitBubblesToPage(
+      [
+        piece("I'LL", const Rect.fromLTRB(230, 95, 262, 111), 16),
+        piece('JUST HOW', const Rect.fromLTRB(130, 110, 190, 119), 9),
+        // Vision measured this line at the big column's height.
+        piece('WORTHLESS THE', const Rect.fromLTRB(120, 121, 200, 137), 16),
+        piece('TEACH', const Rect.fromLTRB(215, 120, 275, 136), 16),
+        piece('WEAK REALLY', const Rect.fromLTRB(125, 139, 195, 148), 9),
+        piece('YOU', const Rect.fromLTRB(228, 145, 262, 161), 16),
+        piece('ARE.', const Rect.fromLTRB(145, 150, 170, 159), 9),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      "I'LL TEACH YOU JUST HOW WORTHLESS THE WEAK REALLY ARE.",
+    ]);
+    // Lettered at the body's size, not the big words'.
+    expect(bubbles.single.letterSize, closeTo(9 / 400, 1e-9));
+  });
+
+  test('lobes of a joined bubble, a sentence each, stay apart', () {
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 120, 120, 120)
+      ..fill(const Rect.fromLTRB(96, 76, 304, 244), 0, 0, 0)
+      ..fill(const Rect.fromLTRB(100, 80, 300, 240), 255, 255, 255);
+    TextBubble piece(String text, Rect px, double size) => TextBubble(
+      text: text,
+      rect: page.norm(px),
+      vertical: false,
+      letterSize: size / 400,
+    );
+    final bubbles = fitBubblesToPage(
+      [
+        piece('YOU WANNA', const Rect.fromLTRB(210, 100, 280, 109), 9),
+        piece("FIGHT, DON'T", const Rect.fromLTRB(205, 111, 285, 120), 9),
+        piece('YOU?', const Rect.fromLTRB(230, 122, 260, 131), 9),
+        piece('THEN', const Rect.fromLTRB(130, 120, 175, 140), 20),
+        piece('COME AT', const Rect.fromLTRB(115, 144, 190, 164), 20),
+        piece('ME.', const Rect.fromLTRB(135, 168, 170, 188), 20),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      "YOU WANNA FIGHT, DON'T YOU?",
+      'THEN COME AT ME.',
+    ]);
+  });
+
   test('rows of a list in one box each keep their own place', () {
     // A dark credits panel: a header across from a name, then rows of a
     // role over a name, a wide gap between rows.

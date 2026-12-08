@@ -39,7 +39,20 @@ List<TextBubble> fitBubblesToPage(
   final fitted = [
     for (final bubble in bubbles) _fit(bubble, page, letters) ?? bubble,
   ];
-  return _mergeSameArea(fitted, width / height);
+  // Whether a part of the page (in shares of it) is all [color], letters
+  // aside: no outline between two texts.
+  bool paper(Rect rect, int color) {
+    final px = Rect.fromLTRB(
+      rect.left * width,
+      rect.top * height,
+      rect.right * width,
+      rect.bottom * height,
+    );
+    if (px.width < 1 || px.height < 1) return true;
+    return page.isAll(px, color, skip: letters);
+  }
+
+  return _mergeSameArea(fitted, width / height, paper: paper);
 }
 
 TextBubble? _fit(TextBubble bubble, _Pixels page, List<Rect> letters) {
@@ -125,10 +138,14 @@ TextBubble? _fit(TextBubble bubble, _Pixels page, List<Rect> letters) {
 /// lines were read apart. Separate items in one box (rows of a credits
 /// list, a title over its byline, links in a box) stay apart. [aspect] is
 /// the page's width / height.
-List<TextBubble> _mergeSameArea(List<TextBubble> bubbles, double aspect) {
+List<TextBubble> _mergeSameArea(
+  List<TextBubble> bubbles,
+  double aspect, {
+  bool Function(Rect rect, int color)? paper,
+}) {
   // Again until nothing joins: lines of one bubble join whatever order
   // Vision listed them in.
-  var current = bubbles;
+  var current = _joinColumns(bubbles, aspect, paper);
   while (true) {
     final next = _mergeOnce(current, aspect);
     if (next.length == current.length) return next;
@@ -184,6 +201,167 @@ List<TextBubble> _mergeOnce(List<TextBubble> bubbles, double aspect) {
     );
   }
   return result;
+}
+
+/// Joins one bubble's columns of text set side by side at different sizes
+/// (a big "I'LL TEACH YOU" beside a small "JUST HOW WORTHLESS THE WEAK
+/// REALLY ARE.") into one text. Read apart, each column was translated as a
+/// broken sentence. The column that starts higher reads first, then the
+/// one on the left. Only one sentence run on across the columns counts:
+/// credits (a role beside a name) and the lobes of a joined bubble, each
+/// its own sentence, stay apart.
+List<TextBubble> _joinColumns(
+  List<TextBubble> bubbles,
+  double aspect,
+  bool Function(Rect rect, int color)? paper,
+) {
+  final flat = [
+    for (var i = 0; i < bubbles.length; i++)
+      if (!bubbles[i].vertical && bubbles[i].area != null) i,
+  ];
+  if (flat.length < 2) return bubbles;
+  final parent = {for (final i in flat) i: i};
+  int find(int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]]!;
+      i = parent[i]!;
+    }
+    return i;
+  }
+
+  // Columns: pieces of one area, one under the other.
+  for (final i in flat) {
+    for (final j in flat) {
+      if (j <= i) continue;
+      final a = bubbles[i], b = bubbles[j];
+      if (!_sameArea(a.area, b.area)) continue;
+      final ra = a.rect, rb = b.rect;
+      final shared = math.min(ra.right, rb.right) - math.max(ra.left, rb.left);
+      if (shared < math.min(ra.width, rb.width) * 0.3) continue;
+      final big = math.max(a.letterSize ?? 0, b.letterSize ?? 0);
+      final gap = math.max(ra.top, rb.top) - math.min(ra.bottom, rb.bottom);
+      if (big > 0 && gap <= big * 1.2) parent[find(i)] = find(j);
+    }
+  }
+  final columns = <int, List<int>>{};
+  for (final i in flat) {
+    (columns[find(i)] ??= []).add(i);
+  }
+  final list = columns.values.toList();
+  if (list.length < 2) return bubbles;
+  Rect boxOf(List<int> column) =>
+      column.map((i) => bubbles[i].rect).reduce((a, b) => a.expandToInclude(b));
+  double sizeOf(List<int> column) {
+    final sizes = [for (final i in column) bubbles[i].letterSize ?? 0]..sort();
+    return sizes[sizes.length ~/ 2];
+  }
+
+  bool endsSentence(List<int> column) {
+    final last = column.reduce(
+      (a, b) => bubbles[a].rect.top >= bubbles[b].rect.top ? a : b,
+    );
+    return RegExp(r'[.!?…。！？]["”’)」』]*$').hasMatch(bubbles[last].text.trim());
+  }
+
+  // Columns side by side in one bubble, one set bigger than the other.
+  final join = List<int>.generate(list.length, (i) => i);
+  int top(int i) {
+    while (join[i] != i) {
+      i = join[i];
+    }
+    return i;
+  }
+
+  for (var i = 0; i < list.length; i++) {
+    for (var j = i + 1; j < list.length; j++) {
+      final a = list[i], b = list[j];
+      final ra = boxOf(a), rb = boxOf(b);
+      // One bubble: their areas are one, or only paper lies between them.
+      final fill = bubbles[a.first].fill;
+      final between = Rect.fromLTRB(
+        math.min(ra.right, rb.right),
+        math.max(ra.top, rb.top),
+        math.max(ra.left, rb.left),
+        math.min(ra.bottom, rb.bottom),
+      );
+      final oneArea =
+          a.any(
+            (x) => b.any((y) => _sameArea(bubbles[x].area, bubbles[y].area)),
+          ) ||
+          (paper != null &&
+              fill != null &&
+              fill == bubbles[b.first].fill &&
+              between.width > 0 &&
+              between.height > 0 &&
+              paper(between, fill));
+      if (!oneArea) continue;
+      final sa = sizeOf(a), sb = sizeOf(b);
+      if (sa <= 0 || sb <= 0) continue;
+      final big = math.max(sa, sb), small = math.min(sa, sb);
+      if (big < small * 1.3) continue;
+      final gutter =
+          (math.max(ra.left, rb.left) - math.min(ra.right, rb.right)) * aspect;
+      if (gutter < 0 || gutter > big * 2) continue;
+      final shared = math.min(ra.bottom, rb.bottom) - math.max(ra.top, rb.top);
+      if (shared < math.min(ra.height, rb.height) * 0.5) continue;
+      // One sentence run on from one column into the other. Two that each
+      // end a sentence are two lobes of a joined bubble; neither ending one
+      // is a list (a role beside a name).
+      if (endsSentence(a) == endsSentence(b)) continue;
+      join[top(j)] = top(i);
+    }
+  }
+  final sets = <int, List<List<int>>>{};
+  for (var i = 0; i < list.length; i++) {
+    (sets[top(i)] ??= []).add(list[i]);
+  }
+  final joined = <int, TextBubble>{};
+  final gone = <int>{};
+  for (final set in sets.values) {
+    if (set.length < 2) continue;
+    final small = set.map(sizeOf).reduce(math.min);
+    set.sort((a, b) {
+      final ta = boxOf(a).top, tb = boxOf(b).top;
+      if ((ta - tb).abs() > small * 0.5) return ta.compareTo(tb);
+      return boxOf(a).left.compareTo(boxOf(b).left);
+    });
+    final pieces = [
+      for (final column in set)
+        ...(column.toList()
+          ..sort((a, b) => bubbles[a].rect.top.compareTo(bubbles[b].rect.top))),
+    ];
+    // Lettered at the size of the column with the most letters.
+    final body = set.reduce(
+      (a, b) =>
+          a.fold<int>(0, (n, i) => n + bubbles[i].text.length) >=
+              b.fold<int>(0, (n, i) => n + bubbles[i].text.length)
+          ? a
+          : b,
+    );
+    final first = bubbles[pieces.first];
+    joined[pieces.reduce(math.min)] = TextBubble(
+      text: pieces.map((i) => bubbles[i].text.trim()).join(' '),
+      rect: pieces
+          .map((i) => bubbles[i].rect)
+          .reduce((a, b) => a.expandToInclude(b)),
+      vertical: false,
+      area: pieces
+          .map((i) => bubbles[i].area!)
+          .reduce((a, b) => a.expandToInclude(b)),
+      fill: first.fill,
+      letters: [for (final i in pieces) ...bubbles[i].letters],
+      letterSize: sizeOf(body),
+    );
+    gone.addAll(pieces);
+  }
+  if (joined.isEmpty) return bubbles;
+  return [
+    for (var i = 0; i < bubbles.length; i++)
+      if (joined[i] case final bubble?)
+        bubble
+      else if (!gone.contains(i))
+        bubbles[i],
+  ];
 }
 
 /// Whether [a] and [b] are separate items, not lines of one text: letters

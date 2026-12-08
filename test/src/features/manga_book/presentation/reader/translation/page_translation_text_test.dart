@@ -297,6 +297,13 @@ void main() {
       expect(kept(['ドン', 'ゴゴゴ']), ['ドン', 'ゴゴゴ']);
       expect(kept(['OK', 'NO']), ['OK', 'NO']);
     });
+
+    test('a noise with no vowel is left, words are not', () {
+      expect(kept(['TCH...!', 'Wait for me.', 'HMPH', 'PSST!']), [
+        'Wait for me.',
+      ]);
+      expect(kept(['MY GOD!', 'WHY?', 'NO.']), ['MY GOD!', 'WHY?', 'NO.']);
+    });
   });
 
   group('needsTranslation', () {

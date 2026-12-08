@@ -92,7 +92,7 @@ final _english = _page(const [
 ], language: 'en');
 
 final _unclear = _page(const [
-  TextBlock('Hmm', Rect.fromLTWH(0.3, 0.1, 0.2, 0.05)),
+  TextBlock('Ahh', Rect.fromLTWH(0.3, 0.1, 0.2, 0.05)),
 ]);
 
 PageTranslationRequest _request(
@@ -180,7 +180,7 @@ void main() {
     final other = await service.translate(
       _request('unclear', target: 'id', series: 'en'),
     );
-    expect(other!.bubbles.single.text, 'id:Hmm');
+    expect(other!.bubbles.single.text, 'id:Ahh');
     expect(channel.translated.single.$1, 'en');
   });
 
