@@ -303,6 +303,38 @@ void main() {
       ]);
       expect(blocks.map((b) => b.text), ['WORTHLESS THE', 'TEACH']);
     });
+
+    test('two bubbles side by side, read as one paragraph, stay apart', () {
+      // The right bubble, then the left one's lines, with no line break
+      // where Vision ran on from "SPOT." to "SO".
+      final blocks = read([
+        word('NEXT', [200, 100, 240, 110]),
+        word('TIME,', [246, 100, 290, 110], 'EOL_SURE_SPACE'),
+        word('HERE,', [205, 114, 250, 124]),
+        word('IN', [256, 114, 270, 124]),
+        word('THE', [276, 114, 300, 124], 'EOL_SURE_SPACE'),
+        word('FAVORITE', [205, 128, 290, 138], 'EOL_SURE_SPACE'),
+        word('SPOT.', [220, 142, 270, 152]),
+        word('SO', [120, 121, 140, 131]),
+        word('SAVE', [146, 121, 186, 131], 'EOL_SURE_SPACE'),
+        word('UP', [122, 135, 142, 145]),
+        word('YOUR', [148, 135, 186, 145], 'EOL_SURE_SPACE'),
+        word('SPERM.', [124, 149, 184, 159]),
+      ]);
+      expect(blocks.map((b) => b.text), [
+        'NEXT TIME,\nHERE, IN THE\nFAVORITE\nSPOT.',
+        'SO SAVE\nUP YOUR\nSPERM.',
+      ]);
+    });
+
+    test('a bubble whose line break Vision missed stays one text', () {
+      final blocks = read([
+        word('I', [100, 100, 110, 120]),
+        word("DON'T", [118, 100, 200, 120]),
+        word('KNOW!', [120, 126, 190, 146]),
+      ]);
+      expect(blocks.map((b) => b.text), ["I DON'T KNOW!"]);
+    });
   });
 
   test('a block in a slice\'s overlap is left to the next slice', () {

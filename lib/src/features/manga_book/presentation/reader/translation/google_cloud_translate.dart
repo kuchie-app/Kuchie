@@ -799,9 +799,9 @@ String _paragraphText(Map<Object?, Object?> paragraph) {
 /// Part of a paragraph: its text, box, words' boxes and characters, in the
 /// image's pixels.
 class _Piece {
-  _Piece(this.line);
+  _Piece(this.row);
 
-  final int line;
+  final int row;
   final text = StringBuffer();
   final words = <ui.Rect>[];
   final symbols = <(String, ui.Rect)>[];
@@ -858,8 +858,10 @@ _listItems(Map<Object?, Object?> paragraph) {
     lines.last.add((piece, after));
     if (after == '\n') lines.add([]);
   }
-  // Each line cut where its words are far apart.
+  // Each line cut where its words are far apart. [row] numbers the rows
+  // pieces sit on: pieces of one row are never one item.
   final pieces = <_Piece>[];
+  var row = -1;
   for (var l = 0; l < lines.length; l++) {
     final line = lines[l];
     if (line.isEmpty) continue;
@@ -875,16 +877,26 @@ _listItems(Map<Object?, Object?> paragraph) {
     }
     _Piece? current;
     ui.Rect? last;
+    row++;
     // What Vision put after the last word: a space, or nothing.
     var space = '';
     for (final (word, after) in line) {
       final box = word.words.single;
       final gap = last == null ? 0.0 : box.left - last.right;
+      // Vision may run on past a line's end, into the next bubble's text
+      // or its own next line: a word back to the left, or on another row,
+      // starts a row of its own.
+      final turned =
+          last != null &&
+          (box.left < last.left ||
+              (box.center.dy - last.center.dy).abs() > letter);
+      if (turned) row++;
       if (current == null ||
           last == null ||
+          turned ||
           gap > letter * 2 ||
           (gap > letter * 0.8 && gap > math.max(narrowest, 1) * 4)) {
-        current = _Piece(l);
+        current = _Piece(row);
         pieces.add(current);
       } else {
         current.text.write(space);
@@ -910,7 +922,7 @@ _listItems(Map<Object?, Object?> paragraph) {
   for (var i = 0; i < pieces.length; i++) {
     for (var j = i + 1; j < pieces.length; j++) {
       final a = pieces[i], b = pieces[j];
-      if (a.line == b.line) continue;
+      if (a.row == b.row) continue;
       final ra = a.box, rb = b.box;
       final small = math.min(a.size, b.size);
       final overlap = math.min(ra.right, rb.right) - math.max(ra.left, rb.left);
