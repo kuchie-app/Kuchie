@@ -259,6 +259,43 @@ void main() {
       expect(image.contains(layout.rect.center), isTrue);
     });
 
+    test('two touching bubbles: the text stays out of the other one', () {
+      // A figure-8 of two bubbles: the upper one's inside was measured as a
+      // strip down through the neck into the lower one, stopping just
+      // short of its text.
+      const upper = TextBubble(
+        text:
+            'After all, victory was already within reach. Even without '
+            'Sword King Feiyun joining the fray, it would have made no '
+            'difference.',
+        rect: Rect.fromLTWH(0.3, 0.3, 0.42, 0.07),
+        vertical: false,
+        area: Rect.fromLTWH(0.29, 0.29, 0.44, 0.09),
+        letterSize: 0.012,
+      );
+      const lower = TextBubble(
+        text: 'These thieves are doomed to lose. Hehehe...',
+        rect: Rect.fromLTWH(0.4, 0.5, 0.32, 0.05),
+        vertical: false,
+        area: Rect.fromLTWH(0.37, 0.48, 0.38, 0.09),
+        letterSize: 0.012,
+      );
+      const neck = BubbleStyle(
+        flat: true,
+        ink: 0xFF101010,
+        rim: 0xFF808080,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        inside: Rect.fromLTRB(0.36, 0.3, 0.66, 0.495),
+        wide: Rect.fromLTRB(0.28, 0.29, 0.74, 0.38),
+      );
+      final layouts = layoutCleanText([upper, lower], [neck, flat], image);
+      final top = layouts.firstWhere((l) => l.$1 == 0).$2.rect;
+      // Lettered across the upper bubble, clear of the lower one's text.
+      expect(top.bottom, lessThanOrEqualTo(0.5 * 600));
+      expect(top.width, greaterThan(0.3 * 400));
+    });
+
     test('dialogue on one page is lettered at one size', () {
       // The second bubble was measured at half the size (ruby beside it).
       const big = TextBubble(

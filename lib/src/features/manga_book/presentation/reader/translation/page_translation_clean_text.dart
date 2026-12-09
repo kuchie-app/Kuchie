@@ -127,16 +127,36 @@ List<(int, CleanTextLayout)> layoutCleanText(
     final others = <Rect>[];
     if (style.flat) {
       // An inside with less room than the text had, or away from the text
-      // (the next bubble's, where two bubbles touch), was measured wrong.
+      // (the next bubble's, where two bubbles touch), was measured wrong;
+      // so was one that runs into another bubble (its text, or the space
+      // its colour reaches, away from this text): where two bubbles touch,
+      // their insides run into each other through the neck.
       // The one grown in the text's shape from its middle may be a little
       // smaller: it is where the text was, inside the outline.
+      bool reachesOther(Rect inside) {
+        for (var j = 0; j < texts.length; j++) {
+          if (j == i) continue;
+          final onText = inside.intersect(texts[j]);
+          if (onText.width > 1 && onText.height > 1) return true;
+          final area = bubbles[j].area;
+          if (area == null) continue;
+          final other = onImage(area);
+          // A box both texts share (a caption box of a few items) is fine.
+          if (other.overlaps(textRect)) continue;
+          final onArea = inside.intersect(other);
+          if (onArea.width > letter && onArea.height > letter) return true;
+        }
+        return false;
+      }
+
       final insides = [
         for (final (r, share) in [(style.inside, 1.0), (style.wide, 0.85)])
           if (r != null)
             if (onImage(r) case final inside
                 when inside.contains(textRect.center) &&
                     inside.width * inside.height >=
-                        textRect.width * textRect.height * share)
+                        textRect.width * textRect.height * share &&
+                    !reachesOther(inside))
               (inside, identical(r, style.wide)),
       ];
       if (insides.isNotEmpty) {

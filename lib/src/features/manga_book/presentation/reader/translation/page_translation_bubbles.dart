@@ -162,7 +162,8 @@ List<TextBubble> _mergeOnce(List<TextBubble> bubbles, double aspect) {
     for (var k = 0; k < result.length; k++) {
       final other = result[k];
       if (other.vertical != bubble.vertical ||
-          _separateItems(other, bubble, aspect)) {
+          _separateItems(other, bubble, aspect) ||
+          _sideBySide(other, bubble, aspect)) {
         continue;
       }
       // One area, or lines stacked tight like one text (a see-through
@@ -378,6 +379,22 @@ bool _separateItems(TextBubble a, TextBubble b, double aspect) {
   final gapY = math.max(ra.top, rb.top) - math.min(ra.bottom, rb.bottom);
   final (across, along) = a.vertical ? (gapY, gapX) : (gapX, gapY);
   return along > big * 1.5 || across > big * 2;
+}
+
+/// Whether [a] and [b] sit side by side on the same rows, more than a
+/// space apart: a role beside its name in a credits table, not lines of
+/// one text (those sit one under the other). Columns of one sentence are
+/// [_joinColumns]' to join. Measured in the page's height.
+bool _sideBySide(TextBubble a, TextBubble b, double aspect) {
+  if (a.vertical || b.vertical) return false;
+  final sa = a.letterSize, sb = b.letterSize;
+  if (sa == null || sb == null || sa <= 0 || sb <= 0) return false;
+  final big = math.max(sa, sb);
+  final ra = a.rect, rb = b.rect;
+  final gapX =
+      (math.max(ra.left, rb.left) - math.min(ra.right, rb.right)) * aspect;
+  final shared = math.min(ra.bottom, rb.bottom) - math.max(ra.top, rb.top);
+  return gapX > big * 0.8 && shared > math.min(ra.height, rb.height) * 0.5;
 }
 
 /// Whether [a] and [b] are one area: they overlap by half the smaller.

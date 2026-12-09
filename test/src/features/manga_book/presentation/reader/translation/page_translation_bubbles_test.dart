@@ -251,6 +251,41 @@ void main() {
     expect(card, hasLength(2));
   });
 
+  test('a credits table keeps its roles and names apart', () {
+    // White page: a column of roles, a column of names beside it, about a
+    // letter apart. Read as one text they came out "Role: Role: … Name
+    // Name …".
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 255, 255, 255);
+    const roles = Rect.fromLTRB(70, 100, 152, 220);
+    const names = Rect.fromLTRB(163, 101, 360, 222);
+    for (var y = 100; y < 220; y += 15) {
+      page
+        ..fill(Rect.fromLTRB(70, y + 0.0, 150, y + 11.0), 20, 20, 20)
+        ..fill(Rect.fromLTRB(163, y + 1.0, 300, y + 12.0), 20, 20, 20);
+    }
+    final bubbles = fitBubblesToPage(
+      [
+        TextBubble(
+          text: 'Karya Asli: Kepala Penulis: Editor:',
+          rect: page.norm(roles),
+          vertical: false,
+          letterSize: 11 / 400,
+        ),
+        TextBubble(
+          text: 'Owl Cute Abalone Jin Xiao Ming',
+          rect: page.norm(names),
+          vertical: false,
+          letterSize: 11 / 400,
+        ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles, hasLength(2));
+  });
+
   test('links in a box stay apart: no row joins across another', () {
     // A grey links box, rows a line apart: a header, one link, two links
     // side by side, then a line under them.
