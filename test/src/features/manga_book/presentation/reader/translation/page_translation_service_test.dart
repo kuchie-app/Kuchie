@@ -130,6 +130,29 @@ final _spinner = find.byWidgetPredicate(
 );
 
 void main() {
+  test('a try again joins the work still running for its page', () async {
+    final running = <String, Future<int>>{};
+    var started = 0;
+    final answer = Completer<int>();
+    Future<int> start() {
+      started++;
+      return answer.future;
+    }
+
+    // The first try gave up waiting; its reading goes on natively.
+    final first = joinRunning(running, 'page 7', start);
+    final again = joinRunning(running, 'page 7', start);
+    answer.complete(42);
+    expect(await again, 42);
+    expect(await first, 42);
+    expect(started, 1);
+    // Done: the next reading of that page starts anew.
+    expect(running, isEmpty);
+    final next = joinRunning(running, 'page 7', () async => 7);
+    expect(running, hasLength(1));
+    expect(await next, 7);
+  });
+
   late _FakeChannel channel;
   late PageTranslationService service;
 

@@ -68,6 +68,17 @@ class RecognizedPage {
 /// is joined into one. A block may carry its words' boxes ("g"), for clean
 /// translation to erase around.
 @visibleForTesting
+/// What [start] gives for [key], or the work still running for it in
+/// [running]: one that gave up waiting leaves the work to the next.
+Future<V> joinRunning<K, V>(
+  Map<K, Future<V>> running,
+  K key,
+  Future<V> Function() start,
+) => running[key] ??= start().whenComplete(() {
+  // Not `=> remove`: that hands back this very future to wait for.
+  running.remove(key);
+});
+
 RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
   final pageWidth = (map?['width'] as num? ?? 0).toDouble();
   final pageHeight = (map?['height'] as num? ?? 0).toDouble();
@@ -180,8 +191,16 @@ class PageTranslationChannel {
     return recognizedPageOf(map);
   }
 
-  /// Reads the image file at [path] (pages drawn in strips).
-  Future<RecognizedPage> recognizeFile(String path) async => recognizedPageOf(
+  /// Reads the image file at [path] (pages drawn in strips). A reading of
+  /// the same file still running is joined, not started again: a tall page
+  /// on a slow device outlasts a try, and each try again began a new
+  /// reading beside the old one, so the page on screen was never done.
+  Future<RecognizedPage> recognizeFile(String path) =>
+      joinRunning(_readingFiles, path, () => _recognizeFile(path));
+
+  static final _readingFiles = <String, Future<RecognizedPage>>{};
+
+  Future<RecognizedPage> _recognizeFile(String path) async => recognizedPageOf(
     await _channel.invokeMapMethod<String, Object?>('recognizeFile', {
       'path': path,
     }),
