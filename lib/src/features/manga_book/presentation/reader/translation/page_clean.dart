@@ -19,6 +19,7 @@ import 'google_cloud_translate.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
+import 'qa_trace.dart';
 
 part 'page_clean.g.dart';
 
@@ -425,6 +426,7 @@ class PageCleanService {
     if (base == null) return null;
     final directory = '${base.path}/page_clean_v2/$key';
     final saved = File('$directory/clean.json');
+    final clock = Stopwatch()..start();
     final pixels = await _translations.pixelsOf(request);
     if (request.cancelled) return null;
     final Object? answer;
@@ -449,6 +451,11 @@ class PageCleanService {
     } else {
       return null;
     }
+    qaTraceEvent('cleaned', {
+      'key': key,
+      'took': clock.elapsedMilliseconds,
+      'windows': answer is Map ? answer['windows'] : null,
+    });
     if (answer is! Map) return null;
     final json = {...answer, 'basis': basis};
     final page = CleanedPage.fromJson(json, directory);

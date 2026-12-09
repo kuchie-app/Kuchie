@@ -186,31 +186,68 @@ bool isCjk(String text) =>
     _kana.hasMatch(text) || _han.hasMatch(text) || _hangul.hasMatch(text);
 
 /// [bubbles] without the sound effects left in another script: a few
-/// letters of kana on an English page ("ドン", "ギョッ"), or of Latin on a
-/// Japanese one. Scanlators leave those drawn as they are; translated they
-/// read as nonsense ("ギョ" came out as "IKAN", fish). A longer text in the
-/// other script is still translated. Latin noises with no vowel ("TCH...!",
-/// "HMPH", "PSST") are left too: "TCH" came out as "LIHAT".
+/// letters of kana on an English page ("ドン", "ギョッ"), of Latin on a
+/// Japanese one, or of Thai OCR made of drawn lines ("ภา"). Scanlators
+/// leave those drawn as they are; translated they read as nonsense ("ギョ"
+/// came out as "IKAN", fish). A longer text in the other script is still
+/// translated. Latin noises with no vowel ("TCH...!", "HMPH", "PSST") are
+/// left too: "TCH" came out as "LIHAT".
 List<TextBubble> leaveSoundEffects(List<TextBubble> bubbles) {
   int letters(String text) => text
       .replaceAll(RegExp(r'[\s\p{P}\p{S}\p{N}]', unicode: true), '')
       .runes
       .length;
-  var cjk = 0, other = 0;
+  final counts = <String, int>{};
   for (final b in bubbles) {
-    if (isCjk(b.text)) {
-      cjk += letters(b.text);
-    } else {
-      other += letters(b.text);
+    if (_script(b.text) case final script?) {
+      counts[script] = (counts[script] ?? 0) + letters(b.text);
     }
   }
-  final pageCjk = cjk > other;
+  final ranked = counts.entries.toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  // No script ahead of the others: every bubble is kept.
+  final page =
+      ranked.isEmpty ||
+          (ranked.length > 1 && ranked[0].value == ranked[1].value)
+      ? null
+      : ranked.first.key;
   return [
     for (final b in bubbles)
       if (!_noise(b.text) &&
-          (cjk == other || isCjk(b.text) == pageCjk || letters(b.text) > 4))
+          (page == null || _script(b.text) == page || letters(b.text) > 4))
         b,
   ];
+}
+
+final _scripts = {
+  'latin': RegExp(r'\p{Script=Latin}', unicode: true),
+  'cyrillic': RegExp(r'\p{Script=Cyrillic}', unicode: true),
+  'greek': RegExp(r'\p{Script=Greek}', unicode: true),
+  'thai': RegExp(r'\p{Script=Thai}', unicode: true),
+  'arabic': RegExp(r'\p{Script=Arabic}', unicode: true),
+  'hebrew': RegExp(r'\p{Script=Hebrew}', unicode: true),
+  'devanagari': RegExp(r'\p{Script=Devanagari}', unicode: true),
+};
+
+/// The script most of [text]'s letters are in; kana, han and hangul count
+/// as one. Null for no letters.
+String? _script(String text) {
+  final counts = <String, int>{};
+  for (final rune in text.runes) {
+    final c = String.fromCharCode(rune);
+    if (!_letter.hasMatch(c)) continue;
+    final script = isCjk(c)
+        ? 'cjk'
+        : _scripts.entries
+              .firstWhere(
+                (e) => e.value.hasMatch(c),
+                orElse: () => MapEntry('other', _letter),
+              )
+              .key;
+    counts[script] = (counts[script] ?? 0) + 1;
+  }
+  if (counts.isEmpty) return null;
+  return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
 }
 
 /// Whether [text] is only Latin words with no vowel, short ones: a noise
@@ -451,8 +488,44 @@ List<TextBlock> rebuildCjkColumns(List<TextBlock> blocks, double aspect) {
       for (final column in ordered)
         column.map((c) => c.$2).reduce((a, b) => a.expandToInclude(b)),
     ];
+    // Furigana: a thin column of small kana beside the kanji it reads.
+    // Read as text it came before its line ("あれくろせ黒瀬くん"); it is
+    // erased with the rest (its box stays) but not translated.
+    final sorted = [for (final c in chars) real(c.$2).width]..sort();
+    final big = sorted[sorted.length * 3 ~/ 4];
+    double columnWidth(List<(String, Rect)> column) {
+      final widths = [for (final c in column) real(c.$2).width]..sort();
+      return widths[widths.length ~/ 2];
+    }
+
+    bool ruby(int k) {
+      final column = ordered[k];
+      if (hangul ||
+          !column.every((c) => _kana.hasMatch(c.$1)) ||
+          columnWidth(column) >= big * 0.7) {
+        return false;
+      }
+      final own = boxes[k];
+      for (final n in [k - 1, k + 1]) {
+        if (n < 0 || n >= ordered.length) continue;
+        final main = boxes[n];
+        if (ordered[n].any((c) => _han.hasMatch(c.$1)) &&
+            columnWidth(ordered[n]) >= big * 0.85 &&
+            own.height < main.height &&
+            own.top >= main.top - big &&
+            own.bottom <= main.bottom + big) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    final read = [
+      for (var k = 0; k < ordered.length; k++)
+        if (!ruby(k)) ordered[k],
+    ];
     final rebuilt = TextBlock(
-      ordered.map((c) => c.map((s) => s.$1).join()).join(hangul ? ' ' : ''),
+      read.map((c) => c.map((s) => s.$1).join()).join(hangul ? ' ' : ''),
       boxes.reduce((a, b) => a.expandToInclude(b)),
       letters: boxes,
       letterSize: width,

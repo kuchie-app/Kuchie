@@ -24,6 +24,7 @@ import 'page_translation_clean_text.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
+import 'qa_trace.dart';
 
 /// The language of the series being read, from its source, for the pages
 /// below it. Pages whose own text is unclear go by it.
@@ -226,6 +227,20 @@ class _TranslatedPage extends HookConsumerWidget {
     }, [willRetry, job]);
 
     final pending = translation == null && (!failed || willRetry);
+    final showing =
+        translation != null &&
+        translation.bubbles.isNotEmpty &&
+        !showOriginal &&
+        !cleaning;
+    useEffect(() {
+      if (!qaTrace) return null;
+      qaTraceEvent(showing ? 'shown' : 'asked', {
+        'key': service.cacheKeyOf(job.$1),
+        'clean': cleaned != null,
+        'draft': drafting,
+      });
+      return null;
+    }, [showing, job, drafting]);
     return Stack(
       // The page keeps the constraints it had without the overlay.
       fit: StackFit.passthrough,

@@ -21,6 +21,7 @@ import 'ai_translate.dart';
 import 'google_cloud_translate.dart';
 import 'page_translation_bubbles.dart';
 import 'page_translation_text.dart';
+import 'qa_trace.dart';
 
 part 'page_translation_service.g.dart';
 
@@ -575,6 +576,9 @@ class PageTranslationService {
     );
     final hit = _memory[key] ?? await _readDisk(key);
     if (hit != null) return _remember(key, hit);
+    final engine = request.engineTag ?? 'apple';
+    final clock = Stopwatch()..start();
+    qaTraceEvent('start', {'key': key, 'page': request.key, 'engine': engine});
 
     final RecognizedPage page;
     (Uint8List, int, int)? pixels;
@@ -599,6 +603,11 @@ class PageTranslationService {
     }
     final size = page.size;
     if (size.isEmpty) return null;
+    qaTraceEvent('read', {
+      'key': key,
+      'took': clock.elapsedMilliseconds,
+      'blocks': page.blocks.length,
+    });
     var bubbles = groupBubbles(
       page.blocks,
       aspect: size.width / size.height,
@@ -633,6 +642,13 @@ class PageTranslationService {
     // A language the person chose wins over the guess, but a page already
     // in the target language is still left alone.
     final source = request.source ?? language ?? request.seriesLanguage;
+    qaTraceEvent('texts', {
+      'key': key,
+      'took': clock.elapsedMilliseconds,
+      'language': language,
+      'source': source,
+      'texts': [for (final b in bubbles) b.text],
+    });
     if (bubbles.isEmpty || !needsTranslation(language ?? source, target)) {
       return _store(key, PageTranslation(size: size, bubbles: const []));
     }
@@ -645,6 +661,7 @@ class PageTranslationService {
         chosen: request.source != null,
         target: target,
       );
+      qaTraceEvent('aligned', {'key': key, 'out': translated});
       return _store(key, _withTranslations(size, bubbles, translated));
     }
     if (ai != null) {
@@ -656,6 +673,7 @@ class PageTranslationService {
           size,
           source: source,
           target: target,
+          key: key,
         ),
       );
     }
@@ -694,6 +712,7 @@ class PageTranslationService {
         rethrow;
       }
     }
+    qaTraceEvent('aligned', {'key': key, 'out': translated});
     final result = PageTranslation(
       size: size,
       bubbles: [
@@ -794,6 +813,7 @@ class PageTranslationService {
     ui.Size size, {
     required String? source,
     required String target,
+    required String key,
   }) async {
     final texts = [for (final b in bubbles) b.text];
     final previous = switch (_previousPage) {
@@ -810,6 +830,7 @@ class PageTranslationService {
       previous: previous,
     );
     _previousPage = (DateTime.now(), texts);
+    qaTraceEvent('aligned', {'key': key, 'out': translated});
     return PageTranslation(
       size: size,
       bubbles: [
@@ -949,6 +970,10 @@ class PageTranslationService {
   }
 
   PageTranslation _store(String key, PageTranslation value) {
+    qaTraceEvent('translated', {
+      'key': key,
+      'out': [for (final b in value.bubbles) b.text],
+    });
     unawaited(_writeDisk(key, value));
     return _remember(key, value);
   }

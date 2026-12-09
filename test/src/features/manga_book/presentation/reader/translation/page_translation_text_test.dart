@@ -259,6 +259,42 @@ void main() {
     expect(rebuildCjkColumns(rows, 1.0), same(rows));
   });
 
+  test('furigana beside a column is erased but not read', () {
+    // あれ on the right, 黒瀬くん on its left, and くろせ in small kana
+    // between them, beside 黒瀬.
+    TextBlock column(List<(String, Rect)> chars) => TextBlock(
+      chars.map((c) => c.$1).join(),
+      chars.map((c) => c.$2).reduce((a, b) => a.expandToInclude(b)),
+      symbols: chars,
+    );
+    Rect main(double left, int row) =>
+        Rect.fromLTWH(left, 0.1 + row * 0.065, 0.08, 0.06);
+    Rect small(int row) => Rect.fromLTWH(0.635, 0.1 + row * 0.04, 0.035, 0.035);
+    final blocks = rebuildCjkColumns([
+      column([('あ', main(0.7, 0)), ('れ', main(0.7, 1))]),
+      column([('く', small(0)), ('ろ', small(1)), ('せ', small(2))]),
+      column([
+        ('黒', main(0.55, 0)),
+        ('瀬', main(0.55, 1)),
+        ('く', main(0.55, 2)),
+        ('ん', main(0.55, 3)),
+      ]),
+    ], 1.0);
+    expect(blocks.single.text, 'あれ黒瀬くん');
+    // Its box stays, so cleaning erases it too.
+    expect(blocks.single.letters, hasLength(3));
+    // Small kana of the text itself (ょ, っ) sit in its column and stay.
+    final own = rebuildCjkColumns([
+      column([
+        ('今', main(0.55, 0)),
+        ('日', main(0.55, 1)),
+        ('ょ', Rect.fromLTWH(0.57, 0.1 + 2 * 0.065, 0.045, 0.045)),
+      ]),
+      column([('あ', main(0.7, 0)), ('っ', main(0.7, 1))]),
+    ], 1.0);
+    expect(own.single.text, 'あっ今日ょ');
+  });
+
   group('pageLanguage', () {
     test('goes by script for Japanese, Korean and Chinese', () {
       // Kanji with kana is Japanese even when NaturalLanguage says Chinese.
@@ -296,6 +332,24 @@ void main() {
       expect(kept(['Wait for me.', 'ちょっと待ってよ']), ['Wait for me.', 'ちょっと待ってよ']);
       expect(kept(['ドン', 'ゴゴゴ']), ['ドン', 'ゴゴゴ']);
       expect(kept(['OK', 'NO']), ['OK', 'NO']);
+    });
+
+    test('a few letters in any other script are left', () {
+      // OCR reads drawn lines as Thai on an English page.
+      expect(kept(['YOU SEEM FOND OF BEING PUNISHED.', 'ภา', 'COLA?']), [
+        'YOU SEEM FOND OF BEING PUNISHED.',
+        'COLA?',
+      ]);
+      expect(kept(['Подожди меня у ворот.', 'BAM!']), [
+        'Подожди меня у ворот.',
+      ]);
+      // Latin with marks is Latin.
+      expect(kept(['Đợi tôi ở cổng nhé.', 'Ừ!']), [
+        'Đợi tôi ở cổng nhé.',
+        'Ừ!',
+      ]);
+      // No script ahead: nothing is left out.
+      expect(kept(['ABC', 'Где']), ['ABC', 'Где']);
     });
 
     test('a noise with no vowel is left, words are not', () {
