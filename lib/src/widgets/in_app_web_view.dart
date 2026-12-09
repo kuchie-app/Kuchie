@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -15,8 +16,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/launch_url_in_web.dart';
 import '../utils/misc/toast/toast.dart';
-import 'ios/apple_glass_capability.dart';
-import 'ios/apple_glass_toolbar.dart';
 import 'ios/route_glass_view.dart';
 
 const _viewType = 'kuchie/in_app_web_view';
@@ -104,13 +103,8 @@ class _InAppWebView extends StatefulWidget {
 class _InAppWebViewState extends State<_InAppWebView> {
   MethodChannel? _channel;
   var _stateReceived = false;
-  double _bottomInset = 0;
-  String? _title;
+  Map<String, Object?>? _chrome;
   Uri? _url;
-  var _canGoBack = false;
-  var _canGoForward = false;
-  var _loading = true;
-  var _progress = .0;
   var _failed = false;
 
   Uri get _current => _url ?? widget.initial;
@@ -120,40 +114,93 @@ class _InAppWebViewState extends State<_InAppWebView> {
     final channel = MethodChannel('$_viewType/$viewId');
     _channel = channel;
     channel.setMethodCallHandler((call) async {
-      if (call.method != 'stateChanged') throw MissingPluginException();
-      _stateReceived = true;
-      _update(call.arguments);
+      switch (call.method) {
+        case 'stateChanged':
+          _stateReceived = true;
+          _update(call.arguments);
+        case 'action':
+          _onAction(call.arguments as String?);
+        default:
+          throw MissingPluginException();
+      }
     });
     final state = await channel.invokeMethod<Object?>('state');
     if (!_stateReceived) _update(state);
   }
 
+  /// What the native bars need from Flutter: their words, the theme and the
+  /// screen edges.
+  Map<String, Object?> _chromeOf(BuildContext context) {
+    final l10n = context.l10n;
+    final padding = MediaQuery.paddingOf(context);
+    return {
+      'dark': Theme.of(context).brightness == Brightness.dark,
+      'rtl': Directionality.of(context) == TextDirection.rtl,
+      'topPadding': padding.top,
+      'bottomPadding': padding.bottom,
+      'serverWebView': widget.serverWebView != null,
+      'labels': {
+        'close': l10n.close,
+        'menu': l10n.webViewPageMenu,
+        'back': l10n.back,
+        'share': l10n.share,
+        'reload': l10n.reload,
+        'stop': l10n.webViewStop,
+        'openInBrowser': l10n.openInBrowser,
+        'pageZoom': l10n.webViewPageZoom,
+        'zoomIn': l10n.webViewZoomIn,
+        'zoomOut': l10n.webViewZoomOut,
+        'findOnPage': l10n.webViewFindOnPage,
+        'requestDesktop': l10n.webViewRequestDesktop,
+        'requestMobile': l10n.webViewRequestMobile,
+        'copyLink': l10n.webViewCopyLink,
+        'openServerWebView': l10n.openServerWebView,
+      },
+    };
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bottomInset = supportsAppleGlass(context)
-        ? MediaQuery.paddingOf(context).bottom + 64
-        : 0.0;
-    if (_bottomInset == bottomInset) return;
-    _bottomInset = bottomInset;
-    unawaited(_channel?.invokeMethod<void>('setBottomInset', bottomInset));
+    final chrome = _chromeOf(context);
+    if (const DeepCollectionEquality().equals(_chrome, chrome)) return;
+    final first = _chrome == null;
+    _chrome = chrome;
+    if (!first) unawaited(_channel?.invokeMethod<void>('configure', chrome));
   }
 
   void _update(Object? state) {
     if (!mounted || state is! Map) return;
+    final url = _pageUri(state['url'] as String?);
+    final failed = state['failed'] == true;
+    if (url == _url && failed == _failed) return;
     setState(() {
-      _title = state['title'] as String?;
-      _url = _pageUri(state['url'] as String?);
-      _canGoBack = state['canGoBack'] == true;
-      _canGoForward = state['canGoForward'] == true;
-      _loading = state['loading'] == true;
-      _progress = (state['progress'] as num?)?.toDouble() ?? 0;
-      _failed = state['failed'] == true;
+      _url = url;
+      _failed = failed;
     });
   }
 
-  void _navigate(String action) =>
-      unawaited(_channel?.invokeMethod<void>(action));
+  void _onAction(String? action) {
+    if (!mounted) return;
+    switch (action) {
+      case 'close':
+        Navigator.of(context).maybePop();
+      case 'openInBrowser':
+        _openInBrowser();
+      case 'copyLink':
+        unawaited(_copyUrl());
+      case 'openServerWebView':
+        if (widget.serverWebView case final serverUri?) {
+          unawaited(
+            openInAppWebView(
+              context,
+              serverUri.toString(),
+              toast: widget.toast,
+            ),
+          );
+        }
+    }
+  }
 
   void _openInBrowser() =>
       launchUrlInWeb(context, _current.toString(), widget.toast);
@@ -174,203 +221,75 @@ class _InAppWebViewState extends State<_InAppWebView> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
-    AppleGlassToolbarAction openInBrowser(String id) => AppleGlassToolbarAction(
-      id: id,
-      symbol: 'safari',
-      label: l10n.openInBrowser,
-      fallbackIcon: Icons.open_in_browser_rounded,
-      onPressed: _openInBrowser,
-    );
-    final reload = AppleGlassToolbarAction(
-      id: 'reload',
-      symbol: 'arrow.clockwise',
-      label: l10n.reload,
-      fallbackIcon: Icons.refresh_rounded,
-      onPressed: _channel == null ? null : () => _navigate('reload'),
-    );
-    final more = AppleGlassToolbarAction(
-      id: 'more',
-      symbol: 'ellipsis',
-      label: l10n.more,
-      fallbackIcon: Icons.more_horiz_rounded,
-      onPressed: null,
-      menu: [
-        AppleGlassToolbarMenuItem(
-          id: 'copy-url',
-          title: l10n.copyToClipboard,
-          symbol: 'doc.on.doc',
-          fallbackIcon: Icons.copy_rounded,
-          onSelected: _copyUrl,
-        ),
-        if (widget.serverWebView case final serverUri?)
-          AppleGlassToolbarMenuItem(
-            id: 'open-server-webview',
-            title: l10n.openServerWebView,
-            symbol: 'server.rack',
-            fallbackIcon: Icons.dns_outlined,
-            onSelected: () => openInAppWebView(
-              context,
-              serverUri.toString(),
-              toast: widget.toast,
-            ),
-          ),
-      ],
-    );
-    final glass = supportsAppleGlass(context);
-    final bottomPadding = MediaQuery.paddingOf(context).bottom + 6;
-    final navigation = AppleGlassToolbar(
-      actions: [
-        AppleGlassToolbarAction(
-          id: 'previous',
-          symbol: 'arrow.backward',
-          label: l10n.back,
-          fallbackIcon: Icons.arrow_back_rounded,
-          onPressed: _canGoBack ? () => _navigate('back') : null,
-        ),
-        AppleGlassToolbarAction(
-          id: 'next',
-          symbol: 'arrow.forward',
-          label: l10n.next,
-          fallbackIcon: Icons.arrow_forward_rounded,
-          onPressed: _canGoForward ? () => _navigate('forward') : null,
-        ),
-        reload,
-        openInBrowser('web-view-bottom-open-browser'),
-      ],
-      joined: true,
-    );
-    final domain = _current.hasPort
-        ? '${_current.host}:${_current.port}'
-        : _current.host;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
+    final padding = MediaQuery.paddingOf(context);
+    final dark = theme.brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        body: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-              child: Row(
-                children: [
-                  AppleGlassToolbarButton(
-                    id: 'close-web-view',
-                    symbol: 'chevron.backward',
-                    label: l10n.close,
-                    fallbackIcon: Icons.arrow_back_ios_new_rounded,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
+            Positioned.fill(
+              child: RouteGlassView(
+                child: UiKitView(
+                  viewType: _viewType,
+                  layoutDirection: Directionality.of(context),
+                  creationParams: {
+                    ...?_chrome,
+                    'url': widget.initial.toString(),
+                    'userAgent': ?widget.userAgent,
+                  },
+                  gestureBlockingPolicy:
+                      UiKitViewGestureBlockingPolicy.doNotBlockGesture,
+                  creationParamsCodec: const StandardMessageCodec(),
+                  onPlatformViewCreated: _onCreated,
+                  gestureRecognizers: {
+                    Factory<OneSequenceGestureRecognizer>(
+                      EagerGestureRecognizer.new,
+                    ),
+                  },
+                ),
+              ),
+            ),
+            if (_failed)
+              // Between the native bars, which stay open while a page fails.
+              Positioned.fill(
+                top: padding.top + 54,
+                bottom: padding.bottom + 74,
+                child: ColoredBox(
+                  color: theme.colorScheme.surface,
+                  child: Center(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Column(
+                      padding: const EdgeInsets.all(24),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 12,
+                        spacing: 8,
                         children: [
-                          Text(
-                            _title.isNotBlank ? _title! : l10n.webView,
-                            style: theme.textTheme.titleSmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            domain,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                          SizedBox(
+                            width: double.infinity,
+                            child: Text(
+                              l10n.webPageLoadFailed,
+                              textAlign: TextAlign.center,
                             ),
-                            textDirection: TextDirection.ltr,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          ),
+                          FilledButton(
+                            onPressed: _channel == null
+                                ? null
+                                : () => unawaited(
+                                    _channel?.invokeMethod<void>('reload'),
+                                  ),
+                            child: Text(l10n.retry),
+                          ),
+                          TextButton(
+                            onPressed: _openInBrowser,
+                            child: Text(l10n.openInBrowser),
                           ),
                         ],
                       ),
                     ),
                   ),
-                  AppleGlassToolbar(
-                    actions: [openInBrowser('web-view-top-open-browser'), more],
-                    joined: true,
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: RouteGlassView(
-                      child: UiKitView(
-                        viewType: _viewType,
-                        layoutDirection: Directionality.of(context),
-                        creationParams: {
-                          'url': widget.initial.toString(),
-                          'bottomInset': _bottomInset,
-                          'userAgent': ?widget.userAgent,
-                        },
-                        gestureBlockingPolicy:
-                            UiKitViewGestureBlockingPolicy.doNotBlockGesture,
-                        creationParamsCodec: const StandardMessageCodec(),
-                        onPlatformViewCreated: _onCreated,
-                        gestureRecognizers: {
-                          Factory<OneSequenceGestureRecognizer>(
-                            EagerGestureRecognizer.new,
-                          ),
-                        },
-                      ),
-                    ),
-                  ),
-                  if (_failed)
-                    Positioned.fill(
-                      child: ColoredBox(
-                        color: theme.colorScheme.surface,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              runSpacing: 12,
-                              spacing: 8,
-                              children: [
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: Text(
-                                    l10n.webPageLoadFailed,
-                                    textAlign: TextAlign.center,
-                                  ),
-                                ),
-                                FilledButton(
-                                  onPressed: reload.onPressed,
-                                  child: Text(l10n.retry),
-                                ),
-                                TextButton(
-                                  onPressed: _openInBrowser,
-                                  child: Text(l10n.openInBrowser),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (_loading && !_failed)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      child: LinearProgressIndicator(
-                        value: _progress > 0 ? _progress : null,
-                      ),
-                    ),
-                  if (glass)
-                    Positioned(
-                      bottom: bottomPadding,
-                      left: 0,
-                      right: 0,
-                      child: Center(child: navigation),
-                    ),
-                ],
-              ),
-            ),
-            if (!glass)
-              Padding(
-                padding: EdgeInsets.only(top: 8, bottom: bottomPadding),
-                child: navigation,
+                ),
               ),
           ],
         ),

@@ -19,9 +19,10 @@ void main() {
     const viewType = 'kuchie/in_app_web_view';
     const launcher = MethodChannel('plugins.flutter.io/url_launcher');
     final messenger = tester.binding.defaultBinaryMessenger;
-    final navigationRequests = <String>[];
     final launches = <String>[];
     final nativeUrls = <String>[];
+    Map<Object?, Object?>? creation;
+    String? viewChannel;
     messenger.setMockMethodCallHandler(launcher, (call) async {
       launches.add((call.arguments as Map)['url'] as String);
       return true;
@@ -38,6 +39,8 @@ void main() {
               )
               as Map;
       nativeUrls.add(parameters['url'] as String);
+      creation = parameters;
+      viewChannel = '$viewType/${arguments['id']}';
       final channel = MethodChannel('$viewType/${arguments['id']}');
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'state') {
@@ -48,7 +51,6 @@ void main() {
             'canGoForward': false,
           };
         }
-        navigationRequests.add(call.method);
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -76,17 +78,29 @@ void main() {
     await tester.tap(find.text('Preview'));
     await tester.pumpAndSettle();
     expect(nativeUrls, [initialPage]);
-    expect(find.text('Chapter 1'), findsOneWidget);
-    expect(find.text('source.example'), findsOneWidget);
     expect(launches, isEmpty);
+    // The bars are native: Flutter hands them their words and the screen edges.
+    final labels = creation!['labels'] as Map;
+    expect(labels['close'], 'Close');
+    expect(labels['openInBrowser'], 'Open in browser');
+    expect(creation!['serverWebView'], false);
+    expect(creation!.containsKey('topPadding'), isTrue);
 
-    await tester.tap(find.byTooltip('Back'));
-    expect(navigationRequests, ['back']);
-    await tester.tap(find.byTooltip('Open in browser').first);
+    Future<void> nativeAction(String action) async {
+      await messenger.handlePlatformMessage(
+        viewChannel!,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('action', action),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await nativeAction('openInBrowser');
     expect(launches, [landedPage]);
 
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
+    await nativeAction('close');
     expect(find.text('Preview'), findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 }
