@@ -52,6 +52,8 @@ class BubbleStyle {
     this.inside,
     this.wide,
     this.weight,
+    this.onTone = false,
+    this.rough = false,
   });
 
   /// The text sat on plain paper (a speech bubble, a caption box).
@@ -79,6 +81,13 @@ class BubbleStyle {
   /// The original letters' stroke width as a share of their height, so the
   /// translation is lettered as heavy; null when it was not measured.
   final double? weight;
+
+  /// The letters sat on a patch of one colour on plain paper (a title over
+  /// a splash): the patch was kept, and they read on it with no outline.
+  final bool onTone;
+
+  /// The letters were brushed, dry streaks through their strokes.
+  final bool rough;
 
   static BubbleStyle? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -108,6 +117,8 @@ class BubbleStyle {
         final num w when w > 0 => w.toDouble(),
         _ => null,
       },
+      onTone: json['onTone'] == true,
+      rough: json['rough'] == true,
     );
   }
 
@@ -120,6 +131,8 @@ class BubbleStyle {
     if (inside case final r?) 'inside': [r.left, r.top, r.width, r.height],
     if (wide case final r?) 'wide': [r.left, r.top, r.width, r.height],
     'weight': ?weight,
+    if (onTone) 'onTone': true,
+    if (rough) 'rough': true,
   };
 }
 

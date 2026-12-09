@@ -7,7 +7,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Comic Neue (SIL OFL 1.1) letters clean translations; MI-GAN (MIT) is the
+/// Comic Neue (SIL OFL 1.1) letters clean translations and Permanent Marker
+/// (Apache 2.0) brushed titles; MI-GAN (MIT) is the
 /// model that redraws the art behind erased text, downloaded when the
 /// feature is turned on.
 void registerCleanTranslationLicenses() =>
@@ -15,6 +16,12 @@ void registerCleanTranslationLicenses() =>
       yield LicenseEntryWithLineBreaks([
         'Comic Neue',
       ], await rootBundle.loadString('assets/licenses/comic-neue-OFL.txt'));
+      yield LicenseEntryWithLineBreaks(
+        ['Permanent Marker'],
+        await rootBundle.loadString(
+          'assets/licenses/permanent-marker-Apache-2.0.txt',
+        ),
+      );
       yield LicenseEntryWithLineBreaks([
         'MI-GAN',
       ], await rootBundle.loadString('assets/licenses/mi-gan-MIT.txt'));

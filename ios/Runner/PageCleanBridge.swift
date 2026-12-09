@@ -417,6 +417,11 @@ final class PageCleaner {
     var rim = 0xFFFF_FFFF
     var paper = 0xFFFF_FFFF
     var erased = false
+    /// The letters sat on a patch of one colour on plain paper (a title
+    /// over a splash): the patch stays, and the letters need no outline.
+    var onTone = false
+    /// Brush letters, dry streaks through their strokes.
+    var rough = false
     /// The letters' stroke width as a share of their height, if measured.
     var weight: Double?
     /// Art letters still to redraw, in page pixels (x, y).
@@ -454,6 +459,8 @@ final class PageCleaner {
           "flat": work.flat, "ink": work.ink, "rim": work.rim, "paper": work.paper, "erased": work.erased,
         ]
         if let weight = work.weight { block["weight"] = weight }
+        if work.onTone { block["onTone"] = true }
+        if work.rough { block["rough"] = true }
         if work.flat, let (inside, wide) = insideOf(work) {
           func json(_ b: Box) -> [Double] {
             [Double(b.x0) / pw, Double(b.y0) / ph, Double(b.w) / pw, Double(b.h) / ph]
@@ -699,6 +706,7 @@ final class PageCleaner {
 
     var mask = Mask(w: box.w, h: box.h)
     var keep = Mask(w: box.w, h: box.h)
+    var strokes: Mask?
     if work.flat {
       // On plain paper anything off it near the words goes, faint
       // anti-aliasing included: a ghost of a letter shows on flat paper.
@@ -709,21 +717,49 @@ final class PageCleaner {
       keep = found.keep
       mask = faint & letters(lh * 0.3)
       for i in mask.v.indices where keep.v[i] == 1 { mask.v[i] = 0 }
-      // Letters over a tone that is not the paper (grey beside dark hair)
-      // would leave a block of paper colour in their boxes: the art's way
-      // redraws them instead. Only a thick patch counts: an outline, or
-      // letters fused to it, are lines that an erosion wipes out.
-      let tone = (found.whole.eroded(max(9, Int(lh * 0.35)) | 1) & tight).count
-      if Double(tone) > lh * lh * 0.4 {
+      // Letters over a tone that is not the paper (grey beside dark hair, a
+      // splash of colour under a title) would leave a block of paper colour
+      // in their boxes: the art's way redraws them instead. Only a thick
+      // patch counts: an outline, or letters fused to it, are lines that an
+      // erosion wipes out.
+      let size = max(9, Int(lh * 0.35)) | 1
+      let most = lh * lh * 0.4
+      if Double((found.whole.eroded(size) & tight).count) > most {
         work.flat = false
-        keep = Mask(w: box.w, h: box.h)
+      } else if Double(faint.count) > most,
+                case let thick = faint.eroded(size) & tight, Double(thick.count) > most {
+        // A patch of its own under the letters (a splash of colour under a
+        // title), not art running on past them: the letters are the colour
+        // that is neither paper nor patch. With no such colour (a black
+        // shape among black letters) the block stays plain.
+        var tone = [Lab]()
+        let step = max(1, thick.count / 20_000)
+        var n = 0
+        for i in thick.v.indices where thick.v[i] == 1 {
+          n += 1
+          if n % step == 0 { tone.append(lab[i]) }
+        }
+        let patch = Lab(median(tone.map(\.x)), median(tone.map(\.y)), median(tone.map(\.z)))
+        strokes = lettersOver(patch, paper: paper, lab: lab, within: letters(lh * 0.3), lh: lh)
+        work.flat = strokes == nil
+        work.onTone = strokes != nil
       }
+      if !work.flat { keep = Mask(w: box.w, h: box.h) }
     }
     if !work.flat {
-      mask = glyphMask(lab, box: box, lh: lh) & letters(lh * 0.15)
+      mask = strokes ?? glyphMask(lab, box: box, lh: lh) & letters(lh * 0.15)
     }
     (work.ink, work.rim) = inkAndRim(lab, mask: mask, box: box, paper: paper)
     work.weight = strokeWeight(lab, mask: mask, work: work, paper: paper)
+    if work.onTone {
+      // Brush letters: dry streaks split each stroke into thin runs; closed
+      // over them, the strokes have the brush's width.
+      let c = max(3, Int(lh * 0.08)) | 1
+      if let raw = middleRun(mask), let closed = middleRun(mask.dilated(c).eroded(c)) {
+        work.weight = Double(closed) / lh
+        work.rough = Double(closed) > Double(raw) * 1.5
+      }
+    }
 
     if work.flat {
       let strokes = mask
@@ -750,6 +786,35 @@ final class PageCleaner {
       }
     }
     return work
+  }
+
+  /// How far [p] is from every blend of [a] and [b]: small for either, or a
+  /// soft edge between them.
+  @inline(__always) private func offBlend(_ p: Lab, _ a: Lab, _ b: Lab) -> Float {
+    let ab = b - a
+    let length = (ab * ab).sum()
+    let t = length > 0 ? max(0, min(1, ((p - a) * ab).sum() / length)) : 0
+    return Colour.distance(p, a + ab * t)
+  }
+
+  /// Letters over a patch of one colour on plain paper (a title over a
+  /// splash): the colour that is neither, with its soft edges into either.
+  /// Nil when no such colour stands out.
+  private func lettersOver(_ patch: Lab, paper: Lab, lab: [Lab], within: Mask, lh: Double) -> Mask? {
+    var l = [Float](), a = [Float](), b = [Float]()
+    for i in lab.indices where within.v[i] == 1 && offBlend(lab[i], paper, patch) > 50 {
+      l.append(lab[i].x); a.append(lab[i].y); b.append(lab[i].z)
+    }
+    guard Double(l.count) > lh * lh * 0.1 else { return nil }
+    let ink = Lab(median(l), median(a), median(b))
+    var mask = Mask(w: within.w, h: within.h)
+    for i in lab.indices where within.v[i] == 1 {
+      let p = lab[i]
+      if offBlend(p, paper, patch) > 24 && min(offBlend(p, ink, paper), offBlend(p, ink, patch)) < 16 {
+        mask.v[i] = 1
+      }
+    }
+    return mask
   }
 
   /// What is off the paper but no letter: shapes that run out of the crop
@@ -1015,6 +1080,26 @@ final class PageCleaner {
     guard runs.count >= 20, work.lh > 0 else { return nil }
     runs.sort()
     return Double(runs[runs.count / 2]) / work.lh
+  }
+
+  /// The middle length of the runs of [mask] across its rows: mostly the
+  /// upright strokes' width. Nil with too few to say.
+  private func middleRun(_ mask: Mask) -> Int? {
+    var runs = [Int]()
+    for y in 0..<mask.h {
+      var run = 0
+      for x in 0...mask.w {
+        if x < mask.w && mask.v[y * mask.w + x] == 1 {
+          run += 1
+        } else if run > 0 {
+          runs.append(run)
+          run = 0
+        }
+      }
+    }
+    guard runs.count >= 20 else { return nil }
+    runs.sort()
+    return runs[runs.count / 2]
   }
 
   /// The letters' colour and their outline's (or the second shade).

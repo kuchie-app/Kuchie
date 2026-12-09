@@ -15,34 +15,48 @@ import 'page_translation_text.dart';
 /// device (SIL OFL, `assets/licenses/comic-neue-OFL.txt`).
 const cleanFontFamily = 'ComicNeue';
 
-/// A capital's height as a share of Comic Neue Bold's font size.
-const _capHeight = 0.69;
+/// Letters for brushed titles (Apache 2.0,
+/// `assets/licenses/permanent-marker-Apache-2.0.txt`).
+const brushFontFamily = 'PermanentMarker';
+
+/// A typeface as lettering measures it: [cap] is a capital's height as a
+/// share of the font size, [stem] its upright stroke as a share of that
+/// height.
+typedef _Font = ({String family, FontWeight weight, double cap, double stem});
+
+const _Font _comic = (
+  family: cleanFontFamily,
+  weight: FontWeight.w700,
+  cap: 0.69,
+  stem: 0.156,
+);
+
+const _Font _brush = (
+  family: brushFontFamily,
+  weight: FontWeight.w400,
+  cap: 0.754,
+  stem: 0.24,
+);
 
 const _lineHeight = 1.12;
 
-const _cleanStyle = TextStyle(
-  fontFamily: cleanFontFamily,
-  fontWeight: FontWeight.w700,
-  height: _lineHeight,
-  letterSpacing: 0,
-);
+const _cleanStyle = TextStyle(height: _lineHeight, letterSpacing: 0);
 
 const _smallest = 6.0;
 
 /// The share of a box's width its widest word may take.
 const _spare = 0.98;
 
-/// Comic Neue Bold's upright stroke and its letters' width (space between
-/// them included), each as a share of a capital's height.
-const _stem = 0.156;
+/// The letters' width (space between them included) as a share of a
+/// capital's height, about the same in both typefaces.
 const _advance = 0.856;
 
-/// How the original's letters were drawn, for Comic Neue to follow:
-/// [squeeze] narrows them (1 as the font draws them) and [bold] is the
-/// stroke added around each, as a share of the font size.
-typedef _Face = ({double squeeze, double bold});
+/// How the original's letters were drawn, for the lettering to follow:
+/// [squeeze] narrows them (1 as the font draws them), [bold] is the stroke
+/// added around each, as a share of the font size, and [font] the typeface.
+typedef _Face = ({double squeeze, double bold, _Font font});
 
-const _Face _plain = (squeeze: 1, bold: 0);
+const _Face _plain = (squeeze: 1, bold: 0, font: _comic);
 
 /// Where and how one translation is lettered on a cleaned page.
 class CleanTextLayout {
@@ -56,6 +70,7 @@ class CleanTextLayout {
     this.shadow = false,
     this.squeeze = 1,
     this.bold = 0,
+    this.brush = false,
   });
 
   final String text;
@@ -64,7 +79,8 @@ class CleanTextLayout {
   final Color ink;
 
   /// Text over art keeps an outline in the original's rim colour, so it
-  /// reads on any background.
+  /// reads on any background; not on a patch of one colour, where the
+  /// original had none.
   final Color? outline;
   final double outlineWidth;
 
@@ -77,6 +93,9 @@ class CleanTextLayout {
   /// A stroke of the ink around the letters, as a share of [fontSize]: as
   /// heavy as the original's.
   final double bold;
+
+  /// Lettered with [brushFontFamily], as the original was brushed.
+  final bool brush;
 }
 
 /// Lays out the translations of [bubbles] whose original was erased
@@ -117,10 +136,10 @@ List<(int, CleanTextLayout)> layoutCleanText(
     final text = bubble.caps ? bubble.text.toUpperCase() : bubble.text;
     final title = bubble.vertical;
     var face = _faceOf(bubble, style, own, image);
-    // The original's letter height: a capital is [_capHeight] of the size.
+    // The original's letter height: a capital is [_Font.cap] of the size.
     final start = math.max(
       _smallest,
-      letter * (style.flat ? 0.95 : 0.8) / _capHeight,
+      letter * (style.flat ? 0.95 : 0.8) / face.font.cap,
     );
     Rect area;
     // Other places the translation may go: the one lettered largest wins.
@@ -266,7 +285,10 @@ List<(int, CleanTextLayout)> layoutCleanText(
     if (clear.isEmpty) continue;
     // Never smaller than [_smallest], unless the original was: a tiny
     // credit by a title may stay its own size rather than overflow.
-    final floor = math.min(_smallest, math.max(3.0, letter * 0.8 / _capHeight));
+    final floor = math.min(
+      _smallest,
+      math.max(3.0, letter * 0.8 / face.font.cap),
+    );
     var size = 0.0;
     for (final a in clear) {
       final fitted = _fit(text, a.size, start, face, floor: floor);
@@ -284,6 +306,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
       face = (
         squeeze: math.max(0.55, face.squeeze * area.width / (widest * size)),
         bold: face.bold,
+        font: face.font,
       );
       size = _fit(text, area.size, start, face, floor: floor);
       final narrowed = _widestUnit(text, face);
@@ -294,7 +317,8 @@ List<(int, CleanTextLayout)> layoutCleanText(
     final ink = Color(style.ink);
     Color? outline;
     var outlineWidth = 0.0;
-    if (!style.flat && !title) {
+    // Letters on a patch of one colour (a title over a splash) had none.
+    if (!style.flat && !title && !style.onTone) {
       final rim = Color(style.rim);
       outline = _distance(rim, ink) > 120
           ? rim
@@ -315,6 +339,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
         shadow: title && !style.flat,
         squeeze: face.squeeze,
         bold: face.bold,
+        brush: identical(face.font, _brush),
       ),
     ));
   }
@@ -345,6 +370,7 @@ List<(int, CleanTextLayout)> layoutCleanText(
             shadow: l.shadow,
             squeeze: l.squeeze,
             bold: l.bold,
+            brush: l.brush,
           ),
         )
       else
@@ -352,28 +378,48 @@ List<(int, CleanTextLayout)> layoutCleanText(
   ];
 }
 
-/// The original's letters as Comic Neue can follow them: as narrow, from
-/// its words' width over [letter] (its height, on screen), and as heavy,
-/// from [style]'s stroke. Narrowed only for capitals (small letters have
-/// no one height to measure the width by) and never in Japanese or Chinese.
+/// The original's letters as the lettering can follow them: brushed or not,
+/// as narrow, from its words' width over [letter] (its height, on screen),
+/// and as heavy, from [style]'s stroke. Narrowed only for capitals (small
+/// letters have no one height to measure the width by) and never in
+/// Japanese or Chinese.
 _Face _faceOf(TextBubble bubble, BubbleStyle style, double letter, Rect image) {
+  final cjk = isCjk(bubble.text);
+  final font = style.rough && _brushHas(bubble.text) ? _brush : _comic;
   var squeeze = 1.0;
   final width = bubble.letterWidth;
   if (width != null &&
       bubble.letterSize != null &&
       bubble.caps &&
       letter > 0 &&
-      !isCjk(bubble.text)) {
+      !cjk) {
     squeeze = (width * image.width / letter / _advance).clamp(0.7, 1.0);
   }
   var bold = 0.0;
   if (style.weight case final weight?) {
     // Narrowed letters have narrower upright strokes, so more is added.
-    final stem = math.min(weight, 0.3) / squeeze - _stem;
-    bold = (stem * _capHeight).clamp(0.0, 0.12 * _capHeight);
+    final stem = math.min(weight, 0.3) / squeeze - font.stem;
+    bold = (stem * font.cap).clamp(0.0, 0.12 * font.cap);
   }
-  return (squeeze: squeeze, bold: bold);
+  return (squeeze: squeeze, bold: bold, font: font);
 }
+
+/// Whether [brushFontFamily] has every letter of [text]: it has the Latin
+/// letters of Western Europe and common punctuation, so other text keeps
+/// Comic Neue rather than mixing in the system's letters.
+bool _brushHas(String text) => text.runes.every(
+  (c) =>
+      c == 0x0A ||
+      (c >= 0x20 && c <= 0x7E) ||
+      (c >= 0xA0 && c <= 0xFF) ||
+      _brushExtra.contains(c),
+);
+
+const _brushExtra = {
+  0x131, 0x141, 0x142, 0x152, 0x153, 0x160, 0x161, 0x178, 0x17D, 0x17E, //
+  0x2010, 0x2011, 0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C, 0x201D,
+  0x201E, 0x2022, 0x2026, 0x2039, 0x203A, 0x20AC,
+};
 
 /// [area] shrunk so it covers none of [others] (other bubbles' text): from
 /// the side the other text lies on, seen from [own]'s centre.
@@ -412,8 +458,12 @@ double _distance(Color a, Color b) {
 
 /// The style [face] letters at [size] with: heavier letters a little
 /// apart, so they do not run into each other.
-TextStyle _faceStyle(double size, _Face face) =>
-    _cleanStyle.copyWith(fontSize: size, letterSpacing: size * face.bold / 2);
+TextStyle _faceStyle(double size, _Face face) => _cleanStyle.copyWith(
+  fontFamily: face.font.family,
+  fontWeight: face.font.weight,
+  fontSize: size,
+  letterSpacing: size * face.bold / 2,
+);
 
 /// [text] at [size] laid out for [face]: widths in its own units, before
 /// [_Face.squeeze] narrows them.
@@ -538,7 +588,11 @@ class CleanText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final face = (squeeze: layout.squeeze, bold: layout.bold);
+    final face = (
+      squeeze: layout.squeeze,
+      bold: layout.bold,
+      font: layout.brush ? _brush : _comic,
+    );
     final bold = layout.fontSize * layout.bold;
     final style = _faceStyle(layout.fontSize, face).copyWith(
       shadows: layout.shadow

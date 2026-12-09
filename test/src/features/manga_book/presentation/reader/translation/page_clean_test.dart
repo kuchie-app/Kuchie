@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' as painting;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
@@ -169,6 +170,15 @@ void main() {
           'wide': [0.35, 0.25, 0.2, 0.1],
         },
         {'flat': 'no'},
+        {
+          'flat': false,
+          'ink': 0xFF050202,
+          'rim': 0xFF747474,
+          'paper': 0xFFFFFFFF,
+          'erased': true,
+          'onTone': true,
+          'rough': true,
+        },
       ],
     }, '/cache/page');
     expect(page!.patches.single.rect, const Rect.fromLTWH(0.1, 0.2, 0.3, 0.1));
@@ -177,9 +187,14 @@ void main() {
     expect(page.styles.first!.weight, 0.22);
     expect(page.styles.first!.wide, const Rect.fromLTWH(0.35, 0.25, 0.2, 0.1));
     expect(BubbleStyle.fromJson(page.styles.first!.toJson())!.weight, 0.22);
+    expect(page.styles.first!.onTone, isFalse);
+    expect(page.styles.first!.rough, isFalse);
+    final title = BubbleStyle.fromJson(page.styles.last!.toJson())!;
+    expect(title.onTone, isTrue);
+    expect(title.rough, isTrue);
     // A broken style still holds its bubble's place.
-    expect(page.styles, hasLength(2));
-    expect(page.styles.last, isNull);
+    expect(page.styles, hasLength(3));
+    expect(page.styles[1], isNull);
     expect(CleanedPage.fromJson('nope', '/x'), isNull);
   });
 
@@ -704,6 +719,118 @@ void main() {
       final layout = layoutCleanText([bubble], [art], image).single.$2;
       expect(layout.outline, const Color(0xFFFFFFFF));
       expect(layout.outlineWidth, greaterThanOrEqualTo(2));
+    });
+
+    group('a brushed title over a splash of colour', () {
+      // Demonic Emperor ch.938: black brush capitals on two lines over a red
+      // splash on white paper, the page 800 × 7904 shown 400 wide.
+      const page = Rect.fromLTWH(0, 0, 400, 3952);
+      setUpAll(() async {
+        // Measured with the brush's own letters, as on the device.
+        final loader = FontLoader(brushFontFamily)
+          ..addFont(
+            rootBundle.load(
+              'assets/fonts/permanent-marker/PermanentMarker-Regular.ttf',
+            ),
+          );
+        await loader.load();
+      });
+      TextBubble title(String text) => TextBubble(
+        text: text,
+        rect: const Rect.fromLTWH(0.119, 0.0975, 0.749, 0.0468),
+        vertical: false,
+        letters: const [
+          Rect.fromLTWH(0.124, 0.0991, 0.685, 0.0252),
+          Rect.fromLTWH(0.155, 0.1242, 0.711, 0.0200),
+        ],
+        letterSize: 0.0177,
+        // Condensed: a letter 0.61 as wide as it is tall.
+        letterWidth: 0.1074,
+        caps: true,
+      );
+      const splash = BubbleStyle(
+        flat: false,
+        ink: 0xFF050202,
+        rim: 0xFF747474,
+        paper: 0xFFFFFFFF,
+        erased: true,
+        weight: 0.27,
+        onTone: true,
+        rough: true,
+      );
+
+      test('is lettered with the brush in its ink, with no outline', () {
+        final layout = layoutCleanText(
+          [title('DEMONIC EMPEROR')],
+          [splash],
+          page,
+        ).single.$2;
+        expect(layout.brush, isTrue);
+        expect(layout.ink, const Color(0xFF050202));
+        expect(layout.outline, isNull);
+        expect(layout.shadow, isFalse);
+        // As heavy as the brush: its strokes were 0.27 of a letter.
+        expect(layout.bold, greaterThan(0));
+      });
+
+      test('keeps the original\'s size and its two lines', () {
+        final bubble = title('DEMONIC EMPEROR');
+        final layout = layoutCleanText([bubble], [splash], page).single.$2;
+        final textRect = Rect.fromLTWH(
+          0.119 * 400,
+          0.0975 * 3952,
+          0.749 * 400,
+          0.0468 * 3952,
+        );
+        // Over the original, as large as text over art is lettered: letters
+        // 0.0177 × 3952 = 70 px tall, a capital 0.754 of the font size, and
+        // as condensed.
+        expect(layout.rect.overlaps(textRect), isTrue);
+        expect(layout.fontSize, closeTo(70 * 0.8 / 0.754, 1));
+        expect(layout.squeeze, closeTo(0.72, 0.02));
+        final painter = painting.TextPainter(
+          text: painting.TextSpan(
+            text: layout.text,
+            style: painting.TextStyle(
+              fontFamily: brushFontFamily,
+              fontSize: layout.fontSize,
+              height: 1.12,
+              letterSpacing: layout.fontSize * layout.bold / 2,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: layout.rect.width / layout.squeeze);
+        expect(painter.computeLineMetrics(), hasLength(2));
+        painter.dispose();
+      });
+
+      test('letters the brush has none of keep Comic Neue', () {
+        final layout = layoutCleanText(
+          [title('HOÀNG ĐẾ QUỶ')],
+          [splash],
+          page,
+        ).single.$2;
+        expect(layout.brush, isFalse);
+        expect(layout.outline, isNull);
+      });
+
+      test('clean letters on a patch are not brushed', () {
+        const clean = BubbleStyle(
+          flat: false,
+          ink: 0xFF050202,
+          rim: 0xFF747474,
+          paper: 0xFFFFFFFF,
+          erased: true,
+          onTone: true,
+        );
+        final layout = layoutCleanText(
+          [title('DEMONIC EMPEROR')],
+          [clean],
+          page,
+        ).single.$2;
+        expect(layout.brush, isFalse);
+        expect(layout.outline, isNull);
+      });
     });
 
     test('capitals follow the original; unerased bubbles are left out', () {

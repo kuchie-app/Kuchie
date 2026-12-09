@@ -131,3 +131,6 @@ flutter:
       fonts:
         - asset: assets/fonts/comic-neue/ComicNeue-Bold.ttf
           weight: 700
+    - family: PermanentMarker
+      fonts:
+        - asset: assets/fonts/permanent-marker/PermanentMarker-Regular.ttf
