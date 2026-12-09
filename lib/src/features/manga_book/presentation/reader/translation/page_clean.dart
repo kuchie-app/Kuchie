@@ -263,61 +263,23 @@ class PageCleanChannel {
   }
 }
 
-/// Cleans one page at a time, the one nearest the screen first, skipping
-/// pages scrolled away before their turn. Results stay in memory for recent pages and on
-/// disk next to the translations.
-class PageCleanService {
-  PageCleanService(this._translations, {PageCleanChannel? channel})
-    : _channel = channel ?? const PageCleanChannel();
-
-  final PageTranslationService _translations;
-  final PageCleanChannel _channel;
-  final _memory = <String, CleanedPage>{};
+/// One page at a time, the one nearest the screen first, skipping pages
+/// scrolled away before their turn.
+class _Lane<T> {
   final _waiting =
-      <
-        (
-          PageTranslationRequest,
-          Future<CleanedPage?> Function(),
-          Completer<CleanedPage?>,
-        )
-      >[];
-  bool _cleaning = false;
+      <(PageTranslationRequest, Future<T?> Function(), Completer<T?>)>[];
+  bool _busy = false;
 
-  static const _memoryPages = 30;
-
-  String _key(PageTranslationRequest request, bool inpaint) =>
-      '${_translations.cacheKeyOf(request)}-${inpaint ? 'art' : 'flat'}';
-
-  CleanedPage? cached(
-    PageTranslationRequest request, {
-    required bool inpaint,
-  }) => _memory[_key(request, inpaint)];
-
-  /// [translation] of [request]'s page with the original text erased; null
-  /// when the page could not be cleaned (the translation then shows as
-  /// usual). [inpaint] redraws art behind text with the model.
-  Future<CleanedPage?> clean(
-    PageTranslationRequest request,
-    PageTranslation translation, {
-    required bool inpaint,
-  }) {
-    final key = _key(request, inpaint);
-    final basis = cleanBasis(translation.bubbles);
-    final hit = _memory[key];
-    if (hit != null && hit.basis == basis) return SynchronousFuture(hit);
-    final done = Completer<CleanedPage?>();
-    _waiting.add((
-      request,
-      () => _run(key, request, translation, basis, inpaint),
-      done,
-    ));
+  Future<T?> add(PageTranslationRequest request, Future<T?> Function() work) {
+    final done = Completer<T?>();
+    _waiting.add((request, work, done));
     unawaited(_next());
     return done.future;
   }
 
   Future<void> _next() async {
-    if (_cleaning) return;
-    _cleaning = true;
+    if (_busy) return;
+    _busy = true;
     try {
       while (_waiting.isNotEmpty) {
         final job = nearestPage(
@@ -337,8 +299,105 @@ class PageCleanService {
         }
       }
     } finally {
-      _cleaning = false;
+      _busy = false;
     }
+  }
+}
+
+/// Cleans pages nearest the screen first. Text on plain paper is erased
+/// first on every page; art behind text, which takes the model seconds, is
+/// redrawn after in a line of its own, so a cover never holds up the
+/// dialogue pages behind it. Results stay in memory for recent pages and on
+/// disk next to the translations.
+class PageCleanService {
+  PageCleanService(this._translations, {PageCleanChannel? channel})
+    : _channel = channel ?? const PageCleanChannel();
+
+  final PageTranslationService _translations;
+  final PageCleanChannel _channel;
+  final _memory = <String, CleanedPage>{};
+  final _plain = _Lane<(CleanedPage, {bool whole})>();
+  final _art = _Lane<CleanedPage>();
+
+  static const _memoryPages = 30;
+
+  String _key(PageTranslationRequest request, bool inpaint) =>
+      '${_translations.cacheKeyOf(request)}-${inpaint ? 'art' : 'flat'}';
+
+  CleanedPage? cached(
+    PageTranslationRequest request, {
+    required bool inpaint,
+  }) => _memory[_key(request, inpaint)];
+
+  /// [translation] of [request]'s page with the original text erased; null
+  /// when the page could not be cleaned (the translation then shows as
+  /// usual). [inpaint] redraws art behind text with the model; until it has,
+  /// [onDraft] gets the page with only its plain-paper text erased.
+  Future<CleanedPage?> clean(
+    PageTranslationRequest request,
+    PageTranslation translation, {
+    required bool inpaint,
+    ValueChanged<CleanedPage>? onDraft,
+  }) {
+    final key = _key(request, inpaint);
+    final basis = cleanBasis(translation.bubbles);
+    final hit = _memory[key];
+    if (hit != null && hit.basis == basis) return SynchronousFuture(hit);
+    return _clean(request, translation, key, basis, inpaint, onDraft);
+  }
+
+  Future<CleanedPage?> _clean(
+    PageTranslationRequest request,
+    PageTranslation translation,
+    String key,
+    String basis,
+    bool inpaint,
+    ValueChanged<CleanedPage>? onDraft,
+  ) async {
+    final first = await _plain.add(request, () async {
+      if (inpaint) {
+        final saved = await _saved(key, basis);
+        if (saved != null) return (saved, whole: true);
+      }
+      final page = await _run(
+        _key(request, false),
+        request,
+        translation,
+        basis,
+        false,
+      );
+      return page == null ? null : (page, whole: !inpaint);
+    });
+    if (first == null) return null;
+    final (plain, :whole) = first;
+    if (whole) return plain;
+    // No text over art: the plain pass is the whole page.
+    if (!plain.styles.any((style) => style != null && !style.flat)) {
+      return _remember(key, plain);
+    }
+    onDraft?.call(plain);
+    final art = await _art.add(
+      request,
+      () => _run(key, request, translation, basis, true),
+    );
+    // Art that could not be redrawn keeps its label over the plain pass.
+    return art ?? plain;
+  }
+
+  /// [key]'s cleaned page kept for these bubbles, if any.
+  Future<CleanedPage?> _saved(String key, String basis) async {
+    final hit = _memory[key];
+    if (hit != null && hit.basis == basis) return hit;
+    final base = await _translations.cacheDirectory;
+    if (base == null) return null;
+    final directory = '${base.path}/page_clean_v2/$key';
+    final saved = File('$directory/clean.json');
+    if (!saved.existsSync()) return null;
+    final page = CleanedPage.fromJson(
+      jsonDecode(await saved.readAsString()),
+      directory,
+    );
+    return page != null && page.basis == basis ? _remember(key, page) : null;
   }
 
   Future<CleanedPage?> _run(
@@ -348,17 +407,11 @@ class PageCleanService {
     String basis,
     bool inpaint,
   ) async {
+    if (await _saved(key, basis) case final page?) return page;
     final base = await _translations.cacheDirectory;
     if (base == null) return null;
     final directory = '${base.path}/page_clean_v2/$key';
     final saved = File('$directory/clean.json');
-    if (saved.existsSync()) {
-      final page = CleanedPage.fromJson(
-        jsonDecode(await saved.readAsString()),
-        directory,
-      );
-      if (page != null && page.basis == basis) return _remember(key, page);
-    }
     final pixels = await _translations.pixelsOf(request);
     if (request.cancelled) return null;
     final Object? answer;

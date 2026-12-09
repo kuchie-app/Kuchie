@@ -974,6 +974,45 @@ void main() {
       expect(_spinner, findsNothing);
     });
 
+    testWidgets('plain bubbles show first; text over art waits, unlabelled', (
+      tester,
+    ) async {
+      const plain = BubbleStyle(
+        flat: true,
+        ink: 0xFF111111,
+        rim: 0xFFFFFFFF,
+        paper: 0xFFFFFFFF,
+        erased: true,
+      );
+      final cleaner = _SlowCleaner(service)
+        ..draft = CleanedPage(
+          patches: const [],
+          styles: [plain, plain.copyWithArt(erased: false)],
+        );
+      await tester.pumpWidget(overlay(container(cleaner: cleaner)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+      // Its art is still being redrawn: no label over the original.
+      expect(find.text('en:お前を待っていたんだ'), findsNothing);
+      expect(_spinner, findsOneWidget);
+
+      cleaner.done.complete(
+        CleanedPage(
+          patches: const [],
+          styles: [plain, plain.copyWithArt(erased: true)],
+          basis: cleanBasis((await service.translate(_request('ja')))!.bubbles),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      // Lettered over the redrawn art, with an outline.
+      expect(find.text('en:お前を待っていたんだ'), findsWidgets);
+      expect(_spinner, findsNothing);
+    });
+
     testWidgets('a failed page tries again, then offers a retry button', (
       tester,
     ) async {
@@ -1138,13 +1177,30 @@ class _SlowCleaner extends PageCleanService {
     required bool inpaint,
   }) => null;
 
+  /// The page with only its plain-paper text erased, sent while [done]
+  /// waits.
+  CleanedPage? draft;
+
   @override
   Future<CleanedPage?> clean(
     PageTranslationRequest request,
     PageTranslation translation, {
     required bool inpaint,
+    ValueChanged<CleanedPage>? onDraft,
   }) {
     asked = true;
+    if (draft case final page?) {
+      // Later, as the plain pass answers: never while the page builds.
+      scheduleMicrotask(
+        () => onDraft?.call(
+          CleanedPage(
+            patches: page.patches,
+            styles: page.styles,
+            basis: cleanBasis(translation.bubbles),
+          ),
+        ),
+      );
+    }
     return done.future;
   }
 }
@@ -1152,4 +1208,14 @@ class _SlowCleaner extends PageCleanService {
 class _NoModel extends PageCleanModel {
   @override
   CleanModelState build() => CleanModelState.missing;
+}
+
+extension on BubbleStyle {
+  BubbleStyle copyWithArt({required bool erased}) => BubbleStyle(
+    flat: false,
+    ink: ink,
+    rim: rim,
+    paper: 0xFF406080,
+    erased: erased,
+  );
 }

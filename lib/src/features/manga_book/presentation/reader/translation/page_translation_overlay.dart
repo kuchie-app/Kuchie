@@ -175,9 +175,24 @@ class _TranslatedPage extends HookConsumerWidget {
     final current =
         snapshot.connectionState == ConnectionState.done ||
         identical(translation, cachedNow);
+    // Text on plain paper is erased first; text over art follows once the
+    // model has redrawn the art behind it.
+    final draftNotifier = useMemoized(() => ValueNotifier<CleanedPage?>(null), [
+      translation,
+      cleanOn,
+      inpaint,
+      job,
+      current,
+    ]);
+    final draft = useValueListenable(draftNotifier);
     final cleanJob = useMemoized(
       () => cleanOn && hasText && current
-          ? cleaner.clean(job.$1, translation, inpaint: inpaint)
+          ? cleaner.clean(
+              job.$1,
+              translation,
+              inpaint: inpaint,
+              onDraft: (page) => draftNotifier.value = page,
+            )
           : null,
       [translation, cleanOn, inpaint, job, current],
     );
@@ -187,7 +202,11 @@ class _TranslatedPage extends HookConsumerWidget {
           ? cleaner.cached(job.$1, inpaint: inpaint)
           : null,
     );
-    final cleanedNow = cleanSnapshot.data;
+    final cleanDone =
+        cleanSnapshot.connectionState == ConnectionState.done ||
+        cleanSnapshot.data != null;
+    final drafting = !cleanDone && draft != null;
+    final cleanedNow = cleanSnapshot.data ?? (drafting ? draft : null);
     // A page cleaned for other bubbles would letter the wrong ones.
     final cleaned = hasText && (cleanedNow?.fits(translation) ?? false)
         ? cleanedNow
@@ -224,6 +243,7 @@ class _TranslatedPage extends HookConsumerWidget {
                       cleaned: cleaned,
                       fit: fit,
                       alignment: alignment,
+                      draft: drafting,
                     )
                   : _Bubbles(
                       translation: translation,
@@ -232,7 +252,7 @@ class _TranslatedPage extends HookConsumerWidget {
                     ),
             ),
           ),
-        if (pending || (cleaning && !showOriginal))
+        if (pending || ((cleaning || drafting) && !showOriginal))
           const Positioned(top: 8, right: 8, child: _TranslatingBadge())
         else if (failed)
           Positioned(
@@ -311,12 +331,17 @@ class _CleanPage extends StatelessWidget {
     required this.cleaned,
     required this.fit,
     required this.alignment,
+    this.draft = false,
   });
 
   final PageTranslation translation;
   final CleanedPage cleaned;
   final BoxFit fit;
   final Alignment alignment;
+
+  /// The art behind some text is still being redrawn: that text stays as
+  /// drawn for now, with no label over it.
+  final bool draft;
 
   @override
   Widget build(BuildContext context) {
@@ -347,7 +372,7 @@ class _CleanPage extends StatelessWidget {
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
-            if (rest.isNotEmpty)
+            if (rest.isNotEmpty && !draft)
               Positioned.fill(
                 child: _Bubbles(
                   translation: PageTranslation(

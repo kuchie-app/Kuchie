@@ -15,7 +15,11 @@ import UniformTypeIdentifiers
 final class PageCleanBridge {
   private static let channelName = "kuchie/page_clean"
   /// One page at a time: the work is heavy and pages arrive in order.
+  /// Text on plain paper takes a moment; redrawing art with the model takes
+  /// seconds, so it has its own line and never holds plain pages up.
   private static let queue = DispatchQueue(label: "kuchie.page-clean", qos: .utility)
+  /// The only queue that touches the model.
+  private static let artQueue = DispatchQueue(label: "kuchie.page-clean.art", qos: .utility)
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: channelName, binaryMessenger: registrar.messenger())
@@ -27,7 +31,7 @@ final class PageCleanBridge {
       case "prepareModel":
         prepareModel(arguments, result: result)
       case "deleteModel":
-        queue.async {
+        artQueue.async {
           loaded = nil
           try? FileManager.default.removeItem(at: modelDirectory)
           DispatchQueue.main.async { result(nil) }
@@ -41,7 +45,7 @@ final class PageCleanBridge {
     NotificationCenter.default.addObserver(
       forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil
     ) { _ in
-      queue.async { loaded = nil }
+      artQueue.async { loaded = nil }
     }
   }
 
@@ -56,7 +60,7 @@ final class PageCleanBridge {
     modelDirectory.appendingPathComponent("MIGAN.mlmodelc", isDirectory: true)
   }
 
-  /// Only touched on [queue].
+  /// Only touched on [artQueue].
   private static var loaded: MLModel?
 
   private static func model() -> MLModel? {
@@ -95,7 +99,7 @@ final class PageCleanBridge {
         fail("bad_model", "checksum")
         return
       }
-      queue.async {
+      artQueue.async {
         let manager = FileManager.default
         do {
           try manager.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
@@ -135,7 +139,7 @@ final class PageCleanBridge {
     let path = arguments["path"] as? String
     let maxPixels = arguments["maxPixels"] as? Int ?? 8_000_000
     let inpaint = arguments["inpaint"] as? Bool ?? true
-    queue.async {
+    (inpaint ? artQueue : queue).async {
       let output: Any = autoreleasepool {
         let page: PageImage?
         if let rgba, width > 0, height > 0, rgba.count >= width * height * 4 {

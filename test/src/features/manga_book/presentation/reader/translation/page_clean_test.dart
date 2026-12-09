@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' as painting;
@@ -8,7 +11,141 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/translation/p
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
 
+/// Answers each clean when the test says so.
+class _HeldChannel extends PageCleanChannel {
+  final calls = <({String path, bool inpaint, Completer<Object?> answer})>[];
+
+  @override
+  Future<Object?> clean({
+    Uint8List? rgba,
+    int width = 0,
+    int height = 0,
+    String? path,
+    required int maxPixels,
+    required List<TextBubble> bubbles,
+    required String directory,
+    required bool inpaint,
+  }) {
+    final answer = Completer<Object?>();
+    calls.add((path: path!, inpaint: inpaint, answer: answer));
+    return answer.future;
+  }
+}
+
+/// Pages read from files that are not decoded here.
+class _Translations extends PageTranslationService {
+  _Translations(Directory cache)
+    : super(cacheDirectory: () async => cache, retryDelay: Duration.zero);
+
+  @override
+  Future<(Uint8List, int, int)?> pixelsOf(
+    PageTranslationRequest request,
+  ) async => null;
+}
+
+Map<String, Object> _answer({required bool art, bool erased = true}) => {
+  'patches': <Object>[],
+  'blocks': [
+    {
+      'flat': !art,
+      'ink': 0xFF111111,
+      'rim': 0xFFFFFFFF,
+      'paper': 0xFFFFFFFF,
+      'erased': erased,
+    },
+  ],
+};
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('the clean queue', () {
+    late Directory cache;
+    late _HeldChannel channel;
+    late PageCleanService cleaner;
+    const page = PageTranslation(
+      size: Size(700, 1000),
+      bubbles: [
+        TextBubble(
+          text: 'Hi',
+          rect: Rect.fromLTWH(0.2, 0.2, 0.2, 0.05),
+          vertical: false,
+        ),
+      ],
+    );
+    PageTranslationRequest request(String path) => PageTranslationRequest(
+      key: 'https://example.test/$path',
+      filePath: path,
+      target: 'en',
+      seriesLanguage: null,
+    );
+
+    setUp(() async {
+      cache = await Directory.systemTemp.createTemp('kuchie-clean-queue');
+      channel = _HeldChannel();
+      cleaner = PageCleanService(_Translations(cache), channel: channel);
+    });
+
+    tearDown(() => cache.delete(recursive: true));
+
+    // Files are read for real: wait for the next call to the channel.
+    Future<void> called(int count) async {
+      for (var i = 0; i < 200 && channel.calls.length < count; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(channel.calls, hasLength(count));
+    }
+
+    test('a dialogue page is not held up by art redrawn on a cover', () async {
+      CleanedPage? draft;
+      final cover = cleaner.clean(
+        request('cover'),
+        page,
+        inpaint: true,
+        onDraft: (page) => draft = page,
+      );
+      await called(1);
+      // Plain paper first, without the model.
+      expect(channel.calls.single, (
+        path: 'cover',
+        inpaint: false,
+        answer: channel.calls.single.answer,
+      ));
+      channel.calls.single.answer.complete(_answer(art: true, erased: false));
+      await called(2);
+      expect(draft!.styles.single!.erased, isFalse);
+      // The cover's art is being redrawn, for seconds.
+      expect(channel.calls.last.inpaint, isTrue);
+
+      var dialogueDone = false;
+      final dialogue = cleaner.clean(request('p2'), page, inpaint: true);
+      unawaited(dialogue.then((_) => dialogueDone = true));
+      await called(3);
+      expect(channel.calls.last.path, 'p2');
+      expect(channel.calls.last.inpaint, isFalse);
+      channel.calls.last.answer.complete(_answer(art: false));
+      final plain = await dialogue;
+      // Only plain paper: done, without a pass with the model.
+      expect(plain!.styles.single!.erased, isTrue);
+      expect(dialogueDone, isTrue);
+      expect(channel.calls.where((c) => c.path == 'p2'), hasLength(1));
+
+      channel.calls[1].answer.complete(_answer(art: true));
+      expect((await cover)!.styles.single!.erased, isTrue);
+      // Kept: asked again, nothing is cleaned again.
+      expect(cleaner.cached(request('p2'), inpaint: true), same(plain));
+    });
+
+    test('art that cannot be redrawn keeps the plain pass', () async {
+      final cover = cleaner.clean(request('cover'), page, inpaint: true);
+      await called(1);
+      channel.calls.single.answer.complete(_answer(art: true, erased: false));
+      await called(2);
+      channel.calls.last.answer.complete('not a page');
+      expect((await cover)!.styles.single!.erased, isFalse);
+    });
+  });
+
   test('the native answer becomes patches and a style per bubble', () {
     final page = CleanedPage.fromJson({
       'width': 600,
@@ -369,10 +506,7 @@ void main() {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      expect(
-        word.width * layout.squeeze,
-        lessThan(layout.rect.width * 0.99),
-      );
+      expect(word.width * layout.squeeze, lessThan(layout.rect.width * 0.99));
       expect(layout.squeeze, lessThan(1));
       word.dispose();
     });
