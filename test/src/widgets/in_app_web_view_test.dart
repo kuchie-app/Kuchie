@@ -7,6 +7,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/launch_url_in_web.dart';
 import 'package:kuchie/src/widgets/in_app_web_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -102,5 +103,67 @@ void main() {
 
     await nativeAction('close');
     expect(find.text('Preview'), findsOneWidget);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+  testWidgets('web links open in the WebView, even from a dialog that closes', (
+    tester,
+  ) async {
+    const page = 'https://kuchie.example/changelog';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final created = <String>[];
+    final launches = <String>[];
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      launches.add((call.arguments as Map)['url'] as String);
+      return true;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method != 'create') return null;
+      final arguments = call.arguments as Map;
+      final parameters =
+          const StandardMessageCodec().decodeMessage(
+                ByteData.sublistView(arguments['params'] as Uint8List),
+              )
+              as Map;
+      created.add(parameters['url'] as String);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+      messenger.setMockMethodCallHandler(launcher, null);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (dialog) => TextButton(
+                  onPressed: () {
+                    launchUrlInWeb(dialog, page);
+                    Navigator.pop(dialog);
+                  },
+                  child: const Text('Changelog'),
+                ),
+              ),
+              child: const Text('Update'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Changelog'));
+    await tester.pumpAndSettle();
+    expect(find.text('Changelog'), findsNothing);
+    expect(created, [page]);
+    expect(launches, isEmpty);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 }

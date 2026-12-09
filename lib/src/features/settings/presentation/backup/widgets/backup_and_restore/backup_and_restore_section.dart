@@ -42,17 +42,19 @@ class BackupAndRestoreSection extends HookConsumerWidget {
       );
       return;
     }
-    unawaited(launchUrlInWeb(
-      context,
-      Endpoints.baseApi(
-            baseUrl: ref.read(serverUrlProvider),
-            port: ref.read(serverPortProvider),
-            addPort: ref.read(serverPortToggleProvider).ifNull(),
-            appendApiToUrl: false,
-          ) +
-          backupUrl.value!,
-      toast,
-    ));
+    unawaited(
+      launchUrlExternally(
+        context,
+        Endpoints.baseApi(
+              baseUrl: ref.read(serverUrlProvider),
+              port: ref.read(serverPortProvider),
+              addPort: ref.read(serverPortToggleProvider).ifNull(),
+              appendApiToUrl: false,
+            ) +
+            backupUrl.value!,
+        toast,
+      ),
+    );
   }
 
   Future<PlatformFile?> getBackupFile(

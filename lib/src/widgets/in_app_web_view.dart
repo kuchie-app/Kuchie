@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../routes/router_config.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/launch_url_in_web.dart';
 import '../utils/misc/toast/toast.dart';
@@ -46,7 +47,18 @@ Future<void> openInAppWebView(
     return;
   }
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-    await Navigator.of(context, rootNavigator: true).push<void>(
+    final navigator =
+        Navigator.maybeOf(context, rootNavigator: true) ??
+        rootNavigatorKey.currentState;
+    if (navigator == null) {
+      await launchUrlExternally(context, uri.toString(), toast);
+      return;
+    }
+    // A sheet or dialog that closes right after asking for a link would pop
+    // this page instead of itself, so the page goes on top once it is gone.
+    await Future<void>.microtask(() {});
+    if (!navigator.mounted) return;
+    await navigator.push<void>(
       MaterialPageRoute(
         builder: (_) => _InAppWebView(
           initial: uri,
@@ -67,7 +79,7 @@ Future<void> openInAppWebView(
     if (await launchUrl(target, mode: mode)) return;
   }
   if (context.mounted) {
-    await launchUrlInWeb(context, (serverUri ?? uri).toString(), toast);
+    await launchUrlExternally(context, (serverUri ?? uri).toString(), toast);
   }
 }
 
@@ -203,7 +215,7 @@ class _InAppWebViewState extends State<_InAppWebView> {
   }
 
   void _openInBrowser() =>
-      launchUrlInWeb(context, _current.toString(), widget.toast);
+      launchUrlExternally(context, _current.toString(), widget.toast);
 
   Future<void> _copyUrl() async {
     await Clipboard.setData(ClipboardData(text: _current.toString()));

@@ -37,7 +37,7 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
             if (!context.mounted) {
               throw StateError('Tracker sign-in cancelled');
             }
-            await launchUrlInWeb(
+            await launchUrlExternally(
               context,
               url,
               toast,

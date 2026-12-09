@@ -276,6 +276,16 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     return url.host?.isEmpty == false && url.user == nil && url.password == nil
   }
 
+  private static let systemSchemes: Set<String> = [
+    "mailto", "tel", "sms", "facetime", "facetime-audio", "itms-apps", "itms-appss", "maps",
+  ]
+
+  private static func opensInSystem(_ url: URL) -> Bool {
+    guard let scheme = url.scheme?.lowercased() else { return false }
+    if systemSchemes.contains(scheme) { return true }
+    return scheme == "https" && url.host?.lowercased() == "apps.apple.com"
+  }
+
   private func state() -> [String: Any] {
     [
       "url": (failed ? lastAttemptedURL : webView.url)?.absoluteString ?? "",
@@ -313,6 +323,13 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     guard let url = action.request.url else { decisionHandler(.cancel, preferences); return }
     if action.targetFrame?.isMainFrame == false && url.absoluteString == "about:blank" {
       decisionHandler(.allow, preferences)
+      return
+    }
+    // Mail, phone and App Store links go to their apps, but only from a tap: a page
+    // must not open other apps on its own.
+    if action.navigationType == .linkActivated && Self.opensInSystem(url) {
+      UIApplication.shared.open(url)
+      decisionHandler(.cancel, preferences)
       return
     }
     guard Self.isWebURL(url) else { decisionHandler(.cancel, preferences); return }
