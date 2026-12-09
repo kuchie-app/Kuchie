@@ -306,24 +306,24 @@ void main() {
 
     test('two bubbles side by side, read as one paragraph, stay apart', () {
       // The right bubble, then the left one's lines, with no line break
-      // where Vision ran on from "SPOT." to "SO".
+      // where Vision ran on from "LATER." to "WAIT".
       final blocks = read([
-        word('NEXT', [200, 100, 240, 110]),
-        word('TIME,', [246, 100, 290, 110], 'EOL_SURE_SPACE'),
-        word('HERE,', [205, 114, 250, 124]),
-        word('IN', [256, 114, 270, 124]),
-        word('THE', [276, 114, 300, 124], 'EOL_SURE_SPACE'),
-        word('FAVORITE', [205, 128, 290, 138], 'EOL_SURE_SPACE'),
-        word('SPOT.', [220, 142, 270, 152]),
-        word('SO', [120, 121, 140, 131]),
-        word('SAVE', [146, 121, 186, 131], 'EOL_SURE_SPACE'),
-        word('UP', [122, 135, 142, 145]),
-        word('YOUR', [148, 135, 186, 145], 'EOL_SURE_SPACE'),
-        word('SPERM.', [124, 149, 184, 159]),
+        word('MEET', [200, 100, 240, 110]),
+        word('ME', [246, 100, 290, 110], 'EOL_SURE_SPACE'),
+        word('BY', [205, 114, 250, 124]),
+        word('THE', [256, 114, 270, 124]),
+        word('OLD', [276, 114, 300, 124], 'EOL_SURE_SPACE'),
+        word('BRIDGE', [205, 128, 290, 138], 'EOL_SURE_SPACE'),
+        word('LATER.', [220, 142, 270, 152]),
+        word('WAIT', [120, 121, 140, 131]),
+        word('FOR', [146, 121, 186, 131], 'EOL_SURE_SPACE'),
+        word('ME', [122, 135, 142, 145]),
+        word('THERE,', [148, 135, 186, 145], 'EOL_SURE_SPACE'),
+        word('OKAY?', [124, 149, 184, 159]),
       ]);
       expect(blocks.map((b) => b.text), [
-        'NEXT TIME,\nHERE, IN THE\nFAVORITE\nSPOT.',
-        'SO SAVE\nUP YOUR\nSPERM.',
+        'MEET ME\nBY THE OLD\nBRIDGE\nLATER.',
+        'WAIT FOR\nME THERE,\nOKAY?',
       ]);
     });
 
