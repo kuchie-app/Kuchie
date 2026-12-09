@@ -210,6 +210,27 @@ void main() {
     expect([for (final chapter in title.finished) chapter.id], ['1']);
   });
 
+  test('page folders an earlier run left are cleared at launch', () async {
+    final temporary = await Directory.systemTemp.createTemp('kuchie-launch');
+    addTearDown(() => temporary.delete(recursive: true));
+    final left = await Directory(
+      p.join(temporary.path, '${readerCachePrefix}old'),
+    ).create();
+    await File(p.join(left.path, '0.image')).writeAsBytes([1]);
+    final other = await Directory(p.join(temporary.path, 'other')).create();
+
+    final cleared = discardEarlierReaderFolders(temporary: temporary);
+    // Opened by this run after the call: still in use.
+    final opened = await Directory(
+      p.join(temporary.path, '${readerCachePrefix}new'),
+    ).create();
+    await cleared;
+
+    expect(left.existsSync(), isFalse);
+    expect(opened.existsSync(), isTrue);
+    expect(other.existsSync(), isTrue);
+  });
+
   test('sizes read as in iOS Settings', () {
     expect(formatStorage(0), '0 B');
     expect(formatStorage(1500), '1.5 KB');
