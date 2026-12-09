@@ -726,7 +726,14 @@ final class PageCleaner {
     work.weight = strokeWeight(lab, mask: mask, work: work, paper: paper)
 
     if work.flat {
-      mask = mask.dilated(5)
+      let strokes = mask
+      mask = strokes.dilated(5)
+      // JPEG ringing and soft edges reach a few pixels past the strokes,
+      // barely off the paper: left there they trace the old letters in
+      // grey. Near the paper they go too; painting them changes nothing else.
+      let halo = strokes.dilated(max(13, Int(lh * 0.3)) | 1)
+      for i in mask.v.indices where mask.v[i] == 0 && halo.v[i] == 1
+        && Colour.distance(lab[i], paper) < 16 { mask.v[i] = 1 }
       // The bubble's outline and the art past it stay, however near.
       for i in mask.v.indices where keep.v[i] == 1 { mask.v[i] = 0 }
       let r = UInt8(paperRGB.0.rounded()), g = UInt8(paperRGB.1.rounded()), b = UInt8(paperRGB.2.rounded())
