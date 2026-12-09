@@ -20,22 +20,31 @@ const cleanFontFamily = 'ComicNeue';
 const brushFontFamily = 'PermanentMarker';
 
 /// A typeface as lettering measures it: [cap] is a capital's height as a
-/// share of the font size, [stem] its upright stroke as a share of that
-/// height.
-typedef _Font = ({String family, FontWeight weight, double cap, double stem});
+/// share of the font size, [stem] its upright stroke and [heaviest] the
+/// most stroke added around it as shares of that height.
+typedef _Font = ({
+  String family,
+  FontWeight weight,
+  double cap,
+  double stem,
+  double heaviest,
+});
 
 const _Font _comic = (
   family: cleanFontFamily,
   weight: FontWeight.w700,
   cap: 0.69,
   stem: 0.156,
+  heaviest: 0.12,
 );
 
+/// Already heavy: more stroke closes its letters' insides.
 const _Font _brush = (
   family: brushFontFamily,
   weight: FontWeight.w400,
   cap: 0.754,
   stem: 0.24,
+  heaviest: 0.04,
 );
 
 const _lineHeight = 1.12;
@@ -399,7 +408,7 @@ _Face _faceOf(TextBubble bubble, BubbleStyle style, double letter, Rect image) {
   if (style.weight case final weight?) {
     // Narrowed letters have narrower upright strokes, so more is added.
     final stem = math.min(weight, 0.3) / squeeze - font.stem;
-    bold = (stem * font.cap).clamp(0.0, 0.12 * font.cap);
+    bold = (stem * font.cap).clamp(0.0, font.heaviest * font.cap);
   }
   return (squeeze: squeeze, bold: bold, font: font);
 }

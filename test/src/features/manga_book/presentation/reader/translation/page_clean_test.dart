@@ -769,8 +769,10 @@ void main() {
         expect(layout.ink, const Color(0xFF050202));
         expect(layout.outline, isNull);
         expect(layout.shadow, isFalse);
-        // As heavy as the brush: its strokes were 0.27 of a letter.
+        // As heavy as the brush: its strokes were 0.27 of a letter. The
+        // brush is heavy already: more stroke would close its insides.
         expect(layout.bold, greaterThan(0));
+        expect(layout.bold, lessThanOrEqualTo(0.04 * 0.754 + 1e-9));
       });
 
       test('keeps the original\'s size and its two lines', () {
