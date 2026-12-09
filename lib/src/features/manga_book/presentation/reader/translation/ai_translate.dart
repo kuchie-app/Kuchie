@@ -536,6 +536,21 @@ AiTranslateConfig? aiTranslateConfig(Ref ref) {
   );
 }
 
+/// The chosen translator's key is still being read from the keychain, as
+/// right after launch. Until then whether it is set up is not known.
+@riverpod
+bool pageTranslationKeyLoading(Ref ref) {
+  bool loading(AsyncValue<String?> key) => key.isLoading && !key.hasValue;
+  return switch (ref.watch(pageTranslationEngineProvider)) {
+    'ai' => loading(ref.watch(aiTranslateApiKeyProvider)),
+    'google' =>
+      loading(ref.watch(googleCloudApiKeyProvider)) ||
+          (ref.watch(googleCloudTranslatorChoiceProvider) == 'ai' &&
+              loading(ref.watch(aiTranslateApiKeyProvider))),
+    _ => false,
+  };
+}
+
 /// The AI Translate pages use: set up and chosen, or null for Apple
 /// Translation.
 @riverpod

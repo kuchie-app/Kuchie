@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -322,4 +324,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('still being tried out'), findsOneWidget);
   });
+
+  test('pages wait for a chosen key still in the keychain', () async {
+    SharedPreferences.setMockInitialValues({
+      DBKeys.pageTranslation.name: true,
+      DBKeys.pageTranslationEngine.name: 'google',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final key = Completer<String?>();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        // iOS 18: Apple Translation could take the pages meanwhile.
+        pageTranslationCapabilitiesProvider.overrideWith(
+          (ref) async =>
+              const PageTranslationCapabilities(ocr: 'text', translate: true),
+        ),
+        googleCloudApiKeyProvider.overrideWith(() => _HeldKey(key.future)),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(pageTranslationActiveProvider, (_, _) {});
+    await container.read(pageTranslationCapabilitiesProvider.future);
+
+    expect(container.read(pageTranslationKeyLoadingProvider), isTrue);
+    expect(container.read(pageTranslationPossibleProvider), isNull);
+    expect(container.read(pageTranslationActiveProvider), isFalse);
+
+    key.complete('k');
+    await container.read(googleCloudApiKeyProvider.future);
+    expect(container.read(pageTranslationGoogleProvider), isNotNull);
+    expect(container.read(pageTranslationActiveProvider), isTrue);
+  });
+
+  test('no key saved: Apple Translation once the keychain answers', () async {
+    SharedPreferences.setMockInitialValues({
+      DBKeys.pageTranslation.name: true,
+      DBKeys.pageTranslationEngine.name: 'google',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        pageTranslationCapabilitiesProvider.overrideWith(
+          (ref) async =>
+              const PageTranslationCapabilities(ocr: 'text', translate: true),
+        ),
+        googleCloudApiKeyProvider.overrideWith(
+          () => _HeldKey(Future.value(null)),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(pageTranslationActiveProvider, (_, _) {});
+    await container.read(pageTranslationCapabilitiesProvider.future);
+    await container.read(googleCloudApiKeyProvider.future);
+    expect(container.read(pageTranslationGoogleProvider), isNull);
+    expect(container.read(pageTranslationActiveProvider), isTrue);
+  });
+}
+
+class _HeldKey extends GoogleCloudApiKey {
+  _HeldKey(this.key);
+
+  final Future<String?> key;
+
+  @override
+  Future<String?> build() => key;
 }
