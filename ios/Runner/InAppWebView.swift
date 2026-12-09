@@ -406,6 +406,8 @@ private final class BrowserChrome: UIView {
   private var rtl = false
   private var topPadding: CGFloat = 0
   private var bottomPadding: CGFloat = 0
+  /// Space under the bottom buttons: they sit into the home-indicator area, like Safari.
+  private var bottomGap: CGFloat { bottomPadding > 0 ? max(bottomPadding - 6, 8) : 16 }
   private var loading = false
   private var progress: CGFloat = 0
   private var failed = false
@@ -611,8 +613,8 @@ private final class BrowserChrome: UIView {
     layoutTitle()
 
     let bottomSize = Self.bottomButtonSize
-    let bottomY = height - bottomPadding - 18 - bottomSize / 2
-    let slide = CGAffineTransform(translationX: 0, y: collapsed ? bottomPadding + 18 + bottomSize + 24 : 0)
+    let bottomY = height - bottomGap - bottomSize / 2
+    let slide = CGAffineTransform(translationX: 0, y: collapsed ? bottomGap + bottomSize + 24 : 0)
     backButton.bounds = CGRect(x: 0, y: 0, width: bottomSize, height: bottomSize)
     backButton.center = CGPoint(x: x(Self.margin, width: bottomSize) + bottomSize / 2, y: bottomY)
     actions.bounds = CGRect(x: 0, y: 0, width: Self.actionsWidth, height: bottomSize)
@@ -647,13 +649,13 @@ private final class BrowserChrome: UIView {
 
   private func updateInsets() {
     let top = topPadding + Self.barHeight
-    let bottom = collapsed ? 0 : bottomPadding + 18 + Self.bottomButtonSize + 8
+    let bottom = collapsed ? 0 : bottomGap + Self.bottomButtonSize + 8
     if #available(iOS 26.0, *) {
       webView.obscuredContentInsets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
     } else {
       // Changing the scroll inset mid-scroll makes the page jump, so the bottom stays reserved.
       let insets = UIEdgeInsets(
-        top: top, left: 0, bottom: bottomPadding + 18 + Self.bottomButtonSize + 8, right: 0)
+        top: top, left: 0, bottom: bottomGap + Self.bottomButtonSize + 8, right: 0)
       if webView.scrollView.contentInset != insets {
         webView.scrollView.contentInset = insets
         webView.scrollView.verticalScrollIndicatorInsets = insets

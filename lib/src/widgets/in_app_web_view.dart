@@ -5,6 +5,7 @@
 // file, you can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -266,7 +267,12 @@ class _InAppWebViewState extends State<_InAppWebView> {
               // Between the native bars, which stay open while a page fails.
               Positioned.fill(
                 top: padding.top + 54,
-                bottom: padding.bottom + 74,
+                // The native bottom gap (see BrowserChrome.bottomGap) + 48 + 8.
+                bottom:
+                    (padding.bottom > 0
+                        ? math.max(padding.bottom - 6, 8.0)
+                        : 16.0) +
+                    56,
                 child: ColoredBox(
                   color: theme.colorScheme.surface,
                   child: Center(
