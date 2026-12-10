@@ -434,6 +434,15 @@ class _CleanModelDialogState extends ConsumerState<_CleanModelDialog> {
                                       'Getting it ready…',
                                       'Menyiapkan model…',
                                     )
+                            // No share yet while the bar runs on its own.
+                            : done <= 0
+                            ? localText(
+                                context,
+                                'Downloading ${model.name} · '
+                                    '${model.sizeMb} MB',
+                                'Mengunduh ${model.name} · '
+                                    '${model.sizeMb} MB',
+                              )
                             : localText(
                                 context,
                                 'Downloading ${model.name} · '

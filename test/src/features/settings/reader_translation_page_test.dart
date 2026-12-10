@@ -231,6 +231,8 @@ void main() {
     await tester.ensureVisible(use);
     await tester.tap(use);
     await tester.pump();
+    // No share yet: no "0%".
+    expect(find.text('Downloading MI-GAN · 14 MB'), findsOneWidget);
     PageCleanChannel.downloaded.value = 0.45;
     await tester.pump();
     expect(find.text('Downloading MI-GAN · 45% of 14 MB'), findsOneWidget);
