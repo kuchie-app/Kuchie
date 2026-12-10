@@ -261,22 +261,22 @@ Future<CleanChoice?> chooseCleanModel(
 }
 
 class _CleanSample extends StatelessWidget {
-  const _CleanSample({required this.image, this.caption, this.width});
+  const _CleanSample({required this.image, this.caption});
 
   final String image;
   final String? caption;
-  final double? width;
 
   @override
   Widget build(BuildContext context) {
     final picture = ClipRRect(
       borderRadius: BorderRadius.circular(10),
-      child: Image.asset(
-        'assets/translation/$image.jpg',
-        width: width,
-        fit: BoxFit.cover,
-        // Small on screen: decoded small.
-        cacheWidth: 400,
+      child: AspectRatio(
+        aspectRatio: 480 / 330,
+        child: Image.asset(
+          'assets/translation/$image.jpg',
+          fit: BoxFit.cover,
+          cacheWidth: 480,
+        ),
       ),
     );
     if (caption == null) return picture;
@@ -351,12 +351,14 @@ class _CleanChoiceCard extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            // The picture across the card: the difference is in the detail.
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _CleanSample(image: image, width: 112),
-                const SizedBox(width: 12),
-                Expanded(
+                _CleanSample(image: image),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
