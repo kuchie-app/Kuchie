@@ -89,6 +89,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Taps a row of the model dialog, which scrolls in the test window.
+  Future<void> pick(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(ValueKey(key)));
+    await tester.tap(find.byKey(ValueKey(key)));
+  }
+
   testWidgets('turning clean translation on asks first, with a choice', (
     tester,
   ) async {
@@ -106,21 +112,49 @@ void main() {
 
     // Cancel leaves it off.
     await turnCleanOn(tester);
-    // Each choice comes with the same sample, cleaned its way.
-    expect(find.text('LaMa · neatest'), findsOneWidget);
-    expect(find.text('MI-GAN · light'), findsOneWidget);
+    expect(find.text('LaMa'), findsOneWidget);
+    expect(find.text('MI-GAN'), findsOneWidget);
     expect(find.text('No model'), findsOneWidget);
-    expect(find.byType(Image), findsNWidgets(4));
+    expect(find.text('Neatest · recommended'), findsOneWidget);
+    // No model has no size, only "No download".
+    expect(find.text('No download'), findsOneWidget);
+    expect(find.text('0 MB'), findsNothing);
+
+    // One sample picture, cleaned the way of the row picked; held down,
+    // the original.
+    String shown() =>
+        (tester.widget<Image>(find.byType(Image)).image as AssetImage)
+            .assetName;
+    expect(find.byType(Image), findsOneWidget);
+    expect(shown(), endsWith('clean-lama.jpg'));
+    expect(find.text('Use LaMa'), findsOneWidget);
+    await pick(tester, 'clean-choice-migan');
+    await tester.pump();
+    expect(shown(), endsWith('clean-migan.jpg'));
+    expect(find.text('Use MI-GAN'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('clean-preview')));
+    await tester.pumpAndSettle();
+    final hold = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('clean-preview'))),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(shown(), endsWith('clean-original.jpg'));
+    expect(find.text('Original'), findsOneWidget);
+    await hold.up();
+    await tester.pump();
+    expect(shown(), endsWith('clean-migan.jpg'));
+
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(container.read(pageCleanEnabledProvider), isNot(isTrue));
 
     // Without it: on, nothing downloaded, a way to download later.
     await turnCleanOn(tester);
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('clean-choice-plain')),
-    );
-    await tester.tap(find.byKey(const ValueKey('clean-choice-plain')));
+    await pick(tester, 'clean-choice-plain');
+    await tester.pump();
+    expect(shown(), endsWith('clean-label.jpg'));
+    await tester.ensureVisible(find.byKey(const ValueKey('clean-choice-use')));
+    await tester.tap(find.byKey(const ValueKey('clean-choice-use')));
     await tester.pumpAndSettle();
     expect(container.read(pageCleanActiveProvider), isTrue);
     expect(container.read(pageCleanModelProvider), CleanModelState.missing);
@@ -142,8 +176,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     await turnCleanOn(tester);
-    await tester.ensureVisible(find.byKey(const ValueKey('clean-choice-lama')));
-    await tester.tap(find.byKey(const ValueKey('clean-choice-lama')));
+    await pick(tester, 'clean-choice-lama');
+    await tester.ensureVisible(find.byKey(const ValueKey('clean-choice-use')));
+    await tester.tap(find.byKey(const ValueKey('clean-choice-use')));
+    await tester.pumpAndSettle();
+    // Off iOS the model cannot be fetched: the dialog says so.
+    expect(find.byKey(const ValueKey('clean-choice-retry')), findsOneWidget);
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(container.read(pageCleanActiveProvider), isTrue);
     final model = container.read(pageCleanModelProvider.notifier);
@@ -162,15 +201,99 @@ void main() {
     await tester.tap(find.text('Drawing model · LaMa'));
     await tester.pumpAndSettle();
     expect(find.text('No model'), findsNothing);
-    expect(find.text('In use'), findsOneWidget);
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('clean-choice-migan')),
-    );
-    await tester.tap(find.byKey(const ValueKey('clean-choice-migan')));
+    expect(find.text('Neatest · in use'), findsOneWidget);
+    await pick(tester, 'clean-choice-migan');
+    await tester.ensureVisible(find.byKey(const ValueKey('clean-choice-use')));
+    await tester.tap(find.byKey(const ValueKey('clean-choice-use')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     expect(model.kind, CleanModel.migan);
     expect(PageCleanChannel.inUse, CleanModel.migan);
     expect(find.text('Drawing model · MI-GAN'), findsOneWidget);
+  });
+
+  testWidgets('the model downloads inside the dialog, which closes when '
+      'it is ready', (tester) async {
+    final container = await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: false),
+      enabled: true,
+      ai: true,
+      model: _SlowModel.new,
+    );
+    await tester.pumpAndSettle();
+    final model = container.read(pageCleanModelProvider.notifier) as _SlowModel;
+    final use = find.byKey(const ValueKey('clean-choice-use'));
+
+    await turnCleanOn(tester);
+    await pick(tester, 'clean-choice-migan');
+    await tester.ensureVisible(use);
+    await tester.tap(use);
+    await tester.pump();
+    PageCleanChannel.downloaded.value = 0.45;
+    await tester.pump();
+    expect(find.text('Downloading MI-GAN · 45% of 14 MB'), findsOneWidget);
+    expect(use, findsNothing);
+    // The rows stay as they are while it downloads.
+    await pick(tester, 'clean-choice-plain');
+    await tester.pump();
+    expect(find.text('Downloading MI-GAN · 45% of 14 MB'), findsOneWidget);
+
+    // Stopped: back to the choice, still off.
+    await tester.tap(find.byKey(const ValueKey('clean-choice-stop')));
+    await tester.pump();
+    expect(container.read(pageCleanModelProvider), CleanModelState.missing);
+    expect(use, findsOneWidget);
+    expect(container.read(pageCleanEnabledProvider), isNot(isTrue));
+
+    // Once compiled, no stop; ready closes the dialog and turns it on.
+    await tester.tap(use);
+    await tester.pump();
+    PageCleanChannel.downloaded.value = 1;
+    await tester.pump();
+    // The row behind says so too.
+    expect(find.text('Getting it ready…'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('clean-choice-stop')), findsNothing);
+    model.finish();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('clean-choice-close')), findsNothing);
+    expect(container.read(pageCleanActiveProvider), isTrue);
+    PageCleanChannel.downloaded.value = 0;
+  });
+
+  testWidgets('closed while it downloads, the download goes on', (
+    tester,
+  ) async {
+    final container = await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: false),
+      enabled: true,
+      ai: true,
+      model: _SlowModel.new,
+    );
+    await tester.pumpAndSettle();
+    await turnCleanOn(tester);
+    await pick(tester, 'clean-choice-migan');
+    await tester.ensureVisible(find.byKey(const ValueKey('clean-choice-use')));
+    await tester.tap(find.byKey(const ValueKey('clean-choice-use')));
+    await tester.pump();
+    PageCleanChannel.downloaded.value = 0.3;
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('clean-choice-close')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(pageCleanActiveProvider), isTrue);
+    expect(container.read(pageCleanModelProvider), CleanModelState.downloading);
+    // The row shows it.
+    expect(find.text('Downloading 30% of 14 MB'), findsOneWidget);
+    // Opened again from the row: the same download.
+    await tester.tap(find.text('Drawing model · MI-GAN'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Downloading MI-GAN · 30% of 14 MB'), findsOneWidget);
+    (container.read(pageCleanModelProvider.notifier) as _SlowModel).finish();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('clean-choice-close')), findsNothing);
+    PageCleanChannel.downloaded.value = 0;
   });
 
   testWidgets('a downloaded model can be deleted, after a question', (
@@ -548,6 +671,30 @@ class _HeldKey extends GoogleCloudApiKey {
 class _ReadyModel extends PageCleanModel {
   @override
   CleanModelState build() => CleanModelState.ready;
+}
+
+/// Downloads until [finish]; [cancel] stops it.
+class _SlowModel extends PageCleanModel {
+  @override
+  CleanModelState build() => CleanModelState.missing;
+
+  @override
+  Future<void> download() async {
+    if (state == CleanModelState.ready ||
+        state == CleanModelState.downloading) {
+      return;
+    }
+    state = CleanModelState.downloading;
+  }
+
+  @override
+  Future<void> cancel() async {
+    if (state == CleanModelState.downloading) {
+      state = CleanModelState.missing;
+    }
+  }
+
+  void finish() => state = CleanModelState.ready;
 }
 
 class _MissingModel extends PageCleanModel {
