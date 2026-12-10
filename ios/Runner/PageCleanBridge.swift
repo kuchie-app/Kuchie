@@ -23,6 +23,7 @@ final class PageCleanBridge {
 
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: channelName, binaryMessenger: registrar.messenger())
+    self.channel = channel
     channel.setMethodCallHandler { call, result in
       let arguments = call.arguments as? [String: Any]
       switch call.method {
@@ -30,6 +31,9 @@ final class PageCleanBridge {
         result(FileManager.default.fileExists(atPath: compiledURL.path) ? "ready" : "missing")
       case "prepareModel":
         prepareModel(arguments, result: result)
+      case "cancelModel":
+        download?.cancel()
+        result(nil)
       case "deleteModel":
         artQueue.async {
           loaded = nil
@@ -63,6 +67,12 @@ final class PageCleanBridge {
   /// Only touched on [artQueue].
   private static var loaded: MLModel?
 
+  /// The rest are only touched on the main queue.
+  private static var channel: FlutterMethodChannel?
+  private static var download: URLSessionDownloadTask?
+  private static var downloadWatch: NSKeyValueObservation?
+  private static var sentPercent = -1
+
   private static func model() -> MLModel? {
     if let loaded { return loaded }
     guard FileManager.default.fileExists(atPath: compiledURL.path) else { return nil }
@@ -80,9 +90,20 @@ final class PageCleanBridge {
       result(FlutterError(code: "bad_arguments", message: nil, details: nil))
       return
     }
+    // The size when the server does not say it.
+    let size = (arguments?["bytes"] as? NSNumber)?.int64Value ?? 0
     let task = URLSession.shared.downloadTask(with: url) { file, response, error in
+      DispatchQueue.main.async {
+        downloadWatch?.invalidate()
+        downloadWatch = nil
+        download = nil
+      }
       func fail(_ code: String, _ message: String? = nil) {
         DispatchQueue.main.async { result(FlutterError(code: code, message: message, details: nil)) }
+      }
+      if (error as? URLError)?.code == .cancelled {
+        fail("cancelled")
+        return
       }
       guard error == nil, let file,
             let status = (response as? HTTPURLResponse)?.statusCode, status == 200
@@ -121,6 +142,20 @@ final class PageCleanBridge {
         }
       }
     }
+    // Each whole percent received goes to Flutter.
+    sentPercent = -1
+    downloadWatch = task.observe(\.countOfBytesReceived) { task, _ in
+      let total = task.countOfBytesExpectedToReceive > 0
+        ? task.countOfBytesExpectedToReceive : size
+      guard total > 0 else { return }
+      let percent = Int(min(100, task.countOfBytesReceived * 100 / total))
+      DispatchQueue.main.async {
+        guard percent != sentPercent else { return }
+        sentPercent = percent
+        channel?.invokeMethod("modelProgress", arguments: Double(percent) / 100)
+      }
+    }
+    download = task
     task.resume()
   }
 

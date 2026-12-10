@@ -14,8 +14,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
-import '../../../../../widgets/coming_soon_badge.dart';
 import '../../../../../widgets/compact_switch.dart';
+import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
@@ -65,8 +65,8 @@ class PageTranslationSwitchTile extends ConsumerWidget {
 }
 
 /// Clean translation on or off: the original text is erased and the
-/// translation lettered in its place. Turning it on fetches the drawing
-/// model that redraws art behind text.
+/// translation lettered in its place. Turning it on says what the drawing
+/// model is for and lets the reader choose to download it or go without.
 class PageCleanTile extends ConsumerWidget {
   const PageCleanTile({super.key});
 
@@ -76,52 +76,344 @@ class PageCleanTile extends ConsumerWidget {
         (ref.watch(pageTranslationPossibleProvider) ?? false) &&
         ref.watch(pageCleanPossibleProvider);
     final enabled = ref.watch(pageCleanEnabledProvider) ?? false;
-    final model = ref.watch(pageCleanModelProvider);
     final on = enabled && possible;
-    final String subtitle;
-    if (!possible) {
-      subtitle = localText(
-        context,
-        'Needs Google Cloud or AI Translate',
-        'Butuh Google Cloud atau AI Translate',
-      );
-    } else if (on && model == CleanModelState.downloading) {
-      subtitle = localText(
-        context,
-        'Downloading the drawing model (${CleanModel.sizeMb} MB)…',
-        'Mengunduh model gambar (${CleanModel.sizeMb} MB)…',
-      );
-    } else if (on && model == CleanModelState.failed) {
-      subtitle = localText(
-        context,
-        'Drawing model not downloaded. Tap to try again.',
-        'Model gambar belum terunduh. Ketuk untuk mencoba lagi.',
-      );
-    } else {
-      subtitle = localText(
-        context,
-        'Erases the original text and writes the translation in its place',
-        'Menghapus teks asli dan menulis terjemahan di tempatnya',
-      );
-    }
     return CompactSwitchListTile(
       key: const ValueKey('translation-clean'),
       controlAffinity: ListTileControlAffinity.trailing,
       secondary: const Icon(FluentIcons.paint_brush_24_regular),
       title: Text(localText(context, 'Clean translation', 'Terjemahan bersih')),
-      subtitle: Text(subtitle),
+      subtitle: Text(
+        possible
+            ? localText(
+                context,
+                'Erases the original text and writes the translation in its '
+                    'place',
+                'Menghapus teks asli dan menulis terjemahan di tempatnya',
+              )
+            : localText(
+                context,
+                'Needs Google Cloud or AI Translate',
+                'Butuh Google Cloud atau AI Translate',
+              ),
+      ),
       value: on,
       onChanged: possible
-          ? (value) {
-              ref.read(pageCleanEnabledProvider.notifier).update(value);
-              if (value) {
-                unawaited(ref.read(pageCleanModelProvider.notifier).download());
+          ? (value) async {
+              final setting = ref.read(pageCleanEnabledProvider.notifier);
+              final model = ref.read(pageCleanModelProvider.notifier);
+              final state = ref.read(pageCleanModelProvider);
+              if (!value ||
+                  state == CleanModelState.ready ||
+                  state == CleanModelState.downloading) {
+                setting.update(value);
+                return;
               }
+              final download = await chooseCleanModel(context);
+              if (download == null) return;
+              setting.update(true);
+              if (download) unawaited(model.download());
             }
           : null,
     );
   }
 }
+
+/// Asks, before clean translation first turns on, whether to download the
+/// drawing model: true to download, false to go without, null to leave
+/// clean translation off.
+Future<bool?> chooseCleanModel(BuildContext context) => showAppDialog<bool>(
+  context: context,
+  builder: (context) => AppDialogPanel(
+    title: localText(context, 'Clean translation', 'Terjemahan bersih'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          localText(
+            context,
+            'Text in plain bubbles is erased as is. Text over art needs a '
+                'drawing model to redraw what is behind it.',
+            'Teks di balon polos langsung dihapus. Teks di atas gambar butuh '
+                'model gambar untuk menggambar ulang latar di baliknya.',
+          ),
+        ),
+        const SizedBox(height: 12),
+        _CleanChoice(
+          key: const ValueKey('clean-choice-model'),
+          recommended: true,
+          title: localText(
+            context,
+            'With the drawing model',
+            'Dengan model gambar',
+          ),
+          lines: [
+            localText(
+              context,
+              'Neatest: text over art is erased too.',
+              'Paling rapi: teks di atas gambar ikut dihapus.',
+            ),
+            localText(
+              context,
+              'Downloads ${CleanModel.sizeMb} MB once and runs on this device. '
+                  'A little slower on pages with art. Delete it any time.',
+              'Unduh ${CleanModel.sizeMb} MB sekali, berjalan di perangkat. '
+                  'Sedikit lebih lama di halaman bergambar. Bisa dihapus '
+                  'kapan saja.',
+            ),
+          ],
+          onTap: () => Navigator.pop(context, true),
+        ),
+        const SizedBox(height: 8),
+        _CleanChoice(
+          key: const ValueKey('clean-choice-plain'),
+          title: localText(context, 'Without it', 'Tanpa model'),
+          lines: [
+            localText(
+              context,
+              'Plain bubbles are clean; text over art gets a translation '
+                  'label on top.',
+              'Balon polos tetap bersih; teks di atas gambar diberi label '
+                  'terjemahan.',
+            ),
+            localText(
+              context,
+              'Nothing to download, a little faster.',
+              'Tanpa unduhan, sedikit lebih cepat.',
+            ),
+          ],
+          onTap: () => Navigator.pop(context, false),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+      ),
+    ],
+  ),
+);
+
+class _CleanChoice extends StatelessWidget {
+  const _CleanChoice({
+    super.key,
+    required this.title,
+    required this.lines,
+    required this.onTap,
+    this.recommended = false,
+  });
+
+  final String title;
+  final List<String> lines;
+  final VoidCallback onTap;
+  final bool recommended;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    final text = context.theme.textTheme;
+    return Material(
+      color: recommended
+          ? colors.primaryContainer.withValues(alpha: 0.5)
+          : colors.surfaceContainerHighest.withValues(alpha: 0.5),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: recommended ? colors.primary : colors.outlineVariant,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: text.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (recommended)
+                    Text(
+                      localText(context, 'Recommended', 'Disarankan'),
+                      style: text.labelSmall?.copyWith(color: colors.primary),
+                    ),
+                ],
+              ),
+              for (final line in lines) ...[
+                const SizedBox(height: 4),
+                Text(
+                  line,
+                  style: text.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The drawing model clean translation uses for text over art: whether it
+/// is here, its download as it happens (with a way to stop it), and a way
+/// to delete it. Hidden while clean translation is off and nothing is here.
+class PageCleanModelTile extends ConsumerWidget {
+  const PageCleanModelTile({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(pageCleanModelProvider);
+    // The switch above, whether pages are being translated or not.
+    final on =
+        (ref.watch(pageCleanEnabledProvider) ?? false) &&
+        (ref.watch(pageTranslationPossibleProvider) ?? false) &&
+        ref.watch(pageCleanPossibleProvider);
+    final model = ref.read(pageCleanModelProvider.notifier);
+    final here =
+        state == CleanModelState.ready || state == CleanModelState.downloading;
+    if (state == CleanModelState.checking || !(on || here)) {
+      return const SizedBox.shrink();
+    }
+    final colors = context.theme.colorScheme;
+    final size = '${CleanModel.sizeMb} MB';
+    final Widget subtitle;
+    final Widget trailing;
+    switch (state) {
+      case CleanModelState.downloading:
+        subtitle = ValueListenableBuilder(
+          valueListenable: PageCleanChannel.downloaded,
+          builder: (context, done, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 6),
+              LinearProgressIndicator(
+                value: done > 0 && done < 1 ? done : null,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                done < 1
+                    ? localText(
+                        context,
+                        'Downloading ${(done * 100).round()}% of $size',
+                        'Mengunduh ${(done * 100).round()}% dari $size',
+                      )
+                    : localText(
+                        context,
+                        'Getting it ready…',
+                        'Menyiapkan model…',
+                      ),
+              ),
+            ],
+          ),
+        );
+        trailing = TextButton(
+          key: const ValueKey('clean-model-cancel'),
+          onPressed: () => unawaited(model.cancel()),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        );
+      case CleanModelState.ready:
+        subtitle = Text(
+          localText(
+            context,
+            '$size on this device, redraws art behind text',
+            '$size di perangkat ini, menggambar ulang latar di balik teks',
+          ),
+        );
+        trailing = TextButton(
+          key: const ValueKey('clean-model-delete'),
+          style: TextButton.styleFrom(foregroundColor: colors.error),
+          onPressed: () async {
+            if (await _confirmDelete(context)) unawaited(model.delete());
+          },
+          child: Text(localText(context, 'Delete', 'Hapus')),
+        );
+      case CleanModelState.failed:
+        subtitle = Text(
+          localText(
+            context,
+            'Not downloaded. Check the connection and try again.',
+            'Gagal mengunduh. Periksa koneksi lalu coba lagi.',
+          ),
+          style: TextStyle(color: colors.error),
+        );
+        trailing = TextButton(
+          key: const ValueKey('clean-model-download'),
+          onPressed: () => unawaited(model.download()),
+          child: Text(localText(context, 'Try again', 'Coba lagi')),
+        );
+      case CleanModelState.missing || CleanModelState.checking:
+        subtitle = Text(
+          localText(
+            context,
+            'Not downloaded: text over art gets a translation label',
+            'Belum diunduh: teks di atas gambar diberi label terjemahan',
+          ),
+        );
+        trailing = TextButton(
+          key: const ValueKey('clean-model-download'),
+          onPressed: () => unawaited(model.download()),
+          child: Text(localText(context, 'Download $size', 'Unduh $size')),
+        );
+    }
+    return ListTile(
+      key: const ValueKey('clean-model'),
+      leading: const Icon(FluentIcons.image_edit_24_regular),
+      title: Text(localText(context, 'Drawing model', 'Model gambar')),
+      subtitle: subtitle,
+      trailing: trailing,
+    );
+  }
+}
+
+Future<bool> _confirmDelete(BuildContext context) async =>
+    await showAppDialog<bool>(
+      context: context,
+      builder: (context) => AppDialogPanel(
+        title: localText(
+          context,
+          'Delete the drawing model?',
+          'Hapus model gambar?',
+        ),
+        content: Text(
+          localText(
+            context,
+            'Frees ${CleanModel.sizeMb} MB. Text over art gets a translation '
+                'label until you download it again; plain bubbles stay clean.',
+            'Mengosongkan ${CleanModel.sizeMb} MB. Teks di atas gambar diberi '
+                'label terjemahan sampai model diunduh lagi; balon polos tetap '
+                'bersih.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+          FilledButton(
+            key: const ValueKey('clean-model-delete-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.theme.colorScheme.error,
+              foregroundColor: context.theme.colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(localText(context, 'Delete', 'Hapus')),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 /// "Translate from" and "Translate to", each opening a list of languages.
 class PageTranslationLanguageTiles extends ConsumerWidget {
@@ -425,7 +717,6 @@ class _PageTranslationSheet extends ConsumerWidget {
         children: [
           AppSheetHeader(
             title: localText(context, 'Translation', 'Terjemahan'),
-            trailing: const BetaBadge(),
           ),
           if (possible == false)
             Padding(

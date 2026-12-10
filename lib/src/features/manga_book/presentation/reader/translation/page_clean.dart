@@ -229,13 +229,30 @@ class PageCleanChannel {
     }
   }
 
-  /// Downloads, checks and compiles the model; throws when it fails.
+  /// How much of the model has arrived, 0 to 1, while it downloads.
+  static final downloaded = ValueNotifier<double>(0);
+
+  /// Downloads, checks and compiles the model; throws when it fails, with
+  /// the code `cancelled` after [cancelModel].
   Future<void> prepareModel() async {
     if (!_here) throw PlatformException(code: 'unsupported');
+    downloaded.value = 0;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'modelProgress') {
+        downloaded.value = (call.arguments as num).toDouble();
+      }
+    });
     await _channel.invokeMethod<String>('prepareModel', {
       'url': CleanModel.url,
       'sha256': CleanModel.sha256,
+      'bytes': CleanModel.sizeMb * 1000 * 1000,
     });
+  }
+
+  /// Stops the download [prepareModel] is waiting for.
+  Future<void> cancelModel() async {
+    if (!_here) return;
+    await _channel.invokeMethod<void>('cancelModel');
   }
 
   Future<void> deleteModel() async {
@@ -524,14 +541,12 @@ class PageCleanModel extends _$PageCleanModel {
     return CleanModelState.checking;
   }
 
+  // A model that is missing is only downloaded when the reader asks: it
+  // may have been deleted on purpose.
   Future<void> _check() async {
     final ready = await _channel.modelReady();
     if (state != CleanModelState.checking) return;
     state = ready ? CleanModelState.ready : CleanModelState.missing;
-    // Turned on earlier but never downloaded (offline then, or removed).
-    if (!ready && (ref.read(pageCleanEnabledProvider) ?? false)) {
-      await download();
-    }
   }
 
   /// Downloads the model unless it is here or on its way.
@@ -544,8 +559,25 @@ class PageCleanModel extends _$PageCleanModel {
     try {
       await _channel.prepareModel();
       state = CleanModelState.ready;
+    } on PlatformException catch (error) {
+      state = error.code == 'cancelled'
+          ? CleanModelState.missing
+          : CleanModelState.failed;
     } catch (_) {
       state = CleanModelState.failed;
     }
+  }
+
+  /// Stops a download on its way; the model is then missing.
+  Future<void> cancel() async {
+    if (state == CleanModelState.downloading) await _channel.cancelModel();
+  }
+
+  /// Removes the model from this device. Text over art is left as it is
+  /// until it is downloaded again; plain bubbles are still cleaned.
+  Future<void> delete() async {
+    if (state != CleanModelState.ready) return;
+    await _channel.deleteModel();
+    state = CleanModelState.missing;
   }
 }

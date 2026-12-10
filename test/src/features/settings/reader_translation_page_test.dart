@@ -24,6 +24,7 @@ void main() {
     PageTranslationCapabilities capabilities, {
     bool enabled = false,
     bool ai = false,
+    PageCleanModel Function()? model,
   }) async {
     FlutterSecureStorage.setMockInitialValues({
       if (ai) 'ai_translate_api_key': 'abc',
@@ -43,6 +44,7 @@ void main() {
           (ref) async => capabilities,
         ),
         pageTranslationTargetProvider.overrideWithValue('en'),
+        if (model != null) pageCleanModelProvider.overrideWith(model),
       ],
     );
     addTearDown(container.dispose);
@@ -80,7 +82,13 @@ void main() {
     expect(find.text('Needs Google Cloud or AI Translate'), findsOneWidget);
   });
 
-  testWidgets('turning clean translation on fetches the drawing model', (
+  Future<void> turnCleanOn(WidgetTester tester) async {
+    await tester.ensureVisible(find.byKey(const ValueKey('translation-clean')));
+    await tester.tap(find.byKey(const ValueKey('translation-clean')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('turning clean translation on asks first, with a choice', (
     tester,
   ) async {
     final container = await pump(
@@ -89,17 +97,84 @@ void main() {
       enabled: true,
       ai: true,
     );
+    await tester.pumpAndSettle();
     expect(cleanTile(tester).value, isFalse);
-    await tester.ensureVisible(find.byKey(const ValueKey('translation-clean')));
-    await tester.tap(find.byKey(const ValueKey('translation-clean')));
-    await tester.pump();
-    expect(container.read(pageCleanEnabledProvider), isTrue);
+    // Nothing downloaded and no model row while it is off.
+    expect(container.read(pageCleanModelProvider), CleanModelState.missing);
+    expect(find.byKey(const ValueKey('clean-model')), findsNothing);
+
+    // Cancel leaves it off.
+    await turnCleanOn(tester);
+    expect(find.text('With the drawing model'), findsOneWidget);
+    expect(find.textContaining('Downloads 14 MB once'), findsOneWidget);
+    expect(find.text('Without it'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(container.read(pageCleanEnabledProvider), isNot(isTrue));
+
+    // Without it: on, nothing downloaded, a way to download later.
+    await turnCleanOn(tester);
+    await tester.tap(find.byKey(const ValueKey('clean-choice-plain')));
+    await tester.pumpAndSettle();
     expect(container.read(pageCleanActiveProvider), isTrue);
-    // Off iOS the model cannot be fetched: the tile says so, and offers to
-    // try again.
-    await tester.pump();
+    expect(container.read(pageCleanModelProvider), CleanModelState.missing);
+    expect(find.text('Download 14 MB'), findsOneWidget);
+
+    // Downloading from the row; off iOS it fails and offers to try again.
+    await tester.tap(find.text('Download 14 MB'));
+    await tester.pumpAndSettle();
     expect(container.read(pageCleanModelProvider), CleanModelState.failed);
-    expect(find.textContaining('Tap to try again'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('with the drawing model chosen, it downloads', (tester) async {
+    final container = await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: false),
+      enabled: true,
+      ai: true,
+    );
+    await tester.pumpAndSettle();
+    await turnCleanOn(tester);
+    await tester.tap(find.byKey(const ValueKey('clean-choice-model')));
+    await tester.pumpAndSettle();
+    expect(container.read(pageCleanActiveProvider), isTrue);
+    // Off iOS the model cannot be fetched.
+    expect(container.read(pageCleanModelProvider), CleanModelState.failed);
+  });
+
+  testWidgets('a downloaded model can be deleted, after a question', (
+    tester,
+  ) async {
+    // Translation itself is off: the model row is still there.
+    final container = await pump(
+      tester,
+      const PageTranslationCapabilities(ocr: 'text', translate: false),
+      ai: true,
+      model: _ReadyModel.new,
+    );
+    await tester.pumpAndSettle();
+    // It is here: turning clean on asks nothing.
+    await turnCleanOn(tester);
+    expect(find.text('Without it'), findsNothing);
+    expect(container.read(pageCleanEnabledProvider), isTrue);
+    expect(find.textContaining('14 MB on this device'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('clean-model-delete')));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete the drawing model?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(container.read(pageCleanModelProvider), CleanModelState.ready);
+
+    await tester.tap(find.byKey(const ValueKey('clean-model-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('clean-model-delete-confirm')));
+    await tester.pumpAndSettle();
+    expect(container.read(pageCleanModelProvider), CleanModelState.missing);
+    // Clean translation stays on; the model can come back.
+    expect(container.read(pageCleanEnabledProvider), isTrue);
+    expect(find.text('Download 14 MB'), findsOneWidget);
   });
 
   testWidgets('iOS 16 and 17: the switch is off and says iOS 18 is needed', (
@@ -313,16 +388,18 @@ void main() {
     expect(container.read(pageTranslationActiveProvider), isTrue);
   });
 
-  testWidgets('a question says why translation is in beta', (tester) async {
+  testWidgets('translation is no longer marked beta', (tester) async {
     await pump(
       tester,
       const PageTranslationCapabilities(ocr: 'text', translate: true),
     );
-    final question = find.text('Why is translation in beta?');
+    expect(find.textContaining('beta'), findsNothing);
+    expect(find.text('Beta'), findsNothing);
+    final question = find.text('What if a translation looks wrong?');
     await tester.ensureVisible(question);
     await tester.tap(question);
     await tester.pumpAndSettle();
-    expect(find.textContaining('still being tried out'), findsOneWidget);
+    expect(find.textContaining('Long press the page'), findsOneWidget);
   });
 
   test('pages wait for a chosen key still in the keychain', () async {
@@ -391,4 +468,9 @@ class _HeldKey extends GoogleCloudApiKey {
 
   @override
   Future<String?> build() => key;
+}
+
+class _ReadyModel extends PageCleanModel {
+  @override
+  CleanModelState build() => CleanModelState.ready;
 }

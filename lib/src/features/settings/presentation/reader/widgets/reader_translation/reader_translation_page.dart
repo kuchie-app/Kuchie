@@ -53,7 +53,9 @@ class ReaderTranslationPage extends ConsumerWidget {
         ),
         const SettingsGroupCard(children: [PageTranslationEngineTiles()]),
         SettingsGroupHeading(label: localText(context, 'Lettering', 'Huruf')),
-        const SettingsGroupCard(children: [PageCleanTile()]),
+        const SettingsGroupCard(
+          children: [PageCleanTile(), PageCleanModelTile()],
+        ),
         SettingsGroupHeading(
           label: localText(context, 'Common questions', 'Pertanyaan umum'),
         ),
@@ -62,17 +64,17 @@ class ReaderTranslationPage extends ConsumerWidget {
             (
               localText(
                 context,
-                'Why is translation in beta?',
-                'Kenapa terjemahan masih beta?',
+                'What if a translation looks wrong?',
+                'Bagaimana jika terjemahan terasa salah?',
               ),
               localText(
                 context,
-                'It is still being tried out. A translation can be wrong, or '
-                    'text can land outside its bubble. In the reader, Show '
-                    'original brings back the page as drawn.',
-                'Fitur ini masih uji coba. Terjemahan bisa salah, atau teks '
-                    'bisa keluar dari balonnya. Di reader, Tampilkan teks asli '
-                    'mengembalikan halaman aslinya.',
+                'Long press the page to see it as drawn, or turn on Show '
+                    'original in the reader. AI Translate keeps names and '
+                    'the story in mind best.',
+                'Tahan halaman untuk melihat aslinya, atau nyalakan Tampilkan '
+                    'teks asli di reader. AI Translate paling paham nama dan '
+                    'alur cerita.',
               ),
             ),
             (
@@ -112,12 +114,17 @@ class ReaderTranslationPage extends ConsumerWidget {
               ),
               localText(
                 context,
-                'A ${CleanModel.sizeMb} MB drawing model (MI-GAN), once. It '
-                    'redraws art behind text on this device. Text in plain '
-                    'bubbles is cleaned without it.',
-                'Model gambar ${CleanModel.sizeMb} MB (MI-GAN), sekali saja. '
-                    'Model ini menggambar ulang latar di balik teks, di '
-                    'perangkat ini. Teks di balon polos dibersihkan tanpanya.',
+                'Only if you choose: a ${CleanModel.sizeMb} MB drawing model '
+                    '(MI-GAN), once. It erases text over art and redraws what '
+                    'was behind it, on this device. Without it, plain bubbles '
+                    'are still clean and text over art gets a translation '
+                    'label. Delete it any time under Lettering.',
+                'Hanya jika kamu pilih: model gambar ${CleanModel.sizeMb} MB '
+                    '(MI-GAN), sekali saja. Model ini menghapus teks di atas '
+                    'gambar dan menggambar ulang latarnya, di perangkat ini. '
+                    'Tanpanya, balon polos tetap bersih dan teks di atas '
+                    'gambar diberi label terjemahan. Bisa dihapus kapan saja '
+                    'di bagian Huruf.',
               ),
             ),
             (
