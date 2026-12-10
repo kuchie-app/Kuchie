@@ -28,16 +28,18 @@ final class PageCleanBridge {
       let arguments = call.arguments as? [String: Any]
       switch call.method {
       case "modelStatus":
-        result(FileManager.default.fileExists(atPath: compiledURL.path) ? "ready" : "missing")
+        let id = modelID(arguments)
+        result(FileManager.default.fileExists(atPath: compiledURL(id).path) ? "ready" : "missing")
       case "prepareModel":
         prepareModel(arguments, result: result)
       case "cancelModel":
         download?.cancel()
         result(nil)
       case "deleteModel":
+        let id = modelID(arguments)
         artQueue.async {
-          loaded = nil
-          try? FileManager.default.removeItem(at: modelDirectory)
+          if loaded?.id == id { loaded = nil }
+          try? FileManager.default.removeItem(at: compiledURL(id))
           DispatchQueue.main.async { result(nil) }
         }
       case "clean":
@@ -60,12 +62,19 @@ final class PageCleanBridge {
     return support.appendingPathComponent("clean-translation", isDirectory: true)
   }
 
-  private static var compiledURL: URL {
-    modelDirectory.appendingPathComponent("MIGAN.mlmodelc", isDirectory: true)
+  /// The drawing models: MI-GAN (small, any device) and LaMa (neater,
+  /// needs the Neural Engine and memory). Flutter names the one in use.
+  private static func modelID(_ arguments: [String: Any]?) -> String {
+    arguments?["model"] as? String == "lama" ? "lama" : "migan"
+  }
+
+  private static func compiledURL(_ id: String) -> URL {
+    modelDirectory.appendingPathComponent(
+      id == "lama" ? "LaMa.mlmodelc" : "MIGAN.mlmodelc", isDirectory: true)
   }
 
   /// Only touched on [artQueue].
-  private static var loaded: MLModel?
+  private static var loaded: (id: String, model: MLModel)?
 
   /// The rest are only touched on the main queue.
   private static var channel: FlutterMethodChannel?
@@ -73,13 +82,16 @@ final class PageCleanBridge {
   private static var downloadWatch: NSKeyValueObservation?
   private static var sentPercent = -1
 
-  private static func model() -> MLModel? {
-    if let loaded { return loaded }
-    guard FileManager.default.fileExists(atPath: compiledURL.path) else { return nil }
+  private static func model(_ id: String) -> MLModel? {
+    if let loaded, loaded.id == id { return loaded.model }
+    loaded = nil
+    let url = compiledURL(id)
+    guard FileManager.default.fileExists(atPath: url.path) else { return nil }
     let configuration = MLModelConfiguration()
     configuration.computeUnits = .all
-    loaded = try? MLModel(contentsOf: compiledURL, configuration: configuration)
-    return loaded
+    guard let model = try? MLModel(contentsOf: url, configuration: configuration) else { return nil }
+    loaded = (id, model)
+    return model
   }
 
   /// Downloads the model, checks it against its SHA-256 and compiles it.
@@ -90,6 +102,7 @@ final class PageCleanBridge {
       result(FlutterError(code: "bad_arguments", message: nil, details: nil))
       return
     }
+    let id = modelID(arguments)
     // The size when the server does not say it.
     let size = (arguments?["bytes"] as? NSNumber)?.int64Value ?? 0
     let task = URLSession.shared.downloadTask(with: url) { file, response, error in
@@ -124,14 +137,17 @@ final class PageCleanBridge {
         let manager = FileManager.default
         do {
           try manager.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
-          let raw = modelDirectory.appendingPathComponent("MIGAN.mlmodel")
+          let raw = modelDirectory.appendingPathComponent("\(id).mlmodel")
           try? manager.removeItem(at: raw)
           try data.write(to: raw)
           let compiled = try MLModel.compileModel(at: raw)
           loaded = nil
-          try? manager.removeItem(at: compiledURL)
-          try manager.moveItem(at: compiled, to: compiledURL)
+          try? manager.removeItem(at: compiledURL(id))
+          try manager.moveItem(at: compiled, to: compiledURL(id))
           try? manager.removeItem(at: raw)
+          // The first load compiles for the Neural Engine (two minutes for
+          // LaMa); done now, under "getting it ready", not on a page.
+          _ = model(id)
           var directory = modelDirectory
           var values = URLResourceValues()
           values.isExcludedFromBackup = true
@@ -174,6 +190,7 @@ final class PageCleanBridge {
     let path = arguments["path"] as? String
     let maxPixels = arguments["maxPixels"] as? Int ?? 8_000_000
     let inpaint = arguments["inpaint"] as? Bool ?? true
+    let id = modelID(arguments)
     (inpaint ? artQueue : queue).async {
       let output: Any = autoreleasepool {
         let page: PageImage?
@@ -188,7 +205,7 @@ final class PageCleanBridge {
           return FlutterError(code: "bad_image", message: nil, details: nil)
         }
         let blocks = rawBlocks.compactMap { BlockInput($0, width: page.width, height: page.height) }
-        let cleaner = PageCleaner(page: page, model: inpaint ? model() : nil)
+        let cleaner = PageCleaner(page: page, model: inpaint ? model(id) : nil)
         return cleaner.run(blocks, directory: URL(fileURLWithPath: directory, isDirectory: true))
       }
       DispatchQueue.main.async { result(output) }

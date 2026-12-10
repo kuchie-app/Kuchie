@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
+import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import 'ai_translate.dart';
 import 'google_cloud_translate.dart';
@@ -23,23 +24,79 @@ import 'qa_trace.dart';
 
 part 'page_clean.g.dart';
 
-/// The drawing model that redraws art behind erased text: MI-GAN (MIT),
-/// converted to Core ML. Downloaded when clean translation is turned on;
-/// text on plain paper is cleaned without it.
-abstract final class CleanModel {
-  /// QA builds point at a local copy:
-  /// `--dart-define=KUCHIE_CLEAN_MODEL_URL=http://localhost:8000/MIGAN.mlmodel`.
-  static const url = String.fromEnvironment(
-    'KUCHIE_CLEAN_MODEL_URL',
-    defaultValue:
-        'https://github.com/kuchie-app/Kuchie/releases/download/'
-        'clean-model-v1/MIGAN.mlmodel',
+/// The drawing models that redraw art behind erased text, converted to Core
+/// ML. One is downloaded when the reader chooses it; text on plain paper is
+/// cleaned without either. QA builds point at a local copy, for example
+/// `--dart-define=KUCHIE_CLEAN_MODEL_URL=http://localhost:8000/MIGAN.mlmodel`.
+enum CleanModel {
+  /// MI-GAN (MIT): small and quick on any device, but trained on photos, so
+  /// it smudges lines and screentone.
+  migan(
+    id: 'migan',
+    name: 'MI-GAN',
+    sizeMb: 14,
+    url: String.fromEnvironment(
+      'KUCHIE_CLEAN_MODEL_URL',
+      defaultValue:
+          'https://github.com/kuchie-app/Kuchie/releases/download/'
+          'clean-model-v1/MIGAN.mlmodel',
+    ),
+    sha256: '4e857999cf2380d63d6ca41b9eed7e918254c931dddf9835a174c50f266eef12',
+  ),
+
+  /// LaMa tuned on manga (MIT), 8-bit: carries lines and tone on neatly,
+  /// about ten times slower than MI-GAN and needs ~650 MB with the Neural
+  /// Engine (~1.9 GB without), so only devices with enough memory get it.
+  lama(
+    id: 'lama',
+    name: 'LaMa',
+    sizeMb: 52,
+    url: String.fromEnvironment(
+      'KUCHIE_LAMA_MODEL_URL',
+      defaultValue:
+          'https://github.com/kuchie-app/Kuchie/releases/download/'
+          'clean-model-v2/LaMa-int8.mlmodel',
+    ),
+    sha256: 'd17dec1c275831d1b5c0f490d07e4e502de6d4781778015e0cda76ba84519c35',
   );
-  static const sha256 =
-      '4e857999cf2380d63d6ca41b9eed7e918254c931dddf9835a174c50f266eef12';
+
+  const CleanModel({
+    required this.id,
+    required this.name,
+    required this.sizeMb,
+    required this.url,
+    required this.sha256,
+  });
+
+  final String id;
+  final String name;
 
   /// Shown before the download, in MB.
-  static const sizeMb = 14;
+  final int sizeMb;
+  final String url;
+  final String sha256;
+
+  static CleanModel byId(String? id) =>
+      values.firstWhere((m) => m.id == id, orElse: () => migan);
+
+  /// Whether this device has memory enough for LaMa (like the page size
+  /// limit, 3.5 GB); true off iOS.
+  static Future<bool> get lamaFits async => _lamaFits ??= await _askMemory();
+  static bool? _lamaFits;
+
+  static Future<bool> _askMemory() async {
+    if (kIsWeb || !Platform.isIOS) return true;
+    try {
+      final memory = await const MethodChannel(
+        'kuchie/apple_liquid_glass',
+      ).invokeMethod<int>('physicalMemory');
+      return memory == null || memory >= 3500 * 1000 * 1000;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return true;
+    }
+  }
 }
 
 /// How a translated bubble is lettered once the page is cleaned.
@@ -218,10 +275,16 @@ class PageCleanChannel {
 
   static bool get _here => !kIsWeb && Platform.isIOS;
 
-  Future<bool> modelReady() async {
+  /// The model pages are cleaned with, as the reader chose it.
+  static CleanModel inUse = CleanModel.migan;
+
+  Future<bool> modelReady(CleanModel model) async {
     if (!_here) return false;
     try {
-      return await _channel.invokeMethod<String>('modelStatus') == 'ready';
+      return await _channel.invokeMethod<String>('modelStatus', {
+            'model': model.id,
+          }) ==
+          'ready';
     } on PlatformException {
       return false;
     } on MissingPluginException {
@@ -234,7 +297,7 @@ class PageCleanChannel {
 
   /// Downloads, checks and compiles the model; throws when it fails, with
   /// the code `cancelled` after [cancelModel].
-  Future<void> prepareModel() async {
+  Future<void> prepareModel(CleanModel model) async {
     if (!_here) throw PlatformException(code: 'unsupported');
     downloaded.value = 0;
     _channel.setMethodCallHandler((call) async {
@@ -243,9 +306,10 @@ class PageCleanChannel {
       }
     });
     await _channel.invokeMethod<String>('prepareModel', {
-      'url': CleanModel.url,
-      'sha256': CleanModel.sha256,
-      'bytes': CleanModel.sizeMb * 1000 * 1000,
+      'model': model.id,
+      'url': model.url,
+      'sha256': model.sha256,
+      'bytes': model.sizeMb * 1000 * 1000,
     });
   }
 
@@ -255,9 +319,9 @@ class PageCleanChannel {
     await _channel.invokeMethod<void>('cancelModel');
   }
 
-  Future<void> deleteModel() async {
+  Future<void> deleteModel(CleanModel model) async {
     if (!_here) return;
-    await _channel.invokeMethod<void>('deleteModel');
+    await _channel.invokeMethod<void>('deleteModel', {'model': model.id});
   }
 
   /// Erases [bubbles]' text on the page ([rgba] pixels, or the file at
@@ -281,6 +345,7 @@ class PageCleanChannel {
       'maxPixels': maxPixels,
       'dir': directory,
       'inpaint': inpaint,
+      'model': inUse.id,
       'blocks': [
         for (final bubble in bubbles)
           {
@@ -355,7 +420,12 @@ class PageCleanService {
   static const _memoryPages = 30;
 
   String _key(PageTranslationRequest request, bool inpaint) =>
-      '${_translations.cacheKeyOf(request)}-${inpaint ? 'art' : 'flat'}';
+      '${_translations.cacheKeyOf(request)}-${inpaint ? _artName : 'flat'}';
+
+  // MI-GAN's pages keep the name they had before LaMa came.
+  static String get _artName => PageCleanChannel.inUse == CleanModel.migan
+      ? 'art'
+      : 'art-${PageCleanChannel.inUse.id}';
 
   CleanedPage? cached(
     PageTranslationRequest request, {
@@ -537,16 +607,47 @@ class PageCleanModel extends _$PageCleanModel {
 
   @override
   CleanModelState build() {
+    _kind = CleanModel.byId(
+      ref
+          .read(sharedPreferencesProvider)
+          .getString(DBKeys.pageTranslationCleanModel.name),
+    );
+    PageCleanChannel.inUse = _kind;
     unawaited(_check());
     return CleanModelState.checking;
   }
 
+  /// The model the reader chose; a change of it comes with a change of
+  /// [state], so watching the state is enough.
+  CleanModel get kind => _kind;
+  CleanModel _kind = CleanModel.migan;
+
   // A model that is missing is only downloaded when the reader asks: it
   // may have been deleted on purpose.
   Future<void> _check() async {
-    final ready = await _channel.modelReady();
-    if (state != CleanModelState.checking) return;
+    final kind = _kind;
+    final ready = await _channel.modelReady(kind);
+    if (state != CleanModelState.checking || kind != _kind) return;
     state = ready ? CleanModelState.ready : CleanModelState.missing;
+  }
+
+  /// Uses [model] from now on, downloading it when [download] and it is
+  /// not here. Once it is ready the other model is deleted: one on the
+  /// device at a time.
+  Future<void> choose(CleanModel model, {bool download = true}) async {
+    if (model != _kind) {
+      if (state == CleanModelState.downloading) await _channel.cancelModel();
+      _kind = model;
+      PageCleanChannel.inUse = model;
+      await ref
+          .read(sharedPreferencesProvider)
+          .setString(DBKeys.pageTranslationCleanModel.name, model.id);
+      state = CleanModelState.checking;
+      final ready = await _channel.modelReady(model);
+      if (_kind != model) return;
+      state = ready ? CleanModelState.ready : CleanModelState.missing;
+    }
+    if (download) await this.download();
   }
 
   /// Downloads the model unless it is here or on its way.
@@ -555,16 +656,22 @@ class PageCleanModel extends _$PageCleanModel {
         state == CleanModelState.downloading) {
       return;
     }
+    final kind = _kind;
     state = CleanModelState.downloading;
     try {
-      await _channel.prepareModel();
+      await _channel.prepareModel(kind);
+      if (kind != _kind) return;
       state = CleanModelState.ready;
+      for (final other in CleanModel.values) {
+        if (other != kind) unawaited(_channel.deleteModel(other));
+      }
     } on PlatformException catch (error) {
+      if (kind != _kind) return;
       state = error.code == 'cancelled'
           ? CleanModelState.missing
           : CleanModelState.failed;
     } catch (_) {
-      state = CleanModelState.failed;
+      if (kind == _kind) state = CleanModelState.failed;
     }
   }
 
@@ -577,7 +684,7 @@ class PageCleanModel extends _$PageCleanModel {
   /// until it is downloaded again; plain bubbles are still cleaned.
   Future<void> delete() async {
     if (state != CleanModelState.ready) return;
-    await _channel.deleteModel();
+    await _channel.deleteModel(_kind);
     state = CleanModelState.missing;
   }
 }

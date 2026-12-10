@@ -112,6 +112,7 @@ flutter:
     - assets/kuchie/island/
     - assets/kuchie/splash/
     - assets/licenses/
+    - assets/translation/
     - assets/fonts/inter/OFL.txt
   fonts:
     - family: FontAwesomeBrands

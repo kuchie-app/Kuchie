@@ -114,17 +114,17 @@ class ReaderTranslationPage extends ConsumerWidget {
               ),
               localText(
                 context,
-                'Only if you choose: a ${CleanModel.sizeMb} MB drawing model '
-                    '(MI-GAN), once. It erases text over art and redraws what '
-                    'was behind it, on this device. Without it, plain bubbles '
-                    'are still clean and text over art gets a translation '
-                    'label. Delete it any time under Lettering.',
-                'Hanya jika kamu pilih: model gambar ${CleanModel.sizeMb} MB '
-                    '(MI-GAN), sekali saja. Model ini menghapus teks di atas '
-                    'gambar dan menggambar ulang latarnya, di perangkat ini. '
-                    'Tanpanya, balon polos tetap bersih dan teks di atas '
-                    'gambar diberi label terjemahan. Bisa dihapus kapan saja '
-                    'di bagian Huruf.',
+                'Only a drawing model you choose, once: LaMa '
+                    '(${CleanModel.lama.sizeMb} MB, neatest) or MI-GAN '
+                    '(${CleanModel.migan.sizeMb} MB, light). It redraws art '
+                    'behind text on this device. With no model, text over '
+                    'art gets a label. Change or delete it under Lettering.',
+                'Hanya model gambar yang kamu pilih, sekali: LaMa '
+                    '(${CleanModel.lama.sizeMb} MB, paling rapi) atau MI-GAN '
+                    '(${CleanModel.migan.sizeMb} MB, ringan). Model ini '
+                    'menggambar ulang latar di balik teks, di perangkat ini. '
+                    'Tanpa model, teks di atas gambar diberi label. Ganti '
+                    'atau hapus di bagian Huruf.',
               ),
             ),
             (

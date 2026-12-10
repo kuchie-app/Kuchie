@@ -106,15 +106,20 @@ void main() {
 
     // Cancel leaves it off.
     await turnCleanOn(tester);
-    expect(find.text('With the drawing model'), findsOneWidget);
-    expect(find.textContaining('Downloads 14 MB once'), findsOneWidget);
-    expect(find.text('Without it'), findsOneWidget);
+    // Each choice comes with the same sample, cleaned its way.
+    expect(find.text('LaMa · neatest'), findsOneWidget);
+    expect(find.text('MI-GAN · light'), findsOneWidget);
+    expect(find.text('No model'), findsOneWidget);
+    expect(find.byType(Image), findsNWidgets(4));
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(container.read(pageCleanEnabledProvider), isNot(isTrue));
 
     // Without it: on, nothing downloaded, a way to download later.
     await turnCleanOn(tester);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('clean-choice-plain')),
+    );
     await tester.tap(find.byKey(const ValueKey('clean-choice-plain')));
     await tester.pumpAndSettle();
     expect(container.read(pageCleanActiveProvider), isTrue);
@@ -128,7 +133,7 @@ void main() {
     expect(find.text('Try again'), findsOneWidget);
   });
 
-  testWidgets('with the drawing model chosen, it downloads', (tester) async {
+  testWidgets('the chosen model is kept and downloaded', (tester) async {
     final container = await pump(
       tester,
       const PageTranslationCapabilities(ocr: 'text', translate: false),
@@ -137,11 +142,35 @@ void main() {
     );
     await tester.pumpAndSettle();
     await turnCleanOn(tester);
-    await tester.tap(find.byKey(const ValueKey('clean-choice-model')));
+    await tester.ensureVisible(find.byKey(const ValueKey('clean-choice-lama')));
+    await tester.tap(find.byKey(const ValueKey('clean-choice-lama')));
     await tester.pumpAndSettle();
     expect(container.read(pageCleanActiveProvider), isTrue);
+    final model = container.read(pageCleanModelProvider.notifier);
+    expect(model.kind, CleanModel.lama);
+    expect(
+      container
+          .read(sharedPreferencesProvider)
+          .getString(DBKeys.pageTranslationCleanModel.name),
+      'lama',
+    );
     // Off iOS the model cannot be fetched.
     expect(container.read(pageCleanModelProvider), CleanModelState.failed);
+    expect(find.text('Drawing model · LaMa'), findsOneWidget);
+
+    // The row changes it; MI-GAN is then the one in use.
+    await tester.tap(find.text('Drawing model · LaMa'));
+    await tester.pumpAndSettle();
+    expect(find.text('No model'), findsNothing);
+    expect(find.text('In use'), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('clean-choice-migan')),
+    );
+    await tester.tap(find.byKey(const ValueKey('clean-choice-migan')));
+    await tester.pumpAndSettle();
+    expect(model.kind, CleanModel.migan);
+    expect(PageCleanChannel.inUse, CleanModel.migan);
+    expect(find.text('Drawing model · MI-GAN'), findsOneWidget);
   });
 
   testWidgets('a downloaded model can be deleted, after a question', (
@@ -157,7 +186,7 @@ void main() {
     await tester.pumpAndSettle();
     // It is here: turning clean on asks nothing.
     await turnCleanOn(tester);
-    expect(find.text('Without it'), findsNothing);
+    expect(find.text('No model'), findsNothing);
     expect(container.read(pageCleanEnabledProvider), isTrue);
     expect(find.textContaining('14 MB on this device'), findsOneWidget);
 
