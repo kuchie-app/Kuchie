@@ -135,6 +135,26 @@ final _spinner = find.byWidgetPredicate(
 );
 
 void main() {
+  test('readings on the device run one at a time', () async {
+    final queue = OneAtATime(wait: const Duration(milliseconds: 50));
+    final log = <String>[];
+    final first = Completer<void>();
+    final a = queue.run(() async {
+      log.add('a starts');
+      await first.future;
+      log.add('a ends');
+    });
+    final b = queue.run(() async => log.add('b starts'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(log, ['a starts']);
+    first.complete();
+    await Future.wait([a, b]);
+    expect(log, ['a starts', 'a ends', 'b starts']);
+    // One that never ends holds the next back only for the wait.
+    unawaited(queue.run(() => Completer<void>().future));
+    expect(await queue.run(() async => 'c'), 'c');
+  });
+
   test('a try again joins the work still running for its page', () async {
     final running = <String, Future<int>>{};
     var started = 0;

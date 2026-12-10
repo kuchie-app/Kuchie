@@ -63,11 +63,6 @@ class RecognizedPage {
   final ui.Size size;
 }
 
-/// The page Apple's reader answered with. A long strip comes back in
-/// slices, each block tagged with its own; a bubble two slices read in part
-/// is joined into one. A block may carry its words' boxes ("g"), for clean
-/// translation to erase around.
-@visibleForTesting
 /// What [start] gives for [key], or the work still running for it in
 /// [running]: one that gave up waiting leaves the work to the next.
 Future<V> joinRunning<K, V>(
@@ -79,6 +74,35 @@ Future<V> joinRunning<K, V>(
   running.remove(key);
 });
 
+/// Work run one at a time, each after the one before has finished, or
+/// after [wait] when that one never does. A reading on the device cannot be
+/// stopped: one given up on goes on, and a second beside it only split the
+/// device between them, so neither was done in time (three at once on a
+/// tall webtoon in the Simulator).
+class OneAtATime {
+  OneAtATime({this.wait = const Duration(minutes: 5)});
+
+  final Duration wait;
+  Future<void> _last = Future.value();
+
+  Future<T> run<T>(Future<T> Function() work) async {
+    final before = _last;
+    final done = Completer<void>();
+    _last = done.future;
+    try {
+      await before.timeout(wait, onTimeout: () {});
+      return await work();
+    } finally {
+      done.complete();
+    }
+  }
+}
+
+/// The page Apple's reader answered with. A long strip comes back in
+/// slices, each block tagged with its own; a bubble two slices read in part
+/// is joined into one. A block may carry its words' boxes ("g"), for clean
+/// translation to erase around.
+@visibleForTesting
 RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
   final pageWidth = (map?['width'] as num? ?? 0).toDouble();
   final pageHeight = (map?['height'] as num? ?? 0).toDouble();
@@ -182,23 +206,29 @@ class PageTranslationChannel {
     Uint8List rgba, {
     required int width,
     required int height,
-  }) async {
+  }) => _reading.run(() async {
     final map = await _channel.invokeMapMethod<String, Object?>('recognize', {
       'rgba': rgba,
       'width': width,
       'height': height,
     });
     return recognizedPageOf(map);
-  }
+  });
 
   /// Reads the image file at [path] (pages drawn in strips). A reading of
   /// the same file still running is joined, not started again: a tall page
   /// on a slow device outlasts a try, and each try again began a new
   /// reading beside the old one, so the page on screen was never done.
-  Future<RecognizedPage> recognizeFile(String path) =>
-      joinRunning(_readingFiles, path, () => _recognizeFile(path));
+  Future<RecognizedPage> recognizeFile(String path) => joinRunning(
+    _readingFiles,
+    path,
+    () => _reading.run(() => _recognizeFile(path)),
+  );
 
   static final _readingFiles = <String, Future<RecognizedPage>>{};
+
+  /// Readings on the device, one at a time.
+  static final _reading = OneAtATime();
 
   /// The bytes of the page file at [path].
   Future<Uint8List> readFile(String path) => File(path).readAsBytes();
