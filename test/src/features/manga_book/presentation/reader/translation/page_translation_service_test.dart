@@ -193,6 +193,7 @@ void main() {
       channel: channel,
       cacheDirectory: () async => null,
       retryDelay: Duration.zero,
+      offScreenWait: Duration.zero,
     );
   });
 
@@ -277,6 +278,22 @@ void main() {
     await Future.wait([first, far, shown]);
     expect(channel.recognized, ['ja', 'ja2', 'far']);
     expect(nearestPage([3.0, 1.0, 1.0, 2.0], (d) => d), 1.0);
+  });
+
+  test('a page off the screen waits a moment for the page shown', () async {
+    // A chapter opened in the middle: the page above is ready first.
+    final waiting = PageTranslationService(
+      channel: channel,
+      cacheDirectory: () async => null,
+      retryDelay: Duration.zero,
+      offScreenWait: const Duration(milliseconds: 300),
+    );
+    final above = waiting.translate(_request('ja')..distance = () => 400);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(channel.recognized, isEmpty);
+    final shown = waiting.translate(_request('ja2')..distance = () => -0.9);
+    await Future.wait([above, shown]);
+    expect(channel.recognized, ['ja2', 'ja']);
   });
 
   test('of two pages on the screen, the one filling more goes first', () {

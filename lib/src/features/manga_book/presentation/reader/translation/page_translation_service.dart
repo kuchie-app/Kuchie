@@ -412,6 +412,7 @@ class PageTranslationService {
     PageTranslationChannel channel = const PageTranslationChannel(),
     Future<Directory?> Function()? cacheDirectory,
     this.retryDelay = const Duration(seconds: 2),
+    this.offScreenWait = const Duration(seconds: 2),
     AiTranslator? ai,
     GoogleCloudTranslator? google,
   }) : _channel = channel,
@@ -432,6 +433,15 @@ class PageTranslationService {
   /// How long a page that could not reach the translator waits before it
   /// asks once more.
   final Duration retryDelay;
+
+  /// How long a page off the screen waits before it is read, so that the
+  /// page on the screen goes first even when it asks a moment later: a
+  /// chapter opened in the middle has the page above ready before the one
+  /// it shows, and with one reading at a time the page shown waited for
+  /// it (2 minutes for a tall webtoon page in the Simulator). A page on the
+  /// screen never waits.
+  final Duration offScreenWait;
+  Timer? _wake;
 
   final PageTranslationChannel _channel;
   final Future<Directory?> Function() _cacheDirectory;
@@ -601,6 +611,14 @@ class PageTranslationService {
       final lanes = together ? await _lanes : 1;
       if (_active >= lanes || (!together && _active > 0)) return;
       if (!_queue.contains(job) || job.cancelled) continue;
+      if (job.distance > 0) {
+        final left = offScreenWait - job.waiting.elapsed;
+        if (left > Duration.zero) {
+          _wake?.cancel();
+          _wake = Timer(left, () => unawaited(_drain()));
+          return;
+        }
+      }
       _queue.remove(job);
       _active++;
       unawaited(
@@ -1172,6 +1190,9 @@ class _Job {
   final PageTranslationRequest request;
   final List<PageTranslationRequest> requests;
   final completer = Completer<PageTranslation?>();
+
+  /// Since it was asked for.
+  final waiting = Stopwatch()..start();
 
   /// Scrolled away from by everyone who asked.
   bool get cancelled => requests.every((r) => r.cancelled);
