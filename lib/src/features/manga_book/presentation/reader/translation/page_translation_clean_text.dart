@@ -490,10 +490,11 @@ double _width(String text, double size, [_Face face = _plain]) {
 }
 
 /// The widest piece of [text] that may not be broken across lines, at size
-/// 1: a word, or in Japanese and Chinese (no spaces) one character.
+/// 1: a word (see [lineUnits]), or in Japanese and Chinese (no spaces) one
+/// character.
 double _widestUnit(String text, [_Face face = _plain]) {
   final spaceless = isCjk(text) && !text.trim().contains(RegExp(r'\s'));
-  final units = spaceless ? text.characters : text.split(RegExp(r'\s+'));
+  final units = spaceless ? text.characters : lineUnits(text);
   var widest = 0.0;
   for (final unit in units) {
     if (unit.trim().isEmpty) continue;

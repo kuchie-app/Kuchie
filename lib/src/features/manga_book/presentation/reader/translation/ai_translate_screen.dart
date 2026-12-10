@@ -18,6 +18,7 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
+import '../../../../../widgets/search_field.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -205,33 +206,8 @@ class AiTranslateScreen extends HookConsumerWidget {
       if (list.isEmpty || !context.mounted) return;
       final chosen = await showAppBottomSheet<String>(
         context: context,
-        builder: (sheet) => ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheet).height * 0.75,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppSheetHeader(title: localText(sheet, 'Model', 'Model')),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.paddingOf(sheet).bottom + 8,
-                  ),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => ListTile(
-                    title: Text(list[i]),
-                    trailing: list[i] == model.text.trim()
-                        ? const Icon(FluentIcons.checkmark_24_regular)
-                        : null,
-                    onTap: () => Navigator.pop(sheet, list[i]),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        builder: (sheet) =>
+            _ModelSheet(models: list, current: model.text.trim()),
       );
       if (chosen != null) {
         model.text = chosen;
@@ -637,3 +613,70 @@ List<(String, String)> aiTranslateFaq(BuildContext context) => [
     ),
   ),
 ];
+
+/// The service's models to choose from. A search narrows the list, which
+/// runs to hundreds on OpenRouter.
+class _ModelSheet extends HookWidget {
+  const _ModelSheet({required this.models, required this.current});
+
+  final List<String> models;
+  final String current;
+
+  @override
+  Widget build(BuildContext context) {
+    final query = useState('');
+    final words = query.value.toLowerCase().split(RegExp(r'\s+'))
+      ..removeWhere((word) => word.isEmpty);
+    final shown = [
+      for (final id in models)
+        if (words.every(id.toLowerCase().contains)) id,
+    ];
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSheetHeader(title: localText(context, 'Model', 'Model')),
+          if (models.length > 8)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SearchField(
+                autofocus: false,
+                labelText: localText(context, 'Search models', 'Cari model'),
+                onChanged: (value) => query.value = value ?? '',
+              ),
+            ),
+          Flexible(
+            child: shown.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      localText(
+                        context,
+                        'No model matches',
+                        'Tidak ada model yang cocok',
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom + 8,
+                    ),
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) => ListTile(
+                      title: Text(shown[i]),
+                      trailing: shown[i] == current
+                          ? const Icon(FluentIcons.checkmark_24_regular)
+                          : null,
+                      onTap: () => Navigator.pop(context, shown[i]),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

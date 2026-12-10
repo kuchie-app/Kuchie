@@ -259,6 +259,76 @@ void main() {
     expect(rebuildCjkColumns(rows, 1.0), same(rows));
   });
 
+  group('rejoinSplitLines', () {
+    // Letters 0.02 wide and 0.03 tall, a space 0.012: about 0.4 letter.
+    (Rect, List<(String, Rect)>) word(String text, double left, int row) {
+      final top = 0.1 + row * 0.04;
+      return (
+        Rect.fromLTWH(left, top, text.length * 0.02, 0.03),
+        [
+          for (var i = 0; i < text.length; i++)
+            (text[i], Rect.fromLTWH(left + i * 0.02, top, 0.02, 0.03)),
+        ],
+      );
+    }
+
+    TextBlock block(List<(Rect, List<(String, Rect)>)> words) => TextBlock(
+      words.map((w) => w.$2.map((c) => c.$1).join()).join(' '),
+      words.map((w) => w.$1).reduce((a, b) => a.expandToInclude(b)),
+      letters: [for (final w in words) w.$1],
+      symbols: [for (final w in words) ...w.$2],
+      letterSize: 0.03,
+    );
+
+    test('lines cut into paragraphs side by side are read row by row', () {
+      final blocks = rejoinSplitLines([
+        const TextBlock('Chapter 1', Rect.fromLTWH(0.1, 0.8, 0.3, 0.03)),
+        block([
+          word('BESIDES,', 0.30, 0),
+          word('STILL', 0.27, 1),
+          word('TOO', 0.382, 1),
+        ]),
+        block([word("IT'S", 0.472, 0), word('EARLY', 0.454, 1)]),
+        block([word('TO', 0.33, 2)]),
+        block([word('CELEBRATE.', 0.382, 2)]),
+      ], 1.0);
+      // Rows stacked under each other are the bubbles' to join, as for
+      // any lines read apart.
+      expect(blocks.map((b) => b.text), [
+        'Chapter 1',
+        "BESIDES, IT'S\nSTILL TOO EARLY",
+        'TO CELEBRATE.',
+      ]);
+      expect(blocks[1].letters, hasLength(5));
+      expect(blocks[1].letterSize, 0.03);
+    });
+
+    test('items a wider gap apart and stacked lines stay as they are', () {
+      final credits = [
+        block([word('Translator', 0.1, 0)]),
+        block([word('Reza', 0.4, 0)]),
+      ];
+      expect(rejoinSplitLines(credits, 1.0), same(credits));
+      final stacked = [
+        block([word('WAIT', 0.3, 0)]),
+        block([word('FOR ME!', 0.3, 1)]),
+      ];
+      expect(rejoinSplitLines(stacked, 1.0), same(stacked));
+      // Letters of another size: a title beside its byline.
+      final sizes = [
+        block([word('BIG', 0.3, 0)]),
+        TextBlock(
+          'small',
+          Rect.fromLTWH(0.372, 0.1, 0.05, 0.015),
+          letters: const [Rect.fromLTWH(0.372, 0.1, 0.05, 0.015)],
+          symbols: const [('s', Rect.fromLTWH(0.372, 0.1, 0.01, 0.015))],
+          letterSize: 0.015,
+        ),
+      ];
+      expect(rejoinSplitLines(sizes, 1.0), same(sizes));
+    });
+  });
+
   test('furigana beside a column is erased but not read', () {
     // あれ on the right, 黒瀬くん on its left, and くろせ in small kana
     // between them, beside 黒瀬.
@@ -419,5 +489,30 @@ void main() {
     // A language translation cannot write falls back to English.
     expect(defaultTranslationTarget(const Locale('eo')), 'en');
     expect(defaultTranslationTarget(null), 'en');
+  });
+
+  test('a line may break after the hyphen of a joined word', () {
+    expect(lineUnits('Hari ini disuruh bersih-bersih lagi ya?'), [
+      'Hari',
+      'ini',
+      'disuruh',
+      'bersih-',
+      'bersih',
+      'lagi',
+      'ya?',
+    ]);
+    expect(lineUnits('Eh, itu Kurose-kun, kan?'), [
+      'Eh,',
+      'itu',
+      'Kurose-',
+      'kun,',
+      'kan?',
+    ]);
+    // A stutter and a lone letter stay whole.
+    expect(lineUnits('T-Tuan Pembaca?  X-ray'), [
+      'T-Tuan',
+      'Pembaca?',
+      'X-ray',
+    ]);
   });
 }

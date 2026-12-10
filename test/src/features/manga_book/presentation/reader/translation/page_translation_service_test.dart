@@ -20,6 +20,11 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/translation/p
 import 'package:kuchie/src/utils/page_cache_names.dart';
 
 class _FakeChannel extends PageTranslationChannel {
+  // No page files here: bubbles are taken as the reader gives them.
+  @override
+  Future<Uint8List> readFile(String path) async =>
+      throw const FileSystemException('no page files in tests');
+
   _FakeChannel(this.pages);
 
   /// What each file reads as.
@@ -252,6 +257,29 @@ void main() {
     await Future.wait([first, far, shown]);
     expect(channel.recognized, ['ja', 'ja2', 'far']);
     expect(nearestPage([3.0, 1.0, 1.0, 2.0], (d) => d), 1.0);
+  });
+
+  test('of two pages on the screen, the one filling more goes first', () {
+    const screen = Rect.fromLTWH(0, 0, 400, 800);
+    // The page being read, and the one before it peeking in at the top.
+    final read = screenDistance(screen, const Rect.fromLTWH(0, 20, 400, 900));
+    final peeking = screenDistance(
+      screen,
+      const Rect.fromLTWH(0, -880, 400, 900),
+    );
+    final below = screenDistance(
+      screen,
+      const Rect.fromLTWH(0, 1000, 400, 900),
+    );
+    final touching = screenDistance(
+      screen,
+      const Rect.fromLTWH(0, 800, 400, 900),
+    );
+    expect(read, closeTo(-780 / 800, 1e-9));
+    expect(peeking, closeTo(-20 / 800, 1e-9));
+    expect(below, 200);
+    expect(touching, 0);
+    expect(nearestPage([peeking, read, touching, below], (d) => d), read);
   });
 
   test('a page scrolled away before its turn is skipped', () async {

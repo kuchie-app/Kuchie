@@ -117,6 +117,36 @@ void main() {
     expect(measured, hasLength(1));
   });
 
+  test('lines of one bubble join with the spaces of their language', () {
+    final page = _bubblePage();
+    List<String> joined(String first, String second) => [
+      for (final bubble in fitBubblesToPage(
+        [
+          TextBubble(
+            text: first,
+            rect: page.norm(const Rect.fromLTRB(150, 120, 250, 134)),
+            vertical: false,
+          ),
+          TextBubble(
+            text: second,
+            rect: page.norm(const Rect.fromLTRB(160, 150, 240, 164)),
+            vertical: false,
+          ),
+        ],
+        page.rgba,
+        page.width,
+        page.height,
+      ))
+        bubble.text,
+    ];
+    // Korean is written with spaces, like English.
+    expect(joined('도, 독자 씨?', '이게 대체...'), ['도, 독자 씨? 이게 대체...']);
+    expect(joined('なんで', 'ここにいるの？'), ['なんでここにいるの？']);
+    expect(joined('你真是', '聪明的女人。'), ['你真是聪明的女人。']);
+    // A word broken over the two lines is whole again.
+    expect(joined('I can not be-', 'lieve it'), ['I can not believe it']);
+  });
+
   test('a big column beside a small one in a bubble reads as one text', () {
     final page = _Page(400, 400)
       ..fill(const Rect.fromLTWH(0, 0, 400, 400), 120, 120, 120)
@@ -487,6 +517,25 @@ void main() {
       textDirection: TextDirection.ltr,
     )..layout();
     expect(painter.width, lessThanOrEqualTo(box.width + 0.5));
+    painter.dispose();
+  });
+
+  test('a joined word breaks after its hyphen instead of shrinking', () {
+    const box = Size(80, 200);
+    final size = fitFontSize('bersih-bersih', box);
+    // Bigger than the whole word on one line would allow.
+    expect(widestWord('bersih bersih', size), greaterThan(box.width / 2));
+    expect(widestWord('bersihbersih', size), greaterThan(box.width));
+    final painter = TextPainter(
+      text: TextSpan(
+        text: 'bersih-bersih',
+        style: TextStyle(fontSize: size, fontWeight: FontWeight.w600),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: box.width);
+    // Two lines, broken right after the hyphen.
+    expect(painter.computeLineMetrics(), hasLength(2));
+    expect(painter.getLineBoundary(const TextPosition(offset: 0)).end, 7);
     painter.dispose();
   });
 

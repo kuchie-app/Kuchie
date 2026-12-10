@@ -896,11 +896,10 @@ double textHeight(String text, double size, double width) {
   return result;
 }
 
-/// Width of the longest word of [text] at [size].
+/// Width of the longest word of [text] at [size]; see [lineUnits].
 double widestWord(String text, double size, {TextStyle style = _bubbleStyle}) {
   var widest = 0.0;
-  for (final word in text.split(RegExp(r'\s+'))) {
-    if (word.isEmpty) continue;
+  for (final word in lineUnits(text)) {
     final painter = _painter(word, 10, style)..layout();
     widest = math.max(widest, painter.width / 10);
     painter.dispose();
@@ -1122,9 +1121,22 @@ double _offScreen(BuildContext context) {
   // Not View.of: this runs outside build, where no dependency belongs.
   final view = WidgetsBinding.instance.platformDispatcher.implicitView;
   if (view == null) return 0;
-  final screen = Offset.zero & (view.physicalSize / view.devicePixelRatio);
-  final page = box.localToGlobal(Offset.zero) & box.size;
+  return screenDistance(
+    Offset.zero & (view.physicalSize / view.devicePixelRatio),
+    box.localToGlobal(Offset.zero) & box.size,
+  );
+}
+
+/// How far [page] is from [screen], in logical pixels. A page on the screen
+/// is below zero by the share of the screen it fills: the page being read
+/// goes before one that only peeks in at an edge.
+double screenDistance(Rect screen, Rect page) {
   final dx = math.max(screen.left - page.right, page.left - screen.right);
   final dy = math.max(screen.top - page.bottom, page.top - screen.bottom);
-  return math.max(0, math.max(dx, dy)).toDouble();
+  final away = math.max(dx, dy);
+  if (away >= 0) return away;
+  final seen = screen.intersect(page);
+  final area = screen.width * screen.height;
+  if (area <= 0) return 0;
+  return -seen.width * seen.height / area;
 }

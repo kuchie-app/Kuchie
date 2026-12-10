@@ -190,9 +190,8 @@ List<TextBubble> _mergeOnce(List<TextBubble> bubbles, double aspect) {
     final other = result[index];
     final first = _readsFirst(other, bubble) ? other : bubble;
     final second = identical(first, other) ? bubble : other;
-    final cjk = isCjk(first.text) && !_hasLatin(first.text);
     result[index] = TextBubble(
-      text: '${first.text}${cjk ? '' : ' '}${second.text}',
+      text: joinLines([first.text, second.text]),
       rect: first.rect.expandToInclude(second.rect),
       vertical: bubble.vertical,
       area: _joinArea(other, bubble),
@@ -448,9 +447,6 @@ bool _covers(Rect joined, Rect other) {
 bool _readsFirst(TextBubble a, TextBubble b) => a.vertical
     ? a.rect.center.dx >= b.rect.center.dx
     : a.rect.center.dy <= b.rect.center.dy;
-
-final _latin = RegExp('[A-Za-z]');
-bool _hasLatin(String text) => _latin.hasMatch(text);
 
 class _Pixels {
   _Pixels(this.rgba, this.width, this.height);

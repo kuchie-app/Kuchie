@@ -200,6 +200,9 @@ class PageTranslationChannel {
 
   static final _readingFiles = <String, Future<RecognizedPage>>{};
 
+  /// The bytes of the page file at [path].
+  Future<Uint8List> readFile(String path) => File(path).readAsBytes();
+
   Future<RecognizedPage> _recognizeFile(String path) async => recognizedPageOf(
     await _channel.invokeMapMethod<String, Object?>('recognizeFile', {
       'path': path,
@@ -347,8 +350,9 @@ class PageTranslationRequest {
       };
   bool cancelled = false;
 
-  /// How far the page is from the screen right now, 0 while it shows; the
-  /// nearest waiting page goes first. Null counts as on screen.
+  /// How far the page is from the screen right now; below 0 while it
+  /// shows, the lower the more of the screen it fills. The nearest waiting
+  /// page goes first. Null counts as 0, at the screen's edge.
   double Function()? distance;
 }
 
@@ -420,6 +424,13 @@ class PageTranslationService {
   /// longer than this.
   static const stepTimeout = Duration(seconds: 30);
 
+  /// The device's own reading of a page's text: a tall webtoon page is many
+  /// slices, slow on an old device. Given up sooner, the reading went on
+  /// natively while the next page's began beside it; they piled up and the
+  /// page on screen never got done. Only a reading that hangs waits this
+  /// long.
+  static const readTimeout = Duration(minutes: 2);
+
   bool _resting(String pair) {
     final since = _failedPairs[pair];
     if (since == null) return false;
@@ -481,6 +492,18 @@ class PageTranslationService {
 
   /// Where results are kept on disk; null when there is no such place.
   Future<Directory?> get cacheDirectory => _cacheDirectory();
+
+  /// The page file at [path] decoded; null when it cannot be.
+  Future<(Uint8List, int, int)?> _filePixels(String path) async {
+    try {
+      final bytes = await _channel.readFile(path).timeout(stepTimeout);
+      return await _decodeScaled(
+        bytes,
+      ).timeout(stepTimeout, onTimeout: () => null);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// The pixels of [request]'s page, as read for its translation when they
   /// were kept, otherwise decoded again. Null when the page cannot be read.
@@ -609,14 +632,19 @@ class PageTranslationService {
     } else if (!await _canTranslateHere(ai != null)) {
       return null;
     } else if (request.filePath case final path?) {
-      page = await _channel.recognizeFile(path).timeout(stepTimeout);
+      page = await _channel.recognizeFile(path).timeout(readTimeout);
+      // The pixels show each bubble's inside, as for a page in memory:
+      // lines of one bubble that Vision gave as paragraphs become one
+      // ("I'LL GIVE" / "YOU A LITTLE" / "TASTE OF IT." were translated
+      // apart). Clean translation takes them over.
+      if (!cancelled()) pixels = await _filePixels(path);
     } else if (request.image case final image?) {
       pixels = await _pixels(image).timeout(stepTimeout, onTimeout: () => null);
       if (pixels == null || cancelled()) return null;
       final (rgba, width, height) = pixels;
       page = await _channel
           .recognize(rgba, width: width, height: height)
-          .timeout(stepTimeout);
+          .timeout(readTimeout);
     } else {
       return null;
     }

@@ -300,11 +300,9 @@ class GoogleCloudTranslator {
     }
     final blocks = joinSliceSeams(slices);
     addSpareParagraphs(blocks, spare);
+    final aspect = page.scaledWidth / math.max(1, page.scaledHeight);
     return GoogleCloudReading(
-      blocks: rebuildCjkColumns(
-        blocks,
-        page.scaledWidth / math.max(1, page.scaledHeight),
-      ),
+      blocks: rebuildCjkColumns(rejoinSplitLines(blocks, aspect), aspect),
       language: language,
     );
   }

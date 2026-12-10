@@ -345,7 +345,7 @@ List<TextBubble> groupBubbles(
     ]..sort();
     bubbles.add(
       TextBubble(
-        text: _joinLines([for (final l in lines) l.text]),
+        text: joinLines([for (final l in lines) l.text]),
         rect: rect,
         vertical: vertical,
         letters: [
@@ -369,7 +369,19 @@ int _readingOrder(TextBubble a, TextBubble b) {
 
 String _join(String text) => _spaceless(text) ? '' : ' ';
 
-String _joinLines(List<String> lines) {
+/// The pieces of [text] a line may not break inside: its words, with a word
+/// joined by a hyphen ("bersih-bersih", "Kurose-kun") in two, as a line may
+/// break after the hyphen. A stutter ("T-Tuan") stays whole.
+List<String> lineUnits(String text) => [
+  for (final word in text.split(RegExp(r'\s+')))
+    if (word.isNotEmpty) ...word.split(_afterHyphen),
+];
+
+final _afterHyphen = RegExp(r'(?<=\p{L}{2}-)(?=\p{L}{2})', unicode: true);
+
+/// [lines] as one text: with a space between them, none in Japanese or
+/// Chinese, and a word broken by a hyphen made whole again.
+String joinLines(List<String> lines) {
   final out = StringBuffer();
   for (final raw in lines) {
     final line = raw.trim();
@@ -534,6 +546,118 @@ List<TextBlock> rebuildCjkColumns(List<TextBlock> blocks, double aspect) {
     );
     members.sort();
     replaced[members.first] = rebuilt;
+    for (final i in members.skip(1)) {
+      replaced[i] = null;
+    }
+  }
+  if (replaced.isEmpty) return blocks;
+  return [
+    for (var i = 0; i < blocks.length; i++)
+      if (!replaced.containsKey(i)) blocks[i] else ?replaced[i],
+  ];
+}
+
+/// Joins lines Cloud Vision cut at a word gap into paragraphs set side by
+/// side: "BESIDES, IT'S / STILL TOO EARLY / TO CELEBRATE." came back as
+/// "BESIDES, STILL TOO", "IT'S EARLY", "TO" and "CELEBRATE.", each
+/// translated alone and out of order. Blocks with words on the same row
+/// about a space apart become one, read row by row. Items a wider gap
+/// apart (a role and a name in credits) stay apart. [aspect] is the
+/// page's width / height.
+List<TextBlock> rejoinSplitLines(List<TextBlock> blocks, double aspect) {
+  bool candidate(TextBlock b) =>
+      b.vertical != true &&
+      b.letters.isNotEmpty &&
+      b.symbols.isNotEmpty &&
+      (b.letterSize ?? 0) > 0 &&
+      !isCjk(b.text);
+  final candidates = [
+    for (var i = 0; i < blocks.length; i++)
+      if (candidate(blocks[i])) i,
+  ];
+  if (candidates.length < 2) return blocks;
+  // Words of [a] and [b] on one row, a space apart.
+  bool sameRow(TextBlock a, TextBlock b) {
+    final sa = a.letterSize!, sb = b.letterSize!;
+    final letter = math.max(sa, sb);
+    if (letter > math.min(sa, sb) * 1.3) return false;
+    for (final wa in a.letters) {
+      for (final wb in b.letters) {
+        final overlap =
+            math.min(wa.bottom, wb.bottom) - math.max(wa.top, wb.top);
+        if (overlap < math.min(wa.height, wb.height) * 0.6) continue;
+        final gap =
+            (math.max(wa.left, wb.left) - math.min(wa.right, wb.right)) *
+            aspect;
+        if (gap > -letter * 0.2 && gap < letter * 1.5) return true;
+      }
+    }
+    return false;
+  }
+
+  final parent = {for (final i in candidates) i: i};
+  int find(int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]!]!;
+      i = parent[i]!;
+    }
+    return i;
+  }
+
+  for (final i in candidates) {
+    for (final j in candidates) {
+      if (j > i && sameRow(blocks[i], blocks[j])) parent[find(i)] = find(j);
+    }
+  }
+  final groups = <int, List<int>>{};
+  for (final i in candidates) {
+    (groups[find(i)] ??= []).add(i);
+  }
+  final replaced = <int, TextBlock?>{};
+  for (final members in groups.values) {
+    if (members.length < 2) continue;
+    // Each word's text: the characters inside its box.
+    final words = <(String, Rect)>[];
+    var whole = true;
+    for (final i in members) {
+      final block = blocks[i];
+      for (final box in block.letters) {
+        final chars = [
+          for (final s in block.symbols)
+            if (box.inflate(box.height * 0.1).contains(s.$2.center)) s,
+        ]..sort((a, b) => a.$2.left.compareTo(b.$2.left));
+        if (chars.isEmpty) {
+          whole = false;
+          break;
+        }
+        words.add((chars.map((c) => c.$1).join(), box));
+      }
+    }
+    if (!whole) continue;
+    words.sort((a, b) => a.$2.center.dy.compareTo(b.$2.center.dy));
+    final rows = <List<(String, Rect)>>[];
+    for (final word in words) {
+      final row = rows.isEmpty ? null : rows.last;
+      if (row != null &&
+          (word.$2.center.dy - row.last.$2.center.dy).abs() <
+              word.$2.height * 0.5) {
+        row.add(word);
+      } else {
+        rows.add([word]);
+      }
+    }
+    for (final row in rows) {
+      row.sort((a, b) => a.$2.left.compareTo(b.$2.left));
+    }
+    final sizes = [for (final i in members) blocks[i].letterSize!]..sort();
+    members.sort();
+    replaced[members.first] = TextBlock(
+      rows.map((row) => row.map((w) => w.$1).join(' ')).join('\n'),
+      members.map((i) => blocks[i].rect).reduce((a, b) => a.expandToInclude(b)),
+      letters: [for (final w in words) w.$2],
+      symbols: [for (final i in members) ...blocks[i].symbols],
+      letterSize: sizes[sizes.length ~/ 2],
+    );
     for (final i in members.skip(1)) {
       replaced[i] = null;
     }

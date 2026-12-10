@@ -298,7 +298,9 @@ class _Lane<T> {
       while (_waiting.isNotEmpty) {
         final job = nearestPage(
           _waiting,
-          (job) => job.$1.cancelled ? -1 : (job.$1.distance?.call() ?? 0),
+          (job) => job.$1.cancelled
+              ? double.negativeInfinity
+              : (job.$1.distance?.call() ?? 0),
         );
         _waiting.remove(job);
         final (request, work, done) = job;
