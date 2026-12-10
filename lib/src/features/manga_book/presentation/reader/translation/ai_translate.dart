@@ -90,7 +90,10 @@ const aiProviders = <AiProvider>[
     name: 'OpenRouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     keyUrl: 'https://openrouter.ai/keys',
-    modelHint: 'anthropic/claude-haiku-5.5',
+    // The most natural lettering in a test of six models on EN, JA, KO and
+    // ZH pages, and the only one to keep names that are also words
+    // ("독자 씨" → "Dokja-ssi", not "reader"); about as fast as the rest.
+    modelHint: 'google/gemini-3.8-flash',
   ),
   AiProvider(
     id: 'groq',
