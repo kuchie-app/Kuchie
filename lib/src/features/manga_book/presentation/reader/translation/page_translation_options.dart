@@ -19,6 +19,7 @@ import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
+import 'clean_model_screen.dart';
 import 'google_cloud_screen.dart';
 import 'google_cloud_translate.dart';
 import 'page_clean.dart';
@@ -107,504 +108,10 @@ class PageCleanTile extends ConsumerWidget {
                 setting.update(value);
                 return;
               }
-              // The dialog downloads the model chosen.
-              if (await chooseCleanModel(context) != null) setting.update(true);
+              // The page turns it on once a choice is made.
+              await openCleanModelChoice(context, turnOn: true);
             }
           : null,
-    );
-  }
-}
-
-/// What clean translation does with text over art.
-enum CleanChoice { lama, migan, none }
-
-/// Asks which drawing model clean translation uses: one sample picture,
-/// cleaned the way of the row picked (hold it for the original), and rows
-/// for LaMa, MI-GAN and, with [withNone], no model, where text over art
-/// gets a label. A model is downloaded inside the dialog, which closes
-/// once it is ready; it may be closed earlier and the download goes on.
-/// Returns what was chosen, or null when cancelled. LaMa is offered only
-/// on devices with memory enough for it.
-Future<CleanChoice?> chooseCleanModel(
-  BuildContext context, {
-  bool withNone = true,
-}) async {
-  final lamaFits = await CleanModel.lamaFits;
-  if (!context.mounted) return null;
-  return showAppDialog<CleanChoice>(
-    context: context,
-    // A download may be running: it is closed with a button.
-    barrierDismissible: false,
-    builder: (context) =>
-        _CleanModelDialog(withNone: withNone, lamaFits: lamaFits),
-  );
-}
-
-class _CleanModelDialog extends ConsumerStatefulWidget {
-  const _CleanModelDialog({required this.withNone, required this.lamaFits});
-
-  final bool withNone;
-  final bool lamaFits;
-
-  @override
-  ConsumerState<_CleanModelDialog> createState() => _CleanModelDialogState();
-}
-
-class _CleanModelDialogState extends ConsumerState<_CleanModelDialog> {
-  late CleanChoice _selected;
-
-  /// The model asked for with "Use", while it downloads or failed to.
-  CleanChoice? _chosen;
-  bool _failed = false;
-  bool _original = false;
-
-  /// The model in use before, from the settings row: back to it when the
-  /// download of another is cancelled.
-  CleanModel? _previous;
-
-  static ImageProvider _sample(String name) =>
-      AssetImage('assets/translation/clean-$name.jpg');
-
-  static CleanModel _modelOf(CleanChoice choice) =>
-      choice == CleanChoice.lama ? CleanModel.lama : CleanModel.migan;
-
-  PageCleanModel get _model => ref.read(pageCleanModelProvider.notifier);
-
-  @override
-  void initState() {
-    super.initState();
-    final kind = _model.kind;
-    final state = ref.read(pageCleanModelProvider);
-    if (!widget.withNone) _previous = kind;
-    final best = widget.lamaFits ? CleanChoice.lama : CleanChoice.migan;
-    _selected = widget.withNone || (kind == CleanModel.lama && !widget.lamaFits)
-        ? best
-        : (kind == CleanModel.lama ? CleanChoice.lama : CleanChoice.migan);
-    // Opened while it downloads: show that download.
-    if (state == CleanModelState.downloading) {
-      _chosen = _selected = kind == CleanModel.lama
-          ? CleanChoice.lama
-          : CleanChoice.migan;
-    }
-    ref.listenManual(pageCleanModelProvider, _changed);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    for (final name in ['original', 'lama', 'migan', 'label']) {
-      unawaited(precacheImage(_sample(name), context));
-    }
-  }
-
-  void _changed(CleanModelState? before, CleanModelState now) {
-    final chosen = _chosen;
-    if (chosen == null || !mounted) return;
-    final kind = _modelOf(chosen);
-    if (_model.kind != kind) return;
-    switch (now) {
-      case CleanModelState.ready:
-        Navigator.pop(context, chosen);
-      case CleanModelState.failed:
-        setState(() => _failed = true);
-      case CleanModelState.missing when before == CleanModelState.downloading:
-        // Cancelled: choose again, with the model used before back.
-        setState(() => _chosen = null);
-        final previous = _previous;
-        if (previous != null && previous != kind) {
-          unawaited(_model.choose(previous, download: false));
-        }
-      default:
-    }
-  }
-
-  void _use() {
-    final choice = _selected;
-    if (choice == CleanChoice.none) {
-      Navigator.pop(context, choice);
-      return;
-    }
-    final kind = _modelOf(choice);
-    final state = ref.read(pageCleanModelProvider);
-    if (_model.kind == kind && state == CleanModelState.ready) {
-      Navigator.pop(context, choice);
-      return;
-    }
-    setState(() {
-      _chosen = choice;
-      _failed = false;
-    });
-    unawaited(_model.choose(kind));
-  }
-
-  void _retry() {
-    setState(() => _failed = false);
-    unawaited(_model.download());
-  }
-
-  String _name(CleanChoice choice) => switch (choice) {
-    CleanChoice.lama => CleanModel.lama.name,
-    CleanChoice.migan => CleanModel.migan.name,
-    CleanChoice.none => localText(context, 'No model', 'Tanpa model'),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colorScheme;
-    final text = context.theme.textTheme;
-    final chosen = _chosen;
-    final busy = chosen != null;
-    final best = widget.lamaFits ? CleanChoice.lama : CleanChoice.migan;
-    String tag(CleanChoice choice) =>
-        !widget.withNone &&
-            _modelOf(choice) == _previous &&
-            choice != CleanChoice.none
-        ? localText(context, ' · in use', ' · dipakai')
-        : choice == best
-        ? localText(context, ' · recommended', ' · disarankan')
-        : '';
-    final shown = _original
-        ? 'original'
-        : switch (_selected) {
-            CleanChoice.lama => 'lama',
-            CleanChoice.migan => 'migan',
-            CleanChoice.none => 'label',
-          };
-    final small = text.bodySmall?.copyWith(color: colors.onSurfaceVariant);
-    return AppDialogPanel(
-      title: localText(context, 'Text over art', 'Teks di atas gambar'),
-      subtitle: localText(
-        context,
-        'Plain bubbles are always cleaned. Choose how text over art is '
-            'redrawn.',
-        'Balon polos selalu dibersihkan. Pilih cara menggambar ulang teks '
-            'di atas gambar.',
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Held down, the original: the difference is easy to see.
-          GestureDetector(
-            key: const ValueKey('clean-preview'),
-            onTapDown: (_) => setState(() => _original = true),
-            onTapUp: (_) => setState(() => _original = false),
-            onTapCancel: () => setState(() => _original = false),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Stack(
-                children: [
-                  AspectRatio(
-                    aspectRatio: 384 / 240,
-                    child: Image(
-                      image: _sample(shown),
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                    ),
-                  ),
-                  Positioned(
-                    left: 8,
-                    bottom: 8,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.65),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 3,
-                        ),
-                        child: Text(
-                          _original
-                              ? localText(context, 'Original', 'Asli')
-                              : localText(
-                                  context,
-                                  'Hold to see the original',
-                                  'Tahan untuk lihat asli',
-                                ),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          _CleanChoiceRow(
-            key: const ValueKey('clean-choice-lama'),
-            title: _name(CleanChoice.lama),
-            line: widget.lamaFits
-                ? localText(context, 'Neatest', 'Paling rapi') +
-                      tag(CleanChoice.lama)
-                : localText(
-                    context,
-                    'Needs a device with 4 GB of memory',
-                    'Butuh perangkat dengan memori 4 GB',
-                  ),
-            size: '${CleanModel.lama.sizeMb} MB',
-            selected: _selected == CleanChoice.lama,
-            onTap: widget.lamaFits && !busy
-                ? () => setState(() => _selected = CleanChoice.lama)
-                : null,
-            dimmed: !widget.lamaFits,
-          ),
-          _CleanChoiceRow(
-            key: const ValueKey('clean-choice-migan'),
-            title: _name(CleanChoice.migan),
-            line:
-                localText(
-                  context,
-                  'Light, lines can smudge',
-                  'Ringan, garis bisa buram',
-                ) +
-                tag(CleanChoice.migan),
-            size: '${CleanModel.migan.sizeMb} MB',
-            selected: _selected == CleanChoice.migan,
-            onTap: busy
-                ? null
-                : () => setState(() => _selected = CleanChoice.migan),
-          ),
-          if (widget.withNone)
-            _CleanChoiceRow(
-              key: const ValueKey('clean-choice-plain'),
-              title: _name(CleanChoice.none),
-              line: localText(
-                context,
-                'Text gets a translation label',
-                'Teks diberi label terjemahan',
-              ),
-              size: localText(context, 'No download', 'Tanpa unduhan'),
-              selected: _selected == CleanChoice.none,
-              onTap: busy
-                  ? null
-                  : () => setState(() => _selected = CleanChoice.none),
-            ),
-          const SizedBox(height: 8),
-          Text(
-            localText(
-              context,
-              'Runs on this device · delete it under Lettering',
-              'Berjalan di perangkat · bisa dihapus di Huruf',
-            ),
-            style: small,
-          ),
-          if (busy) ...[
-            const SizedBox(height: 16),
-            if (_failed)
-              Text(
-                localText(
-                  context,
-                  'Not downloaded. Check the connection and try again.',
-                  'Gagal mengunduh. Periksa koneksi lalu coba lagi.',
-                ),
-                style: TextStyle(color: colors.error),
-              )
-            else
-              ValueListenableBuilder(
-                valueListenable: PageCleanChannel.downloaded,
-                builder: (context, done, _) {
-                  final model = _modelOf(chosen);
-                  final getting = done >= 1;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      LinearProgressIndicator(
-                        value: done > 0 ? done.clamp(0, 1) : null,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        getting
-                            ? model == CleanModel.lama
-                                  ? localText(
-                                      context,
-                                      'Getting it ready… once only, about '
-                                          '2 min',
-                                      'Menyiapkan model… sekali saja, ±2 '
-                                          'menit',
-                                    )
-                                  : localText(
-                                      context,
-                                      'Getting it ready…',
-                                      'Menyiapkan model…',
-                                    )
-                            // No share yet while the bar runs on its own.
-                            : done <= 0
-                            ? localText(
-                                context,
-                                'Downloading ${model.name} · '
-                                    '${model.sizeMb} MB',
-                                'Mengunduh ${model.name} · '
-                                    '${model.sizeMb} MB',
-                              )
-                            : localText(
-                                context,
-                                'Downloading ${model.name} · '
-                                    '${(done * 100).round()}% of '
-                                    '${model.sizeMb} MB',
-                                'Mengunduh ${model.name} · '
-                                    '${(done * 100).round()}% dari '
-                                    '${model.sizeMb} MB',
-                              ),
-                        style: text.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        localText(
-                          context,
-                          'You can close this; it goes on in the background',
-                          'Boleh ditutup, unduhan lanjut di latar',
-                        ),
-                        style: small,
-                      ),
-                    ],
-                  );
-                },
-              ),
-          ],
-        ],
-      ),
-      actions: [
-        if (!busy) ...[
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(localText(context, 'Cancel', 'Batal')),
-          ),
-          FilledButton(
-            key: const ValueKey('clean-choice-use'),
-            onPressed: _use,
-            child: Text(
-              _selected == CleanChoice.none
-                  ? localText(context, 'Go without', 'Lanjut tanpa model')
-                  : localText(
-                      context,
-                      'Use ${_name(_selected)}',
-                      'Pakai ${_name(_selected)}',
-                    ),
-            ),
-          ),
-        ] else if (_failed) ...[
-          TextButton(
-            onPressed: () => Navigator.pop(context, chosen),
-            child: Text(localText(context, 'Close', 'Tutup')),
-          ),
-          FilledButton(
-            key: const ValueKey('clean-choice-retry'),
-            onPressed: _retry,
-            child: Text(localText(context, 'Try again', 'Coba lagi')),
-          ),
-        ] else ...[
-          ValueListenableBuilder(
-            valueListenable: PageCleanChannel.downloaded,
-            builder: (context, done, _) => done >= 1
-                ? const SizedBox.shrink()
-                : TextButton(
-                    key: const ValueKey('clean-choice-stop'),
-                    style: TextButton.styleFrom(foregroundColor: colors.error),
-                    onPressed: () => unawaited(_model.cancel()),
-                    child: Text(
-                      localText(context, 'Stop download', 'Batalkan unduhan'),
-                    ),
-                  ),
-          ),
-          OutlinedButton(
-            key: const ValueKey('clean-choice-close'),
-            onPressed: () => Navigator.pop(context, chosen),
-            child: Text(localText(context, 'Close', 'Tutup')),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// One row of the model list: a radio, the name with one short line, and
-/// the size on the right.
-class _CleanChoiceRow extends StatelessWidget {
-  const _CleanChoiceRow({
-    super.key,
-    required this.title,
-    required this.line,
-    required this.size,
-    required this.selected,
-    required this.onTap,
-    this.dimmed = false,
-  });
-
-  final String title;
-  final String line;
-  final String size;
-  final bool selected;
-  final VoidCallback? onTap;
-  final bool dimmed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.theme.colorScheme;
-    final text = context.theme.textTheme;
-    return Opacity(
-      opacity: dimmed ? 0.5 : 1,
-      child: Material(
-        color: selected
-            ? colors.primaryContainer.withValues(alpha: 0.45)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 10, 10, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  selected
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                  size: 22,
-                  color: selected ? colors.primary : colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: text.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        line,
-                        style: text.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  size,
-                  style: text.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -630,9 +137,13 @@ class PageCleanModelTile extends ConsumerWidget {
     final kind = model.kind;
     final here =
         state == CleanModelState.ready || state == CleanModelState.downloading;
+    // The reader's sheet shows only a download on its way or one that
+    // failed: no model is a choice, not something missing.
     if (state == CleanModelState.checking ||
         !(on || here) ||
-        (onlyWhenMissing && state == CleanModelState.ready)) {
+        (onlyWhenMissing &&
+            (state == CleanModelState.ready ||
+                state == CleanModelState.missing))) {
       return const SizedBox.shrink();
     }
     final colors = context.theme.colorScheme;
@@ -709,28 +220,26 @@ class PageCleanModelTile extends ConsumerWidget {
         subtitle = Text(
           localText(
             context,
-            'Not downloaded: text over art gets a translation label',
-            'Belum diunduh: teks di atas gambar diberi label terjemahan',
+            'Text over art gets a translation label',
+            'Teks di atas gambar diberi label terjemahan',
           ),
         );
-        trailing = TextButton(
-          key: const ValueKey('clean-model-download'),
-          onPressed: () => unawaited(model.download()),
-          child: Text(localText(context, 'Download $size', 'Unduh $size')),
-        );
+        trailing = const Icon(FluentIcons.chevron_right_24_regular);
     }
+    final name = state == CleanModelState.missing
+        ? localText(context, 'No model', 'Tanpa model')
+        : kind.name;
     return ListTile(
       key: const ValueKey('clean-model'),
       leading: const Icon(FluentIcons.image_edit_24_regular),
       title: Text(
-        localText(
-          context,
-          'Drawing model · ${kind.name}',
-          'Model gambar · ${kind.name}',
-        ),
+        localText(context, 'Drawing model · $name', 'Model gambar · $name'),
       ),
-      // Another model: tap the row.
-      onTap: () => unawaited(chooseCleanModel(context, withNone: false)),
+      // Another model: tap the row (in settings; the reader's sheet would
+      // cover the page).
+      onTap: onlyWhenMissing
+          ? null
+          : () => unawaited(openCleanModelChoice(context)),
       subtitle: subtitle,
       trailing: trailing,
     );
