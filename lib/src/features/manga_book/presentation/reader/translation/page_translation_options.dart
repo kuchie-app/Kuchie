@@ -271,11 +271,11 @@ class _CleanSample extends StatelessWidget {
     final picture = ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: AspectRatio(
-        aspectRatio: 480 / 330,
+        aspectRatio: 384 / 240,
         child: Image.asset(
           'assets/translation/$image.jpg',
           fit: BoxFit.cover,
-          cacheWidth: 480,
+          cacheWidth: 384,
         ),
       ),
     );
