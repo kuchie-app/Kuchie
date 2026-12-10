@@ -9,6 +9,7 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/translation/a
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_options.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_translation/reader_translation_page.dart';
@@ -388,6 +389,51 @@ void main() {
     expect(container.read(pageTranslationActiveProvider), isTrue);
   });
 
+  testWidgets('the reader shows the model row only until it is ready', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({'ai_translate_api_key': 'abc'});
+    SharedPreferences.setMockInitialValues({
+      DBKeys.pageTranslation.name: true,
+      DBKeys.pageTranslationClean.name: true,
+      DBKeys.pageTranslationEngine.name: 'ai',
+      DBKeys.aiTranslateModel.name: 'gemini-2.5-flash',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    Future<void> show(PageCleanModel Function() model) async {
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          pageTranslationCapabilitiesProvider.overrideWith(
+            (ref) async => const PageTranslationCapabilities(
+              ocr: 'text',
+              translate: false,
+            ),
+          ),
+          pageTranslationTargetProvider.overrideWithValue('en'),
+          pageCleanModelProvider.overrideWith(model),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(body: PageCleanModelTile(onlyWhenMissing: true)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(_MissingModel.new);
+    expect(find.text('Download 14 MB'), findsOneWidget);
+    await show(_ReadyModel.new);
+    expect(find.byKey(const ValueKey('clean-model')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('translation is no longer marked beta', (tester) async {
     await pump(
       tester,
@@ -473,4 +519,9 @@ class _HeldKey extends GoogleCloudApiKey {
 class _ReadyModel extends PageCleanModel {
   @override
   CleanModelState build() => CleanModelState.ready;
+}
+
+class _MissingModel extends PageCleanModel {
+  @override
+  CleanModelState build() => CleanModelState.missing;
 }

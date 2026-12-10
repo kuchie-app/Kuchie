@@ -267,9 +267,12 @@ class _CleanChoice extends StatelessWidget {
 
 /// The drawing model clean translation uses for text over art: whether it
 /// is here, its download as it happens (with a way to stop it), and a way
-/// to delete it. Hidden while clean translation is off and nothing is here.
+/// to delete it. Hidden while clean translation is off and nothing is here;
+/// with [onlyWhenMissing] (the reader's sheet) also once it is ready.
 class PageCleanModelTile extends ConsumerWidget {
-  const PageCleanModelTile({super.key});
+  const PageCleanModelTile({super.key, this.onlyWhenMissing = false});
+
+  final bool onlyWhenMissing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -282,7 +285,9 @@ class PageCleanModelTile extends ConsumerWidget {
     final model = ref.read(pageCleanModelProvider.notifier);
     final here =
         state == CleanModelState.ready || state == CleanModelState.downloading;
-    if (state == CleanModelState.checking || !(on || here)) {
+    if (state == CleanModelState.checking ||
+        !(on || here) ||
+        (onlyWhenMissing && state == CleanModelState.ready)) {
       return const SizedBox.shrink();
     }
     final colors = context.theme.colorScheme;
@@ -734,6 +739,9 @@ class _PageTranslationSheet extends ConsumerWidget {
             ),
           const PageTranslationSwitchTile(showSubtitle: false),
           const PageTranslationLanguageTiles(),
+          // While reading: the drawing model's download, or that it is
+          // missing, so text over art left with a label is explained.
+          if (active) const PageCleanModelTile(onlyWhenMissing: true),
           if (active)
             CompactSwitchListTile(
               key: const ValueKey('translation-show-original'),
