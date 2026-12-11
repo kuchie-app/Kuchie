@@ -197,11 +197,14 @@ const _mihonStatus = {
 
 /// Builds the Mihon backup. Chapter URLs come from the lists kept here
 /// first; only series still missing some are asked of their source, one at
-/// a time, with [onProgress] counting them.
+/// a time, with [onProgress] counting them. Categories keep
+/// [categoryOrder], the order the reader dragged them into; the rest follow
+/// by name, as the Library shows them.
 Future<LocalMihonExport> exportLocalMihon(
   LocalCatalog catalog,
   LocalMihonSources sources, {
   void Function(int done, int total)? onProgress,
+  List<String> categoryOrder = const [],
   DateTime? now,
 }) async {
   final snapshot = await catalog.mihonSnapshot();
@@ -210,9 +213,14 @@ Future<LocalMihonExport> exportLocalMihon(
     for (final MapEntry(key: id, value: source) in installed.entries)
       source.localId: (id: id, name: source.name),
   };
-  final orders = {
-    for (final (index, name) in snapshot.categories.indexed) name: index + 1,
-  };
+  final known = snapshot.categories.toSet();
+  final ordered = [
+    for (final name in categoryOrder)
+      if (known.contains(name)) name,
+    for (final name in snapshot.categories)
+      if (!categoryOrder.contains(name)) name,
+  ];
+  final orders = {for (final (index, name) in ordered.indexed) name: index + 1};
   final exported = <(LocalMihonSeries, ({int sourceId, String url}))>[];
   var skipped = 0;
   for (final series in snapshot.series) {
@@ -234,8 +242,8 @@ Future<LocalMihonExport> exportLocalMihon(
     );
   }
 
-  // What a Mihon import named for a series whose extension wasn't here
-  // fills in what no list has.
+  // What a Mihon import named fills in what no list has, so a backup
+  // needn't ask the source again, or can't: its extension isn't here.
   List<LocalMihonChapterRef>? withKept(
     List<LocalMihonChapterRef>? listed,
     LocalMihonSeries series,
@@ -377,6 +385,7 @@ class LocalMihonImportResult {
     required this.missingSources,
     required this.waiting,
     required this.trackers,
+    this.categories = const [],
   });
 
   /// Manga of the backup's library.
@@ -396,6 +405,9 @@ class LocalMihonImportResult {
 
   /// Trackers in the backup; Kuchie keeps none.
   final int trackers;
+
+  /// The backup's categories, in its order.
+  final List<String> categories;
 }
 
 /// Reads [bytes] as a Mihon backup, off the UI thread.
@@ -507,23 +519,19 @@ Future<LocalMihonImportResult> importLocalMihon(
         categories: [for (final order in manga.categories) ?categories[order]],
         notes: manga.notes,
         chapters: chapters,
-        links: here != null
-            ? const {}
-            : {
-                for (final chapter in manga.chapters)
-                  if (chapter.url.isNotEmpty &&
-                      marked.contains(kuchieLocatorId(chapter.url)))
-                    kuchieLocatorId(chapter.url): (
-                      url: chapter.url,
-                      name: chapter.name.trim().isEmpty
-                          ? chapter.url
-                          : chapter.name,
-                      scanlator: chapter.scanlator,
-                      number: chapter.chapterNumber < 0
-                          ? null
-                          : chapter.chapterNumber,
-                    ),
-              },
+        links: {
+          for (final chapter in manga.chapters)
+            if (chapter.url.isNotEmpty &&
+                marked.contains(kuchieLocatorId(chapter.url)))
+              kuchieLocatorId(chapter.url): (
+                url: chapter.url,
+                name: chapter.name.trim().isEmpty ? chapter.url : chapter.name,
+                scanlator: chapter.scanlator,
+                number: chapter.chapterNumber < 0
+                    ? null
+                    : chapter.chapterNumber,
+              ),
+        },
       ),
     );
   }
@@ -535,6 +543,9 @@ Future<LocalMihonImportResult> importLocalMihon(
     missingSources: missing.toList()..sort(),
     waiting: waiting,
     trackers: trackers,
+    categories: [
+      for (final order in categories.keys.toList()..sort()) categories[order]!,
+    ],
   );
 }
 

@@ -1120,10 +1120,13 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
     BuildContext context,
     MihonBackupProgress progress,
   ) async {
+    final preferences = LocalPreferences.instance;
+    await preferences.load();
     final export = await exportLocalMihon(
       _catalog,
       _mihonSources,
       onProgress: progress,
+      categoryOrder: preferences.categoryOrder.value,
     );
     if (!context.mounted) return null;
     if (export.manga == 0) {
@@ -1220,10 +1223,16 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
       ),
     );
     if (!confirmed || !context.mounted) return null;
+    final before = await _catalog.categories();
     final result = await importLocalMihon(_catalog, _mihonSources, backup);
+    await _placeImportedCategories(before, result.categories);
     widget.onRestored();
     if (!context.mounted) return null;
-    final sources = result.missingSources.join(', ');
+    final missing = result.missingSources;
+    final sources = [
+      ...missing.take(3),
+      if (missing.length > 3) '+${missing.length - 3}',
+    ].join(', ');
     return [
       if (result.added == 0 && result.waiting == 0)
         localText(context, 'Everything was already here', 'Semua sudah ada')
@@ -1242,6 +1251,36 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
       if (result.trackers > 0)
         localText(context, 'trackers not imported', 'tracker tidak diimpor'),
     ].join(' · ');
+  }
+
+  /// Categories a Mihon import made follow the ones already here, in the
+  /// backup's order, as Mihon places them.
+  Future<void> _placeImportedCategories(
+    List<String> before,
+    List<String> backupOrder,
+  ) async {
+    final known = before.toSet();
+    final added = [
+      for (final name in await _catalog.categories())
+        if (!known.contains(name)) name,
+    ];
+    if (added.isEmpty) return;
+    final ranks = {
+      for (final (index, name) in backupOrder.indexed)
+        name.toLowerCase(): index,
+    };
+    int rank(String name) => ranks[name.toLowerCase()] ?? backupOrder.length;
+    added.sort((a, b) => rank(a).compareTo(rank(b)));
+    final preferences = LocalPreferences.instance;
+    await preferences.load();
+    final saved = preferences.categoryOrder.value;
+    await preferences.setCategoryOrder([
+      for (final name in saved)
+        if (known.contains(name)) name,
+      for (final name in before)
+        if (!saved.contains(name)) name,
+      ...added,
+    ]);
   }
 
   Future<void> _backupActions(LocalBackupFile backup) async {

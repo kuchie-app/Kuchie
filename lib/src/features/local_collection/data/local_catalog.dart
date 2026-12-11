@@ -209,8 +209,7 @@ typedef LocalMihonChapter = ({
   int? lastReadAt,
 });
 
-/// A chapter as a Mihon backup named it, kept while its extension isn't
-/// here to list it.
+/// A chapter as a Mihon backup named it, kept for the next backup.
 typedef LocalMihonLink = ({
   String url,
   String name,
@@ -272,8 +271,8 @@ class LocalMihonImport {
 
   final List<LocalMihonImportChapter> chapters;
 
-  /// Chapters to keep by their Mihon URL, by chapter id: for a series whose
-  /// extension isn't here, so a later backup still names them.
+  /// Chapters to keep by their Mihon URL, by chapter id, so a later backup
+  /// names them without asking the source, even one that isn't here.
   final Map<String, LocalMihonLink> links;
 }
 
@@ -2974,8 +2973,8 @@ class _CatalogDatabase extends GeneratedDatabase {
       ''');
   }
 
-  // A Mihon import's chapter URLs for series whose extension isn't here:
-  // Kuchie's own ids are hashes, and only an extension lists the URLs.
+  // A Mihon import's chapter URLs: Kuchie's own ids are hashes, and only an
+  // extension lists the URLs, slowly or not at all when it isn't here.
   Future<void> _createMihonLinks() => customStatement('''
     CREATE TABLE IF NOT EXISTS mihon_links (
       series_id TEXT NOT NULL,

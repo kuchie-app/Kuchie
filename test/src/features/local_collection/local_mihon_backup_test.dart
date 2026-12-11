@@ -291,6 +291,65 @@ void main() {
     expect(marks[kuchieLocatorId('/c/2')]?.bookmarked, isTrue);
   });
 
+  test('a backup right after an import asks no source', () async {
+    final sources = _FakeSources();
+    await importLocalMihon(
+      catalog,
+      sources,
+      const MihonBackup(
+        manga: [
+          MihonManga(
+            source: _mihonId,
+            url: '/m/a',
+            title: 'Alpha',
+            chapters: [MihonChapter(url: '/c/9', name: 'Nine', read: true)],
+          ),
+        ],
+      ),
+    );
+    final export = await exportLocalMihon(catalog, sources);
+    expect(sources.fetched, isEmpty);
+    expect(export.chaptersWithoutLink, 0);
+    final manga = decodeMihonBackupFile(export.bytes).manga.single;
+    expect(manga.chapters.map((c) => (c.url, c.read)), [('/c/9', true)]);
+  });
+
+  test('categories keep their order both ways', () async {
+    final result = await importLocalMihon(
+      catalog,
+      _FakeSources(),
+      const MihonBackup(
+        manga: [
+          MihonManga(
+            source: _mihonId,
+            url: '/m/a',
+            title: 'Alpha',
+            categories: [1, 2],
+          ),
+        ],
+        categories: [
+          MihonCategory(name: 'Zeta', order: 1),
+          MihonCategory(name: 'Alpha', order: 2),
+        ],
+      ),
+    );
+    expect(result.categories, ['Zeta', 'Alpha']);
+
+    Future<List<(String, int)>> exported(List<String> order) async {
+      final export = await exportLocalMihon(
+        catalog,
+        _FakeSources(),
+        categoryOrder: order,
+      );
+      final backup = decodeMihonBackupFile(export.bytes);
+      return [for (final c in backup.categories) (c.name, c.order)];
+    }
+
+    // By name until the reader drags them; a name no longer here is skipped.
+    expect(await exported(const []), [('Alpha', 1), ('Zeta', 2)]);
+    expect(await exported(const ['Gone', 'Zeta']), [('Zeta', 1), ('Alpha', 2)]);
+  });
+
   test('a source this iPhone lacks waits as a placeholder; History-only '
       'manga skip the Library; trackers are counted', () async {
     catalog.journalEnabled = true;
