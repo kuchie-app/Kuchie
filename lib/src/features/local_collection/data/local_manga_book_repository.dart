@@ -216,7 +216,17 @@ class LocalMangaBookRepository extends MangaBookRepository {
     // Per-series preferences, after rating and tags.
     final meta = json['meta'] as List<dynamic>;
     for (final MapEntry(:key, :value) in _meta(series.id).entries) {
+      if (key == webUiKey('notes')) continue;
       meta.add({'__typename': 'MangaMetaType', 'key': key, 'value': value});
+    }
+    // Notes only for the series page: the library list stays light.
+    final notes = (await services.catalog.seriesMeta(series.id)).notes;
+    if (notes.isNotEmpty) {
+      meta.add({
+        '__typename': 'MangaMetaType',
+        'key': webUiKey('notes'),
+        'value': notes,
+      });
     }
     return MangaDto.fromJson(json);
   }
