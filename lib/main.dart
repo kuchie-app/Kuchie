@@ -36,6 +36,7 @@ import 'src/features/auth/data/custom_headers_store.dart';
 import 'src/features/auth/data/secure_credentials_provider.dart';
 import 'src/features/local_collection/data/local_collection_platform.dart';
 import 'src/features/local_collection/data/local_reading_stats.dart';
+import 'src/features/manga_book/domain/manga/device_covers.dart';
 import 'src/features/notifications/data/background/notification_background_entry.dart';
 import 'src/features/offline/data/account_storage_recovery_state.dart';
 import 'src/features/offline/data/background/background_download_controller_shim.dart';
@@ -157,7 +158,10 @@ Future<void> _startApp() async {
   );
   // Restore the desktop window before the first frame.
   await initDesktopWindow(sharedPreferences);
-  final legacyBoxBytes = await deleteLegacyGraphqlCacheBox();
+  final (legacyBoxBytes, _) = await (
+    deleteLegacyGraphqlCacheBox(),
+    DeviceCovers.initForApp(),
+  ).wait;
   if (legacyBoxBytes != null) {
     _logBoot('deleted legacy graphql cache box: $legacyBoxBytes bytes');
   }

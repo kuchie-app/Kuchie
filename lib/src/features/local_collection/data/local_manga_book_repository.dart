@@ -14,6 +14,7 @@ import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/chapter_page/chapter_page_model.dart';
+import '../../manga_book/domain/manga/manga_edits.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
 import '../../sync/controller/server_chapter_pages.dart';
 import '../../sync/controller/server_mode.dart';
@@ -724,10 +725,18 @@ class LocalMangaBookRepository extends MangaBookRepository {
       await catalog.setNotes(series.id, text);
     } else if (key == MangaMetaKeys.customCover.key) {
       final uri = Uri.tryParse(text);
-      await catalog.setCover(
-        series.id,
-        uri != null && uri.scheme == 'file' ? File(uri.toFilePath()) : null,
-      );
+      if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
+        // A cover picked online is kept like a photo, so it shows offline.
+        await _setCoverFromWeb(catalog, series.id, uri);
+      } else {
+        await catalog.setCover(
+          series.id,
+          uri != null && uri.scheme == 'file' ? File(uri.toFilePath()) : null,
+        );
+      }
+    } else if (MangaEditKey.keys.contains(key)) {
+      final stored = await catalog.seriesMeta(series.id);
+      await catalog.setEdits(series.id, {...stored.edits, key: text});
     } else {
       await _writeMeta(series.id, {..._meta(series.id), key: text});
     }
@@ -741,11 +750,102 @@ class LocalMangaBookRepository extends MangaBookRepository {
   }) async {
     final series = await _series(mangaId);
     if (series == null) return;
-    if (key == MangaMetaKeys.customCover.key) {
-      await (await _services).catalog.setCover(series.id, null);
+    final catalog = (await _services).catalog;
+    if (key == MangaMetaKeys.customCover.key || key == photoCoverMetaKey) {
+      await catalog.setCover(series.id, null);
+    } else if (MangaEditKey.keys.contains(key)) {
+      final stored = await catalog.seriesMeta(series.id);
+      await catalog.setEdits(series.id, {...stored.edits}..remove(key));
     } else {
       await _writeMeta(series.id, {..._meta(series.id)}..remove(key));
     }
+    _changed();
+  }
+
+  Future<void> _setCoverFromWeb(
+    LocalCatalog catalog,
+    String seriesId,
+    Uri uri,
+  ) async {
+    final response = await _http.get(uri).timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+      throw HttpException('Cover download failed (${response.statusCode})');
+    }
+    final directory = await Directory.systemTemp.createTemp('kuchie-cover-');
+    try {
+      final extension = switch (uri.pathSegments.lastOrNull?.split('.')) {
+        [_, ..., final ext] when ext.length <= 4 => '.$ext',
+        _ => '.jpg',
+      };
+      final file = File('${directory.path}/cover$extension');
+      await file.writeAsBytes(response.bodyBytes, flush: true);
+      await catalog.setCover(seriesId, file);
+    } finally {
+      await directory.delete(recursive: true);
+    }
+  }
+
+  /// One catalog write for the edits, so sync records them once.
+  @override
+  Future<void> saveMangaMeta({
+    required int mangaId,
+    required Map<String, String?> values,
+  }) async {
+    final series = await _series(mangaId);
+    if (series == null) return;
+    final catalog = (await _services).catalog;
+    final rest = <String, String?>{};
+    Map<String, String>? edits;
+    for (final MapEntry(:key, :value) in values.entries) {
+      if (!MangaEditKey.keys.contains(key)) {
+        rest[key] = value;
+        continue;
+      }
+      edits ??= {...(await catalog.seriesMeta(series.id)).edits};
+      if (value == null) {
+        edits.remove(key);
+      } else {
+        edits[key] = value;
+      }
+    }
+    if (edits != null) await catalog.setEdits(series.id, edits);
+    for (final MapEntry(:key, :value) in rest.entries) {
+      if (value == null) {
+        await deleteMangaMeta(mangaId: mangaId, key: key);
+      } else {
+        await patchMangaMeta(mangaId: mangaId, key: key, value: value);
+      }
+    }
+    if (edits != null) _changed();
+  }
+
+  @override
+  Future<void> deleteMangaMetaKeys({
+    required int mangaId,
+    required List<String> keys,
+  }) => saveMangaMeta(
+    mangaId: mangaId,
+    values: {for (final key in keys) key: null},
+  );
+
+  @override
+  Future<void> clearCustomCover({required int mangaId, String? photo}) =>
+      deleteMangaMeta(mangaId: mangaId, key: MangaMetaKeys.customCover.key);
+
+  /// Local covers are one per series; a link replaced it already.
+  @override
+  Future<void> clearPhotoCover({required int mangaId, String? photo}) async {}
+
+  /// Kept with the catalog, like every Local cover.
+  @override
+  Future<void> setCoverFromFile({
+    required int mangaId,
+    required File image,
+    String? previousPhoto,
+  }) async {
+    final series = await _series(mangaId);
+    if (series == null) return;
+    await (await _services).catalog.setCover(series.id, image);
     _changed();
   }
 

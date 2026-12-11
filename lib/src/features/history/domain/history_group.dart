@@ -88,7 +88,7 @@ abstract class HistoryGroup with _$HistoryGroup {
       if (query.trim().isEmpty) return true;
       final searchQuery = query.toLowerCase();
 
-      return item.manga.title.toLowerCase().contains(searchQuery) ||
+      return item.manga.displayTitle.toLowerCase().contains(searchQuery) ||
           item.name.toLowerCase().contains(searchQuery) ||
           (item.manga.author?.toLowerCase().contains(searchQuery) ?? false) ||
           (item.scanlator?.toLowerCase().contains(searchQuery) ?? false);

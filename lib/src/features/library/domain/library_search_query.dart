@@ -19,6 +19,7 @@ import 'package:diacritic/diacritic.dart';
 class LibraryFilterFields {
   const LibraryFilterFields({
     required this.title,
+    this.altTitles = const [],
     this.author,
     this.artist,
     this.genres = const [],
@@ -34,6 +35,9 @@ class LibraryFilterFields {
   });
 
   final String title;
+
+  /// The reader's alternative titles; match like the title.
+  final List<String> altTitles;
   final String? author;
   final String? artist;
   final List<String> genres;
@@ -246,6 +250,7 @@ class SearchTerm {
       if (fuzzy) {
         return [
           f.title,
+          ...f.altTitles,
           if (f.author != null) f.author!,
           if (f.artist != null) f.artist!,
           if (f.sourceName != null) f.sourceName!,
@@ -256,6 +261,7 @@ class SearchTerm {
         ].any((value) => fuzzyLibraryWordMatches(t, value));
       }
       return f.title.toLowerCase().contains(t) ||
+          f.altTitles.any((a) => a.toLowerCase().contains(t)) ||
           (f.author?.toLowerCase().contains(t) ?? false) ||
           f.genres.any((g) => g.toLowerCase().contains(t)) ||
           f.userTags.any((tag) => tag.toLowerCase().contains(t));
@@ -275,7 +281,9 @@ class SearchTerm {
       case _Field.artist:
         return f.artist?.toLowerCase().contains(v.toLowerCase()) ?? false;
       case _Field.title:
-        return f.title.toLowerCase().contains(v.toLowerCase());
+        final lv = v.toLowerCase();
+        return f.title.toLowerCase().contains(lv) ||
+            f.altTitles.any((a) => a.toLowerCase().contains(lv));
       case _Field.unread:
         final want = _parseBool(v);
         return want == null ? null : (f.unreadCount > 0) == want;

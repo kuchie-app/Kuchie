@@ -11,6 +11,11 @@ import '../data/graphql/__generated__/query.graphql.dart';
 typedef HistoryItemDto = Fragment$HistoryChapterDto;
 
 extension HistoryMangaCover on Fragment$HistoryChapterDto$manga {
+  String get displayTitle => resolveDisplayTitle(
+    title: title,
+    meta: meta.map((m) => (key: m.key, value: m.value)),
+  );
+
   String get displayCoverUrl => resolveDisplayCover(
     thumbnailUrl: thumbnailUrl,
     meta: meta.map((m) => (key: m.key, value: m.value)),

@@ -111,7 +111,7 @@ class UpdatesGridCard extends HookConsumerWidget {
               coverVersionOverride: manga.coverVersion,
               fallbackImageUrlOverride: manga.thumbnailUrl,
               fallbackCoverVersionOverride: manga.thumbnailUrlLastFetched,
-              titleOverride: manga.title,
+              titleOverride: manga.displayTitle,
               badgeCountOverride: unread > 0 ? unread : null,
               subtitle: head.name,
               subtitleSuffix: tail.isNotEmpty
@@ -122,7 +122,7 @@ class UpdatesGridCard extends HookConsumerWidget {
                               onTap: () => showGroupChapters(
                                 anchorContext: anchorContext,
                                 readerContext: context,
-                                seriesTitle: manga.title,
+                                seriesTitle: manga.displayTitle,
                                 chapters: chapters,
                                 openChapter: openChapter,
                               ),

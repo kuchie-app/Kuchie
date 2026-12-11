@@ -5,9 +5,9 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import 'manga_rating_bar.dart';
 
-/// Your own layer on a series, for every collection: rating, then the notes,
-/// categories and your tags as chips, and the notes text when there is one.
-/// Sits under the series tags on the details screen.
+/// Your own layer on a series, for every collection: rating, then the notes
+/// and categories as chips, and the notes text when there is one. Your tags
+/// sit with the series tags above it and change on the edit page.
 class SeriesPersonalSection extends StatelessWidget {
   const SeriesPersonalSection({
     super.key,
@@ -15,10 +15,6 @@ class SeriesPersonalSection extends StatelessWidget {
     required this.onRate,
     required this.notes,
     required this.onEditNotes,
-    required this.tags,
-    required this.onAddTag,
-    required this.onRemoveTag,
-    this.onTagTap,
     this.categories,
     this.onEditCategories,
   });
@@ -27,12 +23,6 @@ class SeriesPersonalSection extends StatelessWidget {
   final Future<void> Function(int rating) onRate;
   final String notes;
   final VoidCallback onEditNotes;
-  final List<String> tags;
-  final VoidCallback onAddTag;
-  final ValueChanged<String> onRemoveTag;
-
-  /// E.g. a menu to search the tag; gets the chip's own context.
-  final void Function(BuildContext chipContext, String tag)? onTagTap;
 
   /// Shown as a chip while the series is in the library.
   final List<String>? categories;
@@ -76,33 +66,6 @@ class SeriesPersonalSection extends StatelessWidget {
                   ),
                   onPressed: onEditCategories,
                 ),
-              for (final tag in tags)
-                Builder(
-                  builder: (chipContext) => InputChip(
-                    avatar: Icon(
-                      FluentIcons.tag_24_regular,
-                      size: 16,
-                      color: colors.onSecondaryContainer,
-                    ),
-                    label: Text(tag),
-                    backgroundColor: colors.secondaryContainer,
-                    onPressed: onTagTap == null
-                        ? null
-                        : () => onTagTap!(chipContext, tag),
-                    deleteIcon: const Icon(
-                      FluentIcons.dismiss_24_regular,
-                      size: 16,
-                    ),
-                    onDeleted: () => onRemoveTag(tag),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ActionChip(
-                avatar: const Icon(FluentIcons.add_24_regular, size: 18),
-                label: Text(context.l10n.addTag),
-                onPressed: onAddTag,
-              ),
             ],
           ),
         ),

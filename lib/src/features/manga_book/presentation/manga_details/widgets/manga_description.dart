@@ -38,6 +38,7 @@ import '../../../domain/manga/manga_model.dart';
 import '../../manga_thumbnail_viewer/cover_viewer.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/next_update_controller.dart';
+import '../manga_edit_screen.dart';
 import '../manga_notes_screen.dart';
 import '../server_web_url.dart';
 import '../source_site_url.dart';
@@ -46,7 +47,6 @@ import 'chapter_download_presets_button.dart';
 import 'edit_manga_category_dialog.dart';
 import 'manga_action_button.dart';
 import 'manga_cover_hero.dart';
-import 'manga_user_tags_row.dart';
 import 'series_header.dart';
 import 'series_info_column.dart';
 import 'series_personal_section.dart';
@@ -331,12 +331,16 @@ class MangaDescription extends HookConsumerWidget {
             ),
           ),
         SeriesTagsSection(
+          // The source's genres and the reader's tags, as one list.
           tags: manga.genre.where((e) => e.isNotBlank).toList(),
-          leading: twoColumn ? AddUserTagChip(mangaId: manga.id) : null,
           expanded: expanded,
           onExpand: toggleExpanded,
-          onTagTap: (chipContext, tag) =>
-              showTagActionsMenu(chipContext, ref, tag: tag),
+          onTagTap: (chipContext, tag) => showTagActionsMenu(
+            chipContext,
+            ref,
+            tag: tag,
+            onEdit: inLibrary ? () => openMangaEdit(context, manga.id) : null,
+          ),
         ),
       ],
     );
@@ -641,9 +645,7 @@ class MangaDescription extends HookConsumerWidget {
               ),
             ],
           ),
-        if (twoColumn)
-          MangaUserTagsRow(mangaId: manga.id)
-        else
+        if (!twoColumn)
           _ServerPersonalSection(manga: manga, notes: notes ?? ''),
       ],
     );
@@ -660,7 +662,6 @@ class _ServerPersonalSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rating = mangaRatingProvider(mangaId: manga.id);
-    final tags = mangaUserTagsProvider(mangaId: manga.id);
     return SeriesPersonalSection(
       rating: ref.watch(rating),
       onRate: (next) => ref.read(rating.notifier).update(next),
@@ -677,11 +678,6 @@ class _ServerPersonalSection extends ConsumerWidget {
           ),
         ),
       ),
-      tags: ref.watch(tags),
-      onAddTag: () => showAddUserTagDialog(context, ref, manga.id),
-      onRemoveTag: (tag) => ref.read(tags.notifier).remove(tag),
-      onTagTap: (chipContext, tag) =>
-          showTagActionsMenu(chipContext, ref, tag: tag),
     );
   }
 }

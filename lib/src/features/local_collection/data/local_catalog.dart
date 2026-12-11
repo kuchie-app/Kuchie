@@ -148,6 +148,9 @@ class LocalSeries {
 typedef LocalLibraryDetails = ({
   int rating,
   List<String> tags,
+
+  /// The reader's edits to title, author and the like, by meta key.
+  Map<String, String> edits,
   int bookmarks,
   Set<String> readChapters,
 });
@@ -180,6 +183,7 @@ class LocalSeriesMeta {
     this.notes = '',
     this.tags = const [],
     this.cover,
+    this.edits = const {},
   });
 
   /// 0 means unrated; otherwise 1–5 stars.
@@ -189,6 +193,10 @@ class LocalSeriesMeta {
 
   /// A cover the user picked, stored with the catalog.
   final File? cover;
+
+  /// The reader's edits to title, author and the like, by meta key; they
+  /// sync with the server like rating and tags.
+  final Map<String, String> edits;
 }
 
 /// A chapter read straight from a source, kept for History without its pages.
@@ -1133,6 +1141,7 @@ class LocalCatalog {
           notes: row.read<String>('notes'),
           tags: _decodeTags(row.read<String>('tags')),
           cover: cover == null ? null : File(p.join(_covers.path, cover)),
+          edits: _decodeEdits(row.read<String>('edits')),
         );
       });
 
@@ -1158,6 +1167,10 @@ class LocalCatalog {
     return _updateMeta(seriesId, 'tags', jsonEncode(cleaned));
   }
 
+  /// Replaces the reader's edits of [seriesId]; blank keys are dropped.
+  Future<void> setEdits(String seriesId, Map<String, String> edits) =>
+      _updateMeta(seriesId, 'edits', jsonEncode(_cleanEdits(edits)));
+
   // [column] is always a literal from this file, never user input.
   Future<void> _updateMeta(String seriesId, String column, Object value) =>
       _metadata.run(() async {
@@ -1182,13 +1195,18 @@ class LocalCatalog {
     final db = await _database;
     final ratings = <String, int>{};
     final tags = <String, List<String>>{};
+    final edits = <String, Map<String, String>>{};
     for (final row
         in await db
-            .customSelect('SELECT series_id, rating, tags FROM series_meta')
+            .customSelect(
+              'SELECT series_id, rating, tags, edits FROM series_meta',
+            )
             .get()) {
       final id = row.read<String>('series_id');
       ratings[id] = row.read<int>('rating');
       tags[id] = _decodeTags(row.read<String>('tags'));
+      final seriesEdits = _decodeEdits(row.read<String>('edits'));
+      if (seriesEdits.isNotEmpty) edits[id] = seriesEdits;
     }
     final bookmarks = <String, int>{};
     for (final row
@@ -1216,6 +1234,7 @@ class LocalCatalog {
         id: (
           rating: ratings[id] ?? 0,
           tags: tags[id] ?? const <String>[],
+          edits: edits[id] ?? const <String, String>{},
           bookmarks: bookmarks[id] ?? 0,
           readChapters: read[id] ?? const <String>{},
         ),
@@ -1672,11 +1691,11 @@ class LocalCatalog {
         final notes = meta.notes ?? '';
         await db.customStatement(
           '''
-          INSERT INTO series_meta (series_id, rating, notes, tags)
-          VALUES (?, ?, ?, ?)
+          INSERT INTO series_meta (series_id, rating, notes, tags, edits)
+          VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(series_id) DO UPDATE SET
             rating = excluded.rating, notes = excluded.notes,
-            tags = excluded.tags
+            tags = excluded.tags, edits = excluded.edits
           ''',
           [
             id,
@@ -1685,6 +1704,7 @@ class LocalCatalog {
                 ? notes.substring(0, _maxNotesLength)
                 : notes,
             jsonEncode(tags),
+            jsonEncode(_cleanEdits(meta.edits)),
           ],
         );
       }
@@ -1802,9 +1822,14 @@ class LocalCatalog {
       final favorites = await db.customSelect('''
         SELECT id, title, source FROM series WHERE in_library = 1 AND source IS NOT NULL
         ''').get();
+      // Rating, notes, tags and edits; picked covers are files and stay out.
+      final seriesMeta = await db.customSelect('''
+        SELECT series_id, rating, notes, tags, edits FROM series_meta
+        WHERE rating > 0 OR notes != '' OR tags != '[]' OR edits != '{}'
+        ''').get();
       return {
         'format': 'kuchie.local.metadata',
-        'version': 2,
+        'version': 3,
         'categories': categories
             .map((row) => row.read<String>('name'))
             .toList(),
@@ -1818,6 +1843,16 @@ class LocalCatalog {
               'source': _decodeSeriesSource(
                 row.read<String>('source'),
               )!.toJson(includeCover: false),
+            },
+        ],
+        'seriesMeta': [
+          for (final row in seriesMeta)
+            {
+              'series_id': row.read<String>('series_id'),
+              'rating': row.read<int>('rating'),
+              'notes': row.read<String>('notes'),
+              'tags': _decodeTags(row.read<String>('tags')),
+              'edits': _decodeEdits(row.read<String>('edits')),
             },
         ],
       };
@@ -1943,6 +1978,32 @@ class LocalCatalog {
             );
           }
         }
+        // Fills only what is empty here: a restore never overwrites a rating,
+        // note, tag list or edit made since the backup.
+        for (final meta in backup.seriesMeta) {
+          batch.customStatement(
+            '''
+            INSERT INTO series_meta (series_id, rating, notes, tags, edits)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(series_id) DO UPDATE SET
+              rating = CASE WHEN series_meta.rating = 0
+                THEN excluded.rating ELSE series_meta.rating END,
+              notes = CASE WHEN series_meta.notes = ''
+                THEN excluded.notes ELSE series_meta.notes END,
+              tags = CASE WHEN series_meta.tags = '[]'
+                THEN excluded.tags ELSE series_meta.tags END,
+              edits = CASE WHEN series_meta.edits = '{}'
+                THEN excluded.edits ELSE series_meta.edits END
+            ''',
+            [
+              meta.seriesId,
+              meta.rating,
+              meta.notes,
+              jsonEncode(meta.tags),
+              jsonEncode(_cleanEdits(meta.edits)),
+            ],
+          );
+        }
         if (!journals) return;
         void journal(SyncRecordKind kind, Iterable<String> keys) {
           for (final key in keys) {
@@ -1963,6 +2024,9 @@ class LocalCatalog {
         });
         journal(SyncRecordKind.chapterState, restoredChapters);
         journal(SyncRecordKind.membership, members);
+        journal(SyncRecordKind.seriesMeta, {
+          for (final meta in backup.seriesMeta) meta.seriesId,
+        });
       });
       return (restored: restored, skipped: backup.chapters.length - restored);
     });
@@ -2163,18 +2227,28 @@ typedef _FavoriteMetadata = ({
   LocalSeriesSource source,
 });
 
+typedef _SeriesMetaBackup = ({
+  String seriesId,
+  int rating,
+  String notes,
+  List<String> tags,
+  Map<String, String> edits,
+});
+
 class _MetadataBackup {
   _MetadataBackup(
     this.categories,
     this.memberships,
     this.chapters,
     this.favorites,
+    this.seriesMeta,
   );
 
   final Set<String> categories;
   final List<(String, String)> memberships;
   final List<_ChapterMetadata> chapters;
   final List<_FavoriteMetadata> favorites;
+  final List<_SeriesMetaBackup> seriesMeta;
 
   factory _MetadataBackup.parse(List<int> bytes) {
     const invalid = FormatException('Invalid Kuchie Local metadata backup.');
@@ -2186,7 +2260,7 @@ class _MetadataBackup {
       'categories': List<dynamic> savedCategories,
       'memberships': List<dynamic> savedMemberships,
       'chapters': List<dynamic> savedChapters,
-    } when version == 1 || version == 2) {
+    } when version >= 1 && version <= 3) {
       final categories = <String>{};
       for (final name in savedCategories) {
         if (name is! String || name.trim().isEmpty || name.trim() != name) {
@@ -2236,7 +2310,7 @@ class _MetadataBackup {
         }
       }
       final favorites = <_FavoriteMetadata>[];
-      if (version == 2) {
+      if (version >= 2) {
         final saved = decoded['favorites'];
         if (saved is! List<dynamic>) throw invalid;
         final seenFavorites = <String>{};
@@ -2260,7 +2334,51 @@ class _MetadataBackup {
           }
         }
       }
-      return _MetadataBackup(categories, memberships, chapters, favorites);
+      final seriesMeta = <_SeriesMetaBackup>[];
+      if (version >= 3) {
+        final saved = decoded['seriesMeta'];
+        if (saved is! List<dynamic>) throw invalid;
+        final seenMeta = <String>{};
+        for (final row in saved) {
+          if (row
+              case {
+                'series_id': final String id,
+                'rating': final int rating,
+                'notes': final String notes,
+                'tags': final List<dynamic> tags,
+                'edits': final Map<String, dynamic> edits,
+              }
+              when id.isNotEmpty &&
+                  id.length <= 2048 &&
+                  rating >= 0 &&
+                  rating <= 5 &&
+                  notes.length <= _maxNotesLength &&
+                  seenMeta.add(id)) {
+            seriesMeta.add((
+              seriesId: id,
+              rating: rating,
+              notes: notes,
+              tags: [
+                for (final tag in tags.take(64))
+                  if (tag is String && tag.trim().isNotEmpty) tag.trim(),
+              ],
+              edits: {
+                for (final MapEntry(:key, :value) in edits.entries)
+                  if (value is String) key: value,
+              },
+            ));
+          } else {
+            throw invalid;
+          }
+        }
+      }
+      return _MetadataBackup(
+        categories,
+        memberships,
+        chapters,
+        favorites,
+        seriesMeta,
+      );
     }
     throw invalid;
   }
@@ -2273,7 +2391,7 @@ class _CatalogDatabase extends GeneratedDatabase {
   Map<String, String> movedSeries = const {};
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -2338,6 +2456,19 @@ class _CatalogDatabase extends GeneratedDatabase {
           );
         }
         if (from < 9) movedSeries = await moveOldShinigamiSeries(this);
+        if (from >= 5 && from < 10) {
+          final columns = {
+            for (final row in await customSelect(
+              'PRAGMA table_info(series_meta)',
+            ).get())
+              row.read<String>('name'),
+          };
+          if (!columns.contains('edits')) {
+            await customStatement(
+              "ALTER TABLE series_meta ADD COLUMN edits TEXT NOT NULL DEFAULT '{}'",
+            );
+          }
+        }
       });
     },
     beforeOpen: (_) async {
@@ -2413,7 +2544,8 @@ class _CatalogDatabase extends GeneratedDatabase {
       rating INTEGER NOT NULL DEFAULT 0,
       notes TEXT NOT NULL DEFAULT '',
       tags TEXT NOT NULL DEFAULT '[]',
-      cover TEXT
+      cover TEXT,
+      edits TEXT NOT NULL DEFAULT '{}'
     )
     ''');
 
@@ -2499,6 +2631,25 @@ String _coverExtension(String path) {
       }.contains(extension)
       ? extension
       : '.image';
+}
+
+/// Edits are short texts; a description may be long but not unbounded.
+Map<String, String> _cleanEdits(Map<String, String> edits) => {
+  for (final MapEntry(:key, :value) in edits.entries)
+    if (key.isNotEmpty && key.length <= 64 && value.length <= 20000) key: value,
+};
+
+Map<String, String> _decodeEdits(String value) {
+  try {
+    final decoded = jsonDecode(value);
+    if (decoded is! Map) return const {};
+    return {
+      for (final MapEntry(:key, :value) in decoded.entries)
+        if (key is String && value is String) key: value,
+    };
+  } on FormatException {
+    return const {};
+  }
 }
 
 List<String> _decodeTags(String value) {

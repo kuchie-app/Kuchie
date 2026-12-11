@@ -35,6 +35,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
     required this.refresh,
     this.actionRow = false,
     this.glassToolbar = false,
+    this.joinedWith = const [],
   });
 
   /// Chapter list for preset computation: filtered to preferred scanlators
@@ -42,6 +43,9 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
   final AsyncValue<List<ChapterDto>?> chapterList;
   final bool actionRow;
   final bool glassToolbar;
+
+  /// Glass buttons drawn after this one in the same capsule.
+  final List<AppleGlassToolbarAction> joinedWith;
 
   final Future<void> Function(bool) refresh;
 
@@ -110,7 +114,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
       () => GlobalKey<PopupMenuButtonState<DownloadPreset>>(),
     );
     if (glassToolbar) {
-      return AppleGlassToolbarButton(
+      final download = AppleGlassToolbarAction(
         id: 'manga-server-downloads',
         symbol: 'arrow.down.circle',
         label: label,
@@ -158,6 +162,10 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
                   await _handlePreset(context, ref, preset);
                 }
               },
+      );
+      return AppleGlassToolbar(
+        joined: joinedWith.isNotEmpty,
+        actions: [download, ...joinedWith],
       );
     }
     if (actionRow) {

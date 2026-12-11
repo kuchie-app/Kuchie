@@ -441,6 +441,17 @@ Map<String, dynamic> localMangaJson(
           'key': 'flutter_tags',
           'value': jsonEncode(tags),
         },
+      // The reader's edits, under the keys Server mode keeps them in.
+      for (final MapEntry(:key, :value)
+          in (details?.edits ?? const <String, String>{}).entries)
+        {'__typename': 'MangaMetaType', 'key': key, 'value': value},
+      // Tells the cover editor a picked cover is in place.
+      if (book.customCover case final custom?)
+        {
+          '__typename': 'MangaMetaType',
+          'key': 'tsumiru_customCover',
+          'value': custom.uri.toString(),
+        },
     ],
     'realUrl': source?.webUrl?.toString(),
     'source': source == null

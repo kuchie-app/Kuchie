@@ -33,6 +33,7 @@ import '../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mo
 import '../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
+import '../../domain/manga/manga_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/controller/scanlator_dedup.dart';
 import 'controller/auto_webtoon.dart';
@@ -66,7 +67,9 @@ class ReaderScreen extends HookConsumerWidget {
     final chapterProviderWithIndex = chapterProvider(chapterId: chapterId);
     ref.watch(localKoSyncProgressProvider(chapterId: chapterId));
     final chapterPages = ref.watch(chapterPagesProvider(chapterId: chapterId));
-    final manga = ref.watch(mangaProvider);
+    final manga = ref
+        .watch(mangaProvider)
+        .whenData((manga) => manga?.withEdits());
     final chapter = ref.watch(chapterProviderWithIndex);
     final defaultReaderMode = ref.watch(readerModeKeyProvider);
     final ignoreSafeArea = ref.watch(readerIgnoreSafeAreaProvider).ifNull();

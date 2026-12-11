@@ -48,6 +48,7 @@ import '../../domain/manga/manga_model.dart';
 import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
 import 'controller/manga_details_controller.dart';
 import 'controller/resume_chapter.dart';
+import 'manga_edit_screen.dart';
 import 'manga_notes_screen.dart';
 import 'server_web_url.dart';
 import 'widgets/big_screen_manga_details.dart';
@@ -77,7 +78,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
       mangaId: mangaId,
     );
 
-    final manga = ref.watch(mangaProvider);
+    // The page shows the series as the reader edited it.
+    final manga = ref
+        .watch(mangaProvider)
+        .whenData((manga) => manga?.withEdits());
     final filteredChapterList = ref.watch(chapterListFilteredProvider);
     final chapterListEntries = ref.watch(chapterListEntriesProvider);
     final chapters = ref.watch(chapterListProvider).value;
@@ -336,6 +340,102 @@ class MangaDetailsScreen extends HookConsumerWidget {
               selectedChapters: selectedChapters,
             ),
           ];
+          final overflowMenu = <AppleGlassToolbarMenuItem>[
+            if (ref.watch(showRecommendationsProvider).ifNull(true) &&
+                ref.watch(recommendsInOverflowProvider).ifNull(false))
+              AppleGlassToolbarMenuItem(
+                id: 'recommendations',
+                title: context.l10n.seeRecommendations,
+                symbol: 'lightbulb',
+                fallbackIcon: FluentIcons.lightbulb_24_regular,
+                onSelected: () => RecommendsRoute(
+                  mangaId: mangaId,
+                  mangaTitle: data?.title,
+                ).push(context),
+              ),
+            if (inLibrary)
+              AppleGlassToolbarMenuItem(
+                id: 'edit-category',
+                title: context.l10n.editCategory,
+                symbol: 'folder',
+                fallbackIcon: FluentIcons.folder_24_regular,
+                onSelected: openEditCategories,
+              ),
+            if (inLibrary && data != null)
+              AppleGlassToolbarMenuItem(
+                id: 'notes',
+                title: context.l10n.notes,
+                symbol: 'square.and.pencil',
+                fallbackIcon: FluentIcons.note_edit_24_regular,
+                onSelected: () => openMangaNotes(context, data),
+              ),
+            if (inLibrary)
+              AppleGlassToolbarMenuItem(
+                id: 'migrate',
+                title: context.l10n.migrate,
+                symbol: 'arrow.left.arrow.right',
+                fallbackIcon: FluentIcons.arrow_swap_24_regular,
+                onSelected: () => startSeriesMigration(context, mangaId, data),
+              ),
+            if (siteUrl != null)
+              AppleGlassToolbarMenuItem(
+                id: 'share',
+                title: context.l10n.share,
+                symbol: 'square.and.arrow.up',
+                fallbackIcon: FluentIcons.share_24_regular,
+                onSelected: () => shareSeries(context, data!, siteUrl),
+              ),
+            if (data != null)
+              AppleGlassToolbarMenuItem(
+                id: 'web-view',
+                title: context.l10n.webView,
+                symbol: 'globe',
+                fallbackIcon: FluentIcons.globe_24_regular,
+                onSelected: () =>
+                    MangaDescription.openWebView(context, ref, data),
+              ),
+            AppleGlassToolbarMenuItem(
+              id: 'refresh',
+              title: context.l10n.refresh,
+              symbol: 'arrow.clockwise',
+              fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
+              onSelected: () => refresh(true),
+            ),
+            if (siteUrl != null)
+              AppleGlassToolbarMenuItem(
+                id: 'open-source',
+                title: context.l10n.openSourceInBrowser,
+                symbol: 'safari',
+                fallbackIcon: FluentIcons.open_24_regular,
+                onSelected: () => openInBrowser(siteUrl),
+              ),
+            if (!ref.watch(localLibraryActiveProvider))
+              AppleGlassToolbarMenuItem(
+                id: 'open-server',
+                title: context.l10n.openOnServer,
+                symbol: 'server.rack',
+                fallbackIcon: FluentIcons.server_24_regular,
+                onSelected: openOnServer,
+              ),
+          ];
+          final groupedActions = [
+            if (inLibrary)
+              AppleGlassToolbarAction(
+                id: 'manga-edit',
+                symbol: 'pencil',
+                label: context.l10n.editInfo,
+                fallbackIcon: FluentIcons.edit_24_regular,
+                onPressed: () => openMangaEdit(context, mangaId),
+              ),
+            AppleGlassToolbarAction(
+              id: 'manga-overflow',
+              symbol: 'ellipsis',
+              label: context.l10n.more,
+              fallbackIcon: FluentIcons.more_vertical_24_regular,
+              onPressed: null,
+              menu: overflowMenu,
+            ),
+          ];
           final pageActions = [
             if (twoColumn && inLibrary && data != null)
               IconButton(
@@ -349,7 +449,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 icon: const Icon(FluentIcons.arrow_swap_24_regular),
                 onPressed: () => startSeriesMigration(context, mangaId, data),
               ),
-            if (inLibrary)
+            if (twoColumn && inLibrary)
+              IconButton(
+                tooltip: context.l10n.editInfo,
+                icon: const Icon(FluentIcons.edit_24_regular),
+                onPressed: () => openMangaEdit(context, mangaId),
+              ),
+            if (twoColumn && inLibrary)
               AppleGlassToolbarButton(
                 id: 'manga-edit-category',
                 symbol: 'tag',
@@ -371,93 +477,20 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.filter_24_regular,
                 onPressed: openChapterFilters,
               ),
-            if (compactGlass && data != null && !data.isLocalSource)
-              ChapterDownloadPresetsButton(
-                glassToolbar: true,
-                chapterList: ref.watch(
-                  mangaChapterListForBulkActionsProvider(mangaId: mangaId),
-                ),
-                refresh: chapterListRefresh,
-              ),
+            // Download, Edit and More share one glass capsule, as iOS
+            // groups a bar's related buttons.
             if (!twoColumn)
-              AppleGlassToolbarButton(
-                id: 'manga-overflow',
-                symbol: 'ellipsis',
-                label: context.l10n.more,
-                fallbackIcon: FluentIcons.more_vertical_24_regular,
-                onPressed: null,
-                menu: [
-                  if (ref.watch(showRecommendationsProvider).ifNull(true) &&
-                      ref.watch(recommendsInOverflowProvider).ifNull(false))
-                    AppleGlassToolbarMenuItem(
-                      id: 'recommendations',
-                      title: context.l10n.seeRecommendations,
-                      symbol: 'lightbulb',
-                      fallbackIcon: FluentIcons.lightbulb_24_regular,
-                      onSelected: () => RecommendsRoute(
-                        mangaId: mangaId,
-                        mangaTitle: data?.title,
-                      ).push(context),
-                    ),
-                  if (inLibrary && data != null)
-                    AppleGlassToolbarMenuItem(
-                      id: 'notes',
-                      title: context.l10n.notes,
-                      symbol: 'square.and.pencil',
-                      fallbackIcon: FluentIcons.note_edit_24_regular,
-                      onSelected: () => openMangaNotes(context, data),
-                    ),
-                  if (inLibrary)
-                    AppleGlassToolbarMenuItem(
-                      id: 'migrate',
-                      title: context.l10n.migrate,
-                      symbol: 'arrow.left.arrow.right',
-                      fallbackIcon: FluentIcons.arrow_swap_24_regular,
-                      onSelected: () =>
-                          startSeriesMigration(context, mangaId, data),
-                    ),
-                  if (siteUrl != null)
-                    AppleGlassToolbarMenuItem(
-                      id: 'share',
-                      title: context.l10n.share,
-                      symbol: 'square.and.arrow.up',
-                      fallbackIcon: FluentIcons.share_24_regular,
-                      onSelected: () => shareSeries(context, data!, siteUrl),
-                    ),
-                  if (data != null)
-                    AppleGlassToolbarMenuItem(
-                      id: 'web-view',
-                      title: context.l10n.webView,
-                      symbol: 'globe',
-                      fallbackIcon: FluentIcons.globe_24_regular,
-                      onSelected: () =>
-                          MangaDescription.openWebView(context, ref, data),
-                    ),
-                  AppleGlassToolbarMenuItem(
-                    id: 'refresh',
-                    title: context.l10n.refresh,
-                    symbol: 'arrow.clockwise',
-                    fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
-                    onSelected: () => refresh(true),
+              if (compactGlass && data != null && !data.isLocalSource)
+                ChapterDownloadPresetsButton(
+                  glassToolbar: true,
+                  chapterList: ref.watch(
+                    mangaChapterListForBulkActionsProvider(mangaId: mangaId),
                   ),
-                  if (siteUrl != null)
-                    AppleGlassToolbarMenuItem(
-                      id: 'open-source',
-                      title: context.l10n.openSourceInBrowser,
-                      symbol: 'safari',
-                      fallbackIcon: FluentIcons.open_24_regular,
-                      onSelected: () => openInBrowser(siteUrl),
-                    ),
-                  if (!ref.watch(localLibraryActiveProvider))
-                    AppleGlassToolbarMenuItem(
-                      id: 'open-server',
-                      title: context.l10n.openOnServer,
-                      symbol: 'server.rack',
-                      fallbackIcon: FluentIcons.server_24_regular,
-                      onSelected: openOnServer,
-                    ),
-                ],
-              ),
+                  refresh: chapterListRefresh,
+                  joinedWith: groupedActions,
+                )
+              else
+                AppleGlassToolbar(joined: true, actions: groupedActions),
           ];
           final scaffold = FocusScope(
             node: pageScope,

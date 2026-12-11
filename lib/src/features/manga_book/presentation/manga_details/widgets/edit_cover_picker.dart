@@ -27,17 +27,20 @@ final _visibleSites = [
     if (coverSiteVisible(site)) site,
 ];
 
+/// With [onPick] the chosen cover goes back to the caller instead of being
+/// saved, e.g. to the series edit page, which saves it with the rest.
 Future<void> showEditCoverPicker(
   BuildContext context,
   WidgetRef ref,
-  MangaDto manga,
-) {
+  MangaDto manga, {
+  ValueChanged<String>? onPick,
+}) {
   if (context.windowSizeClass == WindowSizeClass.compact) {
     return showAppBottomSheet<void>(
       context: context,
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.94,
-        child: _EditCoverPicker(manga: manga, inSheet: true),
+        child: _EditCoverPicker(manga: manga, inSheet: true, onPick: onPick),
       ),
     );
   }
@@ -50,7 +53,7 @@ Future<void> showEditCoverPicker(
       child: Dialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760, maxHeight: 720),
-          child: _EditCoverPicker(manga: manga),
+          child: _EditCoverPicker(manga: manga, onPick: onPick),
         ),
       ),
     ),
@@ -75,10 +78,15 @@ typedef _PickerOrigin = ({
 });
 
 class _EditCoverPicker extends HookConsumerWidget {
-  const _EditCoverPicker({required this.manga, this.inSheet = false});
+  const _EditCoverPicker({
+    required this.manga,
+    this.inSheet = false,
+    this.onPick,
+  });
 
   final MangaDto manga;
   final bool inSheet;
+  final ValueChanged<String>? onPick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -218,10 +226,13 @@ class _EditCoverPicker extends HookConsumerWidget {
           title: title,
           saveValue: saveValue,
           coverVersion: coverVersion,
+          onPick: onPick,
         ),
       );
       if (saved != true || !context.mounted) return;
-      ref.read(toastProvider)?.show(context.l10n.coverUpdated);
+      if (onPick == null) {
+        ref.read(toastProvider)?.show(context.l10n.coverUpdated);
+      }
       Navigator.of(context).pop();
     }
 
@@ -633,6 +644,7 @@ class _CoverPreviewDialog extends HookConsumerWidget {
     required this.title,
     required this.saveValue,
     this.coverVersion,
+    this.onPick,
   });
 
   final int mangaId;
@@ -641,6 +653,7 @@ class _CoverPreviewDialog extends HookConsumerWidget {
   final String? title;
   final String saveValue;
   final String? coverVersion;
+  final ValueChanged<String>? onPick;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -711,6 +724,11 @@ class _CoverPreviewDialog extends HookConsumerWidget {
           onPressed: loadFailed.value || saving.value || !loaded.value
               ? null
               : () async {
+                  if (onPick case final pick?) {
+                    pick(saveValue);
+                    Navigator.of(context).pop(true);
+                    return;
+                  }
                   saving.value = true;
                   final saved = await ref
                       .read(mangaCustomCoverProvider(mangaId: mangaId).notifier)

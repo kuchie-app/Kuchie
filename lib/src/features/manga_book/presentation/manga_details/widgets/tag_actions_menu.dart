@@ -25,6 +25,7 @@ Future<void> showTagActionsMenu(
   BuildContext context,
   WidgetRef ref, {
   required String tag,
+  VoidCallback? onEdit,
 }) async {
   final box = context.findRenderObject() as RenderBox?;
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
@@ -62,6 +63,14 @@ Future<void> showTagActionsMenu(
           label: context.l10n.copyToClipboard,
         ),
       ),
+      if (onEdit != null)
+        PopupMenuItem(
+          value: 'edit',
+          child: ChapterMenuRow(
+            icon: FluentIcons.edit_24_regular,
+            label: context.l10n.mangaEditTags,
+          ),
+        ),
     ],
     popUpAnimationStyle: context.motionStyle,
   );
@@ -76,5 +85,7 @@ Future<void> showTagActionsMenu(
     case 'copy':
       unawaited(Clipboard.setData(ClipboardData(text: tag)));
       ref.read(toastProvider)?.showCopied();
+    case 'edit':
+      onEdit?.call();
   }
 }

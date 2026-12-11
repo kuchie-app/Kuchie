@@ -233,6 +233,22 @@ MergeOutcome<SeriesMeta> mergeSeriesMeta({
       hasBase: base != null,
       conflict: () => pick(local.notes, remote.notes),
     ),
+    edits: {
+      for (final key in {
+        ...?base?.edits.keys,
+        ...local.edits.keys,
+        ...remote.edits.keys,
+      })
+        if (_field3<String?>(
+              base?.edits[key],
+              local.edits[key],
+              remote.edits[key],
+              hasBase: base != null,
+              conflict: () => pick(local.edits[key], remote.edits[key]),
+            )
+            case final String value)
+          key: value,
+    },
   );
   return _outcome(merged, asLocal: merged == local, asRemote: merged == remote);
 }

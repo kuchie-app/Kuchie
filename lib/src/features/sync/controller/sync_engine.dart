@@ -1079,6 +1079,7 @@ class _Cycle {
             rating: stored.rating == 0 ? null : stored.rating,
             tags: stored.tags,
             notes: stored.notes.isEmpty ? null : stored.notes,
+            edits: stored.edits,
           );
           final server = seriesMetaFromServer(remote.meta);
           final base = switch (seriesMetaBases[pair.localId]) {

@@ -297,7 +297,7 @@ class _HeadTile extends HookConsumerWidget {
                               ],
                               Expanded(
                                 child: Text(
-                                  manga.title,
+                                  manga.displayTitle,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: color),

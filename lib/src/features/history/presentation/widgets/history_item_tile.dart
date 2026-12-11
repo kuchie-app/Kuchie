@@ -229,7 +229,7 @@ class _DesktopTile extends HookConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            item.manga.title,
+                            item.manga.displayTitle,
                             style: context.theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
@@ -438,7 +438,7 @@ class _PhoneTile extends ConsumerWidget {
     final localSeries = local?.entryFor(item)?.book.id;
     return HistoryRowView(
       cover: (size) => HistoryCover(item: item, size: size),
-      seriesTitle: item.manga.title,
+      seriesTitle: item.manga.displayTitle,
       chapterTitle: item.name,
       readAt: item.readAt,
       readingTime: LocalReadingStats.instance.timeFor(

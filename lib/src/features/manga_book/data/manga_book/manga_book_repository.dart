@@ -4,6 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:graphql/client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -20,6 +23,8 @@ import '../../../offline/data/offline_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
+import '../../domain/manga/device_covers.dart';
+import '../../domain/manga/manga_edits.dart';
 import '../../domain/manga/manga_model.dart';
 import '../downloads/downloads_repository.dart';
 import '__generated__/query.graphql.dart';
@@ -254,8 +259,88 @@ class MangaBookRepository {
     value: coverUrl,
   );
 
-  Future<void> clearCustomCover({required int mangaId}) =>
-      deleteMangaMeta(mangaId: mangaId, key: MangaMetaKeys.customCover.key);
+  /// Removes the link and the photo cover, so the source's cover shows.
+  /// [photo] is the photo's file name, deleted from this device after.
+  Future<void> clearCustomCover({required int mangaId, String? photo}) async {
+    await deleteMangaMetaKeys(
+      mangaId: mangaId,
+      keys: [MangaMetaKeys.customCover.key, photoCoverMetaKey],
+    );
+    if (photo != null) unawaited(DeviceCovers.instance.remove(photo));
+  }
+
+  /// Removes only the photo cover, e.g. when a link replaces it.
+  Future<void> clearPhotoCover({required int mangaId, String? photo}) async {
+    await deleteMangaMeta(mangaId: mangaId, key: photoCoverMetaKey);
+    if (photo != null) unawaited(DeviceCovers.instance.remove(photo));
+  }
+
+  /// A cover from Photos or Files. The server takes no uploads, so the image
+  /// stays on this device; other devices keep the link or source cover.
+  Future<void> setCoverFromFile({
+    required int mangaId,
+    required File image,
+    String? previousPhoto,
+  }) async {
+    final name = await DeviceCovers.instance.add(image);
+    try {
+      await patchMangaMeta(
+        mangaId: mangaId,
+        key: photoCoverMetaKey,
+        value: name,
+      );
+    } on Object {
+      await DeviceCovers.instance.remove(name);
+      rethrow;
+    }
+    if (previousPhoto != null && previousPhoto != name) {
+      unawaited(DeviceCovers.instance.remove(previousPhoto));
+    }
+  }
+
+  /// Writes several meta keys of one series: a value sets its key, null
+  /// deletes it. Pass only keys that change.
+  Future<void> saveMangaMeta({
+    required int mangaId,
+    required Map<String, String?> values,
+  }) async {
+    final deletes = [
+      for (final MapEntry(:key, :value) in values.entries)
+        if (value == null) key,
+    ];
+    await Future.wait([
+      for (final MapEntry(:key, :value) in values.entries)
+        if (value != null)
+          patchMangaMeta(mangaId: mangaId, key: key, value: value),
+      if (deletes.isNotEmpty)
+        deleteMangaMetaKeys(mangaId: mangaId, keys: deletes),
+    ]);
+  }
+
+  Future<void> deleteMangaMetaKeys({
+    required int mangaId,
+    required List<String> keys,
+  }) => client
+      .mutate$DeleteMangaMetas(
+        Options$Mutation$DeleteMangaMetas(
+          variables: Variables$Mutation$DeleteMangaMetas(
+            input: Input$DeleteMangaMetasInput(
+              items: [
+                Input$DeleteMangaMetasItemInput(
+                  mangaIds: [mangaId],
+                  keys: keys,
+                ),
+              ],
+            ),
+          ),
+        ),
+      )
+      .getData<Object>((data) => null)
+      .then((_) async {
+        for (final key in keys) {
+          await mirrorMangaMeta(readOfflineDb, mangaId, key);
+        }
+      });
 
   /// Removes a per-series meta override so the app-wide default applies again.
   Future<void> deleteMangaMeta({

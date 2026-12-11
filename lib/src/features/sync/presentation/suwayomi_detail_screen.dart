@@ -199,8 +199,8 @@ class _SuwayomiAdvancedScreenState
     ),
     SyncDataKind.seriesMeta => localText(
       context,
-      'Rating, tags & notes',
-      'Rating, tag & catatan',
+      'Rating, tags, notes & edits',
+      'Rating, tag, catatan & hasil edit',
     ),
   };
 

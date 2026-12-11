@@ -340,7 +340,7 @@ class HistoryDropdownRow extends StatelessWidget {
         ),
       ),
       title: Text(
-        item.manga.title,
+        item.manga.displayTitle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

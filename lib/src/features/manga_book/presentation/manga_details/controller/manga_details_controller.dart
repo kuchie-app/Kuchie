@@ -130,15 +130,22 @@ class MangaWithId extends _$MangaWithId {
     }
     // Data only: a list still reloading may be another server's.
     return switch (ref.read(libraryMangaListProvider)) {
-      AsyncData(:final value?) => value.firstWhereOrNull(
-        (manga) => manga.id == mangaId,
-      ),
+      AsyncData(:final value?) =>
+        value.firstWhereOrNull((manga) => manga.id == mangaId)?.sourceRow,
       _ => null,
     };
   }
 
   Future<void> refresh() async {
     ref.invalidateSelf();
+  }
+
+  /// Shows meta the reader just saved, before the server confirms it: a
+  /// value sets its key, null removes it.
+  void showMeta(Map<String, String?> values) {
+    final manga = state.value;
+    if (manga == null || values.isEmpty) return;
+    state = AsyncData(manga.withMeta(values));
   }
 
   /// Shows a library change before the server confirms it; the next refetch

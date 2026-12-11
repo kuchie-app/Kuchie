@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kuchie/src/features/manga_book/domain/manga/manga_edits.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/sync/domain/sync_meta_keys.dart';
 import 'package:kuchie/src/features/sync/domain/sync_records.dart';
@@ -18,17 +19,27 @@ void main() {
 
   test('series meta reads and writes the server format', () {
     const meta = SeriesMeta(rating: 3, tags: ['A', 'B'], notes: 'n');
+    // The reader's edits are absent: null, so the engine deletes them only
+    // where the server holds them.
+    final cleared = {for (final key in MangaEditKey.keys) key: null};
     final server = seriesMetaToServer(meta);
     expect(server, {
       'flutter_rating': '3',
       'flutter_tags': '["A","B"]',
       'kuchie_notes': 'n',
+      ...cleared,
     });
-    expect(seriesMetaFromServer(server.cast()), meta);
+    expect(
+      seriesMetaFromServer({
+        for (final MapEntry(:key, :value) in server.entries) key: ?value,
+      }),
+      meta,
+    );
     expect(seriesMetaToServer(const SeriesMeta()), {
       'flutter_rating': null,
       'flutter_tags': null,
       'kuchie_notes': null,
+      ...cleared,
     });
     expect(
       seriesMetaFromServer({'flutter_rating': '0', 'flutter_tags': 'oops'}),

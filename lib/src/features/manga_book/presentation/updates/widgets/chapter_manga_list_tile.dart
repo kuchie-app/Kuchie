@@ -189,7 +189,7 @@ class ChapterMangaListTile extends HookConsumerWidget {
                               ],
                               Expanded(
                                 child: Text(
-                                  manga.title,
+                                  manga.displayTitle,
                                   maxLines: glass ? 1 : 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: color),

@@ -75,6 +75,7 @@ void main() {
       'a': (
         rating: 4,
         tags: const ['fav'],
+        edits: const {'kuchie_title': 'Mine'},
         bookmarks: 1,
         readChapters: const {'a2'},
       ),
@@ -124,6 +125,8 @@ void main() {
     expect(alpha.user.firstUnreadChapter?.id, localLibraryId('chapter:a:a3'));
     expect(alpha.metaData.rating, 4);
     expect(alpha.metaData.userTags, ['fav']);
+    // The reader's edits ride along under Server mode's keys.
+    expect(alpha.withEdits().title, 'Mine');
     expect(alpha.source?.name, 'Source');
     expect(alpha.sourceId, 'pkg:7');
     expect(alpha.categories.nodes.map((c) => c.id), [localCategoryId('Manga')]);
