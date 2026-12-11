@@ -209,6 +209,15 @@ typedef LocalMihonChapter = ({
   int? lastReadAt,
 });
 
+/// A chapter as a Mihon backup named it, kept while its extension isn't
+/// here to list it.
+typedef LocalMihonLink = ({
+  String url,
+  String name,
+  String? scanlator,
+  double? number,
+});
+
 /// A series a Mihon backup takes from the catalog: in the Library, or only
 /// in History.
 class LocalMihonSeries {
@@ -220,6 +229,7 @@ class LocalMihonSeries {
     this.categories = const [],
     this.meta = const LocalSeriesMeta(),
     this.chapters = const {},
+    this.links = const {},
   });
 
   final String id;
@@ -233,6 +243,9 @@ class LocalMihonSeries {
 
   /// By chapter id.
   final Map<String, LocalMihonChapter> chapters;
+
+  /// Chapters a Mihon import named, by chapter id.
+  final Map<String, LocalMihonLink> links;
 }
 
 /// A series to merge in from a Mihon backup, its ids already Kuchie's.
@@ -245,6 +258,7 @@ class LocalMihonImport {
     this.categories = const [],
     this.notes = '',
     this.chapters = const [],
+    this.links = const {},
   });
 
   final String id;
@@ -257,6 +271,10 @@ class LocalMihonImport {
   final String notes;
 
   final List<LocalMihonImportChapter> chapters;
+
+  /// Chapters to keep by their Mihon URL, by chapter id: for a series whose
+  /// extension isn't here, so a later backup still names them.
+  final Map<String, LocalMihonLink> links;
 }
 
 typedef LocalMihonImportChapter = ({
@@ -1793,6 +1811,7 @@ class LocalCatalog {
             'chapter_marks',
             'series_meta',
             'series_categories',
+            'mihon_links',
           ]) {
             await db.customStatement('DELETE FROM $table WHERE series_id = ?', [
               seriesId,
@@ -1839,6 +1858,7 @@ class LocalCatalog {
         'series_categories',
         'chapter_marks',
         'series_meta',
+        'mihon_links',
         'chapters',
       ]) {
         await db.customStatement(
@@ -2221,6 +2241,19 @@ class LocalCatalog {
           edits: _decodeEdits(row.read<String>('edits')),
         ),
     };
+    final links = <String, Map<String, LocalMihonLink>>{};
+    for (final row in await rows(
+      'SELECT series_id, chapter_id, url, name, scanlator, number '
+      'FROM mihon_links',
+    )) {
+      links.putIfAbsent(row.read<String>('series_id'), () => {})[row
+          .read<String>('chapter_id')] = (
+        url: row.read<String>('url'),
+        name: row.read<String>('name'),
+        scanlator: row.readNullable<String>('scanlator'),
+        number: row.readNullable<double>('number'),
+      );
+    }
     return (
       categories: categories,
       series: [
@@ -2233,6 +2266,7 @@ class LocalCatalog {
             categories: memberships[id] ?? const [],
             meta: meta[id] ?? const LocalSeriesMeta(),
             chapters: chapters[id] ?? const {},
+            links: links[id] ?? const {},
           ),
       ],
     );
@@ -2385,6 +2419,29 @@ class LocalCatalog {
                 ],
               );
             }
+            for (final MapEntry(key: chapterId, value: link)
+                in entry.links.entries) {
+              batch.customStatement(
+                '''
+                INSERT INTO mihon_links
+                  (series_id, chapter_id, url, name, scanlator, number)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+                  url = excluded.url,
+                  name = excluded.name,
+                  scanlator = excluded.scanlator,
+                  number = excluded.number
+                ''',
+                [
+                  entry.id,
+                  chapterId,
+                  link.url,
+                  link.name,
+                  link.scanlator,
+                  link.number,
+                ],
+              );
+            }
             if (entry.notes.trim().isNotEmpty) {
               metaKeys.add(entry.id);
               batch.customStatement(
@@ -2437,6 +2494,7 @@ class LocalCatalog {
               'remote_history',
               'series_meta',
               'chapter_marks',
+              'mihon_links',
               'sync_changes',
               'sync_links',
               'sync_base',
@@ -2778,7 +2836,7 @@ class _CatalogDatabase extends GeneratedDatabase {
   Map<String, String> movedSeries = const {};
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -2813,6 +2871,7 @@ class _CatalogDatabase extends GeneratedDatabase {
       await _createSeriesMeta();
       await _createChapterMarks();
       await _createSyncTables();
+      await _createMihonLinks();
     },
     onUpgrade: (_, from, to) async {
       await transaction(() async {
@@ -2856,6 +2915,7 @@ class _CatalogDatabase extends GeneratedDatabase {
             );
           }
         }
+        if (from < 11) await _createMihonLinks();
       });
     },
     beforeOpen: (_) async {
@@ -2913,6 +2973,20 @@ class _CatalogDatabase extends GeneratedDatabase {
       )
       ''');
   }
+
+  // A Mihon import's chapter URLs for series whose extension isn't here:
+  // Kuchie's own ids are hashes, and only an extension lists the URLs.
+  Future<void> _createMihonLinks() => customStatement('''
+    CREATE TABLE IF NOT EXISTS mihon_links (
+      series_id TEXT NOT NULL,
+      chapter_id TEXT NOT NULL,
+      url TEXT NOT NULL,
+      name TEXT NOT NULL,
+      scanlator TEXT,
+      number REAL,
+      PRIMARY KEY (series_id, chapter_id)
+    )
+    ''');
 
   // No foreign key: ratings and notes also apply to series that aren't saved.
   Future<void> _createChapterMarks() => customStatement('''

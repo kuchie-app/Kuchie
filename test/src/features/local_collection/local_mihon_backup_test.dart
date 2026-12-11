@@ -354,6 +354,70 @@ void main() {
     expect(changes, isNotEmpty);
   });
 
+  test('a series waiting for its extension keeps its marks in a later '
+      'backup, and after the extension arrives', () async {
+    final missing = _FakeSources(withSource: false);
+    await importLocalMihon(
+      catalog,
+      missing,
+      const MihonBackup(
+        manga: [
+          MihonManga(
+            source: _mihonId,
+            url: '/m/a',
+            title: 'Alpha',
+            chapters: [
+              MihonChapter(
+                url: '/c/9',
+                name: 'Nine',
+                scanlator: 'Team',
+                read: true,
+                chapterNumber: 9,
+              ),
+              MihonChapter(url: '/c/8', name: 'Eight', bookmark: true),
+              // Neither read nor marked: nothing to keep.
+              MihonChapter(url: '/c/7', name: 'Seven'),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final again = await exportLocalMihon(catalog, missing);
+    expect(again.chaptersWithoutLink, 0);
+    final manga = decodeMihonBackupFile(again.bytes).manga.single;
+    expect(manga.chapters.map((c) => (c.url, c.read, c.bookmark)), [
+      ('/c/9', true, false),
+      ('/c/8', false, true),
+    ]);
+    expect(manga.chapters.first.name, 'Nine');
+    expect(manga.chapters.first.scanlator, 'Team');
+    expect(manga.chapters.first.chapterNumber, 9);
+
+    // The links move with the series when the extension arrives.
+    final placeholder = (await catalog.syncSeries()).single.id;
+    await catalog.adoptSyncPlaceholder(
+      placeholder,
+      seriesId: _seriesId('/m/a'),
+      source: _source('/m/a'),
+    );
+    final adopted = (await catalog.mihonSnapshot()).series.single;
+    expect(adopted.id, _seriesId('/m/a'));
+    expect(adopted.links.keys, {
+      kuchieLocatorId('/c/9'),
+      kuchieLocatorId('/c/8'),
+    });
+
+    // Erasing the Library takes them too.
+    await catalog.erase(library: true, downloads: false);
+    expect(
+      await catalog.withSyncTables(
+        (db) => db.customSelect('SELECT 1 FROM mihon_links').get(),
+      ),
+      isEmpty,
+    );
+  });
+
   test(
     'a backup Suwayomi made imports, without its Default category',
     () async {

@@ -234,11 +234,37 @@ Future<LocalMihonExport> exportLocalMihon(
     );
   }
 
+  // What a Mihon import named for a series whose extension wasn't here
+  // fills in what no list has.
+  List<LocalMihonChapterRef>? withKept(
+    List<LocalMihonChapterRef>? listed,
+    LocalMihonSeries series,
+  ) {
+    if (series.links.isEmpty) return listed;
+    final ids = {for (final ref in listed ?? const []) ref.id};
+    final kept = <LocalMihonChapterRef>[
+      for (final MapEntry(key: id, value: link) in series.links.entries)
+        if (!ids.contains(id))
+          (
+            id: id,
+            url: link.url,
+            name: link.name,
+            scanlator: link.scanlator,
+            number: link.number,
+            uploadDate: null,
+          ),
+    ]..sort((a, b) => (b.number ?? -1).compareTo(a.number ?? -1));
+    return [...?listed, ...kept];
+  }
+
   final lists = <String, List<LocalMihonChapterRef>?>{};
   final toFetch = <LocalMihonSeries>[];
   for (final (series, _) in exported) {
     if (!series.chapters.values.any(marked)) continue;
-    final saved = await sources.chapters(series, fetch: false);
+    final saved = withKept(
+      await sources.chapters(series, fetch: false),
+      series,
+    );
     lists[series.id] = saved;
     if (!covers(saved, series) && names.containsKey(series.source?.sourceId)) {
       toFetch.add(series);
@@ -247,7 +273,7 @@ Future<LocalMihonExport> exportLocalMihon(
   onProgress?.call(0, toFetch.length);
   for (final (index, series) in toFetch.indexed) {
     final fetched = await sources.chapters(series, fetch: true);
-    if (fetched != null) lists[series.id] = fetched;
+    if (fetched != null) lists[series.id] = withKept(fetched, series);
     onProgress?.call(index + 1, toFetch.length);
   }
 
@@ -424,6 +450,7 @@ Future<LocalMihonImportResult> importLocalMihon(
           ),
     ];
     if (!manga.favorite && chapters.isEmpty) continue;
+    final marked = {for (final chapter in chapters) chapter.id};
 
     final mangaId = kuchieLocatorId(url);
     final here = installed[manga.source];
@@ -480,6 +507,23 @@ Future<LocalMihonImportResult> importLocalMihon(
         categories: [for (final order in manga.categories) ?categories[order]],
         notes: manga.notes,
         chapters: chapters,
+        links: here != null
+            ? const {}
+            : {
+                for (final chapter in manga.chapters)
+                  if (chapter.url.isNotEmpty &&
+                      marked.contains(kuchieLocatorId(chapter.url)))
+                    kuchieLocatorId(chapter.url): (
+                      url: chapter.url,
+                      name: chapter.name.trim().isEmpty
+                          ? chapter.url
+                          : chapter.name,
+                      scanlator: chapter.scanlator,
+                      number: chapter.chapterNumber < 0
+                          ? null
+                          : chapter.chapterNumber,
+                    ),
+              },
       ),
     );
   }
