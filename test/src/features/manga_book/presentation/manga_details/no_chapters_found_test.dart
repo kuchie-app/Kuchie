@@ -15,6 +15,7 @@ void main() {
     WidgetTester tester, {
     required bool away,
     required bool serverOnly,
+    int kept = 0,
     void Function()? onRefresh,
   }) async {
     await tester.pumpWidget(
@@ -28,6 +29,7 @@ void main() {
           missingExtensionProvider.overrideWith(
             (ref, mangaId) async => 'Local source',
           ),
+          keptReadsProvider.overrideWith((ref, mangaId) async => kept),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -75,6 +77,20 @@ void main() {
     await pump(tester, away: true, serverOnly: false);
     expect(find.textContaining("Local source isn't installed"), findsOneWidget);
     expect(find.text('Needs a connection to the server'), findsNothing);
+  });
+
+  testWidgets('read marks kept for the missing extension are counted', (
+    tester,
+  ) async {
+    await pump(tester, away: false, serverOnly: false, kept: 12);
+    expect(
+      find.text(
+        "Local source isn't installed. Your 12 read chapters stay saved "
+        'until you install it.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Extensions'), findsOneWidget);
   });
 }
 

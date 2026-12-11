@@ -2262,6 +2262,14 @@
       "name": {"type": "String"}
     }
   },
+  "noChaptersMissingExtensionKept": "{name} isn't installed. {count, plural, =1{Your read chapter stays} other{Your {count} read chapters stay}} saved until you install it.",
+  "@noChaptersMissingExtensionKept": {
+    "description": "Under \"No chapters found\" when the title's extension is not installed and read marks of the title are kept",
+    "placeholders": {
+      "name": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
   "noDownloads": "No downloads",
   "noMangaFound": "No manga found",
   "noOfChapters": "{count} chapters",

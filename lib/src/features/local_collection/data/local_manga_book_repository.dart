@@ -150,6 +150,15 @@ class LocalMangaBookRepository extends MangaBookRepository {
     return reference.sourceName;
   }
 
+  /// How many chapters of [mangaId] are marked read, so a page whose
+  /// extension is missing can say that progress is kept.
+  Future<int> keptReads(int mangaId) async {
+    final series = await _series(mangaId);
+    if (series == null) return 0;
+    final marks = await (await _services).catalog.chapterMarks(series.id);
+    return marks.values.where((mark) => mark.read).length;
+  }
+
   /// Whether only the sync server reads [mangaId]: no extension here has its
   /// source, so its chapters come from the server.
   Future<bool> readByServerOnly(int mangaId) async {
@@ -886,6 +895,17 @@ final missingExtensionProvider = FutureProvider.autoDispose
           ? repository.missingExtension(mangaId)
           : null;
     });
+
+/// See [LocalMangaBookRepository.keptReads]; 0 in Server mode.
+final keptReadsProvider = FutureProvider.autoDispose.family<int, int>((
+  ref,
+  mangaId,
+) async {
+  final repository = ref.watch(mangaBookRepositoryProvider);
+  return repository is LocalMangaBookRepository
+      ? repository.keptReads(mangaId)
+      : 0;
+});
 
 /// A series only the sync server reads, while that server doesn't answer:
 /// its chapters wait for the server, which no extension here can stand in

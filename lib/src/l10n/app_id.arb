@@ -541,6 +541,7 @@
     "smartUpdate": "Pembauan pintar",
     "noChaptersFound": "Tidak ada bab yang ditemukan",
     "noChaptersMissingExtension": "{name} belum dipasang. Pasang dulu untuk melihat daftar bab.",
+    "noChaptersMissingExtensionKept": "{name} belum dipasang. {count} bab yang sudah dibaca tetap tersimpan sampai ekstensinya dipasang.",
     "noDownloads": "Tidak ada unduhan",
     "noResultFound": "Hasil tidak ditemukan",
     "none": "Kosong",
