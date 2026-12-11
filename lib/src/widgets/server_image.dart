@@ -192,6 +192,7 @@ class ServerImage extends HookConsumerWidget {
     this.coverVersion,
     this.fallbackCoverVersion,
     this.beforeRefresh = false,
+    this.showNoImage = true,
   });
 
   final String? localFilePath;
@@ -206,6 +207,9 @@ class ServerImage extends HookConsumerWidget {
 
   /// Shows the cover kept from before the last Refresh library covers.
   final bool beforeRefresh;
+
+  /// False leaves a missing image blank, for a backdrop behind the cover.
+  final bool showNoImage;
   final Size? size;
   final BoxFit? fit;
   final bool appendApiToUrl;
@@ -239,6 +243,11 @@ class ServerImage extends HookConsumerWidget {
   /// Takes the room the image would, so a row without one stays in line.
   Widget _noImage(BuildContext context) {
     final box = size;
+    if (!showNoImage) {
+      return box != null && box.isFinite
+          ? SizedBox.fromSize(size: box)
+          : const SizedBox.shrink();
+    }
     final icon = Icon(
       FluentIcons.image_off_24_regular,
       size: box == null ? null : math.min(24, box.shortestSide),
@@ -551,6 +560,7 @@ class ServerImage extends HookConsumerWidget {
             coverVersion: coverVersion,
             fallbackCoverVersion: fallbackCoverVersion,
             beforeRefresh: true,
+            showNoImage: showNoImage,
           ),
         );
       }
@@ -566,6 +576,7 @@ class ServerImage extends HookConsumerWidget {
             memCacheWidth: cacheWidth,
             memCacheHeight: cacheHeight,
             beforeRefresh: beforeRefresh,
+            showNoImage: showNoImage,
           ),
         );
       }
@@ -580,6 +591,7 @@ class ServerImage extends HookConsumerWidget {
             memCacheWidth: cacheWidth,
             memCacheHeight: cacheHeight,
             coverVersion: fallbackCoverVersion ?? coverVersion,
+            showNoImage: showNoImage,
           ),
         );
       }

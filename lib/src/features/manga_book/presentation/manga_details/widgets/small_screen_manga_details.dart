@@ -383,6 +383,7 @@ class _SideBySide extends ConsumerWidget {
                         coverVersion: manga.coverVersion,
                         fallbackCoverVersion: manga.thumbnailUrlLastFetched,
                         fit: BoxFit.cover,
+                        showNoImage: false,
                       ),
                     ),
                   ),

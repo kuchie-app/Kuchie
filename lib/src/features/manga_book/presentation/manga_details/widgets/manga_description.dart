@@ -356,6 +356,7 @@ class MangaDescription extends HookConsumerWidget {
       coverVersion: manga.coverVersion,
       fallbackCoverVersion: manga.thumbnailUrlLastFetched,
       fit: BoxFit.cover,
+      showNoImage: false,
     );
     final lightHero =
         compactGlass && showBackdrop && manga.displayCoverUrl.isNotBlank;
