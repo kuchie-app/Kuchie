@@ -1122,12 +1122,19 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
   ) async {
     final preferences = LocalPreferences.instance;
     await preferences.load();
-    final export = await exportLocalMihon(
-      _catalog,
-      _mihonSources,
-      onProgress: progress,
-      categoryOrder: preferences.categoryOrder.value,
-    );
+    var going = true;
+    final LocalMihonExport export;
+    try {
+      export = await exportLocalMihon(
+        _catalog,
+        _mihonSources,
+        onProgress: (done, total) => going = progress(done, total),
+        stopped: () => !going,
+        categoryOrder: preferences.categoryOrder.value,
+      );
+    } on LocalMihonStopped {
+      return null;
+    }
     if (!context.mounted) return null;
     if (export.manga == 0) {
       return localText(

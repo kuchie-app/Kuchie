@@ -14,8 +14,9 @@ import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
-/// Reports how far a long backup step is: [done] of [total].
-typedef MihonBackupProgress = void Function(int done, int total);
+/// Reports how far a long backup step is: [done] of [total]. False once the
+/// reader stopped it: the step should end without a file.
+typedef MihonBackupProgress = bool Function(int done, int total);
 
 /// Runs one Mihon backup action and returns what to tell the reader, or null
 /// to say nothing (cancelled, or the failure was already shown).
@@ -55,26 +56,43 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
   (int, int)? _creating;
   (int, int)? _importing;
 
+  // The backup being made; a stopped one is let go at once and ends unseen
+  // once its current source answers.
+  Object? _createRun;
+
   bool get _busy => _creating != null || _importing != null;
 
   Future<void> _run(
     MihonBackupAction action,
-    void Function((int, int)? state) set,
-  ) async {
+    void Function((int, int)? state) set, {
+    bool create = false,
+  }) async {
     if (_busy) return;
+    final run = Object();
+    if (create) _createRun = run;
+    bool live() => !create || identical(_createRun, run);
     setState(() => set((0, 0)));
     String? message;
     try {
       message = await action(context, (done, total) {
-        if (mounted) setState(() => set((done, total)));
+        if (!mounted || !live()) return false;
+        setState(() => set((done, total)));
+        return true;
       });
     } catch (error) {
-      if (mounted) localFailure(context, error);
+      if (mounted && live()) localFailure(context, error);
     } finally {
-      if (mounted) setState(() => set(null));
+      if (mounted && live()) setState(() => set(null));
     }
-    if (message != null && mounted) ref.read(toastProvider)?.show(message);
+    if (message != null && mounted && live()) {
+      ref.read(toastProvider)?.show(message);
+    }
   }
+
+  void _stopCreating() => setState(() {
+    _createRun = null;
+    _creating = null;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -103,7 +121,19 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
               ),
             },
             progress: _creating,
-            onTap: () => _run(widget.onCreate, (state) => _creating = state),
+            // Asking each source can take minutes in a big library.
+            busyTrailing: switch (_creating) {
+              (final done, final total) when done < total => TextButton(
+                onPressed: _stopCreating,
+                child: Text(localText(context, 'Stop', 'Hentikan')),
+              ),
+              _ => null,
+            },
+            onTap: () => _run(
+              widget.onCreate,
+              (state) => _creating = state,
+              create: true,
+            ),
           ),
         ),
         SettingsHighlightTarget(
@@ -148,6 +178,7 @@ class _Row extends StatelessWidget {
     required this.progress,
     required this.onTap,
     this.trailing,
+    this.busyTrailing,
   });
 
   final IconData icon;
@@ -155,6 +186,9 @@ class _Row extends StatelessWidget {
   final String subtitle;
   final (int, int)? progress;
   final Widget? trailing;
+
+  /// Shown at the end while the row works.
+  final Widget? busyTrailing;
   final VoidCallback onTap;
 
   @override
@@ -179,7 +213,7 @@ class _Row extends StatelessWidget {
       title: Text(title),
       subtitle: Text(subtitle),
       trailing: progress != null
-          ? null
+          ? busyTrailing
           : trailing ?? const Icon(FluentIcons.chevron_right_24_regular),
       onTap: onTap,
     );

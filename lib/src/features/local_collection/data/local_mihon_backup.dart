@@ -197,13 +197,15 @@ const _mihonStatus = {
 
 /// Builds the Mihon backup. Chapter URLs come from what a Mihon import
 /// kept, then the lists kept here; only series still missing some are asked
-/// of their source, one at a time, with [onProgress] counting them. Categories keep
-/// [categoryOrder], the order the reader dragged them into; the rest follow
-/// by name, as the Library shows them.
+/// of their source, one at a time, with [onProgress] counting them, until
+/// [stopped] says so: [LocalMihonStopped] then ends it without a backup.
+/// Categories keep [categoryOrder], the order the reader dragged them into;
+/// the rest follow by name, as the Library shows them.
 Future<LocalMihonExport> exportLocalMihon(
   LocalCatalog catalog,
   LocalMihonSources sources, {
   void Function(int done, int total)? onProgress,
+  bool Function()? stopped,
   List<String> categoryOrder = const [],
   DateTime? now,
 }) async {
@@ -287,10 +289,12 @@ Future<LocalMihonExport> exportLocalMihon(
   }
   onProgress?.call(0, toFetch.length);
   for (final (index, series) in toFetch.indexed) {
+    if (stopped?.call() ?? false) throw const LocalMihonStopped();
     final fetched = await sources.chapters(series, fetch: true);
     if (fetched != null) lists[series.id] = withKept(fetched, series);
     onProgress?.call(index + 1, toFetch.length);
   }
+  if (stopped?.call() ?? false) throw const LocalMihonStopped();
 
   final addedAt = (now ?? DateTime.now()).millisecondsSinceEpoch;
   final usedSources = <int, String>{};
@@ -381,6 +385,11 @@ Future<LocalMihonExport> exportLocalMihon(
     skipped: skipped,
     chaptersWithoutLink: withoutLink,
   );
+}
+
+/// A Mihon backup the reader stopped while its sources were asked.
+class LocalMihonStopped implements Exception {
+  const LocalMihonStopped();
 }
 
 /// What a Mihon import brought in.

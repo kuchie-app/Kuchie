@@ -295,6 +295,32 @@ void main() {
     expect(marks[kuchieLocatorId('/c/2')]?.bookmarked, isTrue);
   });
 
+  test('a stopped backup asks no further source and makes no file', () async {
+    // Read here, so only the source names their chapters.
+    for (final url in ['/m/a', '/m/b', '/m/c']) {
+      final id = _seriesId(url);
+      await catalog.setInLibrary(
+        seriesId: id,
+        title: url,
+        inLibrary: true,
+        source: _source(url),
+      );
+      await catalog.setChapterMarks(id, [kuchieLocatorId('/c/1')], read: true);
+    }
+    final sources = _FakeSources();
+    var stop = false;
+    await expectLater(
+      exportLocalMihon(
+        catalog,
+        sources,
+        onProgress: (done, total) => stop = done == 1,
+        stopped: () => stop,
+      ),
+      throwsA(isA<LocalMihonStopped>()),
+    );
+    expect(sources.fetched, hasLength(1));
+  });
+
   test('a backup right after an import asks no source', () async {
     final sources = _FakeSources();
     await importLocalMihon(

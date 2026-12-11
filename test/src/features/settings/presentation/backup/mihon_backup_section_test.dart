@@ -58,6 +58,45 @@ void main() {
     expect(find.text('A .tachibk file Mihon can restore'), findsOneWidget);
   });
 
+  testWidgets('a long backup stops at once and ends unseen', (tester) async {
+    final finish = Completer<String?>();
+    MihonBackupProgress? report;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: MihonBackupSection(
+              onCreate: (context, progress) {
+                report = progress;
+                return finish.future;
+              },
+              onImport: (context, progress) async => null,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Create Mihon backup'));
+    await tester.pump();
+    // Nothing to stop while preparing.
+    expect(find.text('Stop'), findsNothing);
+    expect(report!(1, 40), isTrue);
+    await tester.pump();
+    await tester.tap(find.text('Stop'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('A .tachibk file Mihon can restore'), findsOneWidget);
+
+    // The stopped run hears so, and its end changes nothing.
+    expect(report!(2, 40), isFalse);
+    await tester.pump();
+    expect(find.text('Checking chapters 2 of 40'), findsNothing);
+    finish.complete('42 series saved');
+    await tester.pumpAndSettle();
+    expect(find.text('42 series saved'), findsNothing);
+  });
+
   testWidgets('the import row keeps work that goes on elsewhere', (
     tester,
   ) async {
