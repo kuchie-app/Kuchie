@@ -103,7 +103,8 @@ class MangaNotesScreen extends HookConsumerWidget {
             Expanded(
               child: TextField(
                 controller: controller,
-                autofocus: true,
+                // New notes start typing; saved ones open to read first.
+                autofocus: initialNotes.trim().isEmpty,
                 maxLines: null,
                 expands: true,
                 textAlignVertical: TextAlignVertical.top,

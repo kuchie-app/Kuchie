@@ -52,7 +52,8 @@ import 'series_info_column.dart';
 import 'series_personal_section.dart';
 import 'tag_actions_menu.dart';
 
-MarkdownStyleSheet _markdownStyleSheetFromTheme(ThemeData theme) {
+/// Markdown styles for series text: description and notes.
+MarkdownStyleSheet markdownStyleSheetFromTheme(ThemeData theme) {
   return MarkdownStyleSheet(
     a: TextStyle(color: theme.colorScheme.primary),
     p: theme.textTheme.bodyMedium,
@@ -707,7 +708,7 @@ class MangaDescriptionBody extends StatelessWidget {
     final textStyle = DefaultTextStyle.of(context).style;
     final fontSize = textStyle.fontSize ?? 14;
     final lineHeight = fontSize * (textStyle.height ?? 1.4);
-    final styleSheet = _markdownStyleSheetFromTheme(context.theme).copyWith(
+    final styleSheet = markdownStyleSheetFromTheme(context.theme).copyWith(
       p: textStyle,
       a: textStyle.copyWith(color: context.theme.colorScheme.primary),
     );

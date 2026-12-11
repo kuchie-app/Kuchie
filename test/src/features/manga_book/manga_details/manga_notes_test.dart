@@ -66,6 +66,30 @@ void main() {
     expect(server['webUI_notes'], 'draft');
   });
 
+  for (final (initial, typing) in [('', true), ('Saved note', false)]) {
+    testWidgets('notes "$initial" open with the keyboard: $typing', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MangaNotesScreen(
+              mangaId: 7,
+              seriesTitle: 'Series',
+              initialNotes: initial,
+              existingMetas: const {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.autofocus, typing);
+    });
+  }
+
   test(
     'long notes save as chunks through a fake client and read back intact',
     () async {

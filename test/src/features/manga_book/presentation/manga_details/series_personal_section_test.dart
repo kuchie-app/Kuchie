@@ -43,8 +43,16 @@ void main() {
       notes: 'Stopped at ch 45, waiting for season 2',
       onEditNotes: () => opened++,
     );
+    await tester.pump();
     expect(find.text('Stopped at ch 45, waiting for season 2'), findsOneWidget);
-    await tester.tap(find.text('Stopped at ch 45, waiting for season 2'));
+    await tester.tap(find.byType(NotesPreview), warnIfMissed: false);
     expect(opened, 1);
+  });
+
+  testWidgets('notes show their formatting, not the marks', (tester) async {
+    await _pump(tester, notes: '**Important** point');
+    await tester.pump();
+    expect(find.textContaining('**'), findsNothing);
+    expect(find.textContaining('Important', findRichText: true), findsWidgets);
   });
 }

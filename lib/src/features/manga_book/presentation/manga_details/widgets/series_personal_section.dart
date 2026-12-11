@@ -1,8 +1,10 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
+import 'manga_description.dart';
 import 'manga_rating_bar.dart';
 
 /// Your own layer on a series: the rating, and the notes as a card when
@@ -57,14 +59,7 @@ class SeriesPersonalSection extends StatelessWidget {
                           color: colors.onSurfaceVariant,
                         ),
                         const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            notes.trim(),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textTheme.bodyMedium,
-                          ),
-                        ),
+                        Expanded(child: NotesPreview(notes: notes.trim())),
                         Icon(
                           FluentIcons.chevron_right_20_regular,
                           size: 18,
@@ -79,5 +74,80 @@ class SeriesPersonalSection extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+/// The first lines of the notes with their bold, italics and lists, faded
+/// out when there is more. Taps go to the card, so links don't open here.
+class NotesPreview extends StatefulWidget {
+  const NotesPreview({super.key, required this.notes, this.lines = 3});
+
+  final String notes;
+  final int lines;
+
+  @override
+  State<NotesPreview> createState() => _NotesPreviewState();
+}
+
+class _NotesPreviewState extends State<NotesPreview> {
+  final _scroll = ScrollController();
+  bool _more = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+  }
+
+  @override
+  void didUpdateWidget(NotesPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.notes != widget.notes) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    }
+  }
+
+  void _measure() {
+    if (!mounted || !_scroll.hasClients) return;
+    final more = _scroll.position.maxScrollExtent > 0;
+    if (more != _more) setState(() => _more = more);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.textTheme.bodyMedium ?? const TextStyle();
+    final lineHeight = (style.fontSize ?? 14) * (style.height ?? 1.43);
+    final sheet = markdownStyleSheetFromTheme(
+      context.theme,
+    ).copyWith(p: style, listBullet: style, blockSpacing: 4);
+    Widget preview = ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: lineHeight * widget.lines),
+      child: SingleChildScrollView(
+        controller: _scroll,
+        physics: const NeverScrollableScrollPhysics(),
+        child: IgnorePointer(
+          child: MarkdownBody(data: widget.notes, styleSheet: sheet),
+        ),
+      ),
+    );
+    if (_more) {
+      preview = ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (bounds) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.black, Colors.black, Colors.transparent],
+          stops: [0, 0.6, 1],
+        ).createShader(bounds),
+        child: preview,
+      );
+    }
+    return preview;
   }
 }
