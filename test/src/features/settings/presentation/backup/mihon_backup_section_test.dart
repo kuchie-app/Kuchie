@@ -29,12 +29,15 @@ void main() {
       ),
     );
 
-    await tester.tap(find.text('Create Mihon-compatible backup'));
+    expect(find.text('A .tachibk file Mihon can restore'), findsOneWidget);
+    await tester.tap(find.text('Create Mihon backup'));
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Preparing…'), findsOneWidget);
 
     report!(3, 12);
     await tester.pump();
+    expect(find.text('Checking chapters 3 of 12'), findsOneWidget);
     expect(
       tester
           .widget<CircularProgressIndicator>(
@@ -44,7 +47,7 @@ void main() {
       0.25,
     );
 
-    await tester.tap(find.text('Create Mihon-compatible backup'));
+    await tester.tap(find.text('Create Mihon backup'));
     await tester.tap(find.text('Import Mihon backup'));
     await tester.pump();
     expect(runs, 1);
@@ -52,6 +55,7 @@ void main() {
     finish.complete(null);
     await tester.pumpAndSettle();
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('A .tachibk file Mihon can restore'), findsOneWidget);
   });
 
   testWidgets('the import row keeps work that goes on elsewhere', (
@@ -65,11 +69,13 @@ void main() {
               onCreate: (context, progress) async => null,
               onImport: (context, progress) async => null,
               importTrailing: const Text('restoring'),
+              server: true,
             ),
           ),
         ),
       ),
     );
     expect(find.text('restoring'), findsOneWidget);
+    expect(find.text('Restore a .tachibk from Mihon'), findsOneWidget);
   });
 }

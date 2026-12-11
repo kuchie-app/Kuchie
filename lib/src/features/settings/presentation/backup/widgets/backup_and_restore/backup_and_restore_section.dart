@@ -163,6 +163,7 @@ class BackupAndRestoreSection extends HookConsumerWidget {
       children: [
         const DesktopPageLeadingGap(16),
         MihonBackupSection(
+          server: true,
           onCreate: (context, _) async {
             await createBackupFile(ref, context);
             return null;

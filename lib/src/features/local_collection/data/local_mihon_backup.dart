@@ -539,4 +539,6 @@ Future<LocalMihonImportResult> importLocalMihon(
 }
 
 String _sourceName(String? name, MihonManga manga) =>
-    name != null && name.trim().isNotEmpty ? name.trim() : '${manga.source}';
+    name != null && name.trim().isNotEmpty
+    ? name.trim()
+    : 'Source ${manga.source}';

@@ -1143,12 +1143,16 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
     );
     if (saved == null || !context.mounted) return null;
     return [
-      localText(context, '${export.manga} saved', '${export.manga} disimpan'),
+      localText(
+        context,
+        '${export.manga} series saved',
+        '${export.manga} seri disimpan',
+      ),
       if (export.skipped > 0)
         localText(
           context,
-          '${export.skipped} without a Mihon source',
-          '${export.skipped} tanpa source Mihon',
+          '${export.skipped} imported files left out',
+          '${export.skipped} file impor tidak ikut',
         ),
       if (export.chaptersWithoutLink > 0)
         localText(
@@ -1168,37 +1172,72 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
     if (path == null || !context.mounted) return null;
     final file = File(path);
     if (await file.length() > mihonBackupMaxFileBytes) {
-      throw const FormatException('The backup is too large.');
+      if (!context.mounted) return null;
+      throw StateError(
+        localText(
+          context,
+          'This backup is too large to import.',
+          'Cadangan ini terlalu besar untuk diimpor.',
+        ),
+      );
     }
-    final backup = await readMihonBackup(await file.readAsBytes());
+    final MihonBackup backup;
+    try {
+      backup = await readMihonBackup(await file.readAsBytes());
+    } on FormatException {
+      if (!context.mounted) return null;
+      throw StateError(
+        localText(
+          context,
+          "This isn't a Mihon backup. Pick a .tachibk file.",
+          'Ini bukan cadangan Mihon. Pilih file .tachibk.',
+        ),
+      );
+    }
     if (!context.mounted) return null;
     final library = backup.manga.where((manga) => manga.favorite).length;
+    final history = backup.manga.length - library;
+    final counts = [
+      localText(
+        context,
+        '$library series for the library',
+        '$library seri untuk library',
+      ),
+      if (history > 0)
+        localText(
+          context,
+          '$history only in history',
+          '$history hanya di riwayat',
+        ),
+    ].join(', ');
     final confirmed = await localConfirm(
       context,
       localText(context, 'Import this backup?', 'Impor cadangan ini?'),
       localText(
         context,
-        '$library in the library, ${backup.manga.length - library} in '
-            'history. Nothing here is removed.',
-        '$library di library, ${backup.manga.length - library} di riwayat. '
-            'Tidak ada yang dihapus.',
+        '$counts. Nothing here is removed.',
+        '$counts. Tidak ada yang dihapus.',
       ),
     );
     if (!confirmed || !context.mounted) return null;
     final result = await importLocalMihon(_catalog, _mihonSources, backup);
     widget.onRestored();
     if (!context.mounted) return null;
+    final sources = result.missingSources.join(', ');
     return [
-      localText(
-        context,
-        '${result.added} added',
-        '${result.added} ditambahkan',
-      ),
+      if (result.added == 0 && result.waiting == 0)
+        localText(context, 'Everything was already here', 'Semua sudah ada')
+      else if (result.added > 0)
+        localText(
+          context,
+          '${result.added} series added',
+          '${result.added} seri ditambahkan',
+        ),
       if (result.waiting > 0)
         localText(
           context,
-          '${result.waiting} waiting for ${result.missingSources.join(', ')}',
-          '${result.waiting} menunggu ${result.missingSources.join(', ')}',
+          '${result.waiting} need an extension: $sources',
+          '${result.waiting} butuh ekstensi: $sources',
         ),
       if (result.trackers > 0)
         localText(context, 'trackers not imported', 'tracker tidak diimpor'),

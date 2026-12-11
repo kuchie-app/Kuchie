@@ -323,7 +323,7 @@ void main() {
     expect(result.library, 1);
     expect(result.historyOnly, 1);
     expect(result.waiting, 2);
-    expect(result.missingSources, ['42', 'Demo']);
+    expect(result.missingSources, ['Demo', 'Source 42']);
     expect(result.trackers, 2);
 
     final library = await catalog.syncSeries();
@@ -435,7 +435,7 @@ void main() {
       expect(result.library, 3);
       expect(result.added, 3);
       expect(result.waiting, 1);
-      expect(result.missingSources, ['777']);
+      expect(result.missingSources, ['Source 777']);
 
       expect(await catalog.categories(), ['QA Reading']);
       final id = localSeriesIdFor(

@@ -33,10 +33,14 @@ class MihonBackupSection extends ConsumerStatefulWidget {
     required this.onCreate,
     required this.onImport,
     this.importTrailing,
+    this.server = false,
   });
 
   final MihonBackupAction onCreate;
   final MihonBackupAction onImport;
+
+  /// The server makes and restores the file itself.
+  final bool server;
 
   /// Shown after the import row once [onImport] returns, for work that goes
   /// on elsewhere (a server restore).
@@ -82,9 +86,22 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
             icon: FluentIcons.archive_24_regular,
             title: localText(
               context,
-              'Create Mihon-compatible backup',
-              'Buat cadangan untuk Mihon',
+              'Create Mihon backup',
+              'Buat cadangan Mihon',
             ),
+            subtitle: switch (_creating) {
+              null => localText(
+                context,
+                'A .tachibk file Mihon can restore',
+                'File .tachibk yang bisa dipulihkan Mihon',
+              ),
+              (0, 0) => localText(context, 'Preparing…', 'Menyiapkan…'),
+              (final done, final total) => localText(
+                context,
+                'Checking chapters $done of $total',
+                'Memeriksa chapter $done dari $total',
+              ),
+            },
             progress: _creating,
             onTap: () => _run(widget.onCreate, (state) => _creating = state),
           ),
@@ -98,6 +115,19 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
               'Import Mihon backup',
               'Impor cadangan Mihon',
             ),
+            subtitle: _importing != null
+                ? localText(context, 'Importing…', 'Mengimpor…')
+                : widget.server
+                ? localText(
+                    context,
+                    'Restore a .tachibk from Mihon',
+                    'Pulihkan file .tachibk dari Mihon',
+                  )
+                : localText(
+                    context,
+                    'Adds to your library, removes nothing',
+                    'Menambah ke library, tidak menghapus apa pun',
+                  ),
             progress: _importing,
             trailing: widget.importTrailing,
             onTap: () => _run(widget.onImport, (state) => _importing = state),
@@ -109,11 +139,12 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
 }
 
 /// A settings row whose icon turns into a progress ring while it works, so
-/// the title keeps its width.
+/// the title keeps its width, and whose subtitle says what it is doing.
 class _Row extends StatelessWidget {
   const _Row({
     required this.icon,
     required this.title,
+    required this.subtitle,
     required this.progress,
     required this.onTap,
     this.trailing,
@@ -121,6 +152,7 @@ class _Row extends StatelessWidget {
 
   final IconData icon;
   final String title;
+  final String subtitle;
   final (int, int)? progress;
   final Widget? trailing;
   final VoidCallback onTap;
@@ -145,7 +177,10 @@ class _Row extends StatelessWidget {
         ),
       },
       title: Text(title),
-      trailing: progress == null ? trailing : null,
+      subtitle: Text(subtitle),
+      trailing: progress != null
+          ? null
+          : trailing ?? const Icon(FluentIcons.chevron_right_24_regular),
       onTap: onTap,
     );
   }
@@ -246,12 +281,12 @@ class MihonBackupFaq extends StatelessWidget {
       ),
       localText(
         context,
-        'The series still joins the library and says which extension '
-            'it needs. Install that extension and it becomes a '
-            'regular series.',
-        'Seri tetap masuk library dan menyebut ekstensi yang '
-            'dibutuhkan. Pasang ekstensi itu, lalu seri menjadi seri '
-            'biasa.',
+        'The series still joins the library, says which extension it '
+            'needs, and keeps its read marks for your next Mihon backup. '
+            'Install that extension and it becomes a regular series.',
+        'Seri tetap masuk library, menyebut ekstensi yang dibutuhkan, dan '
+            'tanda bacanya tetap ikut di cadangan Mihon berikutnya. Pasang '
+            'ekstensi itu, lalu seri menjadi seri biasa.',
       ),
     ),
   ];
