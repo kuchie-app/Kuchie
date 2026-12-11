@@ -199,6 +199,75 @@ class LocalSeriesMeta {
   final Map<String, String> edits;
 }
 
+/// A chapter's reading state as a Mihon backup carries it. [title] is null
+/// when only its marks are known here.
+typedef LocalMihonChapter = ({
+  String? title,
+  bool read,
+  bool bookmarked,
+  int progress,
+  int? lastReadAt,
+});
+
+/// A series a Mihon backup takes from the catalog: in the Library, or only
+/// in History.
+class LocalMihonSeries {
+  const LocalMihonSeries({
+    required this.id,
+    required this.title,
+    required this.inLibrary,
+    this.source,
+    this.categories = const [],
+    this.meta = const LocalSeriesMeta(),
+    this.chapters = const {},
+  });
+
+  final String id;
+  final String title;
+  final bool inLibrary;
+
+  /// Null for imported files.
+  final LocalSeriesSource? source;
+  final List<String> categories;
+  final LocalSeriesMeta meta;
+
+  /// By chapter id.
+  final Map<String, LocalMihonChapter> chapters;
+}
+
+/// A series to merge in from a Mihon backup, its ids already Kuchie's.
+class LocalMihonImport {
+  const LocalMihonImport({
+    required this.id,
+    required this.title,
+    required this.source,
+    required this.inLibrary,
+    this.categories = const [],
+    this.notes = '',
+    this.chapters = const [],
+  });
+
+  final String id;
+  final String title;
+  final LocalSeriesSource source;
+
+  /// False for a series the backup keeps for its History only.
+  final bool inLibrary;
+  final List<String> categories;
+  final String notes;
+
+  final List<LocalMihonImportChapter> chapters;
+}
+
+typedef LocalMihonImportChapter = ({
+  String id,
+  String title,
+  bool read,
+  bool bookmarked,
+  int progress,
+  int? lastReadAt,
+});
+
 /// A chapter read straight from a source, kept for History without its pages.
 class LocalRemoteRead {
   const LocalRemoteRead({
@@ -2031,6 +2100,319 @@ class LocalCatalog {
       return (restored: restored, skipped: backup.chapters.length - restored);
     });
   }
+
+  /// The Library and History as a Mihon backup needs them: categories by
+  /// name, then each series with its notes, edits and chapter states.
+  Future<({List<String> categories, List<LocalMihonSeries> series})>
+  mihonSnapshot() => _metadata.run(() async {
+    final db = await _database;
+    Future<List<QueryRow>> rows(String sql) => db.customSelect(sql).get();
+    final categories = [
+      for (final row in await rows(
+        'SELECT name FROM categories ORDER BY name COLLATE NOCASE, name',
+      ))
+        row.read<String>('name'),
+    ];
+    final memberships = <String, List<String>>{};
+    for (final row in await rows(
+      'SELECT series_id, name FROM series_categories',
+    )) {
+      memberships
+          .putIfAbsent(row.read<String>('series_id'), () => [])
+          .add(row.read<String>('name'));
+    }
+    final series =
+        <String, ({String title, bool inLibrary, LocalSeriesSource? source})>{
+          for (final row in await rows(
+            'SELECT id, title, source FROM series WHERE in_library = 1',
+          ))
+            row.read<String>('id'): (
+              title: row.read<String>('title'),
+              inLibrary: true,
+              source: _decodeSeriesSource(row.readNullable<String>('source')),
+            ),
+        };
+    final chapters = <String, Map<String, LocalMihonChapter>>{};
+    LocalMihonChapter blank() => (
+      title: null,
+      read: false,
+      bookmarked: false,
+      progress: 0,
+      lastReadAt: null,
+    );
+    void merge(
+      String seriesId,
+      String chapterId,
+      LocalMihonChapter Function(LocalMihonChapter current) update,
+    ) {
+      final bySeries = chapters.putIfAbsent(seriesId, () => {});
+      bySeries[chapterId] = update(bySeries[chapterId] ?? blank());
+    }
+
+    for (final row in await rows(
+      'SELECT series_id, chapter_id, read, bookmarked FROM chapter_marks',
+    )) {
+      merge(
+        row.read<String>('series_id'),
+        row.read<String>('chapter_id'),
+        (current) => (
+          title: current.title,
+          read: row.read<int>('read') != 0,
+          bookmarked: row.read<int>('bookmarked') != 0,
+          progress: current.progress,
+          lastReadAt: current.lastReadAt,
+        ),
+      );
+    }
+    LocalMihonChapter Function(LocalMihonChapter) read(
+      QueryRow row,
+      String titleColumn, {
+      bool bookmarked = false,
+    }) => (current) {
+      final lastReadAt = row.readNullable<int>('last_read_at');
+      final newer =
+          lastReadAt != null &&
+          (current.lastReadAt == null || lastReadAt > current.lastReadAt!);
+      return (
+        title: current.title ?? row.read<String>(titleColumn),
+        read: current.read,
+        bookmarked: current.bookmarked || bookmarked,
+        progress: newer || current.lastReadAt == null
+            ? row.read<int>('progress')
+            : current.progress,
+        lastReadAt: newer ? lastReadAt : current.lastReadAt,
+      );
+    };
+    for (final row in await rows('''
+      SELECT series_id, id, title, progress, bookmarked, last_read_at
+      FROM chapters WHERE ready = 1
+      ''')) {
+      merge(
+        row.read<String>('series_id'),
+        row.read<String>('id'),
+        read(row, 'title', bookmarked: row.read<int>('bookmarked') != 0),
+      );
+    }
+    for (final row in await rows('''
+      SELECT series_id, series_title, source, chapter_id, chapter_title,
+        progress, last_read_at
+      FROM remote_history ORDER BY last_read_at DESC
+      ''')) {
+      final seriesId = row.read<String>('series_id');
+      series.putIfAbsent(
+        seriesId,
+        () => (
+          title: row.read<String>('series_title'),
+          inLibrary: false,
+          source: _decodeSeriesSource(row.readNullable<String>('source')),
+        ),
+      );
+      merge(seriesId, row.read<String>('chapter_id'), read(row, 'chapter_title'));
+    }
+    final meta = <String, LocalSeriesMeta>{
+      for (final row in await rows(
+        'SELECT series_id, notes, tags, edits FROM series_meta',
+      ))
+        row.read<String>('series_id'): LocalSeriesMeta(
+          notes: row.read<String>('notes'),
+          tags: _decodeTags(row.read<String>('tags')),
+          edits: _decodeEdits(row.read<String>('edits')),
+        ),
+    };
+    return (
+      categories: categories,
+      series: [
+        for (final MapEntry(key: id, value: entry) in series.entries)
+          LocalMihonSeries(
+            id: id,
+            title: entry.title,
+            inLibrary: entry.inLibrary,
+            source: entry.source,
+            categories: memberships[id] ?? const [],
+            meta: meta[id] ?? const LocalSeriesMeta(),
+            chapters: chapters[id] ?? const {},
+          ),
+      ],
+    );
+  });
+
+  /// Merges [series] from a Mihon backup. Nothing here is removed or
+  /// unmarked: series join the Library, categories and memberships are
+  /// added, chapters are only marked read or bookmarked, progress moves only
+  /// to a later read, and notes fill only when empty. Returns how many
+  /// series were new to the Library.
+  Future<int> importMihon(List<LocalMihonImport> series) =>
+      _metadata.run(() async {
+        final db = await _database;
+        final library = {
+          for (final row in await db
+              .customSelect('SELECT id FROM series WHERE in_library = 1')
+              .get())
+            row.read<String>('id'),
+        };
+        final downloaded = <(String, String), int>{
+          for (final row in await db.customSelect('''
+            SELECT series_id, id, json_array_length(page_names) AS pages
+            FROM chapters WHERE ready = 1
+            ''').get())
+            (row.read<String>('series_id'), row.read<String>('id')):
+                row.read<int>('pages'),
+        };
+        // Matched without case, as sync keys categories.
+        final categoryNames = {
+          for (final row in await db
+              .customSelect('SELECT name FROM categories')
+              .get())
+            categoryKey(row.read<String>('name')): row.read<String>('name'),
+        };
+        final newCategories = <String>{};
+        String categoryName(String name) => categoryNames.putIfAbsent(
+          categoryKey(name),
+          () {
+            newCategories.add(name);
+            return name;
+          },
+        );
+        final journals = _journals();
+        final now = DateTime.now().millisecondsSinceEpoch;
+        var added = 0;
+        final seriesKeys = <String>{};
+        final memberKeys = <String>{};
+        final chapterKeys = <String>{};
+        final metaKeys = <String>{};
+        await db.batch((batch) {
+          for (final entry in series) {
+            final source = _encodeSeriesSource(entry.source);
+            if (entry.inLibrary) {
+              if (!library.contains(entry.id)) added++;
+              seriesKeys.add(entry.id);
+              batch.customStatement(
+                '''
+                INSERT INTO series (id, title, in_library, source) VALUES (?, ?, 1, ?)
+                ON CONFLICT(id) DO UPDATE SET in_library = 1,
+                  source = COALESCE(series.source, excluded.source)
+                ''',
+                [entry.id, entry.title, source],
+              );
+              for (final name in entry.categories) {
+                final category = categoryName(name);
+                batch
+                  ..customStatement(
+                    'INSERT OR IGNORE INTO categories (name) VALUES (?)',
+                    [category],
+                  )
+                  ..customStatement(
+                    'INSERT OR IGNORE INTO series_categories (series_id, name) '
+                    'VALUES (?, ?)',
+                    [entry.id, category],
+                  );
+                memberKeys.add(entry.id);
+              }
+            }
+            for (final chapter in entry.chapters) {
+              final key = chapterStateKey(entry.id, chapter.id);
+              final pages = downloaded[(entry.id, chapter.id)];
+              if (chapter.read || chapter.bookmarked) {
+                chapterKeys.add(key);
+                batch.customStatement(
+                  '''
+                  INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
+                  VALUES (?, ?, ?, ?)
+                  ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+                    read = MAX(chapter_marks.read, excluded.read),
+                    bookmarked = MAX(chapter_marks.bookmarked, excluded.bookmarked)
+                  ''',
+                  [
+                    entry.id,
+                    chapter.id,
+                    chapter.read ? 1 : 0,
+                    chapter.bookmarked ? 1 : 0,
+                  ],
+                );
+                if (chapter.bookmarked && pages != null) {
+                  batch.customStatement(
+                    'UPDATE chapters SET bookmarked = 1 '
+                    'WHERE series_id = ? AND id = ?',
+                    [entry.id, chapter.id],
+                  );
+                }
+              }
+              final lastReadAt = chapter.lastReadAt;
+              if (lastReadAt == null || lastReadAt <= 0) continue;
+              chapterKeys.add(key);
+              if (pages != null) {
+                // A saved chapter keeps its History on the chapter itself.
+                batch.customStatement(
+                  '''
+                  UPDATE chapters SET progress = ?, last_read_at = ?
+                  WHERE series_id = ? AND id = ?
+                    AND (last_read_at IS NULL OR last_read_at < ?)
+                  ''',
+                  [
+                    chapter.progress.clamp(0, pages < 1 ? 0 : pages - 1),
+                    lastReadAt,
+                    entry.id,
+                    chapter.id,
+                    lastReadAt,
+                  ],
+                );
+                continue;
+              }
+              batch.customStatement(
+                '''
+                INSERT INTO remote_history
+                  (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
+                VALUES (?, ?, ?, ?, ?, ?, NULL, ?)
+                ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+                  progress = excluded.progress,
+                  chapter_title = excluded.chapter_title,
+                  last_read_at = excluded.last_read_at
+                WHERE excluded.last_read_at > remote_history.last_read_at
+                ''',
+                [
+                  entry.id,
+                  entry.title,
+                  source,
+                  chapter.id,
+                  chapter.title,
+                  chapter.progress < 0 ? 0 : chapter.progress,
+                  lastReadAt,
+                ],
+              );
+            }
+            if (entry.notes.trim().isNotEmpty) {
+              metaKeys.add(entry.id);
+              batch.customStatement(
+                '''
+                INSERT INTO series_meta (series_id, notes) VALUES (?, ?)
+                ON CONFLICT(series_id) DO UPDATE SET
+                  notes = CASE WHEN series_meta.notes = ''
+                    THEN excluded.notes ELSE series_meta.notes END
+                ''',
+                [entry.id, entry.notes],
+              );
+            }
+          }
+          if (!journals) return;
+          void journal(SyncRecordKind kind, Iterable<String> keys) {
+            for (final key in keys) {
+              batch.customStatement(_insertChange, [
+                kind.storedName,
+                key,
+                SyncChangeOp.upsert.name,
+                now,
+              ]);
+            }
+          }
+
+          journal(SyncRecordKind.category, newCategories.map(categoryKey));
+          journal(SyncRecordKind.series, seriesKeys);
+          journal(SyncRecordKind.membership, memberKeys);
+          journal(SyncRecordKind.chapterState, chapterKeys);
+          journal(SyncRecordKind.seriesMeta, metaKeys);
+        });
+        return added;
+      });
 
   /// Deletes what the reader chose in Delete data, for a fresh start with
   /// sync off. [library]: the Library, categories, History, reading

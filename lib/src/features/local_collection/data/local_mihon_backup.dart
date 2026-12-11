@@ -1,0 +1,489 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+
+import '../../manga_book/domain/manga/manga_edits.dart';
+import '../../settings/data/backup/mihon_backup_codec.dart';
+import '../../sync/data/suwayomi/suwayomi_identity.dart';
+import 'local_catalog.dart';
+import 'local_collection_services.dart';
+import 'local_sources.dart';
+
+// The Local collection as a Mihon backup, and a Mihon backup merged into it.
+// Kuchie ids are the SHA-256 of Mihon's URLs, so the two map without a
+// lookup; a source this iPhone lacks becomes a placeholder that turns into
+// the regular series once its extension is installed.
+
+/// An installed Mihon source, by what Kuchie calls it.
+typedef LocalMihonSource = ({String localId, String name, Uri origin});
+
+/// A chapter as its source lists it, with the URL Mihon keys it by.
+typedef LocalMihonChapterRef = ({
+  String id,
+  String url,
+  String name,
+  String? scanlator,
+  double? number,
+  DateTime? uploadDate,
+});
+
+/// What a Mihon backup needs from the extensions on this iPhone.
+abstract interface class LocalMihonSources {
+  /// Enabled Mihon sources, by Mihon source id.
+  Future<Map<int, LocalMihonSource>> installed();
+
+  /// The chapters of [series]: the list last fetched, or with [fetch] the
+  /// source's own. Null when there is none.
+  Future<List<LocalMihonChapterRef>?> chapters(
+    LocalMihonSeries series, {
+    required bool fetch,
+  });
+}
+
+class LocalSourcesForMihon implements LocalMihonSources {
+  LocalSourcesForMihon(this._sources);
+
+  final LocalSources _sources;
+  Future<List<LocalExtension>>? _enabled;
+
+  Future<List<LocalExtension>> _list() => _enabled ??= _sources.sources().then(
+    (all) => [
+      for (final source in all)
+        if (source.enabled) source,
+    ],
+  );
+
+  @override
+  Future<Map<int, LocalMihonSource>> installed() async => {
+    for (final source in await _list())
+      ?int.tryParse(suwayomiSourceIdOf(source.id) ?? ''): (
+        localId: source.id,
+        name: source.name,
+        origin: source.catalogOrigin,
+      ),
+  };
+
+  @override
+  Future<List<LocalMihonChapterRef>?> chapters(
+    LocalMihonSeries series, {
+    required bool fetch,
+  }) async {
+    final reference = series.source;
+    if (reference == null) return null;
+    final extension = (await _list())
+        .where((source) => source.id == reference.sourceId)
+        .firstOrNull;
+    if (extension == null) return null;
+    try {
+      final manga = _sources
+          .restoreSeries(extension, reference, series.title)
+          .manga;
+      final listed = fetch
+          ? await _sources
+                .chapters(extension.id, manga)
+                .timeout(const Duration(seconds: 60))
+          : await _sources.savedChapters(extension.id, manga);
+      if (listed == null) return null;
+      return [
+        for (final chapter in listed)
+          if (chapter.runtimeLocator case final locator?)
+            mihonChapterRef(
+              id: chapter.id,
+              locator: locator,
+              title: chapter.title,
+              number: chapter.number,
+              uploadDate: chapter.uploadDate,
+            ),
+      ];
+    } on Object {
+      return null;
+    }
+  }
+}
+
+const _chapterMarker = '|kuchie-chapter|';
+
+/// A runtime chapter locator as Mihon keeps the chapter: its URL, and the
+/// name and scanlator Kuchie keeps after it.
+LocalMihonChapterRef mihonChapterRef({
+  required String id,
+  required String locator,
+  required String title,
+  double? number,
+  DateTime? uploadDate,
+}) {
+  var fields = const <String, Object?>{};
+  final marker = locator.lastIndexOf(_chapterMarker);
+  if (marker >= 0) {
+    try {
+      final decoded = jsonDecode(
+        utf8.decode(
+          base64Url.decode(
+            base64Url.normalize(
+              locator.substring(marker + _chapterMarker.length),
+            ),
+          ),
+        ),
+      );
+      if (decoded is Map<String, Object?>) fields = decoded;
+    } on FormatException {
+      // The URL alone still finds the chapter.
+    }
+  }
+  final name = fields['name'];
+  final scanlator = fields['scanlator'];
+  return (
+    id: id,
+    url: stableLocator(locator),
+    name: name is String && name.isNotEmpty ? name : title,
+    scanlator: scanlator is String && scanlator.isNotEmpty ? scanlator : null,
+    number: number,
+    uploadDate: uploadDate,
+  );
+}
+
+/// A Mihon backup of the Local collection, and what didn't fit in it.
+class LocalMihonExport {
+  const LocalMihonExport({
+    required this.bytes,
+    required this.manga,
+    required this.skipped,
+    required this.chaptersWithoutLink,
+  });
+
+  final Uint8List bytes;
+  final int manga;
+
+  /// Library series Mihon has no source for: imported files and Kuchie's
+  /// own repository.
+  final int skipped;
+
+  /// Read or bookmarked chapters whose URL no list here had.
+  final int chaptersWithoutLink;
+}
+
+/// The Mihon source id and manga URL of [source], or null when Mihon has no
+/// source for it.
+({int sourceId, String url})? mihonKeyOf(LocalSeriesSource? source) {
+  if (source == null) return null;
+  if (source.sourceId == serverOnlySourceId) {
+    final (:sourceId, :url) = parseServerOnlyLocator(source.locator);
+    final id = int.tryParse(sourceId ?? '');
+    return id == null || url.isEmpty ? null : (sourceId: id, url: url);
+  }
+  final key = suwayomiKeyOf(
+    sourceId: source.sourceId,
+    mangaId: source.mangaId,
+    locator: source.locator,
+  );
+  final id = int.tryParse(key?.sourceId ?? '');
+  return id == null || key!.url.isEmpty ? null : (sourceId: id, url: key.url);
+}
+
+const _mihonStatus = {
+  'ONGOING': 1,
+  'COMPLETED': 2,
+  'LICENSED': 3,
+  'PUBLISHING_FINISHED': 4,
+  'CANCELLED': 5,
+  'ON_HIATUS': 6,
+};
+
+/// Builds the Mihon backup. Chapter URLs come from the lists kept here
+/// first; only series still missing some are asked of their source, one at
+/// a time, with [onProgress] counting them.
+Future<LocalMihonExport> exportLocalMihon(
+  LocalCatalog catalog,
+  LocalMihonSources sources, {
+  void Function(int done, int total)? onProgress,
+  DateTime? now,
+}) async {
+  final snapshot = await catalog.mihonSnapshot();
+  final installed = await sources.installed();
+  final names = {
+    for (final MapEntry(key: id, value: source) in installed.entries)
+      source.localId: (id: id, name: source.name),
+  };
+  final orders = {
+    for (final (index, name) in snapshot.categories.indexed) name: index + 1,
+  };
+  final exported = <(LocalMihonSeries, ({int sourceId, String url}))>[];
+  var skipped = 0;
+  for (final series in snapshot.series) {
+    final key = mihonKeyOf(series.source);
+    if (key == null) {
+      if (series.inLibrary) skipped++;
+      continue;
+    }
+    exported.add((series, key));
+  }
+
+  bool marked(LocalMihonChapter state) =>
+      state.read || state.bookmarked || state.lastReadAt != null;
+  bool covers(List<LocalMihonChapterRef>? refs, LocalMihonSeries series) {
+    if (refs == null) return false;
+    final ids = {for (final ref in refs) ref.id};
+    return series.chapters.entries.every(
+      (entry) => !marked(entry.value) || ids.contains(entry.key),
+    );
+  }
+
+  final lists = <String, List<LocalMihonChapterRef>?>{};
+  final toFetch = <LocalMihonSeries>[];
+  for (final (series, _) in exported) {
+    if (!series.chapters.values.any(marked)) continue;
+    final saved = await sources.chapters(series, fetch: false);
+    lists[series.id] = saved;
+    if (!covers(saved, series) && names.containsKey(series.source?.sourceId)) {
+      toFetch.add(series);
+    }
+  }
+  onProgress?.call(0, toFetch.length);
+  for (final (index, series) in toFetch.indexed) {
+    final fetched = await sources.chapters(series, fetch: true);
+    if (fetched != null) lists[series.id] = fetched;
+    onProgress?.call(index + 1, toFetch.length);
+  }
+
+  final addedAt = (now ?? DateTime.now()).millisecondsSinceEpoch;
+  final usedSources = <int, String>{};
+  var withoutLink = 0;
+  final manga = <MihonManga>[];
+  for (final (series, key) in exported) {
+    final source = series.source!;
+    usedSources.putIfAbsent(
+      key.sourceId,
+      () => names[source.sourceId]?.name ?? source.sourceName ?? '',
+    );
+    final edits = series.meta.edits;
+    final hidden = {
+      for (final genre
+          in decodeTagList(edits[MangaEditKey.hiddenGenres.key]) ?? const [])
+        genre.toLowerCase(),
+    };
+    final genres = <String>[];
+    final seen = <String>{};
+    for (final genre in [...source.genres, ...series.meta.tags]) {
+      final lower = genre.toLowerCase();
+      if (hidden.contains(lower) || !seen.add(lower)) continue;
+      genres.add(genre);
+    }
+
+    final refs = lists[series.id] ?? const <LocalMihonChapterRef>[];
+    final listed = {for (final ref in refs) ref.id};
+    withoutLink += series.chapters.entries
+        .where((entry) => marked(entry.value) && !listed.contains(entry.key))
+        .length;
+    final chapters = <MihonChapter>[];
+    final history = <MihonHistory>[];
+    for (final (order, ref) in refs.indexed) {
+      final state = series.chapters[ref.id];
+      chapters.add(
+        MihonChapter(
+          url: ref.url,
+          name: ref.name,
+          scanlator: ref.scanlator,
+          read: state?.read ?? false,
+          bookmark: state?.bookmarked ?? false,
+          lastPageRead: state?.progress ?? 0,
+          dateFetch: addedAt,
+          dateUpload: ref.uploadDate?.millisecondsSinceEpoch ?? 0,
+          chapterNumber: ref.number ?? -1,
+          sourceOrder: order,
+        ),
+      );
+      if (state?.lastReadAt case final lastRead?) {
+        history.add(MihonHistory(url: ref.url, lastRead: lastRead));
+      }
+    }
+    final title = edits[MangaEditKey.title.key];
+    manga.add(
+      MihonManga(
+        source: key.sourceId,
+        url: key.url,
+        title: title == null || title.trim().isEmpty ? series.title : title,
+        author: edits[MangaEditKey.author.key],
+        artist: edits[MangaEditKey.artist.key],
+        description: edits[MangaEditKey.description.key],
+        status: _mihonStatus[edits[MangaEditKey.status.key]] ?? 0,
+        genre: genres,
+        thumbnailUrl: source.cover?.toString(),
+        dateAdded: series.inLibrary ? addedAt : 0,
+        chapters: chapters,
+        categories: [for (final name in series.categories) ?orders[name]],
+        favorite: series.inLibrary,
+        history: history,
+        notes: series.meta.notes,
+      ),
+    );
+  }
+  final backup = MihonBackup(
+    manga: manga,
+    categories: [
+      for (final MapEntry(key: name, value: order) in orders.entries)
+        MihonCategory(name: name, order: order),
+    ],
+    sources: [
+      for (final MapEntry(key: id, value: name) in usedSources.entries)
+        MihonSource(sourceId: id, name: name),
+    ],
+  );
+  return LocalMihonExport(
+    bytes: await compute(encodeMihonBackupFile, backup),
+    manga: manga.length,
+    skipped: skipped,
+    chaptersWithoutLink: withoutLink,
+  );
+}
+
+/// What a Mihon import brought in.
+class LocalMihonImportResult {
+  const LocalMihonImportResult({
+    required this.library,
+    required this.added,
+    required this.historyOnly,
+    required this.missingSources,
+    required this.waiting,
+    required this.trackers,
+  });
+
+  /// Manga of the backup's library.
+  final int library;
+
+  /// Of [library], those new to the Library here.
+  final int added;
+
+  /// Manga outside the backup's library, brought in for History.
+  final int historyOnly;
+
+  /// Names of the sources this iPhone lacks.
+  final List<String> missingSources;
+
+  /// Series waiting for an extension from [missingSources].
+  final int waiting;
+
+  /// Trackers in the backup; Kuchie keeps none.
+  final int trackers;
+}
+
+/// Reads [bytes] as a Mihon backup, off the UI thread.
+Future<MihonBackup> readMihonBackup(Uint8List bytes) =>
+    compute(decodeMihonBackupFile, bytes);
+
+/// Merges [backup] into [catalog]. See [LocalCatalog.importMihon] for what a
+/// merge keeps.
+Future<LocalMihonImportResult> importLocalMihon(
+  LocalCatalog catalog,
+  LocalMihonSources sources,
+  MihonBackup backup,
+) async {
+  final installed = await sources.installed();
+  final sourceNames = {
+    for (final source in backup.sources) source.sourceId: source.name,
+  };
+  final categories = <int, String>{
+    for (final category in backup.categories)
+      if (category.name.trim().isNotEmpty) category.order: category.name.trim(),
+  };
+  final imports = <LocalMihonImport>[];
+  final missing = <String>{};
+  var waiting = 0, library = 0, historyOnly = 0, trackers = 0;
+  for (final manga in backup.manga) {
+    trackers += manga.trackingCount;
+    final url = manga.url;
+    if (url.isEmpty) continue;
+    final history = {for (final entry in manga.history) entry.url: entry};
+    final chapters = <LocalMihonImportChapter>[
+      for (final chapter in manga.chapters)
+        if (chapter.url.isNotEmpty &&
+            (chapter.read ||
+                chapter.bookmark ||
+                (history[chapter.url]?.lastRead ?? 0) > 0))
+          (
+            id: kuchieLocatorId(chapter.url),
+            title: chapter.name.trim().isEmpty ? chapter.url : chapter.name,
+            read: chapter.read,
+            bookmarked: chapter.bookmark,
+            progress: chapter.lastPageRead.clamp(0, 1 << 31),
+            lastReadAt: history[chapter.url]?.lastRead,
+          ),
+    ];
+    if (!manga.favorite && chapters.isEmpty) continue;
+
+    final mangaId = kuchieLocatorId(url);
+    final here = installed[manga.source];
+    final name = here?.name ?? _sourceName(sourceNames[manga.source], manga);
+    final thumbnail = Uri.tryParse(manga.thumbnailUrl ?? '');
+    final String seriesId;
+    final LocalSeriesSource draft;
+    if (here != null) {
+      seriesId = localSeriesIdFor(
+        origin: here.origin,
+        sourceId: here.localId,
+        mangaId: mangaId,
+      );
+      draft = LocalSeriesSource(
+        sourceId: here.localId,
+        mangaId: mangaId,
+        locator: url,
+        cover: thumbnail,
+        genres: manga.genre,
+        sourceName: name,
+      );
+    } else {
+      final locator = serverOnlyLocator('${manga.source}', url);
+      seriesId = keptServerOnlySeriesId(locator);
+      draft = LocalSeriesSource(
+        sourceId: serverOnlySourceId,
+        mangaId: mangaId,
+        locator: locator,
+        cover: thumbnail,
+        genres: manga.genre,
+        sourceName: name,
+      );
+    }
+    // As the catalog reads it back, which drops what it would refuse.
+    final source = LocalSeriesSource.fromJson(
+      jsonDecode(jsonEncode(draft.toJson())),
+    );
+    if (source == null) continue;
+    if (here == null) {
+      missing.add(name);
+      waiting++;
+    }
+    if (manga.favorite) {
+      library++;
+    } else {
+      historyOnly++;
+    }
+    imports.add(
+      LocalMihonImport(
+        id: seriesId,
+        title: manga.title.trim().isEmpty ? url : manga.title.trim(),
+        source: source,
+        inLibrary: manga.favorite,
+        categories: [for (final order in manga.categories) ?categories[order]],
+        notes: manga.notes,
+        chapters: chapters,
+      ),
+    );
+  }
+  final added = await catalog.importMihon(imports);
+  return LocalMihonImportResult(
+    library: library,
+    added: added,
+    historyOnly: historyOnly,
+    missingSources: missing.toList()..sort(),
+    waiting: waiting,
+    trackers: trackers,
+  );
+}
+
+String _sourceName(String? name, MihonManga manga) =>
+    name != null && name.trim().isNotEmpty ? name.trim() : '${manga.source}';
