@@ -361,10 +361,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.folder_24_regular,
                 onSelected: openEditCategories,
               ),
-            if (inLibrary && data != null)
+            // The page shows notes only once there are some; they start here.
+            if (data != null)
               AppleGlassToolbarMenuItem(
                 id: 'notes',
-                title: context.l10n.notes,
+                title: data.webUiNotes.isNotBlank
+                    ? context.l10n.editNotes
+                    : context.l10n.notes,
                 symbol: 'square.and.pencil',
                 fallbackIcon: FluentIcons.note_edit_24_regular,
                 onSelected: () => openMangaNotes(context, data),
