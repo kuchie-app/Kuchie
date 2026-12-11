@@ -753,6 +753,12 @@ class LocalMangaBookRepository extends MangaBookRepository {
     final catalog = (await _services).catalog;
     if (key == MangaMetaKeys.customCover.key || key == photoCoverMetaKey) {
       await catalog.setCover(series.id, null);
+    } else if (key == 'flutter_rating') {
+      await catalog.setRating(series.id, 0);
+    } else if (key == 'flutter_tags') {
+      await catalog.setTags(series.id, const []);
+    } else if (key == webUiKey('notes')) {
+      await catalog.setNotes(series.id, '');
     } else if (MangaEditKey.keys.contains(key)) {
       final stored = await catalog.seriesMeta(series.id);
       await catalog.setEdits(series.id, {...stored.edits}..remove(key));
