@@ -2,6 +2,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_notes_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_notes_save.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
@@ -25,7 +26,12 @@ void main() {
     );
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [graphQlClientProvider.overrideWithValue(client)],
+        overrides: [
+          graphQlClientProvider.overrideWithValue(client),
+          mangaBookRepositoryProvider.overrideWithValue(
+            MangaBookRepository(client),
+          ),
+        ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -70,11 +76,11 @@ void main() {
 
       var saved = false;
       final note = "${'ab' * 2050}   \n  ";
+      final repository = MangaBookRepository(client);
       final ok = await persistMangaNotes(
-        client: client,
+        repository: repository,
         mangaId: 7,
         rawText: note,
-        existingMetas: const {},
         onSaved: () => saved = true,
       );
 
@@ -86,10 +92,9 @@ void main() {
 
       saved = false;
       final cleared = await persistMangaNotes(
-        client: client,
+        repository: repository,
         mangaId: 7,
         rawText: '   \n ',
-        existingMetas: server,
         onSaved: () => saved = true,
       );
       expect(cleared, isTrue);

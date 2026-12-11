@@ -5,11 +5,10 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../global_providers/global_providers.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
-import '../../../offline/data/offline_repository.dart';
+import '../../data/manga_book/manga_book_repository.dart';
 import 'controller/manga_details_controller.dart';
 import 'widgets/manga_notes_save.dart';
 import 'widgets/manga_notes_toolbar.dart';
@@ -49,11 +48,9 @@ class MangaNotesScreen extends HookConsumerWidget {
         }
       }
       final ok = await persistMangaNotes(
-        client: ref.read(graphQlClientProvider),
+        repository: ref.read(mangaBookRepositoryProvider),
         mangaId: mangaId,
         rawText: controller.text,
-        existingMetas: existingMetas,
-        offlineDb: ref.read(offlineReadDatabaseProvider),
         onSaved: () {
           if (context.mounted) {
             ref.invalidate(mangaWithIdProvider(mangaId: mangaId));

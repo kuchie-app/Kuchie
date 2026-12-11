@@ -221,7 +221,9 @@ class MangaBookRepository {
     required String key,
     required dynamic value,
   }) async {
-    if (key == 'webUI_sortBy' || key == 'webUI_reverse') {
+    if (key == 'webUI_sortBy' ||
+        key == 'webUI_reverse' ||
+        key == webUiKey('notes')) {
       await WebUiMetaRepository(
         client,
         readOfflineDb: readOfflineDb,
@@ -344,6 +346,21 @@ class MangaBookRepository {
 
   /// Removes a per-series meta override so the app-wide default applies again.
   Future<void> deleteMangaMeta({
+    required int mangaId,
+    required String key,
+  }) async {
+    if (key == webUiKey('notes')) {
+      // Long notes are split over several keys; the codec removes them all.
+      await WebUiMetaRepository(
+        client,
+        readOfflineDb: readOfflineDb,
+      ).writeMangaValue(mangaId, 'notes', null);
+      return;
+    }
+    await _deleteMangaMeta(mangaId: mangaId, key: key);
+  }
+
+  Future<void> _deleteMangaMeta({
     required int mangaId,
     required String key,
   }) async => client
