@@ -396,6 +396,11 @@ void main() {
     }
     expect(saved?.map((c) => c.id), listed.map((c) => c.id));
     expect(saved?.single.title, 'Chapter 1');
+    final source = (await restored.sources()).single;
+    expect(
+      (await restored.savedChaptersOf(source, manga))?.map((c) => c.id),
+      listed.map((c) => c.id),
+    );
     // The saved chapter opens like the listed one.
     final before = requests.length;
     expect(await restored.pages('qa.sample', saved!.single), [

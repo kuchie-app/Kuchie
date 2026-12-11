@@ -1094,7 +1094,21 @@ class LocalSources {
     LocalSourceManga manga,
   ) async {
     try {
-      final source = await _enabled(id);
+      return await savedChaptersOf(await _enabled(id), manga);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// [savedChapters] of [source], an extension [sources] listed. A backup
+  /// asks for hundreds of series, and reading the extension state again for
+  /// each would take seconds.
+  Future<List<LocalSourceChapter>?> savedChaptersOf(
+    LocalExtension source,
+    LocalSourceManga manga,
+  ) async {
+    try {
+      if (!source.enabled) return null;
       _checkSelection(source, manga._sourceId, manga._sourceVersion);
       final file = _savedChaptersFile(source, manga);
       if (!await file.exists() || await file.length() > _maxFeedBytes) {

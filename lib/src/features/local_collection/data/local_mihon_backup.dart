@@ -88,7 +88,7 @@ class LocalSourcesForMihon implements LocalMihonSources {
           ? await _sources
                 .chapters(extension.id, manga)
                 .timeout(const Duration(seconds: 60))
-          : await _sources.savedChapters(extension.id, manga);
+          : await _sources.savedChaptersOf(extension, manga);
       if (listed == null) return null;
       return [
         for (final chapter in listed)
