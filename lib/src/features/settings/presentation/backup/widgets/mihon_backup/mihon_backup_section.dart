@@ -1,0 +1,230 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../../../utils/misc/toast/toast.dart';
+import '../../../../../../widgets/faq_card.dart';
+import '../../../../../local_collection/presentation/local_ui.dart';
+import '../../../../search/settings_search_registry.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
+
+/// Reports how far a long backup step is: [done] of [total].
+typedef MihonBackupProgress = void Function(int done, int total);
+
+/// Runs one Mihon backup action and returns what to tell the reader, or null
+/// to say nothing (cancelled, or the failure was already shown).
+typedef MihonBackupAction =
+    Future<String?> Function(
+      BuildContext context,
+      MihonBackupProgress progress,
+    );
+
+/// Mihon's `.tachibk` backups, the same two rows in Local and Server mode:
+/// each mode brings its own way of making and reading the file.
+class MihonBackupSection extends ConsumerStatefulWidget {
+  const MihonBackupSection({
+    super.key,
+    required this.onCreate,
+    required this.onImport,
+    this.importTrailing,
+  });
+
+  final MihonBackupAction onCreate;
+  final MihonBackupAction onImport;
+
+  /// Shown after the import row once [onImport] returns, for work that goes
+  /// on elsewhere (a server restore).
+  final Widget? importTrailing;
+
+  @override
+  ConsumerState<MihonBackupSection> createState() => _MihonBackupSectionState();
+}
+
+class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
+  // Null when idle; (0, 0) while working without a count.
+  (int, int)? _creating;
+  (int, int)? _importing;
+
+  bool get _busy => _creating != null || _importing != null;
+
+  Future<void> _run(
+    MihonBackupAction action,
+    void Function((int, int)? state) set,
+  ) async {
+    if (_busy) return;
+    setState(() => set((0, 0)));
+    String? message;
+    try {
+      message = await action(context, (done, total) {
+        if (mounted) setState(() => set((done, total)));
+      });
+    } catch (error) {
+      if (mounted) localFailure(context, error);
+    } finally {
+      if (mounted) setState(() => set(null));
+    }
+    if (message != null && mounted) ref.read(toastProvider)?.show(message);
+  }
+
+  Widget? _trailing((int, int)? state) => switch (state) {
+    null => null,
+    (_, 0) => const _Spinner(),
+    (final done, final total) => Text('$done/$total'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsGroupCard(
+      children: [
+        SettingsHighlightTarget(
+          id: 'createBackup',
+          child: SettingsGroupRow(
+            icon: FluentIcons.archive_24_regular,
+            title: localText(
+              context,
+              'Create Mihon-compatible backup',
+              'Buat cadangan untuk Mihon',
+            ),
+            trailing: _trailing(_creating),
+            onTap: () => _run(widget.onCreate, (state) => _creating = state),
+          ),
+        ),
+        SettingsHighlightTarget(
+          id: 'restoreBackup',
+          child: SettingsGroupRow(
+            icon: FluentIcons.arrow_download_24_regular,
+            title: localText(
+              context,
+              'Import Mihon backup',
+              'Impor cadangan Mihon',
+            ),
+            trailing: _trailing(_importing) ?? widget.importTrailing,
+            onTap: () => _run(widget.onImport, (state) => _importing = state),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Spinner extends StatelessWidget {
+  const _Spinner();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 20,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
+}
+
+/// What a Mihon backup carries, for the bottom of a Backup page.
+class MihonBackupFaq extends StatelessWidget {
+  const MihonBackupFaq({super.key, this.server = false});
+
+  /// The server makes and restores the file itself.
+  final bool server;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SettingsGroupHeading(
+          label: localText(context, 'Common questions', 'Pertanyaan umum'),
+        ),
+        FaqCard(items: server ? _serverItems(context) : _localItems(context)),
+      ],
+    );
+  }
+
+  List<(String, String)> _serverItems(BuildContext context) => [
+    (
+      localText(
+        context,
+        'Can Mihon open these backups?',
+        'Apakah Mihon bisa membuka cadangan ini?',
+      ),
+      localText(
+        context,
+        'Yes. The server writes the .tachibk files Mihon uses, and restores '
+            'backups made in Mihon too.',
+        'Bisa. Server menulis file .tachibk yang dipakai Mihon, dan juga bisa '
+            'memulihkan cadangan dari Mihon.',
+      ),
+    ),
+    (
+      localText(
+        context,
+        'What if an extension is missing?',
+        'Bagaimana kalau ekstensinya belum terpasang?',
+      ),
+      localText(
+        context,
+        'Before restoring, the server lists the sources it lacks. Install '
+            'them first to keep those series.',
+        'Sebelum memulihkan, server menampilkan source yang belum ada. Pasang '
+            'dulu supaya seri itu ikut.',
+      ),
+    ),
+  ];
+
+  List<(String, String)> _localItems(BuildContext context) => [
+    (
+      localText(
+        context,
+        'What does a Mihon backup keep?',
+        'Apa saja yang ada di cadangan Mihon?',
+      ),
+      localText(
+        context,
+        'Library, categories, read and bookmarked chapters, reading '
+            'history, notes, and the titles and genres you see. '
+            'Ratings, chosen covers, alternative titles and imported '
+            'files are left out.',
+        'Library, kategori, chapter yang dibaca dan ditandai, riwayat '
+            'baca, catatan, serta judul dan genre yang kamu lihat. '
+            'Rating, cover pilihan, judul alternatif, dan file impor '
+            'tidak ikut.',
+      ),
+    ),
+    (
+      localText(
+        context,
+        'Does importing remove anything?',
+        'Apakah impor menghapus sesuatu?',
+      ),
+      localText(
+        context,
+        'No. The backup is added to what is here: read marks and '
+            'bookmarks are only added, the newer progress wins, and '
+            'notes fill only empty ones. Trackers are not imported.',
+        'Tidak. Isi cadangan ditambahkan ke yang sudah ada: tanda baca '
+            'dan penanda hanya ditambah, progres yang lebih baru '
+            'dipakai, dan catatan hanya mengisi yang kosong. Tracker '
+            'tidak diimpor.',
+      ),
+    ),
+    (
+      localText(
+        context,
+        'What if an extension is missing?',
+        'Bagaimana kalau ekstensinya belum terpasang?',
+      ),
+      localText(
+        context,
+        'The series still joins the library and says which extension '
+            'it needs. Install that extension and it becomes a '
+            'regular series.',
+        'Seri tetap masuk library dan menyebut ekstensi yang '
+            'dibutuhkan. Pasang ekstensi itu, lalu seri menjadi seri '
+            'biasa.',
+      ),
+    ),
+  ];
+}

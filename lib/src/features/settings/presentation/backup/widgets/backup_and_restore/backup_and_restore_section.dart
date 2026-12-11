@@ -16,9 +16,8 @@ import '../../../../data/backup/backup_settings_repository.dart';
 import '../../../../data/server_connection/server_port.dart';
 import '../../../../data/server_connection/server_url.dart';
 import '../../../../domain/settings/settings.dart';
-import '../../../../search/settings_search_registry.dart';
-import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../backup_flags/backup_flags_dialog.dart';
+import '../mihon_backup/mihon_backup_section.dart';
 import 'widgets/backup_missing_dialog.dart';
 import 'widgets/restore_status_progress.dart';
 
@@ -163,46 +162,36 @@ class BackupAndRestoreSection extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const DesktopPageLeadingGap(16),
-        SettingsGroupCard(
-          children: [
-            SettingsHighlightTarget(
-              id: 'createBackup',
-              child: ListTile(
-                title: Text(context.l10n.createBackupTitle),
-                onTap: () => createBackupFile(ref, context),
-              ),
-            ),
-            SettingsHighlightTarget(
-              id: 'restoreBackup',
-              child: ListTile(
-                title: Text(context.l10n.restoreBackupTitle),
-                trailing: restoreId.value != null
-                    ? RestoreStatusProgress(
-                        restoreRequestId: restoreId.value!,
-                        onCompleted: (state) {
-                          if (state == RestoreState.FAILURE) {
-                            toast?.showError(
-                              context.l10n.errorBackupRestore,
-                              withMicrotask: true,
-                            );
-                          } else {
-                            toast?.show(
-                              context.l10n.restored,
-                              withMicrotask: true,
-                              instantShow: true,
-                            );
-                          }
-                          restoreId.value = null;
-                        },
-                      )
-                    : null,
-                onTap: () async {
-                  final id = await backupFilePicker(ref, context);
-                  if (context.mounted && id != null) restoreId.value = id;
-                },
-              ),
-            ),
-          ],
+        MihonBackupSection(
+          onCreate: (context, _) async {
+            await createBackupFile(ref, context);
+            return null;
+          },
+          onImport: (context, _) async {
+            final id = await backupFilePicker(ref, context);
+            if (id != null) restoreId.value = id;
+            return null;
+          },
+          importTrailing: restoreId.value == null
+              ? null
+              : RestoreStatusProgress(
+                  restoreRequestId: restoreId.value!,
+                  onCompleted: (state) {
+                    if (state == RestoreState.FAILURE) {
+                      toast?.showError(
+                        context.l10n.errorBackupRestore,
+                        withMicrotask: true,
+                      );
+                    } else {
+                      toast?.show(
+                        context.l10n.restored,
+                        withMicrotask: true,
+                        instantShow: true,
+                      );
+                    }
+                    restoreId.value = null;
+                  },
+                ),
         ),
       ],
     );

@@ -31,7 +31,9 @@ import '../../library/domain/category/category_model.dart';
 import '../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../library/presentation/library/controller/library_controller.dart';
 import '../../security/security_settings_screen.dart';
+import '../../settings/data/backup/mihon_backup_codec.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
+import '../../settings/presentation/backup/widgets/mihon_backup/mihon_backup_section.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
 import '../../settings/presentation/library/widgets/behavior/library_behavior_settings.dart';
 import '../../settings/presentation/library/widgets/default_category_tile.dart';
@@ -51,6 +53,7 @@ import '../data/local_data_eraser.dart';
 import '../data/local_download_queue.dart';
 import '../data/local_history_bridge.dart';
 import '../data/local_library_bridge.dart';
+import '../data/local_mihon_backup.dart';
 import '../data/local_network_settings.dart';
 import '../data/local_preferences.dart';
 import '../data/local_reading_stats.dart';
@@ -1110,6 +1113,98 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
     }
   }
 
+  LocalMihonSources get _mihonSources =>
+      LocalSourcesForMihon(widget.services.sources);
+
+  Future<String?> _createMihon(
+    BuildContext context,
+    MihonBackupProgress progress,
+  ) async {
+    final export = await exportLocalMihon(
+      _catalog,
+      _mihonSources,
+      onProgress: progress,
+    );
+    if (!context.mounted) return null;
+    if (export.manga == 0) {
+      return localText(
+        context,
+        'Nothing to back up for Mihon',
+        'Tidak ada yang bisa dicadangkan untuk Mihon',
+      );
+    }
+    final now = DateTime.now();
+    String two(int value) => value.toString().padLeft(2, '0');
+    final saved = await FilePicker.saveFile(
+      fileName:
+          'kuchie_${now.year}-${two(now.month)}-${two(now.day)}_'
+          '${two(now.hour)}-${two(now.minute)}.tachibk',
+      bytes: export.bytes,
+    );
+    if (saved == null || !context.mounted) return null;
+    return [
+      localText(context, '${export.manga} saved', '${export.manga} disimpan'),
+      if (export.skipped > 0)
+        localText(
+          context,
+          '${export.skipped} without a Mihon source',
+          '${export.skipped} tanpa source Mihon',
+        ),
+      if (export.chaptersWithoutLink > 0)
+        localText(
+          context,
+          '${export.chaptersWithoutLink} read marks left out',
+          '${export.chaptersWithoutLink} tanda baca tidak ikut',
+        ),
+    ].join(' · ');
+  }
+
+  Future<String?> _importMihon(
+    BuildContext context,
+    MihonBackupProgress progress,
+  ) async {
+    final picked = await FilePicker.pickFile();
+    final path = picked?.path;
+    if (path == null || !context.mounted) return null;
+    final file = File(path);
+    if (await file.length() > mihonBackupMaxFileBytes) {
+      throw const FormatException('The backup is too large.');
+    }
+    final backup = await readMihonBackup(await file.readAsBytes());
+    if (!context.mounted) return null;
+    final library = backup.manga.where((manga) => manga.favorite).length;
+    final confirmed = await localConfirm(
+      context,
+      localText(context, 'Import this backup?', 'Impor cadangan ini?'),
+      localText(
+        context,
+        '$library in the library, ${backup.manga.length - library} in '
+            'history. Nothing here is removed.',
+        '$library di library, ${backup.manga.length - library} di riwayat. '
+            'Tidak ada yang dihapus.',
+      ),
+    );
+    if (!confirmed || !context.mounted) return null;
+    final result = await importLocalMihon(_catalog, _mihonSources, backup);
+    widget.onRestored();
+    if (!context.mounted) return null;
+    return [
+      localText(
+        context,
+        '${result.added} added',
+        '${result.added} ditambahkan',
+      ),
+      if (result.waiting > 0)
+        localText(
+          context,
+          '${result.waiting} waiting for ${result.missingSources.join(', ')}',
+          '${result.waiting} menunggu ${result.missingSources.join(', ')}',
+        ),
+      if (result.trackers > 0)
+        localText(context, 'trackers not imported', 'tracker tidak diimpor'),
+    ].join(' · ');
+  }
+
   Future<void> _backupActions(LocalBackupFile backup) async {
     final choice = await showAppBottomSheet<String>(
       context: context,
@@ -1253,6 +1348,8 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
             ),
           ],
         ),
+        const SettingsGroupHeading(label: 'Mihon'),
+        MihonBackupSection(onCreate: _createMihon, onImport: _importMihon),
         SettingsGroupHeading(
           label: localText(context, 'Automatic backups', 'Cadangan otomatis'),
         ),
@@ -1347,6 +1444,7 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
             );
           },
         ),
+        const MihonBackupFaq(),
       ],
     );
   }

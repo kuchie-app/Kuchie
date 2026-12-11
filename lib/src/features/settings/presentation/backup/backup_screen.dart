@@ -14,6 +14,7 @@ import '../../controller/server_controller.dart';
 import '../../search/settings_search_registry.dart';
 import 'widgets/automatic_backup/automatic_backup_section.dart';
 import 'widgets/backup_and_restore/backup_and_restore_section.dart';
+import 'widgets/mihon_backup/mihon_backup_section.dart';
 
 class BackupScreen extends ConsumerWidget {
   const BackupScreen({super.key});
@@ -41,6 +42,7 @@ class BackupScreen extends ConsumerWidget {
                   children: const [
                     BackupAndRestoreSection(),
                     AutomaticBackupSection(),
+                    MihonBackupFaq(server: true),
                   ],
                 ),
               ),
