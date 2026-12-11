@@ -23,6 +23,7 @@ class _FakeSources implements LocalMihonSources {
 
   final bool withSource;
   final fetched = <String>[];
+  final looked = <String>[];
 
   /// Chapter URLs the source lists, newest first.
   final listed = ['/c/3', '/c/2', '/c/1'];
@@ -39,7 +40,10 @@ class _FakeSources implements LocalMihonSources {
     required bool fetch,
   }) async {
     // Nothing kept: every list comes from the source.
-    if (!fetch) return null;
+    if (!fetch) {
+      looked.add(series.id);
+      return null;
+    }
     fetched.add(series.id);
     return [
       for (final url in listed)
@@ -308,6 +312,7 @@ void main() {
       ),
     );
     final export = await exportLocalMihon(catalog, sources);
+    expect(sources.looked, isEmpty);
     expect(sources.fetched, isEmpty);
     expect(export.chaptersWithoutLink, 0);
     final manga = decodeMihonBackupFile(export.bytes).manga.single;

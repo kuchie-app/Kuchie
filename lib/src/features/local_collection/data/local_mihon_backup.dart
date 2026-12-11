@@ -195,9 +195,9 @@ const _mihonStatus = {
   'ON_HIATUS': 6,
 };
 
-/// Builds the Mihon backup. Chapter URLs come from the lists kept here
-/// first; only series still missing some are asked of their source, one at
-/// a time, with [onProgress] counting them. Categories keep
+/// Builds the Mihon backup. Chapter URLs come from what a Mihon import
+/// kept, then the lists kept here; only series still missing some are asked
+/// of their source, one at a time, with [onProgress] counting them. Categories keep
 /// [categoryOrder], the order the reader dragged them into; the rest follow
 /// by name, as the Library shows them.
 Future<LocalMihonExport> exportLocalMihon(
@@ -269,6 +269,13 @@ Future<LocalMihonExport> exportLocalMihon(
   final toFetch = <LocalMihonSeries>[];
   for (final (series, _) in exported) {
     if (!series.chapters.values.any(marked)) continue;
+    // What an import kept is enough when it names every marked chapter, and
+    // reading each series' saved list is slow in a library of hundreds.
+    final kept = withKept(null, series);
+    if (covers(kept, series)) {
+      lists[series.id] = kept;
+      continue;
+    }
     final saved = withKept(
       await sources.chapters(series, fetch: false),
       series,
