@@ -342,4 +342,58 @@ void main() {
     );
     expect(changes, isNotEmpty);
   });
+
+  test(
+    'a backup Suwayomi made imports, without its Default category',
+    () async {
+      const local = 'eu.kanade.tachiyomi.source.local:0';
+      final result = await importLocalMihon(
+        catalog,
+        _InstalledLocal(local),
+        await readMihonBackup(
+          File(
+            'test/src/features/settings/data/backup/fixtures/'
+            'suwayomi_backup.tachibk',
+          ).readAsBytesSync(),
+        ),
+      );
+      expect(result.library, 3);
+      expect(result.added, 3);
+      expect(result.waiting, 1);
+      expect(result.missingSources, ['777']);
+
+      expect(await catalog.categories(), ['QA Reading']);
+      final id = localSeriesIdFor(
+        origin: _origin,
+        sourceId: local,
+        mangaId: kuchieLocatorId('QA - Lantern Station'),
+      );
+      final lantern = (await catalog.syncSeries()).firstWhere(
+        (series) => series.id == id,
+      );
+      expect(lantern.categories, ['QA Reading']);
+      final marks = await catalog.chapterMarks(id);
+      expect(marks[kuchieLocatorId('QA - Lantern Station/Chapter 01')], (
+        read: true,
+        bookmarked: true,
+      ));
+    },
+  );
+}
+
+class _InstalledLocal implements LocalMihonSources {
+  const _InstalledLocal(this.localId);
+
+  final String localId;
+
+  @override
+  Future<Map<int, LocalMihonSource>> installed() async => {
+    0: (localId: localId, name: 'Local source', origin: _origin),
+  };
+
+  @override
+  Future<List<LocalMihonChapterRef>?> chapters(
+    LocalMihonSeries series, {
+    required bool fetch,
+  }) async => null;
 }

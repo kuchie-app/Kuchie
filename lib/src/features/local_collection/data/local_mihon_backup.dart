@@ -387,10 +387,19 @@ Future<LocalMihonImportResult> importLocalMihon(
   final sourceNames = {
     for (final source in backup.sources) source.sourceId: source.name,
   };
-  final categories = <int, String>{
-    for (final category in backup.categories)
-      if (category.name.trim().isNotEmpty) category.order: category.name.trim(),
-  };
+  // Manga name their categories by order. Suwayomi lists its built-in
+  // Default at order 0 beside a category of the user's there, and that one
+  // is the category meant.
+  final categories = <int, String>{};
+  for (final category in backup.categories) {
+    final name = category.name.trim();
+    if (name.isEmpty) continue;
+    if (category.order == 0 && name == 'Default') {
+      categories.putIfAbsent(0, () => name);
+    } else {
+      categories[category.order] = name;
+    }
+  }
   final imports = <LocalMihonImport>[];
   final missing = <String>{};
   var waiting = 0, library = 0, historyOnly = 0, trackers = 0;

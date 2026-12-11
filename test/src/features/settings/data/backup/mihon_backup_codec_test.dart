@@ -188,6 +188,53 @@ void main() {
     );
   });
 
+  // `fixtures/suwayomi_backup.tachibk` was made by Suwayomi Server 2.4.2366
+  // (a kotlinx encoder, Mihon's schema) after restoring a Kuchie export of
+  // the QA catalog.
+  test('reads a backup Suwayomi made', () {
+    final backup = decodeMihonBackupFile(
+      File(
+        'test/src/features/settings/data/backup/fixtures/'
+        'suwayomi_backup.tachibk',
+      ).readAsBytesSync(),
+    );
+    // Kotlinx leaves out order 0, which Suwayomi gives Default and the
+    // first category of the user's alike.
+    expect(
+      backup.categories.map((category) => (category.name, category.order)),
+      [('Default', 0), ('QA Reading', 0)],
+    );
+    expect(
+      backup.manga.map((manga) => (manga.source, manga.url, manga.favorite)),
+      unorderedEquals([
+        (0, 'QA - Lantern Station', true),
+        (0, 'QA - Paper Signal', true),
+        (777, '/gone/1', true),
+      ]),
+    );
+    final lantern = backup.manga.firstWhere(
+      (manga) => manga.url == 'QA - Lantern Station',
+    );
+    expect(lantern.categories, [0]);
+    final first = lantern.chapters.firstWhere(
+      (chapter) => chapter.url.endsWith('Chapter 01'),
+    );
+    expect(first.read, isTrue);
+    expect(first.bookmark, isTrue);
+    // The server has no name for a source it lacks.
+    expect(backup.sources.map((source) => (source.sourceId, source.name)), [
+      (0, 'Local source'),
+      (777, ''),
+    ]);
+
+    final again = decodeMihonBackupFile(encodeMihonBackupFile(backup));
+    expect(again.manga.length, backup.manga.length);
+    expect(
+      again.manga.expand((manga) => manga.chapters).where((c) => c.read),
+      hasLength(1),
+    );
+  });
+
   test('refuses what is not a Mihon backup', () {
     final json = Uint8List.fromList(utf8.encode('{"format":"kuchie"}'));
     expect(() => decodeMihonBackupFile(json), throwsFormatException);
