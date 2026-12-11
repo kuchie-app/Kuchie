@@ -72,39 +72,34 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
     if (message != null && mounted) ref.read(toastProvider)?.show(message);
   }
 
-  Widget? _trailing((int, int)? state) => switch (state) {
-    null => null,
-    (_, 0) => const _Spinner(),
-    (final done, final total) => Text('$done/$total'),
-  };
-
   @override
   Widget build(BuildContext context) {
     return SettingsGroupCard(
       children: [
         SettingsHighlightTarget(
           id: 'createBackup',
-          child: SettingsGroupRow(
+          child: _Row(
             icon: FluentIcons.archive_24_regular,
             title: localText(
               context,
               'Create Mihon-compatible backup',
               'Buat cadangan untuk Mihon',
             ),
-            trailing: _trailing(_creating),
+            progress: _creating,
             onTap: () => _run(widget.onCreate, (state) => _creating = state),
           ),
         ),
         SettingsHighlightTarget(
           id: 'restoreBackup',
-          child: SettingsGroupRow(
+          child: _Row(
             icon: FluentIcons.arrow_download_24_regular,
             title: localText(
               context,
               'Import Mihon backup',
               'Impor cadangan Mihon',
             ),
-            trailing: _trailing(_importing) ?? widget.importTrailing,
+            progress: _importing,
+            trailing: widget.importTrailing,
             onTap: () => _run(widget.onImport, (state) => _importing = state),
           ),
         ),
@@ -113,14 +108,47 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
   }
 }
 
-class _Spinner extends StatelessWidget {
-  const _Spinner();
+/// A settings row whose icon turns into a progress ring while it works, so
+/// the title keeps its width.
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.title,
+    required this.progress,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String title;
+  final (int, int)? progress;
+  final Widget? trailing;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => const SizedBox.square(
-    dimension: 20,
-    child: CircularProgressIndicator(strokeWidth: 2),
-  );
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: switch (progress) {
+        null => Icon(
+          icon,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        (final done, final total) => SizedBox.square(
+          dimension: 24,
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              value: total == 0 ? null : done / total,
+            ),
+          ),
+        ),
+      },
+      title: Text(title),
+      trailing: progress == null ? trailing : null,
+      onTap: onTap,
+    );
+  }
 }
 
 /// What a Mihon backup carries, for the bottom of a Backup page.

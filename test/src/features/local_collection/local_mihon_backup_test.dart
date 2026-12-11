@@ -184,6 +184,17 @@ void main() {
     expect(manga.history.single.url, '/c/2');
   });
 
+  test('an imported folder counts as left out', () async {
+    await seed();
+    final folder = await Directory(p.join(workspace.path, 'Folder')).create();
+    await File(p.join(folder.path, '1.png')).writeAsBytes([1]);
+    // Imported files never set in_library, and still sit in the Library.
+    await catalog.importFolder(folder);
+    final export = await exportLocalMihon(catalog, _FakeSources());
+    expect(export.manga, 1);
+    expect(export.skipped, 3);
+  });
+
   test('a series without a link for its chapters still exports', () async {
     await seed();
     final export = await exportLocalMihon(

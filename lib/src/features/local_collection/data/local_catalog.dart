@@ -2124,7 +2124,9 @@ class LocalCatalog {
     final series =
         <String, ({String title, bool inLibrary, LocalSeriesSource? source})>{
           for (final row in await rows(
-            'SELECT id, title, source FROM series WHERE in_library = 1',
+            // Imported files never set it, and are in the Library too.
+            'SELECT id, title, source FROM series '
+                'WHERE in_library IS NULL OR in_library = 1',
           ))
             row.read<String>('id'): (
               title: row.read<String>('title'),
@@ -2246,7 +2248,10 @@ class LocalCatalog {
         final db = await _database;
         final library = {
           for (final row in await db
-              .customSelect('SELECT id FROM series WHERE in_library = 1')
+              .customSelect(
+                'SELECT id FROM series '
+                'WHERE in_library IS NULL OR in_library = 1',
+              )
               .get())
             row.read<String>('id'),
         };

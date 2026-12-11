@@ -35,7 +35,14 @@ void main() {
 
     report!(3, 12);
     await tester.pump();
-    expect(find.text('3/12'), findsOneWidget);
+    expect(
+      tester
+          .widget<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          )
+          .value,
+      0.25,
+    );
 
     await tester.tap(find.text('Create Mihon-compatible backup'));
     await tester.tap(find.text('Import Mihon backup'));
@@ -44,7 +51,6 @@ void main() {
 
     finish.complete(null);
     await tester.pumpAndSettle();
-    expect(find.text('3/12'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
