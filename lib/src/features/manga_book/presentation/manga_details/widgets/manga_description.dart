@@ -167,7 +167,7 @@ class MangaDescription extends HookConsumerWidget {
     final toast = ref.read(toastProvider);
     final serverUrl = serverMangaWebUrl(ref, manga.id);
     if (manga.realUrl.isBlank) {
-      if (serverUrl != null) launchUrlInWeb(context, serverUrl, toast);
+      if (serverUrl != null) openInAppWebView(context, serverUrl, toast: toast);
       return;
     }
     showAppBottomSheet<void>(
@@ -186,7 +186,7 @@ class MangaDescription extends HookConsumerWidget {
                   title: Text(sheetContext.l10n.openSourceInBrowser),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    launchUrlInWeb(context, manga.realUrl ?? '', toast);
+                    openInAppWebView(context, manga.realUrl ?? '', toast: toast);
                   },
                 ),
                 ListTile(
@@ -195,7 +195,7 @@ class MangaDescription extends HookConsumerWidget {
                   onTap: () {
                     Navigator.pop(sheetContext);
                     if (serverUrl != null) {
-                      launchUrlInWeb(context, serverUrl, toast);
+                      openInAppWebView(context, serverUrl, toast: toast);
                     }
                   },
                 ),

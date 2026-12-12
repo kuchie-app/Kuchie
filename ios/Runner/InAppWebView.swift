@@ -5,6 +5,7 @@
 // file, you can obtain one at http://mozilla.org/MPL/2.0/.
 
 import Flutter
+import SafariServices
 import UIKit
 import WebKit
 
@@ -18,6 +19,7 @@ final class InAppWebViewFactory: NSObject, FlutterPlatformViewFactory {
 
   static func register(with registrar: FlutterPluginRegistrar) {
     registrar.register(InAppWebViewFactory(messenger: registrar.messenger()), withId: viewType)
+    SafariPage.register(with: registrar.messenger())
   }
 
   func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
@@ -35,6 +37,37 @@ final class InAppWebViewFactory: NSObject, FlutterPlatformViewFactory {
       userAgent: parameters["userAgent"] as? String,
       chrome: parameters
     )
+  }
+}
+
+/// iOS's own Safari view, for pages Kuchie needs nothing from.
+private enum SafariPage {
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "kuchie/safari_page", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "open" else { result(FlutterMethodNotImplemented); return }
+        let arguments = call.arguments as? [String: Any]
+        result(
+          open((arguments?["url"] as? String) ?? "", dark: arguments?["dark"] as? Bool == true))
+      }
+  }
+
+  /// False when there is nothing to show it on, so the caller can use the WebView.
+  private static func open(_ address: String, dark: Bool) -> Bool {
+    // Safari's view raises an exception for anything but a web address.
+    guard let url = URL(string: address), ["http", "https"].contains(url.scheme?.lowercased()),
+          url.host?.isEmpty == false,
+          let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first(where: \.isKeyWindow),
+          var presenter = window.rootViewController
+    else { return false }
+    while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+    if presenter is SFSafariViewController { return true }
+    let page = SFSafariViewController(url: url)
+    // Kuchie's theme, not the iPhone's: the status bar takes its color from it.
+    page.overrideUserInterfaceStyle = dark ? .dark : .light
+    presenter.present(page, animated: true)
+    return true
   }
 }
 
@@ -69,8 +102,6 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     if let userAgent, !userAgent.isEmpty {
       webView.customUserAgent = userAgent
     }
-    webView.isOpaque = false
-    webView.backgroundColor = .clear
     webView.allowsBackForwardNavigationGestures = true
     webView.navigationDelegate = self
     webView.uiDelegate = self
@@ -399,7 +430,8 @@ private final class BrowserChrome: UIView {
   private let hostLabel = UILabel()
   private let progressTrack = UIView()
   private let progressFill = UIView()
-  private let actions: UIVisualEffectView
+  private let actions = BrowserChrome.glassCapsule()
+  private let backGlass = BrowserChrome.glassCapsule()
   private let tapToExpand = UITapGestureRecognizer()
 
   private var dark = true
@@ -428,21 +460,10 @@ private final class BrowserChrome: UIView {
     self.webView = webView
     closeButton = Self.circleButton(symbol: "xmark", size: 20)
     menuButton = Self.circleButton(image: Self.pageMenuImage(), size: 20)
-    backButton = Self.circleButton(symbol: "chevron.backward", size: 21)
+    backButton = Self.plainButton(symbol: "chevron.backward", size: 21)
     shareButton = Self.plainButton(symbol: "square.and.arrow.up")
     reloadButton = Self.plainButton(symbol: "arrow.clockwise")
     browserButton = Self.plainButton(symbol: "safari")
-    if #available(iOS 26.0, *) {
-      let glass = UIGlassEffect(style: .regular)
-      glass.isInteractive = true
-      actions = UIVisualEffectView(effect: glass)
-      actions.cornerConfiguration = .capsule()
-    } else {
-      actions = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-      actions.layer.cornerRadius = Self.bottomButtonSize / 2
-      actions.layer.cornerCurve = .continuous
-      actions.clipsToBounds = true
-    }
     super.init(frame: frame)
 
     backgroundColor = .clear
@@ -475,7 +496,8 @@ private final class BrowserChrome: UIView {
 
     for button in [shareButton, reloadButton, browserButton] { actions.contentView.addSubview(button) }
     addSubview(actions)
-    addSubview(backButton)
+    backGlass.contentView.addSubview(backButton)
+    addSubview(backGlass)
 
     closeButton.accessibilityIdentifier = "kuchie.webview.close"
     menuButton.accessibilityIdentifier = "kuchie.webview.menu"
@@ -615,8 +637,9 @@ private final class BrowserChrome: UIView {
     let bottomSize = Self.bottomButtonSize
     let bottomY = height - bottomGap - bottomSize / 2
     let slide = CGAffineTransform(translationX: 0, y: collapsed ? bottomGap + bottomSize + 24 : 0)
-    backButton.bounds = CGRect(x: 0, y: 0, width: bottomSize, height: bottomSize)
-    backButton.center = CGPoint(x: x(Self.margin, width: bottomSize) + bottomSize / 2, y: bottomY)
+    backGlass.bounds = CGRect(x: 0, y: 0, width: bottomSize, height: bottomSize)
+    backButton.frame = backGlass.bounds
+    backGlass.center = CGPoint(x: x(Self.margin, width: bottomSize) + bottomSize / 2, y: bottomY)
     actions.bounds = CGRect(x: 0, y: 0, width: Self.actionsWidth, height: bottomSize)
     actions.center = CGPoint(
       x: x(width - Self.margin - Self.actionsWidth, width: Self.actionsWidth) + Self.actionsWidth / 2,
@@ -626,7 +649,7 @@ private final class BrowserChrome: UIView {
     for (index, button) in items.enumerated() {
       button.frame = CGRect(x: CGFloat(index) * slot, y: 0, width: slot, height: bottomSize)
     }
-    backButton.transform = slide
+    backGlass.transform = slide
     actions.transform = slide
   }
 
@@ -665,14 +688,37 @@ private final class BrowserChrome: UIView {
 
   private func applyStyle() {
     let style: UIUserInterfaceStyle = dark ? .dark : .light
-    for view in [topBar, actions, backButton] as [UIView] { view.overrideUserInterfaceStyle = style }
+    // The page too: a site with a dark look follows Kuchie's theme, as in Safari.
+    overrideUserInterfaceStyle = style
+    if #available(iOS 26.0, *) {
+      for capsule in [actions, backGlass] {
+        let glass = UIGlassEffect(style: .regular)
+        glass.isInteractive = true
+        // Plain glass turns white over a white page, whatever the theme.
+        glass.tintColor = dark ? UIColor(white: 0.25, alpha: 0.55) : nil
+        capsule.effect = glass
+      }
+    }
     topBlur.effect = UIBlurEffect(style: dark ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight)
     topShade.backgroundColor = dark ? UIColor(white: 0.12, alpha: 0.45) : UIColor(white: 0.97, alpha: 0.45)
     hostLabel.textColor = dark ? .white : .black
     progressTrack.backgroundColor = dark ? UIColor(white: 0, alpha: 0.55) : UIColor(white: 0, alpha: 0.12)
-    for button in [shareButton, reloadButton, browserButton] {
-      button.configuration?.baseForegroundColor = .label
+    for button in [backButton, shareButton, reloadButton, browserButton] {
+      button.configuration?.baseForegroundColor = dark ? .white : .label
     }
+  }
+
+  private static func glassCapsule() -> UIVisualEffectView {
+    if #available(iOS 26.0, *) {
+      let view = UIVisualEffectView()
+      view.cornerConfiguration = .capsule()
+      return view
+    }
+    let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    view.layer.cornerRadius = bottomButtonSize / 2
+    view.layer.cornerCurve = .continuous
+    view.clipsToBounds = true
+    return view
   }
 
   private static func circleButton(symbol: String? = nil, image: UIImage? = nil, size: CGFloat) -> UIButton {
@@ -693,11 +739,11 @@ private final class BrowserChrome: UIView {
     return UIButton(configuration: configuration)
   }
 
-  private static func plainButton(symbol: String) -> UIButton {
+  private static func plainButton(symbol: String, size: CGFloat = 19) -> UIButton {
     var configuration = UIButton.Configuration.plain()
     configuration.image = UIImage(systemName: symbol)
     configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-      pointSize: 19, weight: .regular)
+      pointSize: size, weight: .regular)
     configuration.baseForegroundColor = .label
     configuration.contentInsets = .zero
     return UIButton(configuration: configuration)

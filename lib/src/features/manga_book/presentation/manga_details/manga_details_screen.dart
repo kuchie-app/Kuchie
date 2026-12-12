@@ -17,7 +17,6 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/platform/platform_runtime.dart';
@@ -27,6 +26,7 @@ import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_popover.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
@@ -217,7 +217,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
     }
 
     void openInBrowser(String url) =>
-        launchUrlInWeb(context, url, ref.read(toastProvider));
+        openInAppWebView(context, url, toast: ref.read(toastProvider));
 
     Future<void> shareSeries(
       BuildContext context,

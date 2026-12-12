@@ -15,11 +15,11 @@ import '../../../../constants/endpoints.dart';
 import '../../../../constants/enum.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/network/cleartext_address.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_actions.dart';
 import '../../../account/data/account_providers.dart';
@@ -166,10 +166,10 @@ class ConnectionScreen extends HookConsumerWidget {
                                 appendApiToUrl: false,
                               );
                               if (url.isNotBlank) {
-                                launchUrlInWeb(
+                                openInAppWebView(
                                   context,
                                   url,
-                                  ref.read(toastProvider),
+                                  toast: ref.read(toastProvider),
                                 );
                               }
                             },

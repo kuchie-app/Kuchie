@@ -105,65 +105,78 @@ void main() {
     expect(find.text('Preview'), findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
-  testWidgets('web links open in the WebView, even from a dialog that closes', (
-    tester,
-  ) async {
-    const page = 'https://kuchie.example/changelog';
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final created = <String>[];
-    final launches = <String>[];
-    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
-    messenger.setMockMethodCallHandler(launcher, (call) async {
-      launches.add((call.arguments as Map)['url'] as String);
-      return true;
-    });
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
-      call,
-    ) async {
-      if (call.method != 'create') return null;
-      final arguments = call.arguments as Map;
-      final parameters =
-          const StandardMessageCodec().decodeMessage(
-                ByteData.sublistView(arguments['params'] as Uint8List),
-              )
-              as Map;
-      created.add(parameters['url'] as String);
-      return null;
-    });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
-      messenger.setMockMethodCallHandler(launcher, null);
-    });
+  testWidgets(
+    'web links open in the Safari view, even from a dialog that closes',
+    (tester) async {
+      const page = 'https://kuchie.example/changelog';
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final created = <String>[];
+      final opened = <Object?>[];
+      var canOpen = true;
+      const safari = MethodChannel('kuchie/safari_page');
+      messenger.setMockMethodCallHandler(safari, (call) async {
+        opened.add(call.arguments);
+        return canOpen;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        if (call.method != 'create') return null;
+        final arguments = call.arguments as Map;
+        final parameters =
+            const StandardMessageCodec().decodeMessage(
+                  ByteData.sublistView(arguments['params'] as Uint8List),
+                )
+                as Map;
+        created.add(parameters['url'] as String);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+        messenger.setMockMethodCallHandler(safari, null);
+      });
 
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (dialog) => TextButton(
-                  onPressed: () {
-                    launchUrlInWeb(dialog, page);
-                    Navigator.pop(dialog);
-                  },
-                  child: const Text('Changelog'),
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (dialog) => TextButton(
+                    onPressed: () {
+                      launchUrlInWeb(dialog, page);
+                      Navigator.pop(dialog);
+                    },
+                    child: const Text('Changelog'),
+                  ),
                 ),
+                child: const Text('Update'),
               ),
-              child: const Text('Update'),
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Update'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Changelog'));
-    await tester.pumpAndSettle();
-    expect(find.text('Changelog'), findsNothing);
-    expect(created, [page]);
-    expect(launches, isEmpty);
-  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+      );
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Changelog'));
+      await tester.pumpAndSettle();
+      expect(find.text('Changelog'), findsNothing);
+      expect(opened, [
+        {'url': page, 'dark': false},
+      ]);
+      expect(created, isEmpty);
+
+      // Without one, the WebView opens it.
+      canOpen = false;
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Changelog'));
+      await tester.pumpAndSettle();
+      expect(created, [page]);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+  );
 }

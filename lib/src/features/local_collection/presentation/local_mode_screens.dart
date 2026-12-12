@@ -10,10 +10,10 @@ import 'package:share_plus/share_plus.dart';
 import '../../../constants/urls.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
-import '../../../widgets/in_app_web_view.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
@@ -161,7 +161,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       _moreRow(
         FluentIcons.question_circle_24_regular,
         context.l10n.help,
-        () => openInAppWebView(context, '${KuchieLinks.project}#readme'),
+        () => launchUrlInWeb(context, '${KuchieLinks.project}#readme'),
       ),
       _moreRow(
         FluentIcons.info_24_regular,
