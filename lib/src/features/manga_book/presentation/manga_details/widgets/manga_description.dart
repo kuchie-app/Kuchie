@@ -6,6 +6,7 @@
 
 import 'dart:ui' show ImageFilter;
 
+import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -31,14 +32,17 @@ import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/server_image.dart';
+import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../manga_thumbnail_viewer/cover_viewer.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/next_update_controller.dart';
+import '../controller/series_chapters.dart';
 import '../manga_edit_screen.dart';
 import '../manga_notes_screen.dart';
 import '../server_web_url.dart';
@@ -135,11 +139,27 @@ class MangaDescription extends HookConsumerWidget {
 
   /// Opens the series on its source's site. The server's own page is only for
   /// series without a site, like Suwayomi's Local source.
+  /// Opens the page of [manga] on its source's site. A combined series has
+  /// one per source: that of [source], else of the one shown on its own.
   static Future<void> openWebView(
     BuildContext context,
     WidgetRef ref,
-    MangaDto manga,
-  ) async {
+    MangaDto manga, {
+    int? source,
+  }) async {
+    final wanted = source ?? ref.read(pickedSourceProvider(manga.id))?.mangaId;
+    if (wanted != null && wanted != manga.id) {
+      final row = ref
+          .read(libraryMangaListProvider)
+          .value
+          ?.firstWhereOrNull((row) => row.id == wanted);
+      // Only a row without its link needs the series itself.
+      final other = row != null && row.realUrl.isNotBlank
+          ? row
+          : await ref.read(mangaWithIdProvider(mangaId: wanted).future) ?? row;
+      if (other == null || !context.mounted) return;
+      manga = other;
+    }
     final homeUrl = manga.realUrl.isBlank
         ? await sourceHomeUrl(ref, manga.source?.id)
         : null;
@@ -186,7 +206,11 @@ class MangaDescription extends HookConsumerWidget {
                   title: Text(sheetContext.l10n.openSourceInBrowser),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    openInAppWebView(context, manga.realUrl ?? '', toast: toast);
+                    openInAppWebView(
+                      context,
+                      manga.realUrl ?? '',
+                      toast: toast,
+                    );
                   },
                 ),
                 ListTile(
@@ -228,6 +252,7 @@ class MangaDescription extends HookConsumerWidget {
     final moreKey = useMemoized(
       () => GlobalKey<PopupMenuButtonState<String>>(),
     );
+    final webSources = webViewSources(ref, manga.id);
     // Shown on the button while categories load or a change is saved.
     final libraryBusy = useState(false);
     Future<void> toggleLibrary() async {
@@ -553,11 +578,9 @@ class MangaDescription extends HookConsumerWidget {
                       ),
                       if (!twoColumn)
                         Expanded(
-                          child: MangaActionButton(
-                            icon: const Icon(FluentIcons.globe_24_regular),
-                            label: context.l10n.webView,
+                          child: _WebViewButton(
+                            manga: manga,
                             horizontal: compactGlass,
-                            onPressed: () => openWebView(context, ref, manga),
                           ),
                         ),
                       if (twoColumn && !manga.isLocalSource)
@@ -592,6 +615,13 @@ class MangaDescription extends HookConsumerWidget {
                                   await onMigrate();
                                 case 'web':
                                   await openWebView(context, ref, manga);
+                                case _ when value.startsWith('web:'):
+                                  await openWebView(
+                                    context,
+                                    ref,
+                                    manga,
+                                    source: int.parse(value.substring(4)),
+                                  );
                               }
                             },
                             itemBuilder: (context) => [
@@ -609,13 +639,24 @@ class MangaDescription extends HookConsumerWidget {
                                   label: context.l10n.migrate,
                                 ),
                               ),
-                              PopupMenuItem(
-                                value: 'web',
-                                child: ChapterMenuRow(
-                                  icon: FluentIcons.globe_24_regular,
-                                  label: context.l10n.webView,
+                              if (webSources.isEmpty)
+                                PopupMenuItem(
+                                  value: 'web',
+                                  child: ChapterMenuRow(
+                                    icon: FluentIcons.globe_24_regular,
+                                    label: context.l10n.webView,
+                                  ),
                                 ),
-                              ),
+                              for (final source in webSources)
+                                PopupMenuItem(
+                                  value: 'web:${source.mangaId}',
+                                  child: ChapterMenuRow(
+                                    icon: FluentIcons.globe_24_regular,
+                                    label:
+                                        '${context.l10n.webView} · '
+                                        '${webViewSourceLabel(webSources, source)}',
+                                  ),
+                                ),
                             ],
                             child: MangaActionButton(
                               icon: const Icon(
@@ -1011,6 +1052,48 @@ class SeriesGenreChip extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Opens the series' page; a combined series asks whose right at the button.
+class _WebViewButton extends HookConsumerWidget {
+  const _WebViewButton({required this.manga, required this.horizontal});
+
+  final MangaDto manga;
+  final bool horizontal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sources = webViewSources(ref, manga.id);
+    final menu = useMemoized(GlobalKey<PopupMenuButtonState<int>>.new);
+    final button = MangaActionButton(
+      icon: const Icon(FluentIcons.globe_24_regular),
+      label: context.l10n.webView,
+      horizontal: horizontal,
+      onPressed: () => sources.isEmpty
+          ? MangaDescription.openWebView(context, ref, manga)
+          : menu.currentState?.showButtonMenu(),
+    );
+    if (sources.isEmpty) return button;
+    return AppleGlassPopupButton<int>(
+      key: menu,
+      tooltip: localText(context, 'Choose source', 'Pilih source'),
+      position: PopupMenuPosition.under,
+      popUpAnimationStyle: context.motionStyle,
+      onSelected: (source) =>
+          MangaDescription.openWebView(context, ref, manga, source: source),
+      itemBuilder: (context) => [
+        for (final source in sources)
+          PopupMenuItem(
+            value: source.mangaId,
+            child: ChapterMenuRow(
+              icon: FluentIcons.globe_24_regular,
+              label: webViewSourceLabel(sources, source),
+            ),
+          ),
+      ],
+      child: button,
     );
   }
 }

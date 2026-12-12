@@ -33,6 +33,7 @@ import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
+import '../../../library/presentation/library/combine_picker_screen.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
@@ -355,6 +356,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
               selectedChapters: selectedChapters,
             ),
           ];
+          final webSources = webViewSources(ref, mangaId);
           final overflowMenu = <AppleGlassToolbarMenuItem>[
             if (ref.watch(showRecommendationsProvider).ifNull(true) &&
                 ref.watch(recommendsInOverflowProvider).ifNull(false))
@@ -389,15 +391,28 @@ class MangaDetailsScreen extends HookConsumerWidget {
               ),
             if (inLibrary && data != null)
               AppleGlassToolbarMenuItem(
-                id: 'sources',
-                title: sources == null
-                    ? localText(context, 'Add source', 'Tambah source')
-                    : localText(context, 'Edit sources', 'Edit source'),
+                id: 'combine',
+                title: localText(
+                  context,
+                  'Combine with another source',
+                  'Gabungkan dengan source lain',
+                ),
                 symbol: 'square.stack.3d.up',
                 fallbackIcon: FluentIcons.layer_24_regular,
-                onSelected: () => sources == null
-                    ? addSource(context, title: data.title)
-                    : openEditSources(context, sources, title: data.title),
+                onSelected: () => openCombinePicker(
+                  context,
+                  mangaId: mangaId,
+                  title: data.title,
+                ),
+              ),
+            if (inLibrary && data != null && sources != null)
+              AppleGlassToolbarMenuItem(
+                id: 'sources',
+                title: localText(context, 'Edit sources', 'Edit source'),
+                symbol: 'slider.horizontal.3',
+                fallbackIcon: FluentIcons.options_24_regular,
+                onSelected: () =>
+                    openEditSources(context, sources, title: data.title),
               ),
             if (inLibrary)
               AppleGlassToolbarMenuItem(
@@ -418,11 +433,27 @@ class MangaDetailsScreen extends HookConsumerWidget {
             if (data != null)
               AppleGlassToolbarMenuItem(
                 id: 'web-view',
-                title: context.l10n.webView,
+                title: localText(context, 'Open in WebView', 'Buka di WebView'),
                 symbol: 'globe',
                 fallbackIcon: FluentIcons.globe_24_regular,
-                onSelected: () =>
-                    MangaDescription.openWebView(context, ref, data),
+                onSelected: webSources.isEmpty
+                    ? () => MangaDescription.openWebView(context, ref, data)
+                    : null,
+                children: [
+                  for (final source in webSources)
+                    AppleGlassToolbarMenuItem(
+                      id: 'web-view-${source.mangaId}',
+                      title: webViewSourceLabel(webSources, source),
+                      symbol: 'globe',
+                      fallbackIcon: FluentIcons.globe_24_regular,
+                      onSelected: () => MangaDescription.openWebView(
+                        context,
+                        ref,
+                        data,
+                        source: source.mangaId,
+                      ),
+                    ),
+                ],
               ),
             AppleGlassToolbarMenuItem(
               id: 'refresh',
@@ -431,14 +462,6 @@ class MangaDetailsScreen extends HookConsumerWidget {
               fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
               onSelected: () => refresh(true),
             ),
-            if (siteUrl != null)
-              AppleGlassToolbarMenuItem(
-                id: 'open-source',
-                title: context.l10n.openSourceInBrowser,
-                symbol: 'safari',
-                fallbackIcon: FluentIcons.open_24_regular,
-                onSelected: () => openInBrowser(siteUrl),
-              ),
             if (!ref.watch(localLibraryActiveProvider))
               AppleGlassToolbarMenuItem(
                 id: 'open-server',

@@ -184,7 +184,8 @@ class ReaderTopBarView extends ConsumerWidget {
           fallbackIcon: FluentIcons.book_open_24_regular,
           onSelected: open,
         ),
-      if (floating && source != null)
+      // The same page as "Open chapter in WebView" below.
+      if (floating && source != null && link == null)
         AppleGlassToolbarMenuItem(
           id: 'source',
           title: context.l10n.openSourceInBrowser,

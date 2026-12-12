@@ -8,10 +8,10 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../../routes/navigation.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
+import '../../../../library/presentation/library/combine_picker_screen.dart';
 import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../library/presentation/library/widgets/sources_sheet.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
@@ -29,13 +29,28 @@ void openEditSources(
 }) => editSources(
   context,
   group,
-  onAddSource: () => addSource(context, title: title),
+  onAddSource: () =>
+      openCombinePicker(context, mangaId: group.main.mangaId, title: title),
 );
 
-/// Another source's copy of the series is found by searching for it; adding
-/// it to the library offers to combine the two.
-void addSource(BuildContext context, {required String title}) =>
-    openGlobalSearch(context, query: title);
+/// The sources whose page a tap on WebView can mean; empty when there is only
+/// one to open: the series' own, or that of the source shown.
+List<SourceMember> webViewSources(WidgetRef ref, int mangaId) =>
+    ref.watch(pickedSourceProvider(mangaId)) != null
+    ? const []
+    : ref.watch(sourceGroupProvider(mangaId))?.members ?? const [];
+
+/// What [webViewSources] are called in a menu, with the language where the
+/// sources differ in it.
+String webViewSourceLabel(List<SourceMember> sources, SourceMember source) {
+  final differ = sources.any(
+    (other) => !sameSourceLanguage(source.language, other.language),
+  );
+  return [
+    source.sourceName,
+    if (differ) ?sourceLanguageName(source.language),
+  ].join(' · ');
+}
 
 /// "2 sources" in place of a combined series' source name; null for others.
 String? sourceCountLabel(BuildContext context, WidgetRef ref, int mangaId) {
