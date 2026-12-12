@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,9 +31,26 @@ class _Repo extends BackupSettingsRepository {
         permissions: legacyAccountPermissions,
       );
 
+  BackupFlags? created;
+  BackupFlags? restored;
+
   @override
-  Future<String?> createBackup(BackupFlags flags) async =>
-      '/api/graphql/files/backup/server_2026.tachibk';
+  Future<String?> createBackup(BackupFlags flags) async {
+    created = flags;
+    return '/api/graphql/files/backup/server_2026.tachibk';
+  }
+
+  @override
+  Future<Set<String>?> validateBackup(http.MultipartFile file) async => {};
+
+  @override
+  Future<String?> restoreBackup(
+    http.MultipartFile file,
+    BackupFlags flags,
+  ) async {
+    restored = flags;
+    return null;
+  }
 }
 
 class _Basic extends Credentials {
@@ -44,8 +63,39 @@ class _NoSession extends AuthCredentialsStore {
   Future<AuthCredentialsState> build() async => const AuthCredentialsState();
 }
 
+final class _PickedFile extends PlatformFile {
+  _PickedFile(this.uri);
+
+  @override
+  final Uri uri;
+
+  @override
+  String get name => uri.pathSegments.last;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _SavePicker extends FilePickerPlatform {
+  _SavePicker(this.picked);
+
+  final File picked;
   final saved = <(String, List<int>)>[];
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    void Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => _PickedFile(picked.uri);
 
   @override
   Future<Uri?> saveFile({
@@ -66,19 +116,46 @@ class _SavePicker extends FilePickerPlatform {
   }
 }
 
+// Mihon files carry no settings, so none may be made or restored.
+void _expectLibraryOnly(BackupFlags? flags) {
+  expect(flags!.includeManga, isTrue);
+  expect(flags.includeCategories, isTrue);
+  expect(flags.includeChapters, isTrue);
+  expect(flags.includeHistory, isTrue);
+  expect(flags.includeTracking, isTrue);
+  expect(flags.includeClientData, isFalse);
+  expect(flags.includeServerSettings, isFalse);
+  expect(flags.includeUserSettings, isFalse);
+}
+
 void main() {
-  Future<(_SavePicker, http.Request, ToastWidget)> create(
+  late Directory folder;
+  setUp(() {
+    folder = Directory.systemTemp.createTempSync('kuchie_backup_test');
+    File('${folder.path}/mihon.tachibk').writeAsBytesSync([1]);
+  });
+  tearDown(() => folder.deleteSync(recursive: true));
+
+  late _Repo repo;
+  late _SavePicker picker;
+  late http.Request? asked;
+  late ToastWidget? toast;
+
+  /// Opens the section, taps [row], then [confirm] if given.
+  Future<void> tapRow(
     WidgetTester tester,
-    http.Response response,
-  ) async {
-    final picker = _SavePicker();
+    String row, {
+    String? confirm,
+    int status = 200,
+  }) async {
+    repo = _Repo();
+    picker = _SavePicker(File('${folder.path}/mihon.tachibk'));
+    asked = null;
     final previous = FilePickerPlatform.instance;
     FilePickerPlatform.instance = picker;
     addTearDown(() => FilePickerPlatform.instance = previous);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    late http.Request asked;
-    late ToastWidget toast;
     await http.runWithClient(
       () async {
         late Toast shownBy;
@@ -90,7 +167,7 @@ void main() {
               backupSettingsRepositoryProvider.overrideWith((ref) {
                 // The real client loads the sign-in before any request.
                 ref.watch(credentialsProvider);
-                return _Repo();
+                return repo;
               }),
               backupUserSettingsProvider.overrideWith((ref) => null),
               authTypeKeyProvider.overrideWithValue(AuthType.basic),
@@ -111,49 +188,74 @@ void main() {
             ),
           ),
         );
-        // The row's ring turns while it works, so nothing settles.
+        // The row's ring turns while it works, so nothing settles; the picked
+        // file is read for real.
         Future<void> wait() async {
           for (var i = 0; i < 10; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 5)),
+            );
             await tester.pump(const Duration(milliseconds: 50));
           }
         }
 
-        await tester.tap(find.text('Create Mihon backup'));
+        await tester.tap(find.text(row));
         await wait();
-        await tester.tap(find.text('OK'));
-        await wait();
-        toast = tester.widget<ToastWidget>(find.byType(ToastWidget));
-        await tester.pump(const Duration(seconds: 3));
+        if (confirm != null) {
+          await tester.tap(find.text(confirm));
+          await wait();
+        }
+        toast = find.byType(ToastWidget).evaluate().isEmpty
+            ? null
+            : tester.widget<ToastWidget>(find.byType(ToastWidget).last);
+        await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
       },
       () => MockClient((request) async {
         asked = request;
-        return response;
+        return http.Response.bytes([1, 2, 3], status);
       }),
     );
-    return (picker, asked, toast);
   }
 
-  testWidgets('a server backup is fetched signed in, then saved', (
+  testWidgets('a Mihon backup holds the library and is fetched signed in', (
     tester,
   ) async {
-    final (picker, asked, toast) = await create(
-      tester,
-      http.Response.bytes([1, 2, 3], 200),
-    );
-    expect(asked.url.path, '/api/graphql/files/backup/server_2026.tachibk');
-    expect(asked.headers['Authorization'], 'Basic qa');
+    await tapRow(tester, 'Create Mihon backup');
+    _expectLibraryOnly(repo.created);
+    expect(asked!.url.path, '/api/graphql/files/backup/server_2026.tachibk');
+    expect(asked!.headers['Authorization'], 'Basic qa');
     expect(picker.saved.single.$1, 'server_2026.tachibk');
     expect(picker.saved.single.$2, [1, 2, 3]);
-    expect(toast.isError, isFalse);
+    expect(toast!.isError, isFalse);
+  });
+
+  testWidgets("the server's own backup asks what to include", (tester) async {
+    await tapRow(tester, 'Create backup', confirm: 'OK');
+    expect(repo.created!.includeServerSettings, isTrue);
+    expect(repo.created!.includeClientData, isTrue);
+    expect(picker.saved, hasLength(1));
   });
 
   testWidgets('a refused download saves nothing and says so', (tester) async {
-    final (picker, _, toast) = await create(
-      tester,
-      http.Response('Unauthorized', 401),
-    );
+    await tapRow(tester, 'Create Mihon backup', status: 401);
     expect(picker.saved, isEmpty);
-    expect(toast.isError, isTrue);
+    expect(toast!.isError, isTrue);
+  });
+
+  testWidgets('a Mihon import asks first and leaves settings alone', (
+    tester,
+  ) async {
+    await tapRow(tester, 'Import Mihon backup', confirm: 'Cancel');
+    expect(repo.restored, isNull);
+    await tapRow(tester, 'Import Mihon backup', confirm: 'OK');
+    _expectLibraryOnly(repo.restored);
+  });
+
+  testWidgets("restoring the server's own backup keeps its settings", (
+    tester,
+  ) async {
+    await tapRow(tester, 'Restore backup', confirm: 'OK');
+    expect(repo.restored!.includeServerSettings, isTrue);
   });
 }

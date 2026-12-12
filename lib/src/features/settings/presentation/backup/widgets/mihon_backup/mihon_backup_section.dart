@@ -28,7 +28,7 @@ typedef MihonBackupAction =
 
 /// Mihon's `.tachibk` backups, the same two rows in Local and Server mode:
 /// each mode brings its own way of making and reading the file.
-class MihonBackupSection extends ConsumerStatefulWidget {
+class MihonBackupSection extends StatelessWidget {
   const MihonBackupSection({
     super.key,
     required this.onCreate,
@@ -43,15 +43,87 @@ class MihonBackupSection extends ConsumerStatefulWidget {
   /// The server makes and restores the file itself.
   final bool server;
 
+  /// See [BackupActionsCard.importTrailing].
+  final Widget? importTrailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return BackupActionsCard(
+      createIcon: FluentIcons.archive_24_regular,
+      createTitle: localText(
+        context,
+        'Create Mihon backup',
+        'Buat cadangan Mihon',
+      ),
+      createSubtitle: localText(
+        context,
+        'A .tachibk file Mihon can restore',
+        'File .tachibk yang bisa dipulihkan Mihon',
+      ),
+      importIcon: FluentIcons.arrow_download_24_regular,
+      importTitle: localText(
+        context,
+        'Import Mihon backup',
+        'Impor cadangan Mihon',
+      ),
+      importSubtitle: server
+          ? localText(
+              context,
+              'Restore a .tachibk from Mihon',
+              'Pulihkan file .tachibk dari Mihon',
+            )
+          : localText(
+              context,
+              'Adds to your library, removes nothing',
+              'Menambah ke library, tidak menghapus apa pun',
+            ),
+      onCreate: onCreate,
+      onImport: onImport,
+      importTrailing: importTrailing,
+    );
+  }
+}
+
+/// A row that makes a backup and a row that reads one, each showing its own
+/// progress; one runs at a time.
+class BackupActionsCard extends ConsumerStatefulWidget {
+  const BackupActionsCard({
+    super.key,
+    required this.createIcon,
+    required this.createTitle,
+    required this.createSubtitle,
+    required this.importIcon,
+    required this.importTitle,
+    required this.importSubtitle,
+    required this.onCreate,
+    required this.onImport,
+    this.importTrailing,
+    this.createHighlight,
+    this.importHighlight,
+  });
+
+  final IconData createIcon;
+  final String createTitle;
+  final String createSubtitle;
+  final IconData importIcon;
+  final String importTitle;
+  final String importSubtitle;
+  final MihonBackupAction onCreate;
+  final MihonBackupAction onImport;
+
   /// Shown after the import row once [onImport] returns, for work that goes
   /// on elsewhere (a server restore).
   final Widget? importTrailing;
 
+  /// The settings search ids of the rows, if search opens them.
+  final String? createHighlight;
+  final String? importHighlight;
+
   @override
-  ConsumerState<MihonBackupSection> createState() => _MihonBackupSectionState();
+  ConsumerState<BackupActionsCard> createState() => _BackupActionsCardState();
 }
 
-class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
+class _BackupActionsCardState extends ConsumerState<BackupActionsCard> {
   // Null when idle; (0, 0) while working without a count.
   (int, int)? _creating;
   (int, int)? _importing;
@@ -94,25 +166,20 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
     _creating = null;
   });
 
+  Widget _highlight(String? id, Widget row) =>
+      id == null ? row : SettingsHighlightTarget(id: id, child: row);
+
   @override
   Widget build(BuildContext context) {
     return SettingsGroupCard(
       children: [
-        SettingsHighlightTarget(
-          id: 'createBackup',
-          child: _Row(
-            icon: FluentIcons.archive_24_regular,
-            title: localText(
-              context,
-              'Create Mihon backup',
-              'Buat cadangan Mihon',
-            ),
+        _highlight(
+          widget.createHighlight,
+          _Row(
+            icon: widget.createIcon,
+            title: widget.createTitle,
             subtitle: switch (_creating) {
-              null => localText(
-                context,
-                'A .tachibk file Mihon can restore',
-                'File .tachibk yang bisa dipulihkan Mihon',
-              ),
+              null => widget.createSubtitle,
               (0, 0) => localText(context, 'Preparing…', 'Menyiapkan…'),
               (final done, final total) => localText(
                 context,
@@ -136,28 +203,14 @@ class _MihonBackupSectionState extends ConsumerState<MihonBackupSection> {
             ),
           ),
         ),
-        SettingsHighlightTarget(
-          id: 'restoreBackup',
-          child: _Row(
-            icon: FluentIcons.arrow_download_24_regular,
-            title: localText(
-              context,
-              'Import Mihon backup',
-              'Impor cadangan Mihon',
-            ),
+        _highlight(
+          widget.importHighlight,
+          _Row(
+            icon: widget.importIcon,
+            title: widget.importTitle,
             subtitle: _importing != null
                 ? localText(context, 'Importing…', 'Mengimpor…')
-                : widget.server
-                ? localText(
-                    context,
-                    'Restore a .tachibk from Mihon',
-                    'Pulihkan file .tachibk dari Mihon',
-                  )
-                : localText(
-                    context,
-                    'Adds to your library, removes nothing',
-                    'Menambah ke library, tidak menghapus apa pun',
-                  ),
+                : widget.importSubtitle,
             progress: _importing,
             trailing: widget.importTrailing,
             onTap: () => _run(widget.onImport, (state) => _importing = state),
@@ -244,15 +297,17 @@ class MihonBackupFaq extends StatelessWidget {
     (
       localText(
         context,
-        'Can Mihon open these backups?',
-        'Apakah Mihon bisa membuka cadangan ini?',
+        'How does a Mihon backup differ?',
+        'Apa beda cadangan Mihon?',
       ),
       localText(
         context,
-        'Yes. The server writes the .tachibk files Mihon uses, and restores '
-            'backups made in Mihon too.',
-        'Bisa. Server menulis file .tachibk yang dipakai Mihon, dan juga bisa '
-            'memulihkan cadangan dari Mihon.',
+        'It holds the library only: series, categories, chapters, tracking '
+            'and history. The regular backup can also hold the server and '
+            'app settings.',
+        'Isinya hanya library: seri, kategori, chapter, tracking, dan '
+            'riwayat. Cadangan biasa juga bisa menyimpan pengaturan server '
+            'dan aplikasi.',
       ),
     ),
     (
