@@ -217,6 +217,40 @@ Future<List<LocalSeries>> _likelyUpdatedFirst(
   return [...books.where(listed), ...books.whereNot(listed)];
 }
 
+/// When the chapters in each title's saved list came out, by series. Asks no
+/// source, and leaves out titles never listed or without dates.
+Future<Map<String, List<DateTime>>> savedReleaseDates(
+  LocalSources sources,
+  Iterable<LocalSeries> library, {
+  bool Function()? stopped,
+}) async {
+  final installed = {
+    for (final source in await sources.sources()) source.id: source,
+  };
+  final releases = <String, List<DateTime>>{};
+  // One by one: a large library's lists take a while to read, and the screen
+  // has to stay smooth meanwhile.
+  for (final book in library) {
+    if (stopped?.call() ?? false) break;
+    final reference = book.source;
+    final source = installed[reference?.sourceId];
+    if (reference == null || source == null) continue;
+    try {
+      final chapters = await sources.savedChaptersOf(
+        source,
+        sources.restoreSeries(source, reference, book.title).manga,
+      );
+      final dates = [
+        for (final chapter in chapters ?? const []) ?chapter.uploadDate,
+      ];
+      if (dates.isNotEmpty) releases[book.id] = dates.cast<DateTime>();
+    } on Object {
+      // Disabled, or its saved address no longer fits: nothing known.
+    }
+  }
+  return releases;
+}
+
 /// Runs [ask] for every title; returns how many failed.
 ///
 /// A pool rather than fixed batches, so one slow title holds up only its own

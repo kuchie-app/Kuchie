@@ -1042,13 +1042,10 @@ class UpdatesScreen extends HookConsumerWidget {
         Tooltip(message: updateState.label, child: buildUpdateBox(true))
       else
         buildUpdateBox(false),
-      // Upcoming predicts from the server's chapter history; phones hide it in
-      // Local mode too.
-      if (!local)
-        if (compact)
-          Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
-        else
-          buildUpcomingBox(false),
+      if (compact)
+        Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
+      else
+        buildUpcomingBox(false),
       if (compact)
         Tooltip(message: context.l10n.filter, child: buildFilterBox(true))
       else
@@ -1082,6 +1079,13 @@ class UpdatesScreen extends HookConsumerWidget {
                 context: context,
                 builder: (_) => const UpdatesFilterSheet(),
               ),
+            ),
+            AppleGlassToolbarAction(
+              id: 'upcoming',
+              symbol: 'calendar',
+              label: context.l10n.upcoming,
+              fallbackIcon: FluentIcons.calendar_month_24_regular,
+              onPressed: () => const UpcomingRoute().push(context),
             ),
             AppleGlassToolbarAction(
               id: 'refresh-updates',
