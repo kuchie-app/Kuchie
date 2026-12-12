@@ -4,6 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math';
+
+import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../../global_providers/global_providers.dart';
@@ -234,32 +237,56 @@ final readElsewhereProvider = Provider.autoDispose.family<ReadElsewhere, int>((
   return ReadElsewhere(sources: sources, upTo: upTo);
 });
 
-/// The latest check for new chapters of all of a series' sources.
-final seriesChapterCheckProvider = Provider.autoDispose
-    .family<ChapterCheck?, int>((ref, mangaId) {
-      final group = ref.watch(sourceGroupProvider(mangaId));
-      final checks = [
-        for (final id in group?.mangaIds ?? [mangaId])
-          ?ref.watch(mangaChapterCheckProvider(mangaId: id)),
-      ];
-      if (checks.length < 2) return checks.firstOrNull;
-      int count(ChapterCheckState state) =>
-          checks.where((check) => check.state == state).length;
-      if (count(ChapterCheckState.checking) > 0) {
-        return (state: ChapterCheckState.checking, count: 0);
-      }
-      // Sources often bring the same chapter.
-      final added = checks.fold(
-        0,
-        (most, check) => check.count > most ? check.count : most,
-      );
-      if (added > 0) {
-        return (state: ChapterCheckState.newChapters, count: added);
-      }
-      return count(ChapterCheckState.failed) > 0
-          ? (state: ChapterCheckState.failed, count: 0)
-          : (state: ChapterCheckState.upToDate, count: 0);
-    });
+/// The latest check for new chapters of the sources a series shows. Sources
+/// often bring the same chapter, so what counts as new in a combined series
+/// is what its own list gained.
+class SeriesChapterCheck extends Notifier<ChapterCheck?> {
+  SeriesChapterCheck(this.mangaId);
+
+  final int mangaId;
+
+  bool _checking = false;
+
+  /// How many chapters the list had when the check began.
+  int? _before;
+
+  @override
+  ChapterCheck? build() {
+    final group = ref.watch(sourceGroupProvider(mangaId));
+    final picked = ref.watch(pickedSourceProvider(mangaId))?.mangaId;
+    ChapterCheck? own(int id) =>
+        ref.watch(mangaChapterCheckProvider(mangaId: id));
+    if (group == null || picked != null) return own(picked ?? mangaId);
+
+    final checks = [for (final id in group.mangaIds) ?own(id)];
+    bool any(ChapterCheckState state) =>
+        checks.any((check) => check.state == state);
+    final listed = ref.watch(
+      seriesChaptersProvider(
+        chapterListOf(mangaId),
+      ).select((series) => series.chapters.value?.length ?? 0),
+    );
+    if (any(ChapterCheckState.checking)) {
+      if (!_checking) _before = listed;
+      _checking = true;
+      return (state: ChapterCheckState.checking, count: 0);
+    }
+    _checking = false;
+    if (checks.isEmpty) return null;
+    // At most what the sources brought: the list also grows as they load.
+    final brought = checks.map((check) => check.count).sum;
+    final added = min(brought, listed - (_before ?? 0));
+    if (added > 0) {
+      return (state: ChapterCheckState.newChapters, count: added);
+    }
+    return any(ChapterCheckState.failed)
+        ? (state: ChapterCheckState.failed, count: 0)
+        : (state: ChapterCheckState.upToDate, count: 0);
+  }
+}
+
+final seriesChapterCheckProvider = NotifierProvider.autoDispose
+    .family<SeriesChapterCheck, ChapterCheck?, int>(SeriesChapterCheck.new);
 
 /// [chapter] as its own source has it: a row of a combined list also shows
 /// what was read in the other sources.

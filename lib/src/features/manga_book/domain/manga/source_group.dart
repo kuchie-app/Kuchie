@@ -130,6 +130,25 @@ SourceLink? sourceLinkOf(MangaDto manga) {
   return null;
 }
 
+/// What to call each of [series] beside the others: its source's name, with
+/// the language when one source gives several, or the title when even that is
+/// the same or the source is gone.
+List<String> sourceNamesOf(List<MangaDto> series) {
+  String name(MangaDto manga) => manga.source?.name ?? manga.title;
+  String full(MangaDto manga) => manga.source?.displayName ?? name(manga);
+  bool alone(MangaDto manga, String Function(MangaDto) label) =>
+      series.where((other) => label(other) == label(manga)).length < 2;
+  return [
+    for (final manga in series)
+      if (alone(manga, name))
+        name(manga)
+      else if (alone(manga, full))
+        full(manga)
+      else
+        manga.title,
+  ];
+}
+
 /// The groups of [library], by each member's number. A series whose partners
 /// are gone stands on its own again, so a broken link never hides one.
 /// [changes] are links not saved yet; null takes one away.
@@ -152,14 +171,15 @@ Map<int, SourceGroup> sourceGroupsOf(
       final byPosition = a.$1.position.compareTo(b.$1.position);
       return byPosition != 0 ? byPosition : a.$2.id.compareTo(b.$2.id);
     });
+    final names = sourceNamesOf([for (final (_, manga) in entries) manga]);
     final group = SourceGroup(
       id: id,
       members: [
-        for (final (link, manga) in entries)
+        for (final (index, (link, manga)) in entries.indexed)
           SourceMember(
             mangaId: manga.id,
             title: manga.title,
-            sourceName: manga.source?.name ?? manga.sourceId,
+            sourceName: names[index],
             language: manga.source?.lang ?? '',
             inAll: link.inAll,
           ),

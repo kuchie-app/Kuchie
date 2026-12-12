@@ -56,6 +56,11 @@ void main() {
     expect(groups[1]!.main.title, 'Title 2');
   });
 
+  test('two series of one source are told apart by their titles', () {
+    expect(sourceNamesOf([_manga(1), _manga(2)]), ['Title 1', 'Title 2']);
+    expect(sourceNamesOf([_manga(1)]), ['Title 1'], reason: 'source gone');
+  });
+
   test('resetting the details leaves the sources combined', () {
     expect(MangaEditKey.keys, isNot(contains(sourceGroupMetaKey)));
     expect(seriesOwnMetaKeys, contains(sourceGroupMetaKey));

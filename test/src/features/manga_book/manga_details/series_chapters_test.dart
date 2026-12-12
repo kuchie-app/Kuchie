@@ -31,6 +31,8 @@ class _FixedChapterList extends MangaChapterList {
   final List<ChapterDto> chapters;
   @override
   Future<List<ChapterDto>?> build({required int mangaId}) async => chapters;
+
+  void show(List<ChapterDto> chapters) => state = AsyncData(chapters);
 }
 
 class _FixedManga extends MangaWithId {
@@ -167,6 +169,42 @@ void main() {
       expect(rows[12].mangaId, 1);
       expect(rows[13].mangaId, 2);
     }
+  });
+
+  test('a source catching up brings nothing new', () async {
+    final c = await _container(
+      [official, fans],
+      {1: _chapters(1, 13), 2: _chapters(2, 31)},
+    );
+    final status = seriesChapterCheckProvider(1);
+    c.listen(status, (_, _) {});
+    void check(int id, ChapterCheckState state, [int count = 0]) => c
+        .read(mangaChapterCheckProvider(mangaId: id).notifier)
+        .set((state: state, count: count));
+    void found(int id, int chapters, int count) {
+      check(id, ChapterCheckState.newChapters, count);
+      (c.read(mangaChapterListProvider(mangaId: id).notifier)
+              as _FixedChapterList)
+          .show(_chapters(id, chapters));
+    }
+
+    check(1, ChapterCheckState.checking);
+    check(2, ChapterCheckState.checking);
+    expect(c.read(status)?.state, ChapterCheckState.checking);
+    found(1, 14, 1);
+    expect(c.read(status)?.state, ChapterCheckState.checking);
+    check(2, ChapterCheckState.upToDate);
+    expect(c.read(status)?.state, ChapterCheckState.upToDate);
+
+    check(1, ChapterCheckState.checking);
+    check(2, ChapterCheckState.checking);
+    found(1, 15, 1);
+    found(2, 32, 1);
+    expect(c.read(status), (state: ChapterCheckState.newChapters, count: 1));
+
+    // One source on its own tells of its own chapters.
+    c.read(sourceViewProvider('g').notifier).show(1);
+    expect(c.read(status), (state: ChapterCheckState.newChapters, count: 1));
   });
 
   test('the reader goes on into the next source and back', () async {
