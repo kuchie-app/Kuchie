@@ -8,6 +8,7 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
@@ -18,6 +19,7 @@ import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/manga_cover/widgets/manga_badges.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../domain/manga/manga_model.dart';
 
@@ -206,7 +208,7 @@ class DuplicateMangaDialog extends HookWidget {
 
 const double _kCardWidth = 140;
 
-class _DuplicateCard extends StatelessWidget {
+class _DuplicateCard extends ConsumerWidget {
   const _DuplicateCard({
     required this.duplicate,
     required this.candidate,
@@ -237,7 +239,8 @@ class _DuplicateCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final local = ref.watch(localLibraryActiveProvider);
     final status = MangaStatus.fromJson(duplicate.status.name);
     final author = duplicate.author;
     final artist = duplicate.artist;
@@ -262,6 +265,9 @@ class _DuplicateCard extends StatelessWidget {
               children: [
                 MangaCoverGridTile(
                   manga: duplicate,
+                  coverImage: local
+                      ? ref.watch(localLibraryCoversProvider)?.of(duplicate.id)
+                      : null,
                   selected: selected,
                   showBadges: false,
                   showTitle: false,
@@ -269,15 +275,17 @@ class _DuplicateCard extends StatelessWidget {
                   onPressed: onTap,
                   onLongPress: onLongPress,
                 ),
-                Positioned(
-                  left: 4,
-                  top: 4,
-                  child: MangaBadge(
-                    text: '${duplicate.chapters.totalCount}',
-                    color: context.theme.colorScheme.secondary,
-                    textColor: context.theme.colorScheme.onSecondary,
+                // Local mode only counts the chapters on this device.
+                if (!local)
+                  Positioned(
+                    left: 4,
+                    top: 4,
+                    child: MangaBadge(
+                      text: '${duplicate.chapters.totalCount}',
+                      color: context.theme.colorScheme.secondary,
+                      textColor: context.theme.colorScheme.onSecondary,
+                    ),
                   ),
-                ),
                 if (duplicate.user.unreadCount > 0)
                   Positioned(
                     right: 4,

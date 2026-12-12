@@ -5,6 +5,8 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/duplicate_manga_dialog.dart';
@@ -18,6 +20,15 @@ MangaDto _dup() => testManga().copyWith.call(
   title: 'Solo Leveling',
   author: 'Chugong',
   chapters: Fragment$MangaDto$chapters(totalCount: 12),
+);
+
+Widget _app({required Widget home}) => ProviderScope(
+  overrides: [localLibraryActiveProvider.overrideWithValue(false)],
+  child: MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: home,
+  ),
 );
 
 class _Harness extends StatefulWidget {
@@ -60,9 +71,7 @@ void main() {
       var shouldMigrate = false;
       final dup = _dup();
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
+        _app(
           home: _Harness(
             builder: (_) => DuplicateMangaDialog(
               candidate: candidate,
@@ -99,9 +108,7 @@ void main() {
       final first = _dup();
       final second = _dup().copyWith(id: first.id + 1, title: 'Second match');
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
+        _app(
           home: _Harness(
             builder: (_) => DuplicateMangaDialog(
               candidate: candidate,
