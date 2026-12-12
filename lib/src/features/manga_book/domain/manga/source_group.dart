@@ -197,11 +197,14 @@ const _anyLanguage = {'', 'all', 'other', 'localsourcelang', 'multi'};
 
 /// Whether two sources can fill each other's gaps without a chapter suddenly
 /// being in another language.
-bool sameSourceLanguage(String a, String b) {
-  String base(String language) =>
-      language.trim().toLowerCase().split(RegExp('[-_]')).first;
-  final first = base(a), second = base(b);
-  return first == second ||
-      _anyLanguage.contains(first) ||
-      _anyLanguage.contains(second);
-}
+bool sameSourceLanguage(String a, String b) =>
+    _baseLanguage(a) == _baseLanguage(b) ||
+    !namesLanguage(a) ||
+    !namesLanguage(b);
+
+/// Whether a source's [language] is one in particular.
+bool namesLanguage(String language) =>
+    !_anyLanguage.contains(_baseLanguage(language));
+
+String _baseLanguage(String language) =>
+    language.trim().toLowerCase().split(RegExp('[-_]')).first;

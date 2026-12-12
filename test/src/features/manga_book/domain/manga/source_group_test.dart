@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kuchie/src/features/library/presentation/library/widgets/sources_sheet.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -72,5 +73,10 @@ void main() {
     expect(sameSourceLanguage('all', 'id'), isTrue);
     expect(sameSourceLanguage('', 'id'), isTrue);
     expect(sameSourceLanguage('en', 'id'), isFalse);
+    expect(sourceLanguageName('id'), 'Indonesian');
+    expect(sourceLanguageName('pt-BR'), isNotNull);
+    for (final none in ['', 'all', 'multi', 'localsourcelang']) {
+      expect(sourceLanguageName(none), isNull, reason: none);
+    }
   });
 }

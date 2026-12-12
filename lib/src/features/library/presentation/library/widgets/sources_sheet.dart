@@ -26,7 +26,7 @@ import '../controller/source_groups.dart';
 
 /// The name of a source's language, null for one without its own.
 String? sourceLanguageName(String language) =>
-    sameSourceLanguage(language, '-') ? null : languageDisplayName(language);
+    namesLanguage(language) ? languageDisplayName(language) : null;
 
 /// Asks in which order [series] become one entry, then combines them. Series
 /// already combined bring their other sources along. True once combined.
@@ -214,6 +214,13 @@ class SourcesSheet extends HookConsumerWidget {
       });
     }
 
+    // Said only where the sources differ in it.
+    final languages =
+        group != null &&
+        group.members.any(
+          (member) => !sameSourceLanguage(group.main.language, member.language),
+        );
+
     String detail(SourceMember member) {
       final chapters = known[member.mangaId];
       final own = chapters != null && chapters.isNotEmpty;
@@ -224,7 +231,7 @@ class SourcesSheet extends HookConsumerWidget {
           sameSourceLanguage(group!.main.language, member.language);
       return [
         if (own) context.l10n.noOfChapters(chapters.length),
-        ?sourceLanguageName(member.language),
+        if (languages) ?sourceLanguageName(member.language),
         if (differs)
           localText(context, "Numbers don't match", 'Nomor tidak cocok'),
       ].join(' · ');
@@ -241,28 +248,28 @@ class SourcesSheet extends HookConsumerWidget {
                 : localText(context, 'Combine sources', 'Gabungkan source'),
             showClose: false,
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(
-              localText(
-                context,
-                'The top source opens first. Others fill the gaps.',
-                'Source teratas dibuka dulu. Yang lain mengisi yang kurang.',
-              ),
-              style: context.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
+          if (group != null) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(
+                localText(
+                  context,
+                  'The top source opens first. Others fill the gaps.',
+                  'Source teratas dibuka dulu. Yang lain mengisi yang kurang.',
+                ),
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 4),
-            child: Text(
-              localText(context, 'Show in All', 'Tampil di Semua'),
-              textAlign: TextAlign.end,
-              style: muted,
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 4),
+              child: Text(
+                localText(context, 'Show in All', 'Tampil di Semua'),
+                textAlign: TextAlign.end,
+                style: muted,
+              ),
             ),
-          ),
-          if (group != null)
             ReorderableListView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -297,8 +304,8 @@ class SourcesSheet extends HookConsumerWidget {
                         : null,
                   ),
               ],
-            )
-          else if (rows[order.value.first] case final manga?)
+            ),
+          ] else if (rows[order.value.first] case final manga?)
             // Everything but one was taken out: nothing is combined anymore.
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
