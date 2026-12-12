@@ -79,11 +79,16 @@ Future<({int mangaId, int chapterId})> loadResumeChapter(
   );
 }
 
+/// Whether [chapter] was read further than its first page.
+bool chapterStarted(ChapterDto chapter) =>
+    chapter.user.isRead || chapter.user.lastPageRead > 0;
+
 /// The chapter with the latest read time (not the highest number) while it is
 /// unfinished, else the first unread chapter after it, else that same chapter.
-/// [fallback] is for a series not read yet.
+/// [fallback] is for a series not read yet, or started over: its read times
+/// stay in History.
 ChapterDto? resumeChapter(List<ChapterDto>? chapters, {ChapterDto? fallback}) {
-  if (chapters == null || chapters.isEmpty) return fallback;
+  if (chapters == null || !chapters.any(chapterStarted)) return fallback;
   ChapterDto? latest;
   var latestAt = 0;
   for (final chapter in chapters) {

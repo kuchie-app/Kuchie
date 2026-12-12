@@ -118,13 +118,6 @@ class BrowseScreen extends HookConsumerWidget {
       ],
       if (tabIndex == 1) ...[
         if (desktop) BrowseFilterButton(tabIndex: tabIndex),
-        AppleGlassToolbarButton(
-          id: 'extension-stores',
-          symbol: 'puzzlepiece.extension',
-          label: context.l10n.extensionStores,
-          onPressed: () => const ExtensionStoreRoute().push(context),
-          fallbackIcon: FluentIcons.puzzle_piece_24_regular,
-        ),
         const InstallExtensionFile(),
       ],
       if (tabIndex != 2 && !desktop)

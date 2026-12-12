@@ -572,7 +572,8 @@ void main() {
       expect(find.byType(AppBar), findsNothing);
       expect(find.byType(BackButton), findsNothing);
       expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
-      expect(find.text('Current:'), findsOneWidget);
+      // Pages turned one by one don't show the name, so neither does this.
+      expect(find.text('Current:'), findsNothing);
       expect(find.byType(PagedReaderViewport), findsNothing);
 
       firstFetch.completeError(Exception('Chapter is locked'));
@@ -604,14 +605,18 @@ void main() {
       chapterFetch: chapter.future,
       onChapterList: () {},
       chapterListLoaded: true,
+      mode: ReaderMode.webtoon,
       settle: false,
     );
 
     expect(find.text('Current:'), findsOneWidget);
     expect(find.text('Chapter 1'), findsOneWidget);
     chapter.complete(_chapter());
-    await tester.pumpAndSettle();
-    expect(find.text('Current:'), findsNothing);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // It stays above the first page.
+    expect(find.text('Current:'), findsOneWidget);
   });
 
   testWidgets('system back leaves the reader while pages are pending', (

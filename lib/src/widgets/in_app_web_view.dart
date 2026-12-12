@@ -15,10 +15,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../constants/urls.dart';
 import '../features/local_collection/presentation/local_ui.dart';
 import '../features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import '../features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../features/manga_book/presentation/reader/translation/page_translation_text.dart';
+import '../global_providers/package_info.dart';
 import '../routes/router_config.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/launch_url_in_web.dart';
@@ -137,7 +139,6 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
       ref.read(pageTranslationCapabilitiesProvider.future).then((device) {
         if (!mounted || !device.translate) return;
         _canTranslate = true;
-        _configure();
       }),
     );
   }
@@ -172,7 +173,6 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
       'topPadding': padding.top,
       'bottomPadding': padding.bottom,
       'serverWebView': widget.serverWebView != null,
-      'translate': _canTranslate,
       'labels': {
         'close': l10n.close,
         'menu': l10n.webViewPageMenu,
@@ -214,7 +214,40 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
         ),
         'requestDesktop': l10n.webViewRequestDesktop,
         'requestMobile': l10n.webViewRequestMobile,
-        'copyLink': l10n.webViewCopyLink,
+        'siteSettings': localText(
+          context,
+          'Website Settings…',
+          'Pengaturan Situs…',
+        ),
+        'siteSettingsTitle': localText(
+          context,
+          'Website Settings',
+          'Pengaturan Situs',
+        ),
+        'clearData': localText(
+          context,
+          'Clear Website Data',
+          'Hapus Data Situs',
+        ),
+        'clearDataNote': localText(
+          context,
+          'Signs you out of this site, for its extension too.',
+          'Anda keluar dari situs ini, juga untuk extension-nya.',
+        ),
+        'dataCleared': localText(
+          context,
+          'Website Data Cleared',
+          'Data Situs Terhapus',
+        ),
+        'clear': localText(context, 'Clear', 'Hapus'),
+        'cancel': l10n.cancel,
+        'reportIssue': localText(
+          context,
+          'Report Website Issue',
+          'Laporkan Masalah Situs',
+        ),
+        'customizeMenu': localText(context, 'Customize Menu', 'Atur Menu'),
+        'reset': l10n.reset,
         'openServerWebView': l10n.openServerWebView,
       },
     };
@@ -254,8 +287,8 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
         _openInBrowser();
       case 'translate':
         unawaited(_translate());
-      case 'copyLink':
-        unawaited(_copyUrl());
+      case 'reportIssue':
+        unawaited(_reportIssue());
       case 'openServerWebView':
         if (widget.serverWebView case final serverUri?) {
           unawaited(
@@ -276,6 +309,16 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
     final toast = widget.toast ?? Toast(context);
     final failed = context.l10n.errorSomethingWentWrong;
     final target = ref.read(pageTranslationTargetProvider);
+    if (!_canTranslate) {
+      // Before iOS 18 nothing on the device translates a page.
+      final page = Uri.https('translate.google.com', '/translate', {
+        'sl': 'auto',
+        'tl': target,
+        'u': '$_current',
+      });
+      await channel.invokeMethod<void>('load', '$page');
+      return;
+    }
     final already = localText(
       context,
       'Already in ${translationTargets[target] ?? target}',
@@ -315,10 +358,18 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
   void _openInBrowser() =>
       launchUrlExternally(context, _current.toString(), widget.toast);
 
-  Future<void> _copyUrl() async {
-    await Clipboard.setData(ClipboardData(text: _current.toString()));
-    if (!mounted) return;
-    Toast(context).showCopied();
+  /// A new issue for Kuchie about this page, for the reader to finish and send.
+  Future<void> _reportIssue() async {
+    final page = _current.replace(queryParameters: const {}, fragment: '');
+    final address = '$page'.replaceFirst(RegExp(r'[?#]+$'), '');
+    final version = ref.read(packageInfoProvider).version;
+    final issue = Uri.parse('${KuchieLinks.project}/issues/new').replace(
+      queryParameters: {
+        'title': 'Website issue: ${page.host}',
+        'body': 'Page: $address\nKuchie $version\n\nWhat goes wrong:\n',
+      },
+    );
+    await launchUrlExternally(context, '$issue', widget.toast);
   }
 
   @override

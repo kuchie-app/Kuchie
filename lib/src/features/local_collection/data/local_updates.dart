@@ -76,6 +76,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
     LocalSourceManga manga,
   )?
   onAnswered,
+  void Function(LocalSeries book)? onFailed,
   bool savedOnly = false,
 }) async {
   if (library.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
@@ -172,7 +173,13 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   final failed = await askLocalSources(
     books,
     (book) async {
-      final update = await loadBook(book);
+      final LocalMangaUpdate? update;
+      try {
+        update = await loadBook(book);
+      } on Object {
+        onFailed?.call(book);
+        rethrow;
+      }
       if (update != null) {
         updates.add(update);
         onUpdate?.call(update);

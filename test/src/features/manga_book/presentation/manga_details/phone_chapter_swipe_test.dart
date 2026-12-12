@@ -197,38 +197,29 @@ Future<void> _swipe(WidgetTester tester, String label, Offset delta) async {
 }
 
 void main() {
-  testWidgets('iOS 26 chapter long press presents Glass actions and Select', (
+  testWidgets('holding a chapter picks it and opens the bar below', (
     tester,
   ) async {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final nativeViews = <String>[];
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
-      call,
-    ) async {
-      if (call.method == 'create') {
-        nativeViews.add((call.arguments as Map)['viewType'] as String);
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(
-        SystemChannels.platform_views,
-        null,
-      ),
-    );
     await _pumpPhone(tester, glass: true);
 
     await tester.longPress(find.text('Chapter 4'));
     await tester.pumpAndSettle();
-    expect(nativeViews, contains('kuchie/apple_liquid_glass/sheet'));
-    expect(find.text('Read'), findsOneWidget);
-    expect(find.text('Bookmark'), findsOneWidget);
-    expect(find.text('Select'), findsOneWidget);
-
-    await tester.tap(find.text('Select'));
-    await tester.pumpAndSettle();
-    expect(find.text('Select'), findsNothing);
     expect(find.text('1 selected'), findsOneWidget);
+    final places = [
+      for (final label in [
+        'Select all',
+        'Bookmark',
+        'Mark previous as read',
+        'Mark as read',
+        'Download',
+      ])
+        tester.getCenter(find.byTooltip(label)).dx,
+    ];
+    expect(places, [...places]..sort());
+    // Spread over the width instead of gathered at one end.
+    expect(places.first, lessThan(80));
+    expect(places.last, greaterThan(240));
+
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 

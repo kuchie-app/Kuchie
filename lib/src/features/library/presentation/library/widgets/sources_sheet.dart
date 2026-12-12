@@ -12,7 +12,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../utils/misc/language_flag.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/lifted_reorder_proxy.dart';
@@ -23,10 +22,6 @@ import '../../../../manga_book/domain/chapter/merged_chapters.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../manga_book/domain/manga/source_group.dart';
 import '../controller/source_groups.dart';
-
-/// The name of a source's language, null for one without its own.
-String? sourceLanguageName(String language) =>
-    namesLanguage(language) ? languageDisplayName(language) : null;
 
 /// Asks in which order [series] become one entry, then combines them. Series
 /// already combined bring their other sources along. True once combined.
@@ -231,7 +226,7 @@ class SourcesSheet extends HookConsumerWidget {
           sameSourceLanguage(group!.main.language, member.language);
       return [
         if (own) context.l10n.noOfChapters(chapters.length),
-        if (languages) ?sourceLanguageName(member.language),
+        if (languages) ?member.languageName,
         if (differs)
           localText(context, "Numbers don't match", 'Nomor tidak cocok'),
       ].join(' · ');

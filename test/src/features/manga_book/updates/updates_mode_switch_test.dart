@@ -25,7 +25,7 @@ final _localMode = NotifierProvider<_LocalMode, bool>(_LocalMode.new);
 /// A Local check that found nothing.
 class _NoLocalUpdates extends LocalUpdatesNotifier {
   @override
-  Future<void> check({bool force = false}) async {}
+  Future<void> check({bool force = false, int? categoryId}) async {}
 }
 
 class _Server implements UpdatesRepository {

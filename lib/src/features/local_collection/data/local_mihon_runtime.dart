@@ -439,6 +439,30 @@ class MihonRuntimeClient {
     );
   }
 
+  /// The page of [manga] on the source's own site, as the extension builds it;
+  /// null for a source without one.
+  Future<Uri?> mangaPage(
+    Uint8List apk,
+    MihonRuntimeSource source,
+    MihonRuntimeManga manga,
+  ) async {
+    final response = await _invoke(
+      apk,
+      'getMangaUrl',
+      source: source,
+      arguments: {'mangaData': _mangaPayload(manga)},
+    );
+    final page = Uri.tryParse(switch (response.result) {
+      final String address => address.trim(),
+      _ => '',
+    });
+    return page != null &&
+            (page.scheme == 'https' || page.scheme == 'http') &&
+            page.host.isNotEmpty
+        ? page
+        : null;
+  }
+
   /// The source's settings with their current values; empty when the source
   /// has none.
   Future<List<MihonPreference>> preferences(

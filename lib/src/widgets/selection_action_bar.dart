@@ -67,12 +67,7 @@ class SelectionActionBar extends StatelessWidget {
               child: Row(
                 children: [
                   ...leading,
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(children: actions),
-                    ),
-                  ),
+                  Expanded(child: _SpreadActions(actions)),
                 ],
               ),
             ),
@@ -100,20 +95,33 @@ class SelectionActionBar extends StatelessWidget {
               : Row(
                   children: [
                     ...leading,
-                    Flexible(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        heightFactor: 1.0,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: actions),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _SpreadActions(actions)),
                   ],
                 ),
         ),
       ),
     );
   }
+}
+
+/// The actions over the whole width they are given, however few they are;
+/// more than fit scroll.
+class _SpreadActions extends StatelessWidget {
+  const _SpreadActions(this.actions);
+
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: actions,
+        ),
+      ),
+    ),
+  );
 }

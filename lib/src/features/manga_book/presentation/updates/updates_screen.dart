@@ -1065,41 +1065,8 @@ class UpdatesScreen extends HookConsumerWidget {
         const PhoneSearchEntry(origin: PhoneSearchOrigin.plain),
       if (desktop)
         ...desktopActions(false)
-      else if (local) ...[
-        AppleGlassToolbar(
-          joined: true,
-          actions: [
-            AppleGlassToolbarAction(
-              id: 'filter-updates',
-              symbol: 'line.3.horizontal.decrease',
-              label: context.l10n.filter,
-              fallbackIcon: FluentIcons.filter_24_regular,
-              color: hasActiveFilters ? scheme.primary : null,
-              onPressed: () => showAppBottomSheet<void>(
-                context: context,
-                builder: (_) => const UpdatesFilterSheet(),
-              ),
-            ),
-            AppleGlassToolbarAction(
-              id: 'upcoming',
-              symbol: 'calendar',
-              label: context.l10n.upcoming,
-              fallbackIcon: FluentIcons.calendar_month_24_regular,
-              onPressed: () => const UpcomingRoute().push(context),
-            ),
-            AppleGlassToolbarAction(
-              id: 'refresh-updates',
-              symbol: 'arrow.clockwise',
-              label: context.l10n.refresh,
-              fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
-              onPressed: () => unawaited(
-                ref.read(localUpdatesProvider.notifier).check(force: true),
-              ),
-            ),
-          ],
-        ),
-      ] else ...[
-        SyncYomiSyncButton(onSynced: resetList),
+      else ...[
+        if (!local) SyncYomiSyncButton(onSynced: resetList),
         AppleGlassToolbar(
           joined: true,
           actions: [

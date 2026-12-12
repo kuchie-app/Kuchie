@@ -1081,6 +1081,19 @@ class LocalSources {
     );
   }
 
+  /// The page of [manga] on the source's own site; null when it has none.
+  Future<Uri?> mangaPage(String id, LocalSourceManga manga) async {
+    final original = manga._runtimeManga;
+    final source = await _enabled(id);
+    _checkSelection(source, manga._sourceId, manga._sourceVersion);
+    if (original == null) return null;
+    return _runtime.mangaPage(
+      await _installedApk(source),
+      source._runtimeSource!,
+      original,
+    );
+  }
+
   File _savedChaptersFile(LocalExtension source, LocalSourceManga manga) {
     final key = _sha256(Uint8List.fromList(utf8.encode(manga.id)));
     return File('${_directory.path}/cache/chapters/${source.id}-$key.json');

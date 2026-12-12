@@ -35,9 +35,11 @@ import '../../../../../widgets/server_image.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
+import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../manga_thumbnail_viewer/cover_viewer.dart';
 import '../controller/manga_details_controller.dart';
@@ -137,10 +139,10 @@ class MangaDescription extends HookConsumerWidget {
   final AsyncCallback editLibraryCategories;
   final AsyncCallback addMangaToLibrary;
 
-  /// Opens the series on its source's site. The server's own page is only for
-  /// series without a site, like Suwayomi's Local source.
   /// Opens the page of [manga] on its source's site. A combined series has
   /// one per source: that of [source], else of the one shown on its own.
+  /// The server's own page is only for series without a site, like Suwayomi's
+  /// Local source.
   static Future<void> openWebView(
     BuildContext context,
     WidgetRef ref,
@@ -160,22 +162,41 @@ class MangaDescription extends HookConsumerWidget {
       if (other == null || !context.mounted) return;
       manga = other;
     }
-    final homeUrl = manga.realUrl.isBlank
+    final realUrl = manga.realUrl.isBlank
+        ? await _askSeriesPage(ref, manga.id)
+        : manga.realUrl;
+    final homeUrl = realUrl.isBlank
         ? await sourceHomeUrl(ref, manga.source?.id)
         : null;
     if (!context.mounted) return;
     final url =
-        sourcePageUrl(
-          realUrl: manga.realUrl,
-          url: manga.url,
-          homeUrl: homeUrl,
-        ) ??
+        sourcePageUrl(realUrl: realUrl, url: manga.url, homeUrl: homeUrl) ??
         homeUrl ??
         // Local ids mean nothing to a server.
         (ref.read(localLibraryActiveProvider)
             ? null
             : serverMangaWebUrl(ref, manga.id));
     await openInAppWebView(context, url ?? '', toast: ref.read(toastProvider));
+  }
+
+  /// The site's own address of a series nothing here knows it of yet: from
+  /// the extension in Local, from the server's fetch of the details else.
+  static Future<String?> _askSeriesPage(WidgetRef ref, int mangaId) async {
+    final repository = ref.read(mangaBookRepositoryProvider);
+    try {
+      if (repository is LocalMangaBookRepository) {
+        final page = await repository
+            .webPage(mangaId)
+            .timeout(const Duration(seconds: 5));
+        return page?.toString();
+      }
+      await repository
+          .getMangaAndChapterList(mangaId)
+          .timeout(const Duration(seconds: 8));
+      return (await repository.getManga(mangaId: mangaId))?.realUrl;
+    } on Object {
+      return null;
+    }
   }
 
   /// With no source realUrl, opens the server WebUI directly; otherwise offers both.

@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kuchie/src/features/library/presentation/library/widgets/sources_sheet.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -57,7 +56,46 @@ void main() {
     expect(groups[1]!.main.title, 'Title 2');
   });
 
-  test('two series of one source are told apart by their titles', () {
+  MangaDto from(int id, String source, String language) => MangaDto.fromJson({
+    ..._manga(id).toJson(),
+    'source': {
+      '__typename': 'SourceType',
+      'displayName': source,
+      'iconUrl': '',
+      'id': '$source-$language',
+      'contentWarning': 'SAFE',
+      'lang': language,
+      'name': source,
+      'extension': {'__typename': 'ExtensionType', 'isObsolete': false},
+    },
+  });
+
+  test('a source is called by its own name, never by the series', () {
+    expect(sourceNamesOf([from(1, 'One', 'en'), from(2, 'Two', 'id')]), [
+      'One',
+      'Two',
+    ]);
+    final both = [from(1, 'One', 'en'), from(2, 'One', 'id')];
+    expect(sourceNamesOf(both), ['One · English', 'One · Indonesian']);
+    expect(sourceNamesOf([from(1, 'One', 'en'), from(2, 'One', 'en')]), [
+      'One · Title 1',
+      'One · Title 2',
+    ]);
+  });
+
+  test('a language the name says already is not said again', () {
+    SourceMember member(String name) => SourceMember(
+      mangaId: 1,
+      title: '',
+      sourceName: name,
+      language: 'id',
+      inAll: null,
+    );
+    expect(member('One').languageName, 'Indonesian');
+    expect(member('One · Indonesian').languageName, isNull);
+  });
+
+  test('a series whose source is gone has only its title', () {
     expect(sourceNamesOf([_manga(1), _manga(2)]), ['Title 1', 'Title 2']);
     expect(sourceNamesOf([_manga(1)]), ['Title 1'], reason: 'source gone');
   });

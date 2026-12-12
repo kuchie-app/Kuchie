@@ -7,10 +7,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/global_providers/package_info.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/launch_url_in_web.dart';
 import 'package:kuchie/src/widgets/in_app_web_view.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   testWidgets('WebView stays in the app until the browser action is tapped', (
@@ -65,6 +67,16 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          packageInfoProvider.overrideWithValue(
+            PackageInfo(
+              appName: 'Kuchie',
+              packageName: 'app.kuchie',
+              version: '2.5.0',
+              buildNumber: '1',
+            ),
+          ),
+        ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -103,6 +115,11 @@ void main() {
 
     await nativeAction('openInBrowser');
     expect(launches, [landedPage]);
+
+    await nativeAction('reportIssue');
+    final issue = Uri.parse(launches.last);
+    expect(issue.path, endsWith('/issues/new'));
+    expect(issue.queryParameters['body'], contains('Page: $landedPage\n'));
 
     await nativeAction('close');
     expect(find.text('Preview'), findsOneWidget);

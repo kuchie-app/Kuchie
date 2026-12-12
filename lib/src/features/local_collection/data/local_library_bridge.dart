@@ -498,14 +498,14 @@ class LocalLibraryActions {
   /// Runs once the Library changed this iPhone's catalog.
   VoidCallback? changed;
 
-  /// The Local More menu: check sources for new chapters, import files,
-  /// add a category.
-  VoidCallback? checkUpdates;
+  /// The Library's More menu: check sources for new chapters, of one
+  /// category or all, and import files.
+  void Function([int? categoryId])? checkUpdates;
   VoidCallback? importManga;
-  VoidCallback? newCategory;
 
-  /// History: forgets every chapter read of the series.
-  Future<void> Function(String seriesId)? removeFromHistory;
+  /// History: forgets what was read since a time, or ever, of one series or
+  /// of all.
+  Future<void> Function({String? seriesId, DateTime? since})? clearHistory;
 
   /// Saves the numbered chapters on this iPhone; returns how many failed.
   Future<int> Function(Iterable<int> chapterIds)? downloadChapters;

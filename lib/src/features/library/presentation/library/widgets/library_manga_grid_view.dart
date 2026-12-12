@@ -58,6 +58,7 @@ class LibraryMangaGridView extends StatelessWidget {
     required this.onOpen,
     this.onLongPress,
     this.selection = const {},
+    this.selecting = false,
     this.linkLocationFor,
   });
 
@@ -66,6 +67,9 @@ class LibraryMangaGridView extends StatelessWidget {
   final void Function(MangaDto manga)? onLongPress;
 
   final Set<int> selection;
+
+  /// Whether a tap picks, also while nothing is picked yet.
+  final bool selecting;
 
   final String? Function(MangaDto manga)? linkLocationFor;
 
@@ -84,6 +88,7 @@ class LibraryMangaGridView extends StatelessWidget {
             onOpen: onOpen,
             onLongPress: onLongPress,
             selection: selection,
+            selecting: selecting,
             linkLocationFor: linkLocationFor,
           ),
           const SliverBottomInset(),
@@ -101,6 +106,7 @@ class LibraryMangaSliver extends ConsumerWidget {
     required this.onOpen,
     this.onLongPress,
     this.selection = const {},
+    this.selecting = false,
     this.linkLocationFor,
   });
 
@@ -109,6 +115,9 @@ class LibraryMangaSliver extends ConsumerWidget {
   final void Function(MangaDto manga)? onLongPress;
 
   final Set<int> selection;
+
+  /// Whether a tap picks, also while nothing is picked yet.
+  final bool selecting;
 
   final String? Function(MangaDto manga)? linkLocationFor;
 
@@ -159,7 +168,7 @@ class LibraryMangaSliver extends ConsumerWidget {
     final showContinueReading = ref
         .watch(showContinueReadingButtonProvider)
         .ifNull(false);
-    final selecting = selection.isNotEmpty;
+    final selecting = this.selecting || selection.isNotEmpty;
     VoidCallback? continueReadingFor(MangaDto manga) {
       if (!showContinueReading || selecting) return null;
       final chapter = manga.user.firstUnreadChapter;

@@ -2423,7 +2423,6 @@
   "webViewFindOnPage": "Find on Page",
   "webViewRequestDesktop": "Request Desktop Website",
   "webViewRequestMobile": "Request Mobile Website",
-  "webViewCopyLink": "Copy Link",
   "webPageLoadFailed": "Couldn't load this page",
   "openOnServer": "Open on server",
   "or": "or",

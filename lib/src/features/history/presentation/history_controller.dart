@@ -46,6 +46,16 @@ class ReadingHistory extends _$ReadingHistory {
     return items;
   }
 
+  /// Off the screen at once; the store follows.
+  void hide(Set<int> mangaIds) {
+    final items = state.value;
+    if (items == null) return;
+    state = AsyncData([
+      for (final item in items)
+        if (!mangaIds.contains(item.mangaId)) item,
+    ]);
+  }
+
   Future<void> refresh() async {
     if (ref.read(localLibraryActiveProvider)) {
       ref.invalidate(localHistoryIndexProvider);

@@ -27,6 +27,7 @@ import '../../../manga_book/widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_repository.dart';
 import '../../../offline/data/offline_types.dart';
+import '../../data/history_repository.dart';
 import '../../domain/history_item.dart';
 import '../history_controller.dart';
 import 'history_item_tile.dart';
@@ -72,6 +73,48 @@ Future<void> _markHistoryPreviousAsRead(
 
 Future<void> refreshHistory(WidgetRef ref) =>
     ref.read(readingHistoryProvider.notifier).refresh();
+
+/// Takes what was read since [since], or ever, off History. Progress stays.
+Future<void> forgetHistory(WidgetRef ref, {DateTime? since}) async {
+  final notifier = ref.read(readingHistoryProvider.notifier);
+  if (ref.read(localLibraryActiveProvider)) {
+    await ref
+        .read(localLibraryActionsProvider)
+        .clearHistory
+        ?.call(since: since);
+  } else {
+    await ref.read(historyRepositoryProvider).forget(since: since);
+  }
+  await notifier.refresh();
+}
+
+/// Takes the series of [items] off History, with every source of a combined
+/// series, as its row stands for all of them. Progress stays.
+Future<void> forgetHistoryItems(
+  WidgetRef ref,
+  Iterable<HistoryItemDto> items,
+) async {
+  final notifier = ref.read(readingHistoryProvider.notifier);
+  final ids = {
+    for (final item in items) ...[
+      item.mangaId,
+      ...?ref.read(sourceGroupProvider(item.mangaId))?.mangaIds,
+    ],
+  };
+  notifier.hide(ids);
+  if (ref.read(localLibraryActiveProvider)) {
+    final known = ref.read(localHistoryIndexProvider).value?.series;
+    final clear = ref.read(localLibraryActionsProvider).clearHistory;
+    for (final id in ids) {
+      if (known?[id]?.id case final seriesId?) {
+        await clear?.call(seriesId: seriesId);
+      }
+    }
+  } else {
+    await ref.read(historyRepositoryProvider).forget(mangaIds: ids);
+  }
+  await notifier.refresh();
+}
 
 Future<void> showHistoryChapterMenu({
   required BuildContext context,
@@ -358,28 +401,14 @@ Future<void> _showLocalHistorySheet({
                   await changed();
                 },
               ),
-              if (actions.removeFromHistory case final remove?)
-                ListTile(
-                  leading: const Icon(FluentIcons.delete_24_regular),
-                  title: Text(context.l10n.delete),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    // The row stands for every source of a combined series.
-                    final group = ref.read(sourceGroupProvider(item.mangaId));
-                    final known = ref
-                        .read(localHistoryIndexProvider)
-                        .value
-                        ?.series;
-                    for (final id in group?.mangaIds ?? const <int>[]) {
-                      final other = known?[id]?.id;
-                      if (other != null && other != entry.book.id) {
-                        await remove(other);
-                      }
-                    }
-                    await remove(entry.book.id);
-                    await changed();
-                  },
-                ),
+              ListTile(
+                leading: const Icon(FluentIcons.delete_24_regular),
+                title: Text(context.l10n.delete),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(forgetHistoryItems(ref, [item]));
+                },
+              ),
             ],
           ),
         ),

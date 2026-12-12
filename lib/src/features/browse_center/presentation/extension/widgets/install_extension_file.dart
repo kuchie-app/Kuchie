@@ -12,13 +12,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../account/data/account_providers.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../controller/extension_actions.dart';
 
+/// The one button of Browse's Extensions: where extensions come from.
 class InstallExtensionFile extends ConsumerWidget {
   const InstallExtensionFile({super.key});
 
@@ -30,12 +33,16 @@ class InstallExtensionFile extends ConsumerWidget {
     );
     if (!context.mounted || file == null) return;
     toast?.show(context.l10n.installingExtension);
-    unawaited(AppUtils.guard(() async {
-      await ref.read(extensionActionsProvider).installFile(context, file: file);
-      if (context.mounted) {
-        toast?.show(context.l10n.extensionInstalled, instantShow: true);
-      }
-    }, toast));
+    unawaited(
+      AppUtils.guard(() async {
+        await ref
+            .read(extensionActionsProvider)
+            .installFile(context, file: file);
+        if (context.mounted) {
+          toast?.show(context.l10n.extensionInstalled, instantShow: true);
+        }
+      }, toast),
+    );
   }
 
   @override
@@ -46,11 +53,25 @@ class InstallExtensionFile extends ConsumerWidget {
     return AppleGlassToolbarButton(
       id: 'install-extension',
       symbol: 'plus',
-      label: allowed
-          ? context.l10n.install
-          : context.l10n.accountPermissionDenied,
+      label: context.l10n.extensions,
       fallbackIcon: FluentIcons.add_24_regular,
-      onPressed: allowed ? () => extensionFilePicker(ref, context) : null,
+      onPressed: null,
+      menu: [
+        AppleGlassToolbarMenuItem(
+          id: 'extension-stores',
+          title: context.l10n.extensionStores,
+          symbol: 'puzzlepiece.extension',
+          fallbackIcon: FluentIcons.puzzle_piece_24_regular,
+          onSelected: () => const ExtensionStoreRoute().push(context),
+        ),
+        AppleGlassToolbarMenuItem(
+          id: 'install-extension-file',
+          title: localText(context, 'Install extension', 'Pasang ekstensi'),
+          symbol: 'square.and.arrow.down',
+          fallbackIcon: FluentIcons.arrow_download_24_regular,
+          onSelected: allowed ? () => extensionFilePicker(ref, context) : null,
+        ),
+      ],
     );
   }
 }

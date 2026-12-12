@@ -113,10 +113,9 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
         enqueueLocalSeriesDownloads(services, series);
     actions.changed = _refresh;
     actions.importManga = () => unawaited(_import(services.catalog));
-    actions.newCategory = () => unawaited(_addCategory(services.catalog));
     // Updates checks every source for new chapters.
-    actions.removeFromHistory = (seriesId) async {
-      await services.catalog.removeFromHistory(seriesId);
+    actions.clearHistory = ({seriesId, since}) async {
+      await services.catalog.clearHistory(seriesId: seriesId, since: since);
       _refresh();
     };
     actions.downloadChapters = (ids) async {
@@ -154,9 +153,13 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
         ),
       );
     };
-    actions.checkUpdates = () {
+    actions.checkUpdates = ([categoryId]) {
       const UpdatesRoute().go(rootNavigatorKey.currentContext ?? context);
-      unawaited(ref.read(localUpdatesProvider.notifier).check(force: true));
+      unawaited(
+        ref
+            .read(localUpdatesProvider.notifier)
+            .check(force: true, categoryId: categoryId),
+      );
     };
     // Covers sync keeps arrive one by one; repaint at most once a second.
     unawaited(_coverAdded?.cancel());
@@ -300,22 +303,6 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
       if (mounted) localFailure(context, error);
     } finally {
       _importing = false;
-    }
-  }
-
-  Future<void> _addCategory(LocalCatalog catalog) async {
-    final name = await localInput(
-      context,
-      localText(context, 'New category', 'Kategori baru'),
-      localText(context, 'Name', 'Nama'),
-    );
-    if (name == null || !mounted) return;
-    try {
-      await catalog.createCategory(name);
-      // The Library shows the new category.
-      _refresh();
-    } catch (error) {
-      if (mounted) localFailure(context, error);
     }
   }
 

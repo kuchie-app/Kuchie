@@ -634,39 +634,6 @@ class LocalCatalog {
     }
   }
 
-  // The chapters of [seriesId] (or of every series) that History shows.
-  Future<List<String>> _historyKeys(
-    _CatalogDatabase db, [
-    String? seriesId,
-  ]) async {
-    final where = seriesId == null ? '' : 'WHERE series_id = ?';
-    final rows = await db
-        .customSelect(
-          '''
-          SELECT series_id, chapter_id FROM remote_history $where
-          UNION
-          SELECT series_id, id AS chapter_id FROM chapters
-          WHERE last_read_at IS NOT NULL
-          ${seriesId == null ? '' : 'AND series_id = ?'}
-          ORDER BY series_id, chapter_id
-          ''',
-          variables: [
-            if (seriesId != null) ...[
-              Variable.withString(seriesId),
-              Variable.withString(seriesId),
-            ],
-          ],
-        )
-        .get();
-    return [
-      for (final row in rows)
-        chapterStateKey(
-          row.read<String>('series_id'),
-          row.read<String>('chapter_id'),
-        ),
-    ];
-  }
-
   Future<List<LocalSeries>> list() =>
       _metadata.run(() async => _list(await _database));
 
@@ -1124,42 +1091,81 @@ class LocalCatalog {
     });
   });
 
-  /// Takes a series off History. Saved pages and reading progress stay.
-  /// Sync sends the cleared read times; the server keeps its History.
-  Future<void> removeFromHistory(String seriesId) => _metadata.run(() async {
+  /// Every chapter of [seriesId] unread and back at its first page. History
+  /// and bookmarks stay.
+  Future<void> resetReading(String seriesId) => _metadata.run(() async {
     final db = await _database;
     await db.transaction(() async {
-      final keys = _journals() ? await _historyKeys(db, seriesId) : <String>[];
-      await db.customStatement(
-        'DELETE FROM remote_history WHERE series_id = ?',
-        [seriesId],
-      );
-      await db.customStatement(
-        'UPDATE chapters SET last_read_at = NULL WHERE series_id = ?',
-        [seriesId],
-      );
-      await _journal(db, SyncRecordKind.chapterState, keys);
+      final rows = await db
+          .customSelect(
+            '''
+            SELECT chapter_id AS id FROM chapter_marks
+              WHERE series_id = ?1 AND read = 1
+            UNION SELECT chapter_id FROM remote_history
+              WHERE series_id = ?1 AND progress > 0
+            UNION SELECT id FROM chapters
+              WHERE series_id = ?1 AND progress > 0
+            ''',
+            variables: [Variable.withString(seriesId)],
+          )
+          .get();
+      for (final change in const [
+        'UPDATE chapter_marks SET read = 0 WHERE series_id = ?',
+        'UPDATE remote_history SET progress = 0 WHERE series_id = ?',
+        'UPDATE chapters SET progress = 0 WHERE series_id = ?',
+      ]) {
+        await db.customStatement(change, [seriesId]);
+      }
+      await _journal(db, SyncRecordKind.chapterState, [
+        for (final row in rows) chapterStateKey(seriesId, row.read('id')),
+      ], progress: true);
     });
   });
 
-  /// Empties History. Saved pages and reading progress stay.
-  /// Sync sends the cleared read times; the server keeps its History.
-  Future<void> clearHistory() => _metadata.run(() async {
-    final db = await _database;
-    await db.transaction(() async {
-      final keys = _journals() ? await _historyKeys(db) : <String>[];
-      await db.customStatement('DELETE FROM remote_history');
-      await db.customStatement('UPDATE chapters SET last_read_at = NULL');
-      await _journal(db, SyncRecordKind.chapterState, keys);
-    });
-  });
+  /// Takes what was read since [since], or ever, off History, of [seriesId]
+  /// or of every series. Read marks, pages and saved files stay, and so does
+  /// the server's own History.
+  Future<void> clearHistory({String? seriesId, DateTime? since}) =>
+      _metadata.run(() async {
+        final db = await _database;
+        // A row at time 0 keeps the page of a chapter History forgot.
+        final where =
+            'last_read_at > ?1 AND (?2 IS NULL OR series_id = ?2)';
+        final args = [(since?.millisecondsSinceEpoch ?? 1) - 1, seriesId];
+        await db.transaction(() async {
+          final rows = await db
+              .customSelect(
+                'SELECT series_id, chapter_id FROM remote_history WHERE $where '
+                'UNION SELECT series_id, id FROM chapters WHERE $where '
+                'ORDER BY series_id, chapter_id',
+                variables: [
+                  Variable.withInt(args.first! as int),
+                  Variable(seriesId),
+                ],
+              )
+              .get();
+          await db.customStatement(
+            'UPDATE remote_history SET last_read_at = 0 WHERE $where',
+            args,
+          );
+          await db.customStatement(
+            'UPDATE chapters SET last_read_at = NULL WHERE $where',
+            args,
+          );
+          await _journal(db, SyncRecordKind.chapterState, [
+            for (final row in rows)
+              chapterStateKey(row.read('series_id'), row.read('chapter_id')),
+          ]);
+        });
+      });
 
   /// Newest first.
   Future<List<LocalRemoteRead>> remoteHistory() => _metadata.run(() async {
     final db = await _database;
     final rows = await db
         .customSelect(
-          'SELECT * FROM remote_history ORDER BY last_read_at DESC LIMIT 500',
+          'SELECT * FROM remote_history WHERE last_read_at > 0 '
+          'ORDER BY last_read_at DESC LIMIT 500',
         )
         .get();
     return [for (final row in rows) _remoteRead(row)];
@@ -1614,7 +1620,10 @@ class LocalCatalog {
       addRead(
         row.read<String>('chapter_id'),
         row.read<int>('progress'),
-        row.read<int>('last_read_at'),
+        switch (row.read<int>('last_read_at')) {
+          0 => null,
+          final at => at,
+        },
         false,
       );
     }
@@ -1736,7 +1745,7 @@ class LocalCatalog {
           ],
         );
         if (saved > 0) continue;
-        if (readAt == null) {
+        if (readAt == null && state.page == 0) {
           await db.customStatement(
             'DELETE FROM remote_history WHERE series_id = ? AND chapter_id = ?',
             [chapter.seriesId, chapter.chapterId],
@@ -1761,7 +1770,7 @@ class LocalCatalog {
             chapter.chapterId,
             _nonEmptyName(chapter.chapterTitle, 'chapterTitle'),
             state.page,
-            readAt,
+            readAt ?? 0,
           ],
         );
       }
@@ -2356,7 +2365,10 @@ class LocalCatalog {
       String titleColumn, {
       bool bookmarked = false,
     }) => (current) {
-      final lastReadAt = row.readNullable<int>('last_read_at');
+      final lastReadAt = switch (row.readNullable<int>('last_read_at')) {
+        0 => null,
+        final at => at,
+      };
       final newer =
           lastReadAt != null &&
           (current.lastReadAt == null || lastReadAt > current.lastReadAt!);

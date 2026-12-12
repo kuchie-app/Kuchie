@@ -6,17 +6,14 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/enum.dart';
-import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
-import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
@@ -24,10 +21,8 @@ import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../controller/chapter_list_entry.dart';
 import '../controller/manga_details_controller.dart';
-import '../controller/series_chapters.dart';
 import 'add_to_library_category.dart';
 import 'chapter_check_status.dart';
-import 'chapter_context_menu.dart';
 import 'chapter_grid_tile.dart';
 import 'chapter_list_mode_toggle.dart';
 import 'chapter_list_skeleton.dart';
@@ -44,6 +39,7 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
     required this.chapterList,
     required this.manga,
     required this.selectedChapters,
+    required this.selecting,
     required this.mangaId,
     required this.onRefresh,
     required this.onDescriptionRefresh,
@@ -60,6 +56,7 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
   final MangaDto manga;
   final AsyncValueSetter<bool> onRefresh;
   final ValueNotifier<Map<int, ChapterDto>> selectedChapters;
+  final bool selecting;
   final AsyncValue<List<MangaChapterListEntry>?> chapterList;
   final AsyncValueSetter<bool> onListRefresh;
   final AsyncValueSetter<bool> onDescriptionRefresh;
@@ -67,8 +64,6 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chapterEntries = chapterList.value;
-    final selectionAnchor = useState<int?>(null);
-    final glass = supportsAppleGlass(context);
     final listMode = ref.watch(mangaChapterListModeProvider(mangaId: mangaId));
     final chapterCount =
         chapterEntries?.whereType<MangaChapterEntry>().length ?? 0;
@@ -142,7 +137,7 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
               : ChapterCountTitle(
                   manga: manga,
                   count: chapterCount,
-                  enabled: selectedChapters.value.isEmpty,
+                  enabled: !selecting,
                 ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
@@ -178,37 +173,6 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                 );
               }
 
-              void openChapterMenu(ChapterDto chapter, Offset position) {
-                final ordered = [
-                  for (final entry in chapterEntries!)
-                    if (entry case MangaChapterEntry(:final chapter)) chapter,
-                ];
-                final raw = ref
-                    .read(
-                      seriesChaptersProvider(
-                        chapterListOf(mangaId, everyScanlator: true),
-                      ),
-                    )
-                    .chapters;
-                showChapterContextMenu(
-                  context: context,
-                  ref: ref,
-                  position: menuAnchorForPoint(context, position),
-                  seriesUrl: manga.realUrl,
-                  chapter: chapter,
-                  selectedChapters: selectedChapters,
-                  selectionAnchor: selectionAnchor,
-                  orderedChapters: ordered,
-                  bulkChapters: raw.value ?? ordered,
-                  refresh: () => onListRefresh(false),
-                  onRead: () => ReaderRoute(
-                    mangaId: chapter.mangaId,
-                    chapterId: chapter.id,
-                    showReaderLayoutAnimation: true,
-                  ).push(context),
-                );
-              }
-
               if (listMode == ChapterListMode.grid) {
                 return SliverPadding(
                   padding: const EdgeInsets.symmetric(
@@ -233,11 +197,8 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                           isSelected: selectedChapters.value.containsKey(
                             entry.chapter.id,
                           ),
-                          canTapSelect: selectedChapters.value.isNotEmpty,
+                          canTapSelect: selecting,
                           toggleSelect: toggleSelect,
-                          onLongPressAt: glass && selectedChapters.value.isEmpty
-                              ? (point) => openChapterMenu(entry.chapter, point)
-                              : null,
                         ),
                         MissingChaptersEntry() => MissingChaptersGridTile(
                           key: ValueKey('missing-${entry.id}'),
@@ -261,12 +222,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                         isSelected: selectedChapters.value.containsKey(
                           entry.chapter.id,
                         ),
-                        canTapSelect: selectedChapters.value.isNotEmpty,
-                        selectionMode: selectedChapters.value.isNotEmpty,
+                        canTapSelect: selecting,
+                        selectionMode: selecting,
                         toggleSelect: toggleSelect,
-                        onLongPressAt: glass && selectedChapters.value.isEmpty
-                            ? (point) => openChapterMenu(entry.chapter, point)
-                            : null,
                       ),
                       MissingChaptersEntry() => MissingChaptersListTile(
                         key: ValueKey('missing-${entry.id}'),

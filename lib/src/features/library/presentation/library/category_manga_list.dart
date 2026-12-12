@@ -80,6 +80,19 @@ List<int> serverDownloadIds(
   ], preset);
 }
 
+/// Picking series before the first one is held: the Library menu's Select.
+final librarySelectModeProvider =
+    NotifierProvider.autoDispose<LibrarySelectMode, bool>(
+      LibrarySelectMode.new,
+    );
+
+class LibrarySelectMode extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool selecting) => state = selecting;
+}
+
 class CategoryMangaList extends HookConsumerWidget {
   const CategoryMangaList({super.key, required this.categoryId});
   final int categoryId;
@@ -111,10 +124,17 @@ class CategoryMangaList extends HookConsumerWidget {
     }, []);
 
     final selection = useState<Set<int>>(const {});
-    final selecting = selection.value.isNotEmpty;
+    final selectMode = ref.watch(librarySelectModeProvider);
+    final selecting = selectMode || selection.value.isNotEmpty;
+    void clear() {
+      selection.value = const {};
+      ref.read(librarySelectModeProvider.notifier).set(false);
+    }
+
     void toggle(int id) {
       final next = {...selection.value};
       if (!next.add(id)) next.remove(id);
+      if (next.isEmpty) return clear();
       selection.value = next;
     }
 
@@ -137,7 +157,7 @@ class CategoryMangaList extends HookConsumerWidget {
         return;
       }
       final picked = selection.value.toList();
-      selection.value = const {};
+      clear();
       // A combined series is marked in the list it shows, and cleared in
       // every source mixed into it.
       final combined = {
@@ -263,6 +283,7 @@ class CategoryMangaList extends HookConsumerWidget {
           key: ValueKey(ref.watch(libraryQueryDebouncedProvider) ?? ''),
           items: items,
           selection: selection.value,
+          selecting: selecting,
           onOpen: open,
           onLongPress: (manga) => toggle(manga.id),
           linkLocationFor: (manga) =>
@@ -298,7 +319,7 @@ class CategoryMangaList extends HookConsumerWidget {
         return PopScope(
           canPop: !selecting,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) selection.value = const {};
+            if (!didPop) clear();
           },
           child: Stack(
             children: [
@@ -312,7 +333,7 @@ class CategoryMangaList extends HookConsumerWidget {
                     count: selection.value.length,
                     onSelectAll: () =>
                         selection.value = {for (final m in items) m.id},
-                    onClear: () => selection.value = const {},
+                    onClear: clear,
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
                     onKeepOffline: local
@@ -326,7 +347,7 @@ class CategoryMangaList extends HookConsumerWidget {
                                 )) {
                               return;
                             }
-                            selection.value = const {};
+                            clear();
                             if (context.mounted) {
                               await _downloadLocal(context, ref, ids);
                             }
@@ -385,7 +406,7 @@ class CategoryMangaList extends HookConsumerWidget {
                                   ) ??
                                   false;
                               if (!ok || !current()) return;
-                              selection.value = const {};
+                              clear();
                               for (final id in ids) {
                                 if (!current()) return;
                                 await removeKeepRuleAndDelete(ref, id);
@@ -406,7 +427,7 @@ class CategoryMangaList extends HookConsumerWidget {
                             if (picked.rule == OfflineKeepRule.off) {
                               // changeKeepRule also rewrites background work; bare setKeepRule leaves downloads scheduled.
                               if (!current()) return;
-                              selection.value = const {};
+                              clear();
                               for (final id in ids) {
                                 if (!current()) return;
                                 await changeKeepRule(
@@ -429,7 +450,7 @@ class CategoryMangaList extends HookConsumerWidget {
                               return;
                             }
                             if (!context.mounted || !current()) return;
-                            selection.value = const {};
+                            clear();
                             ref
                                 .read(accountPermissionGuardProvider)
                                 .require(Enum$UserPermission.DOWNLOAD_CHAPTERS);
@@ -501,7 +522,7 @@ class CategoryMangaList extends HookConsumerWidget {
                               return;
                             }
                             if (!context.mounted || !current()) return;
-                            selection.value = const {};
+                            clear();
                             final repo = ref.read(mangaBookRepositoryProvider);
                             final dl = ref.read(downloadsRepositoryProvider);
                             if (!context.mounted || !current()) return;
@@ -547,7 +568,7 @@ class CategoryMangaList extends HookConsumerWidget {
                           .where((m) => selection.value.contains(m.id))
                           .toList();
                       if (selected.isEmpty) return;
-                      selection.value = const {};
+                      clear();
                       await showDialog<void>(
                         context: context,
                         builder: (context) => selected.length == 1 && !local
@@ -577,7 +598,7 @@ class CategoryMangaList extends HookConsumerWidget {
                             final done = picked.length == 1 && group != null
                                 ? await editSources(context, group)
                                 : await combineSources(context, picked);
-                            if (done) selection.value = const {};
+                            if (done) clear();
                           },
                     combineLabel: selection.value.length == 1
                         ? localText(context, 'Edit sources', 'Edit source')
@@ -592,7 +613,7 @@ class CategoryMangaList extends HookConsumerWidget {
                         : () {
                             final ids = selection.value.toList();
                             if (ids.isEmpty) return;
-                            selection.value = const {};
+                            clear();
                             startMigration(context, mangaIds: ids);
                           },
                   ),
@@ -645,6 +666,7 @@ class _SelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final none = count == 0;
     return SelectionActionBar(
       leading: [
         IconButton(
@@ -658,19 +680,19 @@ class _SelectionBar extends StatelessWidget {
         IconButton(
           tooltip: 'Edit categories',
           icon: const Icon(FluentIcons.tag_24_regular),
-          onPressed: onEditCategories,
+          onPressed: none ? null : onEditCategories,
         ),
         IconButton(
           tooltip: 'Mark read',
           icon: const Icon(Icons.done_all_rounded),
-          onPressed: onMarkRead,
+          onPressed: none ? null : onMarkRead,
         ),
         IconButton(
           tooltip: 'Mark unread',
           icon: const Icon(Icons.remove_done_rounded),
-          onPressed: onMarkUnread,
+          onPressed: none ? null : onMarkUnread,
         ),
-        if (onDownloadToServer != null)
+        if (onDownloadToServer != null && !none)
           DownloadPresetsMenu(onSelected: onDownloadToServer),
         AppleGlassPopupButton<VoidCallback>(
           tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
@@ -684,13 +706,13 @@ class _SelectionBar extends StatelessWidget {
             ),
             if (onCombine != null)
               _moreItem(FluentIcons.layer_24_regular, combineLabel, onCombine),
-            if (onKeepOffline != null)
+            if (onKeepOffline != null && !none)
               _moreItem(
                 FluentIcons.arrow_circle_down_24_regular,
                 'Keep on device',
                 onKeepOffline,
               ),
-            if (onMigrate != null)
+            if (onMigrate != null && !none)
               _moreItem(
                 FluentIcons.arrow_swap_24_regular,
                 context.l10n.bulkMigrationTitle,

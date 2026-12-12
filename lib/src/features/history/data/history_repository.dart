@@ -7,17 +7,24 @@
 import 'package:graphql/client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../constants/db_keys.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../settings/data/server_connection/server_url.dart';
 import '../domain/history_item.dart';
+import 'forgotten_history.dart';
 import 'graphql/__generated__/query.graphql.dart';
 
 part 'history_repository.g.dart';
 
 class HistoryRepository {
-  const HistoryRepository(this.client);
+  const HistoryRepository(this.client, this._forgotten);
   final GraphQLClient client;
+  final ForgottenHistory _forgotten;
+
+  Future<void> forget({DateTime? since, Iterable<int>? mangaIds}) =>
+      _forgotten.forget(since: since, mangaIds: mangaIds);
 
   /// Newest read chapter per manga from one bounded window; live per-manga dedup cannot paginate safely.
   Future<List<HistoryItemDto>> getReadingHistory({
@@ -98,6 +105,7 @@ class HistoryRepository {
     final items = <HistoryItemDto>[];
     for (final chapter in chapters?.nodes ?? const <HistoryItemDto>[]) {
       if (!chapter.user.isRead && chapter.user.lastPageRead <= 0) continue;
+      if (_forgotten.covers(chapter.mangaId, chapter.readAt)) continue;
       // The first chapter per manga wins because server order is newest-first.
       if (seen.add(chapter.mangaId)) items.add(chapter);
     }
@@ -135,5 +143,10 @@ class HistoryRepository {
 }
 
 @riverpod
-HistoryRepository historyRepository(Ref ref) =>
-    HistoryRepository(ref.watch(graphQlClientProvider));
+HistoryRepository historyRepository(Ref ref) => HistoryRepository(
+  ref.watch(graphQlClientProvider),
+  ForgottenHistory(
+    ref.watch(sharedPreferencesProvider),
+    ref.watch(serverUrlProvider) ?? DBKeys.serverUrl.initial,
+  ),
+);

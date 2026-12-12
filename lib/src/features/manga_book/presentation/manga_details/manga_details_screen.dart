@@ -48,6 +48,7 @@ import '../../../settings/presentation/appearance/widgets/show_recommendations/s
 import '../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/manga/manga_model.dart';
+import '../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
 import 'controller/manga_details_controller.dart';
 import 'controller/resume_chapter.dart';
@@ -55,6 +56,7 @@ import 'controller/series_chapters.dart';
 import 'manga_edit_screen.dart';
 import 'manga_notes_screen.dart';
 import 'server_web_url.dart';
+import 'widgets/add_to_library_category.dart';
 import 'widgets/big_screen_manga_details.dart';
 import 'widgets/chapter_context_menu.dart';
 import 'widgets/chapter_download_presets_button.dart';
@@ -100,15 +102,25 @@ class MangaDetailsScreen extends HookConsumerWidget {
     final firstUnreadChapter = ref.watch(resumeChapterProvider(mangaId));
     // The chapters know of a read before the series itself is fetched again.
     final started =
-        manga.value?.user.lastReadChapter?.hasReadingProgress == true ||
-        (chapters?.any((chapter) => chapter.hasReadingProgress) ?? false);
+        chapters?.any(chapterStarted) ??
+        manga.value?.user.lastReadChapter?.hasReadingProgress == true;
     final resumeLabel = started ? context.l10n.resume : context.l10n.start;
 
     final infoExpansion = useMemoized(SeriesInfoExpansion.new, [mangaId]);
     useEffect(() => infoExpansion.dispose, [infoExpansion]);
 
     final selectedChapters = useState<Map<int, ChapterDto>>({});
-    final selecting = selectedChapters.value.isNotEmpty;
+    // "Select" opens the bar with nothing picked yet.
+    final selectMode = useState(false);
+    useEffect(() {
+      void leaveWhenEmpty() {
+        if (selectedChapters.value.isEmpty) selectMode.value = false;
+      }
+
+      selectedChapters.addListener(leaveWhenEmpty);
+      return () => selectedChapters.removeListener(leaveWhenEmpty);
+    }, [selectedChapters]);
+    final selecting = selectMode.value || selectedChapters.value.isNotEmpty;
     final offline = ref.watch(serverUnreachableProvider);
     final twoColumn = context.windowSizeClass >= WindowSizeClass.expanded;
     final compactGlass = !twoColumn && supportsAppleGlass(context);
@@ -357,18 +369,23 @@ class MangaDetailsScreen extends HookConsumerWidget {
             ),
           ];
           final webSources = webViewSources(ref, mangaId);
+          final canReset = chapters?.any(chapterStarted) ?? false;
           final overflowMenu = <AppleGlassToolbarMenuItem>[
-            if (ref.watch(showRecommendationsProvider).ifNull(true) &&
-                ref.watch(recommendsInOverflowProvider).ifNull(false))
+            if (!twoColumn && (chapters?.isNotEmpty ?? false))
               AppleGlassToolbarMenuItem(
-                id: 'recommendations',
-                title: context.l10n.seeRecommendations,
-                symbol: 'lightbulb',
-                fallbackIcon: FluentIcons.lightbulb_24_regular,
-                onSelected: () => RecommendsRoute(
-                  mangaId: mangaId,
-                  mangaTitle: data?.title,
-                ).push(context),
+                id: 'select',
+                title: context.l10n.select,
+                symbol: 'checkmark.circle',
+                fallbackIcon: FluentIcons.checkbox_unchecked_24_regular,
+                onSelected: () => selectMode.value = true,
+              ),
+            if (siteUrl != null)
+              AppleGlassToolbarMenuItem(
+                id: 'share',
+                title: context.l10n.share,
+                symbol: 'square.and.arrow.up',
+                fallbackIcon: FluentIcons.share_24_regular,
+                onSelected: () => shareSeries(context, data!, siteUrl),
               ),
             if (inLibrary)
               AppleGlassToolbarMenuItem(
@@ -389,31 +406,6 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.note_edit_24_regular,
                 onSelected: () => openMangaNotes(context, data),
               ),
-            if (inLibrary && data != null)
-              AppleGlassToolbarMenuItem(
-                id: 'combine',
-                title: localText(
-                  context,
-                  'Combine with another source',
-                  'Gabungkan dengan source lain',
-                ),
-                symbol: 'square.stack.3d.up',
-                fallbackIcon: FluentIcons.layer_24_regular,
-                onSelected: () => openCombinePicker(
-                  context,
-                  mangaId: mangaId,
-                  title: data.title,
-                ),
-              ),
-            if (inLibrary && data != null && sources != null)
-              AppleGlassToolbarMenuItem(
-                id: 'sources',
-                title: localText(context, 'Edit sources', 'Edit source'),
-                symbol: 'slider.horizontal.3',
-                fallbackIcon: FluentIcons.options_24_regular,
-                onSelected: () =>
-                    openEditSources(context, sources, title: data.title),
-              ),
             if (inLibrary)
               AppleGlassToolbarMenuItem(
                 id: 'migrate',
@@ -422,13 +414,61 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.arrow_swap_24_regular,
                 onSelected: () => startSeriesMigration(context, mangaId, data),
               ),
-            if (siteUrl != null)
+            if (inLibrary && data != null)
               AppleGlassToolbarMenuItem(
-                id: 'share',
-                title: context.l10n.share,
-                symbol: 'square.and.arrow.up',
-                fallbackIcon: FluentIcons.share_24_regular,
-                onSelected: () => shareSeries(context, data!, siteUrl),
+                id: 'combine',
+                title: localText(context, 'Combine with…', 'Gabungkan dengan…'),
+                symbol: 'square.stack.3d.up',
+                fallbackIcon: FluentIcons.layer_24_regular,
+                onSelected: () => openCombinePicker(
+                  context,
+                  mangaId: mangaId,
+                  title: data.title,
+                ),
+              ),
+            AppleGlassToolbarMenuItem(
+              id: 'refresh',
+              title: context.l10n.refresh,
+              symbol: 'arrow.clockwise',
+              fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
+              onSelected: () => refresh(true),
+            ),
+            if (canReset)
+              AppleGlassToolbarMenuItem(
+                id: 'reset-progress',
+                title: localText(
+                  context,
+                  'Reset reading progress',
+                  'Reset progres baca',
+                ),
+                symbol: 'arrow.counterclockwise',
+                fallbackIcon: FluentIcons.arrow_reset_24_regular,
+                onSelected: () => resetReadingProgress(
+                  context,
+                  ref,
+                  sources?.mangaIds ?? [mangaId],
+                  refresh: chapterListRefresh,
+                ),
+              ),
+            if (inLibrary)
+              AppleGlassToolbarMenuItem(
+                id: 'remove-from-library',
+                title: localText(
+                  context,
+                  'Remove from library',
+                  'Hapus dari perpustakaan',
+                ),
+                symbol: 'trash',
+                fallbackIcon: FluentIcons.delete_24_regular,
+                destructive: true,
+                onSelected: () async {
+                  final toast = ref.read(toastProvider);
+                  final removed = await AsyncValue.guard(
+                    () => removeFromLibraryAsked(context, mangaId),
+                  );
+                  removed.showToastOnError(toast);
+                  await mangaRefresh();
+                },
               ),
             if (data != null)
               AppleGlassToolbarMenuItem(
@@ -455,13 +495,6 @@ class MangaDetailsScreen extends HookConsumerWidget {
                     ),
                 ],
               ),
-            AppleGlassToolbarMenuItem(
-              id: 'refresh',
-              title: context.l10n.refresh,
-              symbol: 'arrow.clockwise',
-              fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
-              onSelected: () => refresh(true),
-            ),
             if (!ref.watch(localLibraryActiveProvider))
               AppleGlassToolbarMenuItem(
                 id: 'open-server',
@@ -469,6 +502,18 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 symbol: 'server.rack',
                 fallbackIcon: FluentIcons.server_24_regular,
                 onSelected: openOnServer,
+              ),
+            if (ref.watch(showRecommendationsProvider).ifNull(true) &&
+                ref.watch(recommendsInOverflowProvider).ifNull(false))
+              AppleGlassToolbarMenuItem(
+                id: 'recommendations',
+                title: context.l10n.seeRecommendations,
+                symbol: 'lightbulb',
+                fallbackIcon: FluentIcons.lightbulb_24_regular,
+                onSelected: () => RecommendsRoute(
+                  mangaId: mangaId,
+                  mangaTitle: data?.title,
+                ).push(context),
               ),
           ];
           final groupedActions = [
@@ -550,7 +595,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
             onKeyEvent: (node, event) {
               if (event is KeyDownEvent &&
                   event.logicalKey == LogicalKeyboardKey.escape &&
-                  selectedChapters.value.isNotEmpty) {
+                  selecting) {
                 selectedChapters.value = {};
                 return KeyEventResult.handled;
               }
@@ -564,7 +609,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                   (!compactGlass || coverBehindBar),
               appBar: topBar
                   ? null
-                  : selectedChapters.value.isNotEmpty && !twoColumn
+                  : selecting && !twoColumn
                   ? AppBar(
                       leading: AppleGlassToolbarButton(
                         id: 'manga-close-chapter-selection',
@@ -663,6 +708,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                         ),
                                         onListRefresh: chapterListRefresh,
                                         selectedChapters: selectedChapters,
+                                        selecting: selecting,
                                       )
                               : Emoticons(
                                   title: context.l10n.noMangaFound,
@@ -672,7 +718,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                   ),
                                 ),
                         ),
-                        if (selectedChapters.value.isNotEmpty && !twoColumn)
+                        if (selecting && !twoColumn)
                           Positioned(
                             left: 0,
                             right: 0,
@@ -681,6 +727,9 @@ class MangaDetailsScreen extends HookConsumerWidget {
                               top: false,
                               bottom: false,
                               child: MultiChaptersActionsBottomAppBar(
+                                // The bar on top holds the count.
+                                showCount: false,
+                                seriesUrl: data?.realUrl,
                                 afterOptionSelected: chapterListRefresh,
                                 selectedChapters: selectedChapters,
                                 chapterList: filteredChapterList.value,
@@ -694,7 +743,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
               ),
             ),
           );
-          if (topBar && !twoColumn && selectedChapters.value.isNotEmpty) {
+          if (topBar && !twoColumn && selecting) {
             return TopBarSlot(
               slotKey: 'selection',
               content: DesktopTitleSlot(

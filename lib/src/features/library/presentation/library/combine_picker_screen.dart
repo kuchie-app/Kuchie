@@ -14,8 +14,6 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/emoticons.dart';
-import '../../../../widgets/ios/apple_glass_capability.dart';
-import '../../../../widgets/ios/apple_glass_search.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
@@ -144,7 +142,6 @@ class CombinePickerScreen extends HookConsumerWidget {
       searchOpen.value = false;
     }
 
-    final glass = supportsAppleGlass(context);
     final searchLabel = localText(
       context,
       'Search your library',
@@ -214,7 +211,8 @@ class CombinePickerScreen extends HookConsumerWidget {
     return Scaffold(
       appBar: detailNavigationAppBar(
         context,
-        title: glass ? pageTitle : search ?? pageTitle,
+        // In the title's place, as on the Library and Browse.
+        title: search ?? pageTitle,
         actions: [
           if (search == null)
             AppleGlassToolbarButton(
@@ -225,20 +223,6 @@ class CombinePickerScreen extends HookConsumerWidget {
               onPressed: openSearch,
             ),
         ],
-        bottom: !glass || search == null
-            ? null
-            : PreferredSize(
-                preferredSize: Size.fromHeight(
-                  MediaQuery.textScalerOf(context).scale(17).clamp(17.0, 64.0) +
-                      AppleGlassSearchControl.height -
-                      17 +
-                      8,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
-                  child: search,
-                ),
-              ),
       ),
       body: rows == null
           ? const Center(child: CircularProgressIndicator())

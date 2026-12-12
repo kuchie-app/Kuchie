@@ -173,27 +173,7 @@ Future<void> editMangaLibraryCategories(
   ).wait;
   if (!context.mounted) return;
 
-  final group = container.read(sourceGroupsProvider)[mangaId];
-  Future<void> remove() async {
-    if (group == null) {
-      return _writeLibraryChange(
-        container,
-        mangaId,
-        inLibrary: false,
-        write: () => removeMangaFromLibraryAndPurge(container, mangaId),
-      );
-    }
-    final ids = await _pickSourcesToRemove(context, group);
-    if (ids == null) return;
-    await removeCombinedSources(container, group, ids);
-  }
-
-  if (categories.isEmpty) {
-    if ((group != null || await _confirmRemoval(context)) && context.mounted) {
-      await remove();
-    }
-    return;
-  }
+  if (categories.isEmpty) return removeFromLibraryAsked(context, mangaId);
   final ids = {for (final c in categories) c.id};
   final before = {
     for (final c in current ?? const <CategoryDto>[])
@@ -208,7 +188,10 @@ Future<void> editMangaLibraryCategories(
     onEditCategories: () => const EditCategoriesRoute().push(context),
   );
   if (picked == null || !context.mounted) return;
-  if (picked.isEmpty) return remove();
+  if (picked.isEmpty) {
+    // Unchecking them all was the confirmation.
+    return removeFromLibraryAsked(context, mangaId, confirmed: true);
+  }
   final addTo = picked.difference(before).toList();
   final removeFrom = before.difference(picked).toList();
   if (addTo.isEmpty && removeFrom.isEmpty) return;
@@ -220,6 +203,29 @@ Future<void> editMangaLibraryCategories(
   container.invalidate(mangaCategoryListProvider(mangaId));
   container.invalidate(categoryControllerProvider);
   container.invalidate(libraryMangaListProvider);
+}
+
+/// Takes [mangaId] out of the library once the reader agrees; a combined
+/// series asks which of its sources go.
+Future<void> removeFromLibraryAsked(
+  BuildContext context,
+  int mangaId, {
+  bool confirmed = false,
+}) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final group = container.read(sourceGroupsProvider)[mangaId];
+  if (group != null) {
+    final ids = await _pickSourcesToRemove(context, group);
+    if (ids != null) await removeCombinedSources(container, group, ids);
+    return;
+  }
+  if (!confirmed && !await _confirmRemoval(context)) return;
+  await _writeLibraryChange(
+    container,
+    mangaId,
+    inLibrary: false,
+    write: () => removeMangaFromLibraryAndPurge(container, mangaId),
+  );
 }
 
 /// Categories a series can be filed under; the default category is implicit.

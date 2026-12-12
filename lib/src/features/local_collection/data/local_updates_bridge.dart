@@ -25,6 +25,9 @@ typedef LocalUpdatesState = ({
   bool running,
   DateTime? checkedAt,
   int failed,
+
+  /// Series whose source gave no answer the last time it was asked.
+  Set<String> unanswered,
 });
 
 /// A check this recent is shown again rather than asking every source.
@@ -41,6 +44,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       running: false,
       checkedAt: null,
       failed: 0,
+      unanswered: const {},
     );
   }
 
@@ -55,7 +59,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
 
   /// Shows what the last check found, then asks every source of the library
   /// for new chapters, unless that check is recent and [force] is false.
-  Future<void> check({bool force = false}) async {
+  /// [categoryId] asks only for the titles in that category.
+  Future<void> check({bool force = false, int? categoryId}) async {
     if (state.running) return;
     _set(running: true, failed: 0);
     final registry = ref.read(localChapterRegistryProvider);
@@ -79,7 +84,11 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         _restored = true;
         if (last != null) {
           _asked = last.asked;
-          _set(items: last.items, checkedAt: last.checkedAt);
+          _set(
+            items: last.items,
+            checkedAt: last.checkedAt,
+            unanswered: last.unanswered,
+          );
         }
       }
       final preferences = LocalPreferences.instance;
@@ -89,8 +98,12 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       final skipUnread = preferences.skipUpdatingUnread.value;
       final library = [
         for (final book in books)
-          // A title in a left-out category stays out, as in Mihon.
-          if (book.inLibrary && !book.categories.any(excluded.contains)) book,
+          // A title in a left-out category stays out, as in Mihon, unless
+          // that category itself is checked.
+          if (book.inLibrary &&
+              (_inCategory(book, categoryId) ||
+                  !book.categories.any(excluded.contains)))
+            book,
       ];
       Future<Set<String>> readChapters(String seriesId) async => {
         for (final MapEntry(:key, :value) in (await catalog.chapterMarks(
@@ -127,14 +140,16 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         return;
       }
       final details = <LocalSeries, Future<void> Function()>{};
+      final unanswered = <String>{};
       final result = await loadLocalUpdates(
         services.sources,
         [
           for (final book in library)
-            if (!recent(switch (_asked[book.id]) {
+            if ((categoryId == null || _inCategory(book, categoryId)) &&
+                !recent(switch (_asked[book.id]) {
               final int time => DateTime.fromMillisecondsSinceEpoch(time),
-              null => null,
-            }))
+                  null => null,
+                }))
               book,
         ],
         baseline: _baseline,
@@ -148,6 +163,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         },
         readChapters: readChapters,
         stopped: () => stopped,
+        onFailed: (book) => unanswered.add(book.id),
         onAnswered: (book, source, manga) {
           if (discarded) return;
           details[book] = () =>
@@ -182,12 +198,19 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       }
       // Cut short or without a connection: the next look checks again.
       final complete = !stopped && (details.isNotEmpty || result.failed == 0);
+      final kept = {for (final book in library) book.id};
       _set(
         running: false,
-        checkedAt: complete ? DateTime.now() : null,
+        checkedAt: complete && categoryId == null ? DateTime.now() : null,
         failed: result.failed,
+        // Without a connection nobody answers, which says nothing of a source.
+        unanswered: details.isEmpty
+            ? null
+            : {
+                ...state.unanswered.where(kept.contains),
+                ...unanswered,
+              }.difference({for (final book in details.keys) book.id}),
       );
-      final kept = {for (final book in library) book.id};
       _asked.removeWhere((id, _) => !kept.contains(id));
       _save(catalog, registry);
       if (preferences.refreshMetadata.value && !stopped) {
@@ -200,6 +223,10 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     }
   }
 
+  static bool _inCategory(LocalSeries book, int? categoryId) =>
+      categoryId != null &&
+      book.categories.any((name) => localCategoryId(name) == categoryId);
+
   /// Null keeps what is there; a check that ends has no progress.
   void _set({
     List<ChapterWithMangaDto>? items,
@@ -207,12 +234,14 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     bool? running,
     DateTime? checkedAt,
     int? failed,
+    Set<String>? unanswered,
   }) => state = (
     items: items ?? state.items,
     progress: running == null ? progress ?? state.progress : null,
     running: running ?? state.running,
     checkedAt: checkedAt ?? state.checkedAt,
     failed: failed ?? state.failed,
+    unanswered: unanswered ?? state.unanswered,
   );
 
   /// Puts the titles' new chapters in the list, newest first. Chapters listed
@@ -282,6 +311,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     final json = jsonEncode({
       'checkedAt': state.checkedAt?.millisecondsSinceEpoch,
       'asked': _asked,
+      'unanswered': state.unanswered.toList(),
       'rows': [
         for (final item in state.items)
           {'series': registry[item.id]!.seriesId, 'row': item.toJson()},
@@ -304,6 +334,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       List<ChapterWithMangaDto> items,
       DateTime? checkedAt,
       Map<String, int> asked,
+      Set<String> unanswered,
     })?
   >
   _restore(
@@ -355,6 +386,10 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
           _ => null,
         },
         asked: (data['asked'] as Map).cast<String, int>(),
+        unanswered: {
+          for (final id in data['unanswered'] as List? ?? const [])
+            if (library.containsKey(id)) id as String,
+        },
       );
     } on Object {
       // Unreadable: the sources are asked again.

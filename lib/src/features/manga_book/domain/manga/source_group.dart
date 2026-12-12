@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import 'package:collection/collection.dart';
 
+import '../../../../utils/misc/language_flag.dart';
 import 'manga_edits.dart';
 import 'manga_model.dart';
 
@@ -84,6 +85,13 @@ class SourceMember {
   final String language;
   final bool? inAll;
 
+  /// The name of its language for beside [sourceName], null for a source
+  /// without its own or one whose name says it already.
+  String? get languageName => switch (sourceLanguageName(language)) {
+    final name? when !sourceName.contains(name) => name,
+    _ => null,
+  };
+
   @override
   bool operator ==(Object other) =>
       other is SourceMember &&
@@ -130,12 +138,17 @@ SourceLink? sourceLinkOf(MangaDto manga) {
   return null;
 }
 
+/// The name of a source's language, null for one without its own.
+String? sourceLanguageName(String language) =>
+    namesLanguage(language) ? languageDisplayName(language) : null;
+
 /// What to call each of [series] beside the others: its source's name, with
-/// the language when one source gives several, or the title when even that is
-/// the same or the source is gone.
+/// the language when one source gives several. Two series of one source also
+/// name the series; one whose source is gone has only its title.
 List<String> sourceNamesOf(List<MangaDto> series) {
   String name(MangaDto manga) => manga.source?.name ?? manga.title;
-  String full(MangaDto manga) => manga.source?.displayName ?? name(manga);
+  String full(MangaDto manga) =>
+      [name(manga), ?sourceLanguageName(manga.source?.lang ?? '')].join(' · ');
   bool alone(MangaDto manga, String Function(MangaDto) label) =>
       series.where((other) => label(other) == label(manga)).length < 2;
   return [
@@ -145,7 +158,7 @@ List<String> sourceNamesOf(List<MangaDto> series) {
       else if (alone(manga, full))
         full(manga)
       else
-        manga.title,
+        {name(manga), manga.title}.join(' · '),
   ];
 }
 

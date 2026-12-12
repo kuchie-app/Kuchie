@@ -120,7 +120,7 @@ void main() {
       ]);
     });
 
-    test('removeFromHistory records each chapter it clears', () async {
+    test('clearHistory of a series records each chapter it clears', () async {
       catalog.journalEnabled = false;
       await catalog.setProgress('s', saved, 1);
       await writes['recordRemoteRead']!.$1(catalog);
@@ -131,7 +131,7 @@ void main() {
         progress: 0,
       );
       catalog.journalEnabled = true;
-      await catalog.removeFromHistory('s');
+      await catalog.clearHistory(seriesId: 's');
       expect(
         await entries(),
         unorderedEquals([

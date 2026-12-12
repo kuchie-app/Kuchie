@@ -85,6 +85,32 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
   }
 
+  /// Each series' page on its source's site, as its extension gives it.
+  final _pages = <String, Uri>{};
+
+  /// The page of series [mangaId] on its source's site, asked once; null when
+  /// its extension isn't here or has none.
+  Future<Uri?> webPage(int mangaId) async {
+    final series = await _series(mangaId);
+    if (series == null) return null;
+    if (_pages[series.id] ?? series.source?.webUrl case final known?) {
+      return known;
+    }
+    final services = await _services;
+    final source = await _source(services, series);
+    if (source == null) return null;
+    try {
+      final page = await services.sources.mangaPage(
+        source.extension.id,
+        source.manga,
+      );
+      if (page != null) _pages[series.id] = page;
+      return page;
+    } on Object {
+      return null;
+    }
+  }
+
   Future<LocalCollectionServices> get _services =>
       _ref.read(localCollectionServicesProvider.future);
   LocalChapterRegistry get _registry => _ref.read(localChapterRegistryProvider);
@@ -215,6 +241,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
     );
     final manga = full ?? source?.manga;
     json
+      ..['realUrl'] ??= _pages[series.id]?.toString()
       ..['author'] = manga?.author
       ..['artist'] = manga?.artist
       ..['description'] = manga?.description
@@ -275,6 +302,8 @@ class LocalMangaBookRepository extends MangaBookRepository {
       await Future<void>.delayed(wait);
       final source = await _source(services, series);
       if (source == null) continue;
+      // Known before WebView is tapped; nothing is asked of the site.
+      unawaited(webPage(mangaId));
       if (await _fullDetails(services, series, source) == null) continue;
       _detailsById.add(mangaId);
       return true;
@@ -416,8 +445,8 @@ class LocalMangaBookRepository extends MangaBookRepository {
         );
       }
     } else if (knownOnly
-        ? null
-        : await _serverOnlyChapters(series, fresh: fresh)
+            ? null
+            : await _serverOnlyChapters(series, fresh: fresh)
         case final serverOnly?) {
       // No extension here reads it: the sync server lists its chapters.
       failed = false;
@@ -682,6 +711,14 @@ class LocalMangaBookRepository extends MangaBookRepository {
   /// Whether the source lists [chapterId], so it can be downloaded again.
   /// False for chapters imported from Files.
   bool canDownloadAgain(int chapterId) => _registry[chapterId]?.chapter != null;
+
+  /// Marks every chapter of [mangaId] unread, back at its first page.
+  Future<void> resetReading(int mangaId) async {
+    final series = await _series(mangaId);
+    if (series == null) return;
+    await (await _services).catalog.resetReading(series.id);
+    _changed();
+  }
 
   @override
   Future<void> deleteChapters(List<int> chapterIds) async {

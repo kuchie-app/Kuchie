@@ -20,6 +20,8 @@ import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/data/local_manga_book_repository.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_repository.dart';
 import '../../../offline/data/offline_runtime_storage.dart';
@@ -32,6 +34,7 @@ import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import '../../domain/downloads/downloads_model.dart';
 import '../../presentation/manga_details/controller/manga_details_controller.dart';
+import '../../presentation/manga_details/controller/resume_chapter.dart';
 import '../../presentation/manga_details/controller/scanlator_propagation.dart';
 import '../../presentation/manga_details/controller/series_chapters.dart';
 
@@ -164,6 +167,52 @@ Future<void> markChaptersRead({
     );
   }
   await refresh(true);
+}
+
+/// Starts the series [mangaIds] over once the reader agrees: every chapter
+/// unread and at its first page. History and bookmarks stay.
+Future<void> resetReadingProgress(
+  BuildContext context,
+  WidgetRef ref,
+  Iterable<int> mangaIds, {
+  required AsyncValueSetter<bool> refresh,
+}) async {
+  final agreed = await confirmAction(
+    context,
+    title: localText(context, 'Reset reading progress?', 'Reset progres baca?'),
+    message: localText(
+      context,
+      'Every chapter becomes unread again. History and bookmarks stay.',
+      'Semua chapter jadi belum dibaca lagi. Riwayat dan penanda tetap ada.',
+    ),
+    action: context.l10n.reset,
+    destructive: true,
+  );
+  if (!agreed || !context.mounted) return;
+  final toast = ref.read(toastProvider);
+  final done = await AsyncValue.guard(() async {
+    final repository = ref.read(mangaBookRepositoryProvider);
+    if (repository is LocalMangaBookRepository) {
+      for (final id in mangaIds) {
+        await repository.resetReading(id);
+      }
+      return refresh(false);
+    }
+    await markChaptersRead(
+      context: context,
+      ref: ref,
+      chapters: [
+        for (final id in mangaIds)
+          for (final chapter
+              in ref.read(mangaChapterListProvider(mangaId: id)).value ??
+                  const <ChapterDto>[])
+            if (chapterStarted(chapter)) chapter,
+      ],
+      isRead: false,
+      refresh: refresh,
+    );
+  });
+  done.showToastOnError(toast);
 }
 
 /// Capture exact pre-write state so Undo restores it rather than inverting the requested action.

@@ -33,6 +33,7 @@ import '../../../settings/presentation/reader/widgets/reader_keep_screen_on_tile
 import '../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import '../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
 import '../../domain/chapter/chapter_model.dart';
+import '../../domain/chapter/chapter_resume.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../../domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/manga/manga_model.dart';
@@ -44,6 +45,7 @@ import 'controller/reader_controller.dart';
 import 'translation/page_translation_overlay.dart';
 import 'utils/download_ahead.dart';
 import 'widgets/chrome/reader_chrome.dart';
+import 'widgets/reader_mode/infinity_continuous/infinity_continuous_feedback.dart';
 import 'widgets/reader_mode/infinity_continuous/multichapter_continuous_reader_mode.dart';
 import 'widgets/reader_mode/multichapter_paged_reader_mode.dart';
 import 'widgets/reader_page_loader.dart';
@@ -192,20 +194,37 @@ class ReaderScreen extends HookConsumerWidget {
         ? chapterPages
         : AsyncData<ChapterPagesDto?>(pinnedChapterPages);
 
-    // The chapter's name before the chapter itself has loaded: from the
-    // series' chapter list when the details page or history already has it.
-    // Read, not watched, so a list refresh never rebuilds the reader.
+    // Before the chapter itself has loaded: the row of the series' chapter
+    // list, when the details page or history already has it. Read, not
+    // watched, so a list refresh never rebuilds the reader.
     final listProvider = mangaChapterListProvider(mangaId: mangaId);
-    final listedName = ref.read(listProvider.exists)
-        ? ref
-              .read(listProvider)
-              .value
-              ?.where((c) => c.id == chapterId)
-              .firstOrNull
-              ?.name
-        : null;
+    final opening =
+        pinnedChapter ??
+        (ref.read(listProvider.exists)
+            ? ref
+                  .read(listProvider)
+                  .value
+                  ?.where((c) => c.id == chapterId)
+                  .firstOrNull
+            : null);
+    // Only where the strip goes on to show the name above its first page;
+    // elsewhere it would flash and be gone.
+    final nameStays =
+        opening != null &&
+        mangaData != null &&
+        !openAtEnd &&
+        switch (autoReaderMode ?? defaultReaderMode) {
+          ReaderMode.webtoon || ReaderMode.continuousVertical => true,
+          _ => false,
+        } &&
+        chapterResumePage(
+              isRead: opening.user.isRead,
+              lastPageRead: opening.user.lastPageRead,
+              pageCount: opening.pageCount,
+            ) ==
+            null;
     final loadingChapter = _ReaderChapterLoading(
-      chapterName: pinnedChapter?.name ?? listedName,
+      chapterName: nameStays ? opening.name : null,
       // Times out like a page does; Retry asks for the chapter again.
       onRetry: () {
         providerContainer.invalidate(chapterProviderWithIndex);
@@ -557,7 +576,7 @@ class _ReaderChapterLoading extends StatefulWidget {
 
   final VoidCallback onRetry;
 
-  /// Null until the chapter itself has loaded.
+  /// Null until known, and where the reader won't keep it on screen.
   final String? chapterName;
 
   @override
@@ -586,7 +605,6 @@ class _ReaderChapterLoadingState extends State<_ReaderChapterLoading> {
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context);
-    final colors = context.theme.colorScheme;
     final name = widget.chapterName;
     return Stack(
       children: [
@@ -596,33 +614,9 @@ class _ReaderChapterLoadingState extends State<_ReaderChapterLoading> {
             child: AnimatedOpacity(
               opacity: _visible ? 1 : 0,
               duration: const Duration(milliseconds: 200),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
-                child: MergeSemantics(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 2,
-                    children: [
-                      Text(
-                        context.l10n.readerChapterCurrent,
-                        textAlign: TextAlign.center,
-                        style: context.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        name,
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.textTheme.titleSmall?.copyWith(
-                          color: colors.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              child: InfinityContinuousChapterSeparator(
+                chapterName: name,
+                isChapterStart: true,
               ),
             ),
           ),

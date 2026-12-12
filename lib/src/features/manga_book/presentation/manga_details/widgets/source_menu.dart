@@ -46,10 +46,7 @@ String webViewSourceLabel(List<SourceMember> sources, SourceMember source) {
   final differ = sources.any(
     (other) => !sameSourceLanguage(source.language, other.language),
   );
-  return [
-    source.sourceName,
-    if (differ) ?sourceLanguageName(source.language),
-  ].join(' · ');
+  return [source.sourceName, if (differ) ?source.languageName].join(' · ');
 }
 
 /// "2 sources" in place of a combined series' source name; null for others.
@@ -204,7 +201,7 @@ class ChapterCountTitle extends ConsumerWidget {
         selected: picked == member,
         title: member.sourceName,
         details: [
-          if (others.contains(member)) ?sourceLanguageName(member.language),
+          if (others.contains(member)) ?member.languageName,
           if (own.isNotEmpty &&
               member.inAll == null &&
               ours.contains(member) &&

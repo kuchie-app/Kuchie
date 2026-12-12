@@ -85,8 +85,8 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
   private var observations: [NSKeyValueObservation] = []
   private var lastAttemptedURL: URL?
   private var failed = false
-  private var desktop = false
-  private var canTranslate = false
+  /// Hosts switched from the menu, until this page closes; the site's settings decide else.
+  private var desktopNow: [String: Bool] = [:]
   private var translating = false
   private var translated = false
 
@@ -133,6 +133,11 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
       case "configure":
         self.configure(call.arguments as? [String: Any] ?? [:])
         result(nil)
+      case "load":
+        if let url = (call.arguments as? String).flatMap({ URL(string: $0) }), Self.isWebURL(url) {
+          self.webView.load(URLRequest(url: url))
+        }
+        result(nil)
       case "pageTexts": self.pageTexts(result)
       case "setTexts": self.setTexts(call.arguments as? [String: Any] ?? [:], result)
       case "translationEnded":
@@ -159,7 +164,6 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
 
   private func configure(_ chrome: [String: Any]) {
     if let labels = chrome["labels"] as? [String: String] { self.labels = labels }
-    canTranslate = chrome["translate"] as? Bool == true
     browser.apply(
       dark: chrome["dark"] as? Bool,
       rtl: chrome["rtl"] as? Bool,
@@ -171,6 +175,9 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     browser.backButton.accessibilityLabel = labels["back"]
     browser.shareButton.accessibilityLabel = labels["share"]
     browser.browserButton.accessibilityLabel = labels["openInBrowser"]
+    browser.zoomOutButton.accessibilityLabel = labels["zoomOut"]
+    browser.zoomInButton.accessibilityLabel = labels["zoomIn"]
+    browser.zoomDoneButton.accessibilityLabel = labels["close"]
     refreshChrome()
   }
 
@@ -185,6 +192,14 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
       }, for: .primaryActionTriggered)
     browser.backButton.addAction(
       UIAction { [weak self] _ in self?.webView.goBack() }, for: .primaryActionTriggered)
+    browser.zoomOutButton.addAction(
+      UIAction { [weak self] _ in self?.stepZoom(-1) }, for: .primaryActionTriggered)
+    browser.zoomInButton.addAction(
+      UIAction { [weak self] _ in self?.stepZoom(1) }, for: .primaryActionTriggered)
+    browser.zoomResetButton.addAction(
+      UIAction { [weak self] _ in self?.setZoom(1) }, for: .primaryActionTriggered)
+    browser.zoomDoneButton.addAction(
+      UIAction { [weak self] _ in self?.browser.setZooming(false) }, for: .primaryActionTriggered)
     browser.shareButton.addAction(
       UIAction { [weak self] _ in self?.share() }, for: .primaryActionTriggered)
     // Rebuilt each time it opens, so zoom and desktop mode show what the page has now.
@@ -202,89 +217,89 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     ])
   }
 
-  /// The rows of Safari's own page menu that a page inside an app can offer,
-  /// in Safari's order.
+  /// Safari's own page menu: its rows, words, symbols and order.
   private func pageMenu() -> [UIMenuElement] {
-    var sections: [UIMenuElement] = []
-    if canTranslate, !failed {
-      let symbol = UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble")
-      sections.append(
-        UIMenu(options: .displayInline, children: [
-          UIAction(
-            title: (translated ? labels["showOriginal"] : labels["translate"]) ?? "",
-            image: symbol, attributes: translating ? .disabled : []
-          ) { [weak self] _ in
-            guard let self else { return }
-            if self.translated { self.showOriginal() } else { self.send("translate") }
-          },
-        ]))
-    }
-    var pageTools: [UIMenuElement] = [zoomMenu()]
-    if #available(iOS 16.0, *) {
-      pageTools.append(
-        UIAction(
-          title: labels["findOnPage"] ?? "", image: UIImage(systemName: "doc.text.magnifyingglass")
-        ) { [weak self] _ in
-          self?.webView.findInteraction?.presentFindNavigator(showingReplace: false)
-        })
-    }
-    sections.append(UIMenu(options: .displayInline, children: pageTools))
-    var site: [UIMenuElement] = []
-    if !failed, webView.url != nil {
-      let secure = webView.hasOnlySecureContent
-      site.append(
-        UIAction(
-          title: labels["connection"] ?? "",
-          subtitle: secure ? labels["connectionSecure"] : labels["connectionNotSecure"],
-          image: UIImage(systemName: secure ? "lock" : "lock.open")
-        ) { [weak self] _ in self?.showConnection() })
-    }
-    // A custom user agent carries a Cloudflare clearance; switching it would void the cookie.
-    if !hasCustomUserAgent {
-      site.append(
-        UIAction(
-          title: (desktop ? labels["requestMobile"] : labels["requestDesktop"]) ?? "",
-          image: UIImage(systemName: desktop ? "iphone" : "desktopcomputer")
-        ) { [weak self] _ in self?.toggleDesktop() })
-    }
-    sections.append(UIMenu(options: .displayInline, children: site))
-    var links: [UIMenuElement] = [
-      UIAction(title: labels["copyLink"] ?? "", image: UIImage(systemName: "doc.on.doc")) {
-        [weak self] _ in self?.send("copyLink")
-      },
-    ]
+    var sections = WebPageMenuRow.ordered.map { group in
+      UIMenu(
+        options: .displayInline,
+        children: group.filter(\.isShown).compactMap { row($0) })
+    }.filter { !$0.children.isEmpty }
+    var rest: [UIMenuElement] = []
     if hasServerWebView {
-      links.append(
+      rest.append(
         UIAction(title: labels["openServerWebView"] ?? "", image: UIImage(systemName: "server.rack")) {
           [weak self] _ in self?.send("openServerWebView")
         })
     }
-    sections.append(UIMenu(options: .displayInline, children: links))
+    rest.append(
+      UIAction(title: labels["customizeMenu"] ?? "", image: UIImage(systemName: "slider.horizontal.3")) {
+        [weak self] _ in
+        guard let self else { return }
+        WebPageMenuEditor(labels: self.labels).present(from: self.topController(), style: self.style)
+      })
+    sections.append(UIMenu(options: .displayInline, children: rest))
     return sections
   }
 
-  /// One row, like Safari's, that opens the steps.
-  private func zoomMenu() -> UIMenu {
-    let zoom = webView.pageZoom
-    // Stays open for the next step, with the percentage it led to.
-    let staying: UIMenuElement.Attributes = {
-      if #available(iOS 16.0, *) { return .keepsMenuPresented }
-      return []
-    }()
-    let zoomIn = UIAction(
-      title: labels["zoomIn"] ?? "", image: UIImage(systemName: "plus.magnifyingglass"),
-      attributes: Self.zoomSteps.last.map { zoom >= $0 - 0.001 } == true ? .disabled : staying
-    ) { [weak self] _ in self?.stepZoom(1) }
-    let zoomOut = UIAction(
-      title: labels["zoomOut"] ?? "", image: UIImage(systemName: "minus.magnifyingglass"),
-      attributes: Self.zoomSteps.first.map { zoom <= $0 + 0.001 } == true ? .disabled : staying
-    ) { [weak self] _ in self?.stepZoom(-1) }
-    let reset = UIAction(title: "100%", image: UIImage(systemName: "1.magnifyingglass")) {
-      [weak self] _ in self?.webView.pageZoom = 1
+  private func row(_ row: WebPageMenuRow) -> UIMenuElement? {
+    var title = labels[row.rawValue] ?? ""
+    var subtitle: String?
+    var image = row.symbol()
+    var enabled = !failed && webView.url != nil
+    let action: () -> Void
+    switch row {
+    case .translate:
+      if translated { title = labels["showOriginal"] ?? "" }
+      enabled = enabled && !translating
+      action = { [weak self] in
+        guard let self else { return }
+        if self.translated { self.showOriginal() } else { self.send("translate") }
+      }
+    case .pageZoom:
+      action = { [weak self] in self?.showZoom() }
+    case .findOnPage:
+      guard #available(iOS 16.0, *) else { return nil }
+      action = { [weak self] in
+        self?.webView.findInteraction?.presentFindNavigator(showingReplace: false)
+      }
+    case .connection:
+      let secure = webView.hasOnlySecureContent
+      image = row.symbol(secure: secure)
+      subtitle = secure ? labels["connectionSecure"] : labels["connectionNotSecure"]
+      action = { [weak self] in self?.showConnection() }
+    case .requestDesktop:
+      if isDesktop {
+        title = labels["requestMobile"] ?? ""
+        image = UIImage(systemName: "iphone")
+      }
+      // A custom user agent carries a Cloudflare clearance; switching it would void the cookie.
+      enabled = enabled && !hasCustomUserAgent
+      action = { [weak self] in self?.toggleDesktop() }
+    case .siteSettings:
+      action = { [weak self] in self?.showSiteSettings() }
+    case .reportIssue:
+      enabled = webView.url != nil
+      action = { [weak self] in self?.send("reportIssue") }
     }
-    return UIMenu(
-      title: labels["pageZoom"] ?? "", image: UIImage(systemName: "plus.magnifyingglass"),
-      children: [zoomIn, zoomOut, reset])
+    return UIAction(
+      title: title, subtitle: subtitle, image: image, attributes: enabled ? [] : .disabled
+    ) { _ in action() }
+  }
+
+  private var style: UIUserInterfaceStyle { browser.traitCollection.userInterfaceStyle }
+  private var host: String { (webView.url ?? lastAttemptedURL)?.host ?? "" }
+
+  private func showSiteSettings() {
+    let host = host
+    WebSiteSettingsSheet(
+      host: host, labels: labels, zoomSteps: Self.zoomSteps, canRequestDesktop: !hasCustomUserAgent,
+      onDesktop: { [weak self] in
+        self?.desktopNow[host] = nil
+        self?.loadAgain()
+      },
+      onZoom: { [weak self] in self?.applyZoom() },
+      onCleared: { [weak self] in self?.loadAgain() }
+    ).present(from: topController(), style: style)
   }
 
   private func showConnection() {
@@ -302,7 +317,7 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     let alert = UIAlertController(
       title: url.host, message: lines.joined(separator: "\n"), preferredStyle: .alert)
     alert.addAction(UIAlertAction(title: labels["close"], style: .default))
-    alert.overrideUserInterfaceStyle = browser.traitCollection.userInterfaceStyle
+    alert.overrideUserInterfaceStyle = style
     topController()?.present(alert, animated: true)
   }
 
@@ -398,16 +413,47 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
 
   private static let zoomSteps: [CGFloat] = [0.5, 0.75, 0.85, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
+  private func showZoom() {
+    refreshZoom()
+    browser.setZooming(true)
+  }
+
   private func stepZoom(_ direction: Int) {
     let zoom = webView.pageZoom
     let next = direction > 0
       ? Self.zoomSteps.first { $0 > zoom + 0.001 }
       : Self.zoomSteps.last { $0 < zoom - 0.001 }
-    if let next { webView.pageZoom = next }
+    if let next { setZoom(next) }
   }
 
+  /// Kept for the site, as Safari does.
+  private func setZoom(_ zoom: CGFloat) {
+    WebSiteSettings.setZoom(zoom, for: host)
+    applyZoom()
+  }
+
+  private func applyZoom() {
+    let zoom = WebSiteSettings.zoom(host)
+    if abs(webView.pageZoom - zoom) > 0.001 { webView.pageZoom = zoom }
+    refreshZoom()
+  }
+
+  private func refreshZoom() {
+    let zoom = webView.pageZoom
+    browser.zoomResetButton.configuration?.title = WebSiteSettingsSheet.percent(zoom)
+    browser.zoomOutButton.isEnabled = zoom > (Self.zoomSteps.first ?? 0) + 0.001
+    browser.zoomInButton.isEnabled = zoom < (Self.zoomSteps.last ?? 0) - 0.001
+  }
+
+  private var isDesktop: Bool { desktopNow[host] ?? WebSiteSettings.desktop(host) }
+
   private func toggleDesktop() {
-    desktop.toggle()
+    desktopNow[host] = !isDesktop
+    loadAgain()
+  }
+
+  /// A fresh request, as the page for another device has to be asked for.
+  private func loadAgain() {
     if let url = webView.url ?? lastAttemptedURL {
       webView.load(URLRequest(url: url))
     }
@@ -500,7 +546,11 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     }
     guard Self.isWebURL(url) else { decisionHandler(.cancel, preferences); return }
     if action.targetFrame?.isMainFrame == true { lastAttemptedURL = url }
-    if !hasCustomUserAgent { preferences.preferredContentMode = desktop ? .desktop : .mobile }
+    if !hasCustomUserAgent {
+      let site = action.targetFrame?.isMainFrame == true ? url.host ?? "" : host
+      preferences.preferredContentMode =
+        desktopNow[site] ?? WebSiteSettings.desktop(site) ? .desktop : .mobile
+    }
     decisionHandler(.allow, preferences)
   }
 
@@ -519,6 +569,10 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     translated = false
     browser.setCollapsed(false, animated: true)
     publishState()
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    applyZoom()
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -559,6 +613,10 @@ private final class BrowserChrome: UIView {
   let shareButton: UIButton
   let reloadButton: UIButton
   let browserButton: UIButton
+  let zoomOutButton = BrowserChrome.plainButton(symbol: "minus")
+  let zoomInButton = BrowserChrome.plainButton(symbol: "plus")
+  let zoomResetButton = BrowserChrome.plainButton()
+  let zoomDoneButton = BrowserChrome.plainButton(symbol: "xmark")
 
   private let topBar = UIView()
   private let topBlur = UIVisualEffectView()
@@ -569,6 +627,7 @@ private final class BrowserChrome: UIView {
   private let progressFill = UIView()
   private let actions = BrowserChrome.glassCapsule()
   private let backGlass = BrowserChrome.glassCapsule()
+  private let zoomGlass = BrowserChrome.glassCapsule()
   private let tapToExpand = UITapGestureRecognizer()
 
   private var dark = true
@@ -581,6 +640,7 @@ private final class BrowserChrome: UIView {
   private var progress: CGFloat = 0
   private var failed = false
   private(set) var collapsed = false
+  private var zooming = false
   private var lastOffset: CGFloat = 0
   private var travel: CGFloat = 0
   private var offsetObservation: NSKeyValueObservation?
@@ -635,6 +695,9 @@ private final class BrowserChrome: UIView {
     addSubview(actions)
     backGlass.contentView.addSubview(backButton)
     addSubview(backGlass)
+    for button in zoomButtons { zoomGlass.contentView.addSubview(button) }
+    zoomGlass.alpha = 0
+    addSubview(zoomGlass)
 
     closeButton.accessibilityIdentifier = "kuchie.webview.close"
     menuButton.accessibilityIdentifier = "kuchie.webview.menu"
@@ -687,6 +750,20 @@ private final class BrowserChrome: UIView {
     } else {
       setNeedsLayout()
     }
+  }
+
+  private var zoomButtons: [UIButton] {
+    [zoomOutButton, zoomResetButton, zoomInButton, zoomDoneButton]
+  }
+
+  /// The zoom steps take the place of the bottom buttons until they are closed.
+  func setZooming(_ zooming: Bool) {
+    guard zooming != self.zooming else { return }
+    self.zooming = zooming
+    UIView.animate(
+      withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+      options: [.beginFromCurrentState, .allowUserInteraction]
+    ) { self.layoutChrome() }
   }
 
   @objc private func expand() {
@@ -773,7 +850,8 @@ private final class BrowserChrome: UIView {
 
     let bottomSize = Self.bottomButtonSize
     let bottomY = height - bottomGap - bottomSize / 2
-    let slide = CGAffineTransform(translationX: 0, y: collapsed ? bottomGap + bottomSize + 24 : 0)
+    let away = bottomGap + bottomSize + 24
+    let slide = CGAffineTransform(translationX: 0, y: collapsed || zooming ? away : 0)
     backGlass.bounds = CGRect(x: 0, y: 0, width: bottomSize, height: bottomSize)
     backButton.frame = backGlass.bounds
     backGlass.center = CGPoint(x: x(Self.margin, width: bottomSize) + bottomSize / 2, y: bottomY)
@@ -788,6 +866,18 @@ private final class BrowserChrome: UIView {
     }
     backGlass.transform = slide
     actions.transform = slide
+
+    let widths: [CGFloat] = [56, 72, 56, 56]
+    zoomGlass.bounds = CGRect(x: 0, y: 0, width: widths.reduce(0, +), height: bottomSize)
+    zoomGlass.center = CGPoint(x: width / 2, y: bottomY)
+    var left: CGFloat = 0
+    for (button, width) in zip(zoomButtons, widths) {
+      button.frame = CGRect(
+        x: rtl ? zoomGlass.bounds.width - left - width : left, y: 0, width: width, height: bottomSize)
+      left += width
+    }
+    zoomGlass.alpha = zooming ? 1 : 0
+    zoomGlass.transform = zooming ? .identity : CGAffineTransform(translationX: 0, y: away)
   }
 
   private func layoutTitle() {
@@ -828,7 +918,7 @@ private final class BrowserChrome: UIView {
     // The page too: a site with a dark look follows Kuchie's theme, as in Safari.
     overrideUserInterfaceStyle = style
     if #available(iOS 26.0, *) {
-      for capsule in [actions, backGlass] {
+      for capsule in [actions, backGlass, zoomGlass] {
         let glass = UIGlassEffect(style: .regular)
         glass.isInteractive = true
         // Plain glass turns white over a white page, whatever the theme.
@@ -840,7 +930,7 @@ private final class BrowserChrome: UIView {
     topShade.backgroundColor = dark ? UIColor(white: 0.12, alpha: 0.45) : UIColor(white: 0.97, alpha: 0.45)
     hostLabel.textColor = dark ? .white : .black
     progressTrack.backgroundColor = dark ? UIColor(white: 0, alpha: 0.55) : UIColor(white: 0, alpha: 0.12)
-    for button in [backButton, shareButton, reloadButton, browserButton] {
+    for button in [backButton, shareButton, reloadButton, browserButton] + zoomButtons {
       button.configuration?.baseForegroundColor = dark ? .white : .label
     }
   }
@@ -876,9 +966,9 @@ private final class BrowserChrome: UIView {
     return UIButton(configuration: configuration)
   }
 
-  private static func plainButton(symbol: String, size: CGFloat = 19) -> UIButton {
+  private static func plainButton(symbol: String? = nil, size: CGFloat = 19) -> UIButton {
     var configuration = UIButton.Configuration.plain()
-    configuration.image = UIImage(systemName: symbol)
+    configuration.image = symbol.flatMap { UIImage(systemName: $0) }
     configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
       pointSize: size, weight: .regular)
     configuration.baseForegroundColor = .label

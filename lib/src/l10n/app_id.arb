@@ -692,7 +692,6 @@
     "webViewFindOnPage": "Cari di halaman",
     "webViewRequestDesktop": "Minta situs desktop",
     "webViewRequestMobile": "Minta situs seluler",
-    "webViewCopyLink": "Salin tautan",
     "openServerWebView": "Buka WebView server",
     "webPageLoadFailed": "Halaman tidak dapat dimuat",
     "copiedToClipboard": "Tersalin di papan klip",

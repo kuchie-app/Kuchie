@@ -23,7 +23,6 @@ class ChapterGridTile extends StatelessWidget {
     this.isSelected = false,
     this.onRowTap,
     this.onSecondaryTapAt,
-    this.onLongPressAt,
   });
   final MangaDto manga;
   final ChapterDto chapter;
@@ -32,7 +31,6 @@ class ChapterGridTile extends StatelessWidget {
   final bool isSelected;
   final ValueChanged<bool>? onRowTap;
   final ValueChanged<Offset>? onSecondaryTapAt;
-  final ValueChanged<Offset>? onLongPressAt;
 
   static String label(ChapterDto chapter) {
     final number = chapter.chapterNumber;
@@ -55,7 +53,6 @@ class ChapterGridTile extends StatelessWidget {
       lastPageRead: lastPage,
       pageCount: chapter.pageCount,
       isSelected: isSelected,
-      onLongPressAt: onLongPressAt,
       onSecondaryTapDown: (position) {
         if (onSecondaryTapAt != null) {
           onSecondaryTapAt!(position);
@@ -100,7 +97,6 @@ class ChapterGridTileView extends StatelessWidget {
     required this.isSelected,
     required this.onTap,
     required this.onLongPress,
-    this.onLongPressAt,
     this.onSecondaryTapDown,
   });
 
@@ -119,11 +115,7 @@ class ChapterGridTileView extends StatelessWidget {
   final bool isSelected;
   final VoidCallback onTap;
 
-  /// Used when [onLongPressAt] is null (e.g. to start selecting).
   final VoidCallback onLongPress;
-
-  /// Opens a menu at the press point; replaces [onLongPress].
-  final ValueChanged<Offset>? onLongPressAt;
   final ValueChanged<Offset>? onSecondaryTapDown;
 
   /// Grid label for a chapter number, or the 1-based position without one.
@@ -245,20 +237,16 @@ class ChapterGridTileView extends StatelessWidget {
     }
 
     return GestureDetector(
-      onLongPressStart: onLongPressAt == null
-          ? null
-          : (details) => onLongPressAt!(details.globalPosition),
       onSecondaryTapDown: onSecondaryTapDown == null
           ? null
           : (details) => onSecondaryTapDown!(details.globalPosition),
       child: Tooltip(
         message: tooltip,
         waitDuration: const Duration(milliseconds: 500),
-        triggerMode: onLongPressAt == null ? null : TooltipTriggerMode.manual,
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
-          onLongPress: onLongPressAt == null ? onLongPress : null,
+          onLongPress: onLongPress,
           child: tile,
         ),
       ),

@@ -63,7 +63,6 @@ import 'widgets/library_manga_grid_view.dart';
 import 'widgets/library_manga_organizer.dart';
 import 'widgets/library_random_entry.dart';
 import 'widgets/library_sections_view.dart';
-import 'widgets/local_library_menu.dart';
 
 /// Whether the phone library's title bar is see-through, with covers
 /// scrolling on behind it as in Local mode.
@@ -398,28 +397,6 @@ void _openLibraryOrganizer(BuildContext context) {
   }
 }
 
-class _LibraryGroupOverflow extends ConsumerWidget {
-  const _LibraryGroupOverflow();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => AppleGlassToolbarButton(
-    id: 'library-group-overflow',
-    symbol: 'ellipsis',
-    label: context.l10n.more,
-    fallbackIcon: FluentIcons.more_vertical_24_regular,
-    onPressed: null,
-    menu: [
-      AppleGlassToolbarMenuItem(
-        id: 'random-entry',
-        title: context.l10n.openRandomEntry,
-        symbol: 'shuffle',
-        fallbackIcon: FluentIcons.arrow_shuffle_24_regular,
-        onSelected: randomLibraryEntryAction(context, ref),
-      ),
-    ],
-  );
-}
-
 /// Build under DefaultTabController so the toolbar and strip share the body's tab index.
 Widget _desktopLibraryHeader({
   required VoidCallback onOpenOrganizer,
@@ -442,7 +419,7 @@ Widget _desktopLibraryHeader({
 Widget _emptyLibraryTopBarSlot(WidgetRef ref, {required Widget child}) {
   final trailing = <Widget>[
     SyncYomiSyncButton(onSynced: () => _refreshLibraryAfterSync(ref)),
-    UpdateStatusPopupMenu(getCategory: () => null, showDuplicatesButton: true),
+    UpdateStatusPopupMenu(getCategory: () => null, library: true),
   ];
   return Builder(
     builder: (context) {
@@ -537,7 +514,6 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
         searchToggled.value || ref.watch(libraryQueryProvider).isNotBlank;
     final desktop = context.usesDesktopShell;
     final seeThrough = _seeThroughLibraryBar(context);
-    final local = ref.watch(localLibraryActiveProvider);
     final topBar = showsMergedTopBar(context);
     useEffect(() {
       categoryList.showToastOnError(toast, withMicrotask: true);
@@ -647,29 +623,28 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                   ),
                                 ),
                               _organizerButton(),
-                              // Local mode: this iPhone's actions instead of
-                              // the server's update menu.
-                              if (local)
-                                const LocalLibraryMenu()
-                              else ...[
-                                SyncYomiSyncButton(
-                                  onSynced: () => _refreshLibraryAfterSync(ref),
-                                ),
-                                Builder(
-                                  builder: (context) {
-                                    return UpdateStatusPopupMenu(
-                                      // Section headers have no current tab, so update the whole library.
-                                      getCategory: () =>
-                                          useTabs && data.isNotBlank
-                                          ? data[DefaultTabController.of(
-                                              context,
-                                            ).index]
-                                          : null,
-                                      showDuplicatesButton: true,
-                                    );
-                                  },
-                                ),
-                              ],
+                              SyncYomiSyncButton(
+                                onSynced: () => _refreshLibraryAfterSync(ref),
+                              ),
+                              Builder(
+                                builder: (context) {
+                                  return UpdateStatusPopupMenu(
+                                    // Section headers have no current tab, so update the whole library.
+                                    getCategory: () =>
+                                        useTabs && data.isNotBlank
+                                        ? data[DefaultTabController.of(
+                                            context,
+                                          ).index]
+                                        : null,
+                                    library: true,
+                                    onSelect: () => ref
+                                        .read(
+                                          librarySelectModeProvider.notifier,
+                                        )
+                                        .set(true),
+                                  );
+                                },
+                              ),
                             ],
                     ),
               endDrawerEnableOpenDragGesture: false,
@@ -692,7 +667,10 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       getCategory: () => useTabs && data.isNotBlank
                           ? data[tabController.index]
                           : null,
-                      showDuplicatesButton: true,
+                      library: true,
+                      onSelect: () => ref
+                          .read(librarySelectModeProvider.notifier)
+                          .set(true),
                     ),
                   ];
                   final tabStrip = showTabBar && data.length.isGreaterThan(1)
@@ -878,7 +856,9 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                     getCategory: () => useTabs && data.isNotBlank
                         ? data[tabController.index]
                         : null,
-                    showDuplicatesButton: true,
+                    library: true,
+                    onSelect: () =>
+                        ref.read(librarySelectModeProvider.notifier).set(true),
                   ),
                 ];
                 final tabStrip = showTabs
@@ -951,7 +931,10 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                                           context,
                                         ).index]
                                       : null,
-                                  showDuplicatesButton: true,
+                                  library: true,
+                                  onSelect: () => ref
+                                      .read(librarySelectModeProvider.notifier)
+                                      .set(true),
                                 );
                               },
                             ),
@@ -1182,14 +1165,11 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                                 ),
                               ),
                             _organizerButton(),
-                            if (local)
-                              const LocalLibraryMenu()
-                            else ...[
-                              const _LibraryGroupOverflow(),
+                            const UpdateStatusPopupMenu(library: true),
+                            if (!local)
                               SyncYomiSyncButton(
                                 onSynced: () => _refreshLibraryAfterSync(ref),
                               ),
-                            ],
                           ],
                   ),
             endDrawerEnableOpenDragGesture: false,
@@ -1427,7 +1407,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                               : null,
                           actions: [
                             _organizerButton(),
-                            const _LibraryGroupOverflow(),
+                            const UpdateStatusPopupMenu(library: true),
                             SyncYomiSyncButton(
                               onSynced: () => _refreshLibraryAfterSync(ref),
                             ),

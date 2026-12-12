@@ -231,6 +231,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final lastTop = useRef<({int index, double edge})?>(null);
     // How far the suggestions after the last chapter reach past its end card.
     final suggestionsExtent = useRef<double>(0);
+    // The height of the chapter's name above the first page.
+    final startMarkerExtent = useRef<double>(0);
 
     final edgeOverscrollAccum = useRef<double>(0);
     final lastEdgeOverscrollAt = useRef<DateTime?>(null);
@@ -674,11 +676,18 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         }
         anchorIndex ??= positions.isNotEmpty ? positions.first.index : null;
         double intoAnchorPixels = 0;
+        double anchorAlignment = 0;
         try {
+          final viewport = scrollOffsetController.position.viewportDimension;
           if (anchorLeadingEdge < 0) {
-            intoAnchorPixels =
-                -anchorLeadingEdge *
-                scrollOffsetController.position.viewportDimension;
+            intoAnchorPixels = -anchorLeadingEdge * viewport;
+          }
+          // The first page loses the name above it to the separator between
+          // the chapters; the page itself stays where it is.
+          if (anchorIndex == 0) {
+            final intoPage = intoAnchorPixels - startMarkerExtent.value;
+            intoAnchorPixels = math.max(0, intoPage);
+            anchorAlignment = (math.max(0, -intoPage) / viewport).clamp(0, 1);
           }
         } catch (_) {}
 
@@ -696,7 +705,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           // as a scroll back to the top that prepends yet another chapter.
           markScrollAdjusting();
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            jumpToIndex(index: target, alignment: 0.0);
+            jumpToIndex(index: target, alignment: anchorAlignment);
             if (intoAnchorPixels > 0) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 try {
@@ -1304,13 +1313,31 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         ),
         child: page,
       );
-      if (index != total - 1) return page;
-      final endOfStrip = buildEndOfStrip(context);
+      // The chapter's name stays above its first page until it is scrolled
+      // away, as it stood there while the chapter loaded.
+      final startOfStrip = index == 0 && !isHorizontal
+          ? MeasureSize(
+              onChange: (size) => startMarkerExtent.value = size.height,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: MediaQuery.viewPaddingOf(context).top,
+                ),
+                child: InfinityContinuousChapterSeparator(
+                  chapterName: loadedChapters.value.first.chapter.name,
+                  isChapterStart: true,
+                ),
+              ),
+            )
+          : null;
+      final endOfStrip = index == total - 1 ? buildEndOfStrip(context) : null;
+      if (startOfStrip == null && endOfStrip == null) return page;
       return Flex(
         direction: scrollDirection,
         textDirection: TextDirection.ltr,
         mainAxisSize: MainAxisSize.min,
-        children: reverse ? [endOfStrip, page] : [page, endOfStrip],
+        children: reverse
+            ? [?endOfStrip, page, ?startOfStrip]
+            : [?startOfStrip, page, ?endOfStrip],
       );
     }
 

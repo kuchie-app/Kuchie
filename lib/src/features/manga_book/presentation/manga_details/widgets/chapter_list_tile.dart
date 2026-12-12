@@ -51,7 +51,6 @@ class ChapterListTile extends HookConsumerWidget {
     this.onRowTap,
     this.onSecondaryTapAt,
     this.onOpenMenu,
-    this.onLongPressAt,
   });
   final MangaDto manga;
   final ChapterDto chapter;
@@ -75,7 +74,6 @@ class ChapterListTile extends HookConsumerWidget {
 
   /// The row guards the menu focus-return callback with its mounted state.
   final ChapterMenuOpener? onOpenMenu;
-  final ValueChanged<Offset>? onLongPressAt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -155,7 +153,6 @@ class ChapterListTile extends HookConsumerWidget {
         }
       },
       onLongPress: () => toggleSelect(chapter),
-      onLongPressAt: onLongPressAt,
       onSecondaryTap: () => toggleSelect(chapter),
       deviceMark: manga.isLocalSource ? null : IphoneCopyMark(chapter: chapter),
       // Server series download on the server only.
@@ -234,8 +231,7 @@ class ChapterListTile extends HookConsumerWidget {
     final title = showChapterNumber
         ? context.l10n.chapterNumber(chapter.formattedChapterNumber)
         : chapter.name;
-    final scanlator =
-        chapterSourceLabel(context, ref, manga.id, chapter) ?? '';
+    final scanlator = chapterSourceLabel(context, ref, manga.id, chapter) ?? '';
     final progress = chapter.pageCount > 0
         ? (chapter.user.lastPageRead / chapter.pageCount).clamp(0.0, 1.0)
         : 0.0;
@@ -491,7 +487,6 @@ class ChapterRowView extends StatelessWidget {
     this.isDownloaded = false,
     this.linkLocation,
     this.onLongPress,
-    this.onLongPressAt,
     this.onSecondaryTap,
     this.trailing,
     this.leading,
@@ -526,9 +521,6 @@ class ChapterRowView extends StatelessWidget {
   /// Web route of the reader, so a modifier-click can open a new tab.
   final String? linkLocation;
   final VoidCallback? onLongPress;
-
-  /// Opens a menu at the press point; replaces [onLongPress].
-  final ValueChanged<Offset>? onLongPressAt;
   final VoidCallback? onSecondaryTap;
   final Widget? trailing;
 
@@ -573,9 +565,6 @@ class ChapterRowView extends StatelessWidget {
       location: linkLocation,
       builder: (context, openInNewTab) => GestureDetector(
         onSecondaryTap: onSecondaryTap,
-        onLongPressStart: onLongPressAt == null
-            ? null
-            : (details) => onLongPressAt!(details.globalPosition),
         child: ListTile(
           leading: leading,
           title: Row(
@@ -620,7 +609,7 @@ class ChapterRowView extends StatelessWidget {
           selectedTileColor: context.theme.colorScheme.secondaryContainer,
           selected: isSelected,
           onTap: () => WebRouteLink.handleTap(openInNewTab, onTap),
-          onLongPress: onLongPressAt == null ? onLongPress : null,
+          onLongPress: onLongPress,
         ),
       ),
     );
