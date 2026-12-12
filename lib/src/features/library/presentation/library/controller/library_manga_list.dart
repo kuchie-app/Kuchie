@@ -106,3 +106,25 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   // are what the offline catalog keeps.
   return list?.map((manga) => manga.withEdits()).toList();
 }
+
+/// Loads the library where no page may be holding the list, which is dropped
+/// half-loaded without a listener. Null as soon as loading fails: its future
+/// would wait through every retry.
+Future<List<MangaDto>?> loadLibraryMangaList(
+  ProviderContainer container,
+) async {
+  final loaded = Completer<List<MangaDto>?>();
+  final list = container.listen(libraryMangaListProvider, (_, next) {
+    if (loaded.isCompleted) return;
+    if (next.hasError) {
+      loaded.complete(null);
+    } else if (!next.isLoading) {
+      loaded.complete(next.value);
+    }
+  }, fireImmediately: true);
+  try {
+    return await loaded.future;
+  } finally {
+    list.close();
+  }
+}

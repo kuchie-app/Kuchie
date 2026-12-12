@@ -44,6 +44,31 @@ Future<bool> addMangaToLibraryWithCategory(
 }) async {
   // Capture the container so writes and invalidation survive details-page disposal.
   final container = ProviderScope.containerOf(context, listen: false);
+  // Without a Library page open nothing else keeps the list while it loads,
+  // and a list dropped halfway reads as one without duplicates.
+  final library = container.listen(libraryMangaListProvider, (_, _) {});
+  try {
+    return await _addToLibrary(
+      ref,
+      container,
+      context,
+      manga,
+      migrateDuplicate: migrateDuplicate,
+      openEntry: openEntry,
+    );
+  } finally {
+    library.close();
+  }
+}
+
+Future<bool> _addToLibrary(
+  WidgetRef ref,
+  ProviderContainer container,
+  BuildContext context,
+  MangaDto manga, {
+  Future<bool> Function(MangaDto from, MangaDto to)? migrateDuplicate,
+  void Function(BuildContext context, MangaDto manga)? openEntry,
+}) async {
   final repo = container.read(mangaBookRepositoryProvider);
   final mangaId = manga.id;
   // Load the categories while the duplicate check runs instead of after it.
@@ -357,19 +382,10 @@ Future<bool> _passesDuplicateGate(
 }) async {
   // A library page that is open already holds the list; fetching all of it
   // again was what made the button feel slow.
-  final loaded = container.read(libraryMangaListProvider.exists)
-      ? container.read(libraryMangaListProvider).value
-      : null;
-  List<MangaDto>? libraryOrNull = loaded;
-  if (libraryOrNull == null) {
-    try {
-      libraryOrNull = await container.read(libraryMangaListProvider.future);
-    } catch (_) {
-      libraryOrNull = null;
-    }
-  }
+  final library =
+      container.read(libraryMangaListProvider).value ??
+      await loadLibraryMangaList(container);
   if (!context.mounted) return false;
-  final library = libraryOrNull;
   if (library == null) return true; // list unavailable ⇒ fail open
 
   final entries = library.map(dupEntryFromManga).toList();

@@ -437,7 +437,7 @@ class _SourceRow extends StatelessWidget {
               children: [
                 Text(
                   name,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: context.textTheme.titleMedium,
                 ),

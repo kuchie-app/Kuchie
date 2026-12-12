@@ -83,12 +83,8 @@ class SourceLinkChanges extends Notifier<Map<int, SourceLink?>> {
     }
     final shown = saved ? links : before;
     container.invalidate(libraryMangaListProvider);
-    try {
-      await container.read(libraryMangaListProvider.future);
-    } on Object {
-      // Offline: the links stay as shown until the library loads again.
-      return saved;
-    }
+    // Offline: the links stay as shown until the library loads again.
+    if (await loadLibraryMangaList(container) == null) return saved;
     if (ref.mounted) {
       state = {
         for (final MapEntry(:key, :value) in state.entries)
