@@ -311,12 +311,21 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
     if (source != null && listed == null && !knownOnly) {
       try {
-        listed = _chapters[series.id] = await services.sources.chapters(
+        final answer = await services.sources.chapters(
           source.extension.id,
           source.manga,
           onFreshness: (fromCache) => failed = fromCache,
         );
-        _savedListings.remove(mangaId);
+        final known = _chapters[series.id];
+        if (answer.isEmpty && (known?.isNotEmpty ?? false)) {
+          // Taken down there, or a page the extension no longer understands:
+          // Mihon keeps the list and calls the check failed, too.
+          failed = true;
+          listed = known;
+        } else {
+          listed = _chapters[series.id] = answer;
+          _savedListings.remove(mangaId);
+        }
       } on Object {
         failed = true;
         listed = _chapters[series.id];

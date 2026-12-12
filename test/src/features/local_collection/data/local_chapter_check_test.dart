@@ -149,6 +149,16 @@ void main() {
     expect(await pull(), (ChapterCheckState.upToDate, 0, 2));
   });
 
+  test('a source that suddenly lists nothing keeps the list', () async {
+    final mangaId = await addSeries();
+    final pull = await open(mangaId);
+    final before = [...chapters];
+    chapters.clear();
+    expect(await pull(), (ChapterCheckState.failed, 0, 2));
+    chapters.addAll([...before, 'chapter-3']);
+    expect(await pull(), (ChapterCheckState.newChapters, 1, 3));
+  });
+
   test('a source no longer here failed, too', () async {
     final mangaId = await addSeries();
     await sources.uninstall('qa.sample');

@@ -1187,7 +1187,8 @@ class LocalSources {
     final source = await _enabled(id);
     _checkSelection(source, manga._sourceId, manga._sourceVersion);
     final listed = await _listChapters(source, manga, onFreshness: onFreshness);
-    unawaited(_saveChapters(source, manga, listed));
+    // A source that lists nothing must not wipe the list kept from before.
+    if (listed.isNotEmpty) unawaited(_saveChapters(source, manga, listed));
     return listed;
   }
 
