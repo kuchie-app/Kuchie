@@ -22,6 +22,7 @@ import '../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../offline/data/server_reachability.dart';
@@ -37,7 +38,9 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offline = ref.watch(serverUnreachableProvider);
+    // Local mode needs no server.
+    final local = ref.watch(localLibraryActiveProvider);
+    final offline = !local && ref.watch(serverUnreachableProvider);
     final wantsDescriptionCheck = ref
         .watch(libraryDuplicatesCheckDescriptionProvider)
         .ifNull(false);
@@ -382,7 +385,7 @@ const double _kCardWidth = 120;
 /// Source text needs ~20 px at default scale; reserve extra room for larger text.
 const double _kMemberCardTextExtent = 40;
 
-class _MemberCard extends StatelessWidget {
+class _MemberCard extends ConsumerWidget {
   const _MemberCard({
     required this.manga,
     required this.selected,
@@ -396,7 +399,10 @@ class _MemberCard extends StatelessWidget {
   final void Function(int mangaId) onToggleSelection;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final covers = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localLibraryCoversProvider)
+        : null;
     final sourceName =
         manga.source?.displayName ??
         manga.source?.name ??
@@ -412,6 +418,7 @@ class _MemberCard extends StatelessWidget {
             height: mangaCoverBoxHeight(_kCardWidth),
             child: MangaCoverGridTile(
               manga: manga,
+              coverImage: covers?.of(manga.id),
               selected: selected,
               onPressed: selecting
                   ? () => onToggleSelection(manga.id)

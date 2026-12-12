@@ -2,6 +2,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
@@ -37,6 +38,13 @@ class LocalLibraryMenu extends ConsumerWidget {
           symbol: 'shuffle',
           fallbackIcon: FluentIcons.arrow_shuffle_24_regular,
           onSelected: randomLibraryEntryAction(context, ref),
+        ),
+        AppleGlassToolbarMenuItem(
+          id: 'duplicates',
+          title: context.l10n.duplicatedEntries,
+          symbol: 'square.on.square',
+          fallbackIcon: FluentIcons.copy_24_regular,
+          onSelected: () => const LibraryDuplicatesRoute().push(context),
         ),
         if (actions.importManga case final import?)
           AppleGlassToolbarMenuItem(
