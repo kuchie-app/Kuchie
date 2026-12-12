@@ -74,6 +74,31 @@ query GetChapterPage($after: Cursor, $before: Cursor, $condition: ChapterConditi
   }
 }
 
+# What combined series need to show as one: the chapters of all of them in a
+# single request, without the dates, links and page counts of `ChapterDto`.
+query GetCombinedChapters($mangaIds: [Int!]!) {
+  chapters(
+    filter: { mangaId: { in: $mangaIds } }
+    order: [{ by: SOURCE_ORDER, byType: ASC }]
+  ) {
+    nodes {
+      id
+      mangaId
+      name
+      chapterNumber
+      sourceOrder
+      fetchedAt
+      user {
+        isBookmarked
+        isDownloaded
+        isRead
+        lastPageRead
+        lastReadAt
+      }
+    }
+  }
+}
+
 mutation UpdateChapters($input: UpdateChaptersInput!) {
   updateChapters(input: $input) {
     chapters {

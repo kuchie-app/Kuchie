@@ -16,6 +16,7 @@ import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/chapter_page/chapter_page_model.dart';
 import '../../manga_book/domain/manga/manga_edits.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
+import '../../manga_book/domain/manga/source_group.dart';
 import '../../sync/controller/server_chapter_pages.dart';
 import '../../sync/controller/server_mode.dart';
 import '../../sync/controller/server_only_series.dart';
@@ -277,6 +278,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
   Future<List<ChapterDto>> _chapterList(
     int mangaId, {
     bool fresh = false,
+    bool knownOnly = false,
   }) async {
     final series = await _series(mangaId);
     if (series == null) return const [];
@@ -298,7 +300,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
         _savedListings.add(mangaId);
       }
     }
-    if (source != null && listed == null) {
+    if (source != null && listed == null && !knownOnly) {
       try {
         listed = _chapters[series.id] = await services.sources.chapters(
           source.extension.id,
@@ -370,7 +372,15 @@ class LocalMangaBookRepository extends MangaBookRepository {
           'sourceOrder': rows.length + 1,
           'uploadDate': '${uploaded?.millisecondsSinceEpoch ?? 0}',
           'url': chapterId,
-          'meta': const <Object>[],
+          // Its place in the list stands in for the number it lacks.
+          'meta': [
+            if (number == null)
+              {
+                '__typename': 'ChapterMetaType',
+                'key': unnumberedChapterMetaKey,
+                'value': 'true',
+              },
+          ],
         }),
       );
     }
@@ -385,7 +395,9 @@ class LocalMangaBookRepository extends MangaBookRepository {
           sourceChapter: chapter,
         );
       }
-    } else if (await _serverOnlyChapters(series, fresh: fresh)
+    } else if (knownOnly
+        ? null
+        : await _serverOnlyChapters(series, fresh: fresh)
         case final serverOnly?) {
       // No extension here reads it: the sync server lists its chapters.
       for (final chapter in serverOnly) {
@@ -419,6 +431,13 @@ class LocalMangaBookRepository extends MangaBookRepository {
   @override
   Future<List<ChapterDto>?> getStoredChapterList(int mangaId) =>
       _chapterList(mangaId);
+
+  @override
+  Future<Map<int, List<ChapterDto>>> getKnownChapters(
+    List<int> mangaIds,
+  ) async => {
+    for (final id in mangaIds) id: await _chapterList(id, knownOnly: true),
+  };
 
   @override
   Future<List<ChapterDto>?> getChapterList(int mangaId) =>
@@ -753,7 +772,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
           uri != null && uri.scheme == 'file' ? File(uri.toFilePath()) : null,
         );
       }
-    } else if (MangaEditKey.keys.contains(key)) {
+    } else if (seriesOwnMetaKeys.contains(key)) {
       final stored = await catalog.seriesMeta(series.id);
       await catalog.setEdits(series.id, {...stored.edits, key: text});
     } else {
@@ -778,7 +797,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
       await catalog.setTags(series.id, const []);
     } else if (key == webUiKey('notes')) {
       await catalog.setNotes(series.id, '');
-    } else if (MangaEditKey.keys.contains(key)) {
+    } else if (seriesOwnMetaKeys.contains(key)) {
       final stored = await catalog.seriesMeta(series.id);
       await catalog.setEdits(series.id, {...stored.edits}..remove(key));
     } else {
@@ -822,7 +841,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
     final rest = <String, String?>{};
     Map<String, String>? edits;
     for (final MapEntry(:key, :value) in values.entries) {
-      if (!MangaEditKey.keys.contains(key)) {
+      if (!seriesOwnMetaKeys.contains(key)) {
         rest[key] = value;
         continue;
       }

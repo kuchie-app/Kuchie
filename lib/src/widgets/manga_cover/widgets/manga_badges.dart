@@ -11,7 +11,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../constants/app_sizes.dart';
 import '../../../constants/enum.dart';
+import '../../../features/library/presentation/library/controller/source_groups.dart';
 import '../../../features/manga_book/domain/manga/manga_model.dart';
+import '../../../features/manga_book/domain/manga/source_group.dart';
 import '../../../features/offline/data/offline_download_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/language_flag.dart';
@@ -170,7 +172,17 @@ class MangaBadgesRow extends ConsumerWidget {
       }
     }
 
-    final left = <_Segment>[];
+    // A title kept from several sources, as one entry.
+    final sources = sourceLinkOf(manga) == null
+        ? null
+        : ref.watch(
+            sourceGroupsProvider.select(
+              (groups) => groups[manga.id]?.members.length,
+            ),
+          );
+    final left = <_Segment>[
+      if (sources != null) _sourcesSegment(sources, scheme, height),
+    ];
     final right = <_Segment>[];
     for (final placement in layout) {
       final segment = segmentFor(placement.badge);
@@ -232,6 +244,30 @@ _Segment _textSegment(String text, Color background, Color foreground) => (
     text,
     textAlign: TextAlign.center,
     style: TextStyle(color: foreground, fontSize: 12, height: 1),
+  ),
+  fill: false,
+);
+
+_Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
+  decoration: BoxDecoration(color: scheme.inverseSurface),
+  child: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(
+        FluentIcons.layer_24_filled,
+        color: scheme.onInverseSurface,
+        size: height * .6,
+      ),
+      const SizedBox(width: 3),
+      Text(
+        '$count',
+        style: TextStyle(
+          color: scheme.onInverseSurface,
+          fontSize: 12,
+          height: 1,
+        ),
+      ),
+    ],
   ),
   fill: false,
 );

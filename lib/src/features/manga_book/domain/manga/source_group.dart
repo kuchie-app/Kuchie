@@ -1,0 +1,187 @@
+// Copyright (c) 2026 Contributors to the Suwayomi project
+//
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at http://mozilla.org/MPL/2.0/.
+
+import 'dart:convert';
+
+import 'package:collection/collection.dart';
+
+import 'manga_edits.dart';
+import 'manga_model.dart';
+
+/// Which other sources' series a series is shown together with. Kept as
+/// manga meta on each of them, beside the reader's edits, so it syncs, is
+/// backed up and survives without any of the others. Combining changes
+/// nothing else: every source keeps its own chapters and progress.
+const sourceGroupMetaKey = 'kuchie_sources';
+
+/// The meta Kuchie keeps per series beside its source's details.
+final seriesOwnMetaKeys = {...MangaEditKey.keys, sourceGroupMetaKey};
+
+/// One series' place in its group.
+class SourceLink {
+  const SourceLink({required this.group, required this.position, this.inAll});
+
+  final String group;
+
+  /// 0 is the source whose chapters, cover and title come first.
+  final int position;
+
+  /// Whether its chapters are mixed into "All sources"; null lets the
+  /// language and the chapter numbers decide.
+  final bool? inAll;
+
+  static SourceLink? decode(String? value) {
+    if (value == null || value.isEmpty) return null;
+    try {
+      return switch (jsonDecode(value)) {
+        {'g': final String group, 'p': final int position} && final Map map
+            when group.isNotEmpty =>
+          SourceLink(
+            group: group,
+            position: position,
+            inAll: switch (map['a']) {
+              final bool inAll => inAll,
+              _ => null,
+            },
+          ),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
+  String encode() => jsonEncode({'g': group, 'p': position, 'a': ?inAll});
+
+  @override
+  bool operator ==(Object other) =>
+      other is SourceLink &&
+      other.group == group &&
+      other.position == position &&
+      other.inAll == inAll;
+
+  @override
+  int get hashCode => Object.hash(group, position, inAll);
+}
+
+class SourceMember {
+  const SourceMember({
+    required this.mangaId,
+    required this.title,
+    required this.sourceName,
+    required this.language,
+    required this.inAll,
+  });
+
+  final int mangaId;
+  final String title;
+  final String sourceName;
+
+  /// The source's language, empty when it has none of its own.
+  final String language;
+  final bool? inAll;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SourceMember &&
+      other.mangaId == mangaId &&
+      other.title == title &&
+      other.sourceName == sourceName &&
+      other.language == language &&
+      other.inAll == inAll;
+
+  @override
+  int get hashCode => Object.hash(mangaId, title, sourceName, language, inAll);
+}
+
+/// Library series shown as one: at least two, the main one first.
+class SourceGroup {
+  const SourceGroup({required this.id, required this.members});
+
+  final String id;
+  final List<SourceMember> members;
+
+  SourceMember get main => members.first;
+
+  Iterable<int> get mangaIds => members.map((member) => member.mangaId);
+
+  SourceMember? member(int mangaId) =>
+      members.firstWhereOrNull((member) => member.mangaId == mangaId);
+
+  @override
+  bool operator ==(Object other) =>
+      other is SourceGroup &&
+      other.id == id &&
+      const ListEquality<SourceMember>().equals(other.members, members);
+
+  @override
+  int get hashCode =>
+      Object.hash(id, const ListEquality<SourceMember>().hash(members));
+}
+
+/// The link [manga]'s meta holds.
+SourceLink? sourceLinkOf(MangaDto manga) {
+  for (final meta in manga.meta) {
+    if (meta.key == sourceGroupMetaKey) return SourceLink.decode(meta.value);
+  }
+  return null;
+}
+
+/// The groups of [library], by each member's number. A series whose partners
+/// are gone stands on its own again, so a broken link never hides one.
+/// [changes] are links not saved yet; null takes one away.
+Map<int, SourceGroup> sourceGroupsOf(
+  Iterable<MangaDto> library, {
+  Map<int, SourceLink?> changes = const {},
+}) {
+  final linked = <String, List<(SourceLink, MangaDto)>>{};
+  for (final manga in library) {
+    final link = changes.containsKey(manga.id)
+        ? changes[manga.id]
+        : sourceLinkOf(manga);
+    if (link != null) (linked[link.group] ??= []).add((link, manga));
+  }
+  if (linked.isEmpty) return const {};
+  final groups = <int, SourceGroup>{};
+  for (final MapEntry(key: id, value: entries) in linked.entries) {
+    if (entries.length < 2) continue;
+    entries.sort((a, b) {
+      final byPosition = a.$1.position.compareTo(b.$1.position);
+      return byPosition != 0 ? byPosition : a.$2.id.compareTo(b.$2.id);
+    });
+    final group = SourceGroup(
+      id: id,
+      members: [
+        for (final (link, manga) in entries)
+          SourceMember(
+            mangaId: manga.id,
+            title: manga.title,
+            sourceName: manga.source?.name ?? manga.sourceId,
+            language: manga.source?.lang ?? '',
+            inAll: link.inAll,
+          ),
+      ],
+    );
+    for (final member in group.members) {
+      groups[member.mangaId] = group;
+    }
+  }
+  return groups;
+}
+
+/// Languages that name no language: the source offers several, or none.
+const _anyLanguage = {'', 'all', 'other', 'localsourcelang', 'multi'};
+
+/// Whether two sources can fill each other's gaps without a chapter suddenly
+/// being in another language.
+bool sameSourceLanguage(String a, String b) {
+  String base(String language) =>
+      language.trim().toLowerCase().split(RegExp('[-_]')).first;
+  final first = base(a), second = base(b);
+  return first == second ||
+      _anyLanguage.contains(first) ||
+      _anyLanguage.contains(second);
+}

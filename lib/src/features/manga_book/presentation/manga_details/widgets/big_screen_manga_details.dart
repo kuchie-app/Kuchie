@@ -17,6 +17,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
+import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/presentation/offline_settings_format.dart';
 import '../../../domain/chapter/chapter_model.dart';
@@ -24,6 +25,7 @@ import '../../../domain/manga/manga_model.dart';
 import '../controller/chapter_list_entry.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/resume_chapter.dart';
+import '../controller/series_chapters.dart';
 import 'add_to_library_category.dart';
 import 'chapter_check_status.dart';
 import 'chapter_context_menu.dart';
@@ -38,6 +40,7 @@ import 'missing_chapters_tile.dart';
 import 'no_chapters_found.dart';
 import 'recommends_row.dart';
 import 'series_info_column.dart';
+import 'source_menu.dart';
 
 /// Row-style changes alter heights, so restore by chapter index rather than pixel offset.
 int? _topChapterIndex(ItemPositionsListener positions) {
@@ -88,12 +91,20 @@ class BigScreenMangaDetails extends HookConsumerWidget {
     final filterFocus = useMemoized(FocusNode.new);
     useEffect(() => filterFocus.dispose, [filterFocus]);
 
-    final rawChapters = ref.watch(mangaChapterListProvider(mangaId: mangaId));
+    final rawChapters = ref
+        .watch(
+          seriesChaptersProvider(chapterListOf(mangaId, everyScanlator: true)),
+        )
+        .chapters;
     final totalCount = rawChapters.value?.length ?? 0;
     final unreadCount =
         rawChapters.value?.where((c) => !c.user.isRead.ifNull()).length ?? 0;
-    final onDeviceBytes =
-        ref.watch(offlineMangaBytesProvider(mangaId: mangaId)).value ?? 0;
+    var onDeviceBytes = 0;
+    for (final id
+        in ref.watch(sourceGroupProvider(mangaId))?.mangaIds ?? [mangaId]) {
+      onDeviceBytes +=
+          ref.watch(offlineMangaBytesProvider(mangaId: id)).value ?? 0;
+    }
     final filterCount =
         (ref.watch(mangaChapterFilterUnreadProvider) != null ? 1 : 0) +
         (ref.watch(mangaChapterFilterDownloadedProvider) != null ? 1 : 0) +
@@ -252,7 +263,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                   void onRowTap(ChapterDto chapter, bool shift) {
                     if (!selecting && !shift) {
                       ReaderRoute(
-                        mangaId: manga.id,
+                        mangaId: chapter.mangaId,
                         chapterId: chapter.id,
                         showReaderLayoutAnimation: true,
                       ).push(context);
@@ -292,7 +303,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                               },
                             )
                           : _ChapterHeader(
-                              mangaId: mangaId,
+                              manga: manga,
                               totalCount: totalCount == 0
                                   ? chapterCount
                                   : totalCount,
@@ -446,7 +457,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
 
 class _ChapterHeader extends StatelessWidget {
   const _ChapterHeader({
-    required this.mangaId,
+    required this.manga,
     required this.totalCount,
     required this.unreadCount,
     required this.onDeviceBytes,
@@ -457,7 +468,7 @@ class _ChapterHeader extends StatelessWidget {
     required this.onRefresh,
     required this.onFilter,
   });
-  final int mangaId;
+  final MangaDto manga;
   final int totalCount;
   final int unreadCount;
   final int onDeviceBytes;
@@ -530,8 +541,9 @@ class _ChapterHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  context.l10n.noOfChapters(totalCount),
+                ChapterCountTitle(
+                  manga: manga,
+                  count: totalCount,
                   style: context.textTheme.titleMedium,
                 ),
                 Text(
@@ -543,7 +555,7 @@ class _ChapterHeader extends StatelessWidget {
               ],
             ),
           ),
-          ChapterListModeToggle(mangaId: mangaId),
+          ChapterListModeToggle(mangaId: manga.id),
           const SizedBox(width: 4),
           if (desktop)
             TextButton.icon(

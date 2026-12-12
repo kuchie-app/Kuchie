@@ -33,6 +33,7 @@ import '../../category/controller/edit_category_controller.dart';
 import 'category_library_options.dart';
 import 'library_grouping.dart';
 import 'library_manga_list.dart';
+import 'source_groups.dart';
 
 part 'library_controller.g.dart';
 
@@ -288,10 +289,11 @@ bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
 Future<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) async {
   final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
   final allFuture = ref.watch(libraryMangaListProvider.future);
+  final entries = ref.watch(libraryEntriesProvider);
   final defaultId = await defaultIdFuture;
   final all = await allFuture;
   if (all == null) return null;
-  return all.where((m) {
+  return entries(all).where((m) {
     final ids = m.categories.nodes.map((c) => c.id).toList();
     return ids.contains(categoryId) || (categoryId == defaultId && ids.isEmpty);
   }).toList();
@@ -792,6 +794,7 @@ class GroupedMangaListWithQueryAndFilter
       }
     }
     final allAsync = ref.watch(libraryMangaListProvider);
+    final entries = ref.watch(libraryEntriesProvider);
     final query = ref.watch(libraryQueryDebouncedProvider);
     final mangaFilterUnread = ref.watch(libraryMangaFilterUnreadProvider);
     final mangaFilterDownloaded = ref.watch(
@@ -836,7 +839,7 @@ class GroupedMangaListWithQueryAndFilter
         e.value == null
             ? null
             : applyLibraryFilterSort(
-                e.value!,
+                entries(e.value!),
                 mangaIds: mangaIds,
                 query: query,
                 ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),

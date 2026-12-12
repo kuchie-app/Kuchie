@@ -33,6 +33,7 @@ import '../../domain/chapter_batch/chapter_batch_model.dart';
 import '../../domain/downloads/downloads_model.dart';
 import '../../presentation/manga_details/controller/manga_details_controller.dart';
 import '../../presentation/manga_details/controller/scanlator_propagation.dart';
+import '../../presentation/manga_details/controller/series_chapters.dart';
 
 typedef _ReadSnapshot = ({int id, bool isRead, int lastPageRead});
 
@@ -46,15 +47,40 @@ Future<void> markChaptersRead({
   bool showUndoToast = true,
 }) async {
   if (chapters.isEmpty) return;
+  final count = chapters.length;
+  // Read in any source counts as read, so unread has to be so in all.
+  if (!isRead) chapters = chapterVersions(ref, chapters);
   // Local mode: this iPhone's marks.
   if (ref.read(localLibraryActiveProvider)) {
-    await markLocalChaptersRead(
-      await ref.read(localCollectionServicesProvider.future),
-      ref.read(localChapterRegistryProvider),
-      [for (final chapter in chapters) chapter.id],
-      read: isRead,
-    );
-    ref.read(localLibraryActionsProvider).changed?.call();
+    final registry = ref.read(localChapterRegistryProvider);
+    final actions = ref.read(localLibraryActionsProvider);
+    final toast = ref.read(toastProvider);
+    final message = context.l10n.markedAsUnread(count);
+    final undoLabel = context.l10n.undo;
+    final services = await ref.read(localCollectionServicesProvider.future);
+    await markLocalChaptersRead(services, registry, [
+      for (final chapter in chapters) chapter.id,
+    ], read: isRead);
+    actions.changed?.call();
+    // More was cleared than the row tapped, so there is a way back.
+    if (chapters.length > count && showUndoToast) {
+      final read = [
+        for (final chapter in chapters)
+          if (chapter.user.isRead) chapter.id,
+      ];
+      toast?.showWithAction(
+        message,
+        actionLabel: undoLabel,
+        onAction: () => unawaited(
+          markLocalChaptersRead(
+            services,
+            registry,
+            read,
+            read: true,
+          ).then((_) => actions.changed?.call()),
+        ),
+      );
+    }
     await refresh(true);
     return;
   }
@@ -83,8 +109,8 @@ Future<void> markChaptersRead({
   );
   final toast = ref.read(toastProvider);
   final markedMessage = isRead
-      ? context.l10n.markedAsRead(chapters.length)
-      : context.l10n.markedAsUnread(chapters.length);
+      ? context.l10n.markedAsRead(count)
+      : context.l10n.markedAsUnread(count);
   final undoLabel = context.l10n.undo;
   final ok = await recordReadState(
     ref,
@@ -224,7 +250,9 @@ List<ChapterDto> previousChapters(
   ChapterDto anchor,
 ) => [
   for (final c in bulkList)
-    if (c.mangaId == anchor.mangaId && c.index < anchor.index) c,
+    if ((c.mangaId == anchor.mangaId || c.isMerged && anchor.isMerged) &&
+        c.index < anchor.index)
+      c,
 ];
 
 Future<void> markPreviousAsRead({
@@ -248,7 +276,8 @@ Future<void> setChaptersBookmark({
   required AsyncValueSetter<bool> refresh,
 }) async {
   if (chapters.isEmpty) return;
-  for (final chapter in chapters) {
+  for (final chapter
+      in isBookmarked ? chapters : chapterVersions(ref, chapters)) {
     await recordBookmark(
       ref,
       chapterId: chapter.id,
@@ -259,22 +288,27 @@ Future<void> setChaptersBookmark({
 }
 
 Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) async {
+  final bookmark = !chapter.user.isBookmarked;
+  final chapters = bookmark ? [chapter] : chapterVersions(ref, [chapter]);
   // Local mode: this iPhone's marks.
   if (ref.read(localLibraryActiveProvider)) {
-    await bookmarkLocalChapter(
-      await ref.read(localCollectionServicesProvider.future),
-      ref.read(localChapterRegistryProvider),
-      chapter.id,
-      bookmarked: !chapter.user.isBookmarked.ifNull(),
-    );
-    ref.read(localLibraryActionsProvider).changed?.call();
+    final registry = ref.read(localChapterRegistryProvider);
+    final actions = ref.read(localLibraryActionsProvider);
+    final services = await ref.read(localCollectionServicesProvider.future);
+    for (final chapter in chapters) {
+      await bookmarkLocalChapter(
+        services,
+        registry,
+        chapter.id,
+        bookmarked: bookmark,
+      );
+    }
+    actions.changed?.call();
     return;
   }
-  await recordBookmark(
-    ref,
-    chapterId: chapter.id,
-    isBookmarked: !chapter.user.isBookmarked.ifNull(),
-  );
+  for (final chapter in chapters) {
+    await recordBookmark(ref, chapterId: chapter.id, isBookmarked: bookmark);
+  }
 }
 
 Future<void> keepChapterOffline(WidgetRef ref, int chapterId) async {

@@ -22,6 +22,7 @@ import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
+import '../../manga_book/domain/manga/source_group.dart';
 import '../../migration/data/migration_repository.dart';
 import '../../migration/domain/chapter_matcher.dart';
 import '../../migration/domain/migration_models.dart';
@@ -619,7 +620,12 @@ class LocalMigrationRepository implements MigrationRepository {
   SourceRepository get _sources => _ref.read(sourceRepositoryProvider);
 
   // Rating and tags always move; reader settings when asked, as on a server.
-  static const _alwaysMeta = {'flutter_rating', 'flutter_tags'};
+  static const _alwaysMeta = {
+    'flutter_rating',
+    'flutter_tags',
+    // The new series takes the old one's place among combined sources.
+    sourceGroupMetaKey,
+  };
   static const _readerMeta = {
     'flutter_readerMode',
     'flutter_readerNavigationLayout',

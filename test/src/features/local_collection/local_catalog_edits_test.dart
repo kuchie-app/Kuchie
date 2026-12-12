@@ -75,6 +75,7 @@ void main() {
     await catalog.setTags('a', ['Favorite']);
     await catalog.setEdits('a', {'kuchie_title': 'Mine'});
     await catalog.setRating('b', 2);
+    await catalog.setEdits('b', {'kuchie_title': 'Old', 'kuchie_sources': 'g'});
     final backup = File(p.join(workspace.path, 'backup.json'));
     await catalog.exportMetadata(backup);
     await catalog.close();
@@ -82,11 +83,16 @@ void main() {
     catalog = open('restored');
     // Changed here after the backup: kept.
     await catalog.setRating('b', 4);
+    await catalog.setEdits('b', {'kuchie_title': 'New'});
     await catalog.restoreMetadata(backup);
     final a = await catalog.seriesMeta('a');
     expect((a.rating, a.notes), (5, 'Great'));
     expect(a.tags, ['Favorite']);
     expect(a.edits, {'kuchie_title': 'Mine'});
     expect((await catalog.seriesMeta('b')).rating, 4);
+    expect((await catalog.seriesMeta('b')).edits, {
+      'kuchie_title': 'New',
+      'kuchie_sources': 'g',
+    });
   });
 }

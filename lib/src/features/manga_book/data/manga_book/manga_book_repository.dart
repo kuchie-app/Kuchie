@@ -21,6 +21,7 @@ import '../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../offline/data/offline_database.dart';
 import '../../../offline/data/offline_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
+import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../../domain/manga/device_covers.dart';
@@ -437,6 +438,46 @@ class MangaBookRepository {
         ),
       )
       .getData((data) => data.chapters.nodes);
+
+  /// The known chapters of [mangaIds] by series, without asking a source:
+  /// numbers and marks only, enough to count and match them.
+  Future<Map<int, List<ChapterDto>>> getKnownChapters(
+    List<int> mangaIds,
+  ) async {
+    final nodes = await client
+        .query$GetCombinedChapters(
+          Options$Query$GetCombinedChapters(
+            variables: Variables$Query$GetCombinedChapters(mangaIds: mangaIds),
+          ),
+        )
+        .getData((data) => data.chapters.nodes);
+    final chapters = {for (final id in mangaIds) id: <ChapterDto>[]};
+    if (nodes == null) return chapters;
+    for (final node in nodes) {
+      chapters[node.mangaId]?.add(
+        Fragment$ChapterDto(
+          id: node.id,
+          mangaId: node.mangaId,
+          name: node.name,
+          chapterNumber: node.chapterNumber,
+          sourceOrder: node.sourceOrder,
+          fetchedAt: node.fetchedAt,
+          pageCount: 0,
+          uploadDate: '0',
+          url: '',
+          meta: const [],
+          user: Fragment$ChapterDto$user(
+            isBookmarked: node.user.isBookmarked,
+            isDownloaded: node.user.isDownloaded,
+            isRead: node.user.isRead,
+            lastPageRead: node.user.lastPageRead,
+            lastReadAt: node.user.lastReadAt,
+          ),
+        ),
+      );
+    }
+    return chapters;
+  }
 
   /// Reads stored server chapters without contacting the source.
   Future<List<ChapterDto>?> getStoredChapterList(int mangaId) async => client

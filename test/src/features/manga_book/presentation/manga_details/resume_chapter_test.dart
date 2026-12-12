@@ -57,8 +57,11 @@ void main() {
         child: MaterialApp(
           home: Consumer(
             builder: (context, ref, _) => TextButton(
-              onPressed: () async =>
-                  opened = await loadResumeChapterId(ref, 1, fallback: 1),
+              onPressed: () async => opened = (await loadResumeChapter(
+                ref,
+                1,
+                fallback: 1,
+              )).chapterId,
               child: const Text('continue'),
             ),
           ),

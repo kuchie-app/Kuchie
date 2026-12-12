@@ -30,11 +30,13 @@ import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/data/downloads/downloads_repository.dart';
 import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/data/updates/updates_repository.dart';
 import '../../../manga_book/domain/chapter/chapter_download_presets.dart';
 import '../../../manga_book/domain/chapter/chapter_model.dart';
+import '../../../manga_book/domain/chapter/merged_chapters.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
 import '../../../manga_book/presentation/manga_details/widgets/edit_manga_category_dialog.dart';
@@ -52,9 +54,11 @@ import '../../../tracking/domain/track_progress_gate.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
 import 'controller/reload_server_library.dart';
+import 'controller/source_groups.dart';
 import 'library_navigation.dart';
 import 'widgets/edit_mangas_category_dialog.dart';
 import 'widgets/library_manga_grid_view.dart';
+import 'widgets/sources_sheet.dart';
 
 List<int> serverDownloadIds(
   List<ChapterDto>? chapters, {
@@ -132,10 +136,26 @@ class CategoryMangaList extends HookConsumerWidget {
           !context.mounted) {
         return;
       }
-      final ids = selection.value.toList();
+      final picked = selection.value.toList();
       selection.value = const {};
+      // A combined series is marked in the list it shows, and cleared in
+      // every source mixed into it.
+      final combined = {
+        for (final MapEntry(:key, :value) in (await _combinedChapters(
+          ref,
+          picked,
+        )).entries)
+          key: read
+              ? [for (final chapter in value.chapters) chapter.id]
+              : value.versions.keys.toList(),
+      };
+      final ids = [
+        for (final id in picked)
+          if (!combined.containsKey(id)) id,
+      ];
+      if (!context.mounted) return;
       if (local) {
-        await _markLocal(context, ref, ids, read: read);
+        await _markLocal(context, ref, ids, combined: combined, read: read);
         return;
       }
       final repo = ref.read(mangaBookRepositoryProvider);
@@ -146,11 +166,16 @@ class CategoryMangaList extends HookConsumerWidget {
         listen: false,
       ).read;
       var allOk = true;
-      for (final id in ids) {
+      for (final id in picked) {
         List<int> cids;
         try {
-          final chapters = await repo.getChapterList(id);
-          cids = <int>[for (final c in chapters ?? const <ChapterDto>[]) c.id];
+          cids =
+              combined[id] ??
+              <int>[
+                for (final c
+                    in await repo.getChapterList(id) ?? const <ChapterDto>[])
+                  c.id,
+              ];
         } catch (_) {
           if (offlineDb == null) {
             allOk = false;
@@ -186,8 +211,8 @@ class CategoryMangaList extends HookConsumerWidget {
       }
       showAppNotice(
         read
-            ? 'Marked ${ids.length} series read'
-            : 'Marked ${ids.length} series unread',
+            ? 'Marked ${picked.length} series read'
+            : 'Marked ${picked.length} series unread',
       );
     }
 
@@ -482,9 +507,15 @@ class CategoryMangaList extends HookConsumerWidget {
                             if (!context.mounted || !current()) return;
                             var queuedAny = false;
                             final result = await AsyncValue.guard(() async {
+                              final combined = await _combinedChapters(
+                                ref,
+                                ids,
+                              );
                               for (final id in ids) {
                                 if (!context.mounted || !current()) return;
-                                final chapters = await repo.getChapterList(id);
+                                final chapters =
+                                    combined[id]?.chapters ??
+                                    await repo.getChapterList(id);
                                 if (!context.mounted || !current()) return;
                                 final chapterIds = serverDownloadIds(
                                   chapters,
@@ -529,6 +560,32 @@ class CategoryMangaList extends HookConsumerWidget {
                       );
                       refresh();
                     },
+                    onCombine:
+                        selection.value.length < 2 &&
+                            !selection.value.any(
+                              ref.watch(sourceGroupsProvider).containsKey,
+                            )
+                        ? null
+                        : () async {
+                            final picked = [
+                              for (final id in selection.value)
+                                ?items.where((m) => m.id == id).firstOrNull,
+                            ];
+                            final group = ref.read(
+                              sourceGroupsProvider,
+                            )[picked.firstOrNull?.id];
+                            final done = picked.length == 1 && group != null
+                                ? await editSources(context, group)
+                                : await combineSources(context, picked);
+                            if (done) selection.value = const {};
+                          },
+                    combineLabel: selection.value.length == 1
+                        ? localText(context, 'Edit sources', 'Edit source')
+                        : localText(
+                            context,
+                            'Combine sources',
+                            'Gabungkan source',
+                          ),
                     // Local mode migrates from Browse → Migrate.
                     onMigrate: local
                         ? null
@@ -559,6 +616,8 @@ class _SelectionBar extends StatelessWidget {
     required this.onKeepOffline,
     required this.onDownloadToServer,
     required this.onEditCategories,
+    required this.onCombine,
+    required this.combineLabel,
     required this.onMigrate,
   });
 
@@ -570,6 +629,8 @@ class _SelectionBar extends StatelessWidget {
   final VoidCallback? onKeepOffline;
   final ValueChanged<DownloadPreset>? onDownloadToServer;
   final VoidCallback onEditCategories;
+  final VoidCallback? onCombine;
+  final String combineLabel;
   final VoidCallback? onMigrate;
 
   PopupMenuItem<VoidCallback> _moreItem(
@@ -621,6 +682,8 @@ class _SelectionBar extends StatelessWidget {
               context.l10n.selectAll,
               onSelectAll,
             ),
+            if (onCombine != null)
+              _moreItem(FluentIcons.layer_24_regular, combineLabel, onCombine),
             if (onKeepOffline != null)
               _moreItem(
                 FluentIcons.arrow_circle_down_24_regular,
@@ -641,11 +704,28 @@ class _SelectionBar extends StatelessWidget {
   }
 }
 
-/// Marks the Local series [ids] read or unread, then reloads the library.
+/// The one chapter list of each combined series among [ids].
+Future<Map<int, MergedChapters>> _combinedChapters(
+  WidgetRef ref,
+  List<int> ids,
+) async {
+  final groups = ref.read(sourceGroupsProvider);
+  if (!ids.any(groups.containsKey)) return const {};
+  final known = await ref.read(combinedChaptersProvider.future);
+  return {
+    for (final id in ids)
+      if (groups[id] case final group?)
+        id: CombinedSeries(group, known).chapters,
+  };
+}
+
+/// Marks the Local series [ids] and the chapters of [combined] ones read or
+/// unread, then reloads the library.
 Future<void> _markLocal(
   BuildContext context,
   WidgetRef ref,
   List<int> ids, {
+  required Map<int, List<int>> combined,
   required bool read,
 }) async {
   final l10n = context.l10n;
@@ -657,12 +737,19 @@ Future<void> _markLocal(
       await markLocalSeriesRead(services, series, read: read);
     }
   }
+  for (final chapters in combined.values) {
+    await markLocalChaptersRead(
+      services,
+      ref.read(localChapterRegistryProvider),
+      chapters,
+      read: read,
+    );
+  }
+  final count = ids.length + combined.length;
   ref.read(localLibraryActionsProvider).changed?.call();
   ref.invalidate(localLibraryIndexProvider);
   showAppNotice(
-    read
-        ? '${l10n.markAsRead}: ${ids.length}'
-        : '${l10n.markAsUnread}: ${ids.length}',
+    read ? '${l10n.markAsRead}: $count' : '${l10n.markAsUnread}: $count',
   );
 }
 
@@ -675,9 +762,25 @@ Future<void> _downloadLocal(
   final index = await ref.read(localLibraryIndexProvider.future);
   final download = ref.read(localLibraryActionsProvider).downloadSeries;
   if (download == null) return;
+  final combined = await _combinedChapters(ref, ids);
   var queued = 0;
   var failed = 0;
   for (final id in ids) {
+    if (combined[id] case final list?) {
+      final missing = [
+        for (final chapter in list.chapters)
+          if (!chapter.user.isDownloaded) chapter.id,
+      ];
+      final lost =
+          await ref
+              .read(localLibraryActionsProvider)
+              .downloadChapters
+              ?.call(missing) ??
+          missing.length;
+      queued += missing.length - lost;
+      if (lost > 0) failed++;
+      continue;
+    }
     final series = index.series[id];
     if (series == null) continue;
     try {

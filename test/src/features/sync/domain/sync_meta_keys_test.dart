@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kuchie/src/features/manga_book/domain/manga/manga_edits.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
+import 'package:kuchie/src/features/manga_book/domain/manga/source_group.dart';
 import 'package:kuchie/src/features/sync/domain/sync_meta_keys.dart';
 import 'package:kuchie/src/features/sync/domain/sync_records.dart';
 
@@ -19,9 +19,9 @@ void main() {
 
   test('series meta reads and writes the server format', () {
     const meta = SeriesMeta(rating: 3, tags: ['A', 'B'], notes: 'n');
-    // The reader's edits are absent: null, so the engine deletes them only
+    // The reader's edits and combined sources are absent: null, so the engine deletes them only
     // where the server holds them.
-    final cleared = {for (final key in MangaEditKey.keys) key: null};
+    final cleared = {for (final key in seriesOwnMetaKeys) key: null};
     final server = seriesMetaToServer(meta);
     expect(server, {
       'flutter_rating': '3',
@@ -44,6 +44,18 @@ void main() {
     expect(
       seriesMetaFromServer({'flutter_rating': '0', 'flutter_tags': 'oops'}),
       const SeriesMeta(),
+    );
+  });
+
+  test('combined sources sync with the series', () {
+    const meta = SeriesMeta(edits: {sourceGroupMetaKey: '{"g":"x","p":1}'});
+    final server = seriesMetaToServer(meta);
+    expect(server[sourceGroupMetaKey], '{"g":"x","p":1}');
+    expect(
+      seriesMetaFromServer({
+        for (final MapEntry(:key, :value) in server.entries) key: ?value,
+      }),
+      meta,
     );
   });
 }

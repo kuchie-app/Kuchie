@@ -35,7 +35,9 @@ import '../../../browse_center/presentation/source_manga_list/controller/source_
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/server_unreachable_banner.dart';
@@ -48,6 +50,7 @@ import '../../domain/manga/manga_model.dart';
 import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
 import 'controller/manga_details_controller.dart';
 import 'controller/resume_chapter.dart';
+import 'controller/series_chapters.dart';
 import 'manga_edit_screen.dart';
 import 'manga_notes_screen.dart';
 import 'server_web_url.dart';
@@ -62,6 +65,7 @@ import 'widgets/manga_notes_dialog.dart';
 import 'widgets/series_header.dart';
 import 'widgets/series_info_column.dart';
 import 'widgets/small_screen_manga_details.dart';
+import 'widgets/source_menu.dart';
 
 class MangaDetailsScreen extends HookConsumerWidget {
   const MangaDetailsScreen({super.key, required this.mangaId, this.categoryId});
@@ -69,8 +73,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
   final int? categoryId;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // A combined series is one page, whichever source it was opened from.
+    final mangaId = ref.watch(seriesPageIdProvider(this.mangaId));
+    final sources = ref.watch(sourceGroupProvider(mangaId));
     final mangaProvider = mangaWithIdProvider(mangaId: mangaId);
-    final chapterListProvider = mangaChapterListProvider(mangaId: mangaId);
     final chapterListFilteredProvider = mangaChapterListWithFilterProvider(
       mangaId: mangaId,
     );
@@ -84,7 +90,12 @@ class MangaDetailsScreen extends HookConsumerWidget {
         .whenData((manga) => manga?.withEdits());
     final filteredChapterList = ref.watch(chapterListFilteredProvider);
     final chapterListEntries = ref.watch(chapterListEntriesProvider);
-    final chapters = ref.watch(chapterListProvider).value;
+    final chapters = ref
+        .watch(
+          seriesChaptersProvider(chapterListOf(mangaId, everyScanlator: true)),
+        )
+        .chapters
+        .value;
     final firstUnreadChapter = ref.watch(resumeChapterProvider(mangaId));
     // The chapters know of a read before the series itself is fetched again.
     final started =
@@ -144,9 +155,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
     }, [mangaProvider, providerContainer]);
 
     final chapterListRefresh = useCallback(
-      ([bool onlineFetch = false]) async =>
-          ref.read(chapterListProvider.notifier).refresh(onlineFetch),
-      [chapterListProvider],
+      ([bool onlineFetch = false]) => Future.wait([
+        for (final id in sources?.mangaIds ?? [mangaId])
+          ref
+              .read(mangaChapterListProvider(mangaId: id).notifier)
+              .refresh(onlineFetch),
+      ]),
+      [mangaId, sources],
     );
 
     final refresh = useCallback(([bool onlineFetch = false]) async {
@@ -371,6 +386,18 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 symbol: 'square.and.pencil',
                 fallbackIcon: FluentIcons.note_edit_24_regular,
                 onSelected: () => openMangaNotes(context, data),
+              ),
+            if (inLibrary && data != null)
+              AppleGlassToolbarMenuItem(
+                id: 'sources',
+                title: sources == null
+                    ? localText(context, 'Add source', 'Tambah source')
+                    : localText(context, 'Edit sources', 'Edit source'),
+                symbol: 'square.stack.3d.up',
+                fallbackIcon: FluentIcons.layer_24_regular,
+                onSelected: () => sources == null
+                    ? addSource(context, title: data.title)
+                    : openEditSources(context, sources, title: data.title),
               ),
             if (inLibrary)
               AppleGlassToolbarMenuItem(

@@ -24,6 +24,7 @@ import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../controller/chapter_list_entry.dart';
 import '../controller/manga_details_controller.dart';
+import '../controller/series_chapters.dart';
 import 'add_to_library_category.dart';
 import 'chapter_check_status.dart';
 import 'chapter_context_menu.dart';
@@ -35,6 +36,7 @@ import 'manga_description.dart';
 import 'missing_chapters_tile.dart';
 import 'no_chapters_found.dart';
 import 'recommends_row.dart';
+import 'source_menu.dart';
 
 class SmallScreenMangaDetails extends HookConsumerWidget {
   const SmallScreenMangaDetails({
@@ -137,7 +139,11 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                     child: SkeletonBar(width: 112, height: 18),
                   ),
                 )
-              : Text(context.l10n.noOfChapters(chapterCount)),
+              : ChapterCountTitle(
+                  manga: manga,
+                  count: chapterCount,
+                  enabled: selectedChapters.value.isEmpty,
+                ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -177,9 +183,13 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                   for (final entry in chapterEntries!)
                     if (entry case MangaChapterEntry(:final chapter)) chapter,
                 ];
-                final raw = ref.read(
-                  mangaChapterListProvider(mangaId: mangaId),
-                );
+                final raw = ref
+                    .read(
+                      seriesChaptersProvider(
+                        chapterListOf(mangaId, everyScanlator: true),
+                      ),
+                    )
+                    .chapters;
                 showChapterContextMenu(
                   context: context,
                   ref: ref,
@@ -192,7 +202,7 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                   bulkChapters: raw.value ?? ordered,
                   refresh: () => onListRefresh(false),
                   onRead: () => ReaderRoute(
-                    mangaId: mangaId,
+                    mangaId: chapter.mangaId,
                     chapterId: chapter.id,
                     showReaderLayoutAnimation: true,
                   ).push(context),

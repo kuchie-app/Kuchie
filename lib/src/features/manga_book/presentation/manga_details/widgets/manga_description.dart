@@ -31,6 +31,7 @@ import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/server_image.dart';
+import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
@@ -50,6 +51,7 @@ import 'manga_cover_hero.dart';
 import 'series_header.dart';
 import 'series_info_column.dart';
 import 'series_personal_section.dart';
+import 'source_menu.dart';
 import 'tag_actions_menu.dart';
 
 /// Markdown styles for series text: description and notes.
@@ -362,7 +364,10 @@ class MangaDescription extends HookConsumerWidget {
         compactGlass && showBackdrop && manga.displayCoverUrl.isNotBlank;
 
     final sourceId = manga.source?.id;
-    final openSource = sourceId.isBlank
+    final sources = ref.watch(sourceGroupProvider(manga.id));
+    final openSource = sources != null
+        ? () => openEditSources(context, sources, title: manga.title)
+        : sourceId.isBlank
         ? null
         : () => openSeriesSource(context, ref, manga);
     final compactCoverHeader = Padding(
@@ -381,6 +386,7 @@ class MangaDescription extends HookConsumerWidget {
           // Long titles stop at two lines; a tap still copies all of it.
           titleMaxLines: 2,
           onSourcePressed: openSource,
+          sourceNameOverride: sourceCountLabel(context, ref, manga.id),
         ),
       ),
     );

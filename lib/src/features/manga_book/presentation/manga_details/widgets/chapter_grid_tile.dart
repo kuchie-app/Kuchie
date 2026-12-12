@@ -74,7 +74,7 @@ class ChapterGridTile extends StatelessWidget {
           toggleSelect(chapter);
         } else {
           ReaderRoute(
-            mangaId: manga.id,
+            mangaId: chapter.mangaId,
             chapterId: chapter.id,
             showReaderLayoutAnimation: true,
           ).push(context);

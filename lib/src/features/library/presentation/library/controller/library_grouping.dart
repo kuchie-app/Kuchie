@@ -19,6 +19,7 @@ import '../../../domain/library_group.dart';
 import '../../../domain/track_status.dart';
 import '../../category/controller/edit_category_controller.dart';
 import 'library_manga_list.dart';
+import 'source_groups.dart';
 
 part 'library_grouping.g.dart';
 
@@ -343,11 +344,12 @@ Future<List<GroupedTab>> libraryGroupedTabs(Ref ref) async {
       ? ref.watch(settledDefaultCategoryIdProvider)
       : null;
   final allFuture = ref.watch(libraryMangaListProvider.future);
+  final entries = ref.watch(libraryEntriesProvider);
 
   final all = await allFuture;
   if (all == null) return const [];
 
-  final proxies = all.map(mangaToProxy).toList();
+  final proxies = entries(all).map(mangaToProxy).toList();
   return groupLibrary(
     proxies,
     groupType,

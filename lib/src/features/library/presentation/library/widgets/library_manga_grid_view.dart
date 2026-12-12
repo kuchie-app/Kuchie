@@ -167,14 +167,17 @@ class LibraryMangaSliver extends ConsumerWidget {
       return () {
         unawaited(() async {
           // Warm chapters before opening so the reader has real data.
-          final chapterId = await loadResumeChapterId(
+          final resume = await loadResumeChapter(
             ref,
             manga.id,
             fallback: chapter.id,
           );
           if (!context.mounted) return;
           unawaited(
-            ReaderRoute(mangaId: manga.id, chapterId: chapterId).push(context),
+            ReaderRoute(
+              mangaId: resume.mangaId,
+              chapterId: resume.chapterId,
+            ).push(context),
           );
         }());
       };

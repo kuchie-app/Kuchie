@@ -27,7 +27,6 @@ import '../../../../offline/data/offline_types.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
-import '../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -37,6 +36,7 @@ import '../../upcoming/controller/upcoming_controller.dart';
 import 'chapter_list_entry.dart';
 import 'scanlator_dedup.dart';
 import 'scanlator_propagation.dart';
+import 'series_chapters.dart';
 
 part 'manga_details_controller.g.dart';
 
@@ -750,29 +750,29 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
   int? keepChapterId,
   String? readerScanlatorGroup,
 }) {
-  final chapterList = ref.watch(mangaChapterListProvider(mangaId: mangaId));
+  final chapterList = ref
+      .watch(
+        seriesChaptersProvider(
+          chapterListOf(
+            mangaId,
+            keepChapterId: keepChapterId,
+            readerScanlatorGroup: readerScanlatorGroup,
+          ),
+        ),
+      )
+      .chapters;
   final chapterFilterUnread = ref.watch(mangaChapterFilterUnreadProvider);
   final chapterFilterDownloaded = ref.watch(
     mangaChapterFilterDownloadedProvider,
   );
   final chapterFilterBookmark = ref.watch(mangaChapterFilterBookmarkedProvider);
+  final pageId = ref.watch(seriesPageIdProvider(mangaId));
   final ChapterSort sortedBy =
-      ref.watch(mangaChapterSortPreferenceProvider(mangaId: mangaId)) ??
+      ref.watch(mangaChapterSortPreferenceProvider(mangaId: pageId)) ??
       DBKeys.chapterSort.initial;
   final sortedDirection = ref
-      .watch(mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId))
+      .watch(mangaChapterSortDirectionPreferenceProvider(mangaId: pageId))
       .ifNull(true);
-
-  final preferredScanlators = ref.watch(
-    mangaPreferredScanlatorsProvider(mangaId: mangaId),
-  );
-  final showAllVersions = ref.watch(
-    mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
-  );
-  final filterScanlators = preferredScanlators.isNotEmpty && !showAllVersions;
-  final skipDuplicates = ref.watch(skipDuplicateChaptersProvider).ifNull(true);
-  final offline =
-      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
 
   bool applyChapterFilter(ChapterDto chapter) {
     if (chapter.id == keepChapterId) return true;
@@ -796,23 +796,7 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
   }
 
   return chapterList.copyWithData((data) {
-    var list = data ?? const <ChapterDto>[];
-    if (readerScanlatorGroup != null && skipDuplicates) {
-      list = applyReaderSessionScanlator(
-        list,
-        scanlatorGroup: readerScanlatorGroup,
-        preferred: preferredScanlators,
-        offline: offline,
-        keepChapterId: keepChapterId,
-      );
-    } else if (filterScanlators) {
-      list = filterPreferredScanlators(
-        list,
-        preferredScanlators,
-        keepChapterId: keepChapterId,
-      );
-    }
-    return [...list.where(applyChapterFilter)]..sort(
+    return [...?data?.where(applyChapterFilter)]..sort(
       (first, second) => _compareChapters(
         first,
         second,
@@ -855,17 +839,20 @@ AsyncValue<List<MangaChapterListEntry>?> mangaChapterListEntries(
   Ref ref, {
   required int mangaId,
 }) {
-  final allChapters = ref.watch(mangaChapterListProvider(mangaId: mangaId));
+  final allChapters = ref
+      .watch(
+        seriesChaptersProvider(chapterListOf(mangaId, everyScanlator: true)),
+      )
+      .chapters;
+  final pageId = ref.watch(seriesPageIdProvider(mangaId));
   final visibleChapters = ref.watch(
     mangaChapterListWithFilterProvider(mangaId: mangaId),
   );
   final sortedBy =
-      ref.watch(mangaChapterSortPreferenceProvider(mangaId: mangaId)) ??
+      ref.watch(mangaChapterSortPreferenceProvider(mangaId: pageId)) ??
       DBKeys.chapterSort.initial;
   final ascending =
-      ref.watch(
-        mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
-      ) ??
+      ref.watch(mangaChapterSortDirectionPreferenceProvider(mangaId: pageId)) ??
       DBKeys.chapterSortDirection.initial;
 
   return visibleChapters.copyWithData((visible) {
@@ -892,25 +879,15 @@ AsyncValue<List<MangaChapterListEntry>?> mangaChapterListEntries(
 AsyncValue<List<ChapterDto>?> mangaChapterListForBulkActions(
   Ref ref, {
   required int mangaId,
-}) {
-  final chapterList = ref.watch(mangaChapterListProvider(mangaId: mangaId));
-  final preferred = ref.watch(
-    mangaPreferredScanlatorsProvider(mangaId: mangaId),
-  );
-  final showAll = ref.watch(
-    mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
-  );
-  if (preferred.isEmpty || showAll) return chapterList;
-  return chapterList.copyWithData(
-    (data) => data == null ? null : filterPreferredScanlators(data, preferred),
-  );
-}
+}) => ref.watch(seriesChaptersProvider(chapterListOf(mangaId))).chapters;
 
 @riverpod
 ChapterDto? firstUnreadInFilteredChapterList(Ref ref, {required int mangaId}) {
   final isAscSorted =
       ref.watch(
-        mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
+        mangaChapterSortDirectionPreferenceProvider(
+          mangaId: ref.watch(seriesPageIdProvider(mangaId)),
+        ),
       ) ??
       DBKeys.chapterSortDirection.initial;
   final filteredList = ref
@@ -941,7 +918,9 @@ ChapterDto? firstUnreadInFilteredChapterList(Ref ref, {required int mangaId}) {
 }) {
   final isAscSorted =
       ref.watch(
-        mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
+        mangaChapterSortDirectionPreferenceProvider(
+          mangaId: ref.watch(seriesPageIdProvider(mangaId)),
+        ),
       ) ??
       DBKeys.chapterSortDirection.initial;
   final filteredList = ref

@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/legacy.dart';
 
 import '../../../library/domain/library_search_query.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 
 const int kUnifiedSectionLimit = 6;
@@ -52,25 +53,34 @@ int countLibraryTitles<T>(
 bool titleMatchesQuery(String title, String query) =>
     title.toLowerCase().contains(query.trim().toLowerCase());
 
+/// Any title the series is known by, a combined one's by each source too.
+bool _titlesMatch(MangaDto manga, String query) =>
+    titleMatchesQuery(manga.title, query) ||
+    manga.altTitles.any((title) => titleMatchesQuery(title, query));
+
 /// Plain words match titles only; metatag queries use the full library DSL.
 final unifiedLibraryResultsForProvider = Provider.autoDispose
     .family<List<MangaDto>, String>((Ref ref, String query) {
-      final library = ref.watch(libraryMangaListProvider).value ?? const [];
+      final library = ref.watch(libraryEntriesProvider)(
+        ref.watch(libraryMangaListProvider).value ?? const [],
+      );
       final useDsl = queryUsesOperator(query);
       return matchLibraryTitles<MangaDto>(
         library,
         query,
-        (m, q) => useDsl ? m.query(q) : titleMatchesQuery(m.title, q),
+        (m, q) => useDsl ? m.query(q) : _titlesMatch(m, q),
       );
     });
 
 final unifiedLibraryResultCountForProvider = Provider.autoDispose
     .family<int, String>((Ref ref, String query) {
-      final library = ref.watch(libraryMangaListProvider).value ?? const [];
+      final library = ref.watch(libraryEntriesProvider)(
+        ref.watch(libraryMangaListProvider).value ?? const [],
+      );
       final useDsl = queryUsesOperator(query);
       return countLibraryTitles<MangaDto>(
         library,
         query,
-        (m, q) => useDsl ? m.query(q) : titleMatchesQuery(m.title, q),
+        (m, q) => useDsl ? m.query(q) : _titlesMatch(m, q),
       );
     });

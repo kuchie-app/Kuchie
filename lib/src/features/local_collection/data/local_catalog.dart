@@ -2080,8 +2080,7 @@ class LocalCatalog {
                 THEN excluded.notes ELSE series_meta.notes END,
               tags = CASE WHEN series_meta.tags = '[]'
                 THEN excluded.tags ELSE series_meta.tags END,
-              edits = CASE WHEN series_meta.edits = '{}'
-                THEN excluded.edits ELSE series_meta.edits END
+              edits = json_patch(excluded.edits, series_meta.edits)
             ''',
             [
               meta.seriesId,

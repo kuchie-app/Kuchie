@@ -1,30 +1,81 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../updates/widgets/updates_row_actions.dart';
 import 'manga_details_controller.dart';
+import 'series_chapters.dart';
 
 /// The chapter Resume opens for a series, on every screen that offers it.
-final resumeChapterProvider = Provider.autoDispose.family<ChapterDto?, int>(
-  (ref, mangaId) => resumeChapter(
-    ref.watch(mangaChapterListProvider(mangaId: mangaId)).value,
-    fallback: ref.watch(
-      firstUnreadInFilteredChapterListProvider(mangaId: mangaId),
-    ),
-  ),
-);
+final resumeChapterProvider = Provider.autoDispose.family<ChapterDto?, int>((
+  ref,
+  mangaId,
+) {
+  final chapters = ref
+      .watch(
+        seriesChaptersProvider(chapterListOf(mangaId, everyScanlator: true)),
+      )
+      .chapters
+      .value;
+  final firstUnread = ref.watch(
+    firstUnreadInFilteredChapterListProvider(mangaId: mangaId),
+  );
+  final elsewhere = ref.watch(readElsewhereProvider(mangaId)).upTo;
+  return resumeChapter(
+    chapters,
+    fallback:
+        elsewhere == null ||
+            (chapters?.any((chapter) => chapter.user.isRead) ?? false)
+        ? firstUnread
+        // Not read in this source yet: on from where another one got to.
+        : chapters
+                  ?.where(
+                    (chapter) =>
+                        !chapter.user.isRead &&
+                        chapter.chapterNumber > elsewhere,
+                  )
+                  .fold<ChapterDto?>(
+                    null,
+                    (next, chapter) =>
+                        next == null || chapter.index < next.index
+                        ? chapter
+                        : next,
+                  ) ??
+              firstUnread,
+  );
+});
 
 /// The chapter Resume opens for a series whose chapters may not be loaded yet,
-/// or [fallback] when they cannot be.
-Future<int> loadResumeChapterId(
+/// or [fallback] of the same series when they cannot be.
+Future<({int mangaId, int chapterId})> loadResumeChapter(
   WidgetRef ref,
   int mangaId, {
   required int fallback,
 }) async {
+  final group = ref.read(sourceGroupsProvider)[mangaId];
+  if (group != null) {
+    // What is known of every source picks the chapter; only the source it is
+    // in has to be ready.
+    final resume = ref.listenManual(resumeChapterProvider(mangaId), (_, _) {});
+    try {
+      final chapter = resume.read();
+      final source = chapter?.mangaId ?? mangaId;
+      await AsyncValue.guard(() => loadSeriesChapters(ref, source));
+      if (resume.read() ?? chapter case final chapter?) {
+        return (mangaId: chapter.mangaId, chapterId: chapter.id);
+      }
+    } finally {
+      resume.close();
+    }
+    return (mangaId: mangaId, chapterId: fallback);
+  }
   final chapters = await AsyncValue.guard(
     () => loadSeriesChapters(ref, mangaId),
   );
-  return resumeChapter(chapters.value)?.id ?? fallback;
+  return (
+    mangaId: mangaId,
+    chapterId: resumeChapter(chapters.value)?.id ?? fallback,
+  );
 }
 
 /// The chapter with the latest read time (not the highest number) while it is

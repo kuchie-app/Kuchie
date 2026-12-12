@@ -22,11 +22,14 @@ import '../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../domain/duplicate_matcher.dart';
 import '../library/controller/library_controller.dart';
 import '../library/controller/library_manga_list.dart';
+import '../library/controller/source_groups.dart';
+import '../library/widgets/sources_sheet.dart';
 import 'controller/library_duplicates_controller.dart';
 
 class LibraryDuplicatesScreen extends HookConsumerWidget {
@@ -46,6 +49,7 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
     final scan = ref.watch(scanProvider);
     final libraryAsync = ref.watch(libraryMangaListProvider);
     final trackerNames = ref.watch(libraryTrackerNamesProvider);
+    final combined = ref.watch(sourceGroupsProvider);
 
     // Filter removals in memory without invalidating the read-once O(n²) scan.
     final selection = useState<Set<int>>(const {});
@@ -126,7 +130,11 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
         Expanded(
           child: scan.when(
             data: (groups) => _GroupList(
-              groups: visibleDuplicateGroups(groups, removedIds.value),
+              groups: visibleDuplicateGroups(groups, {
+                ...removedIds.value,
+                // Combined ones are one entry already.
+                for (final group in combined.values) ...group.mangaIds.skip(1),
+              }),
               library: libraryAsync.asData?.value ?? const [],
               trackerNameOf: (id) => trackerNames[id],
               selectedIds: selection.value,
@@ -180,6 +188,24 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
                     ),
                   ],
                   actions: [
+                    IconButton(
+                      tooltip: localText(
+                        context,
+                        'Combine sources',
+                        'Gabungkan source',
+                      ),
+                      icon: const Icon(FluentIcons.layer_24_regular),
+                      onPressed: offline || selection.value.length < 2
+                          ? null
+                          : () async {
+                              final done = await combineSources(context, [
+                                for (final manga
+                                    in libraryAsync.value ?? const <MangaDto>[])
+                                  if (selection.value.contains(manga.id)) manga,
+                              ]);
+                              if (done && context.mounted) clearSelection();
+                            },
+                    ),
                     IconButton(
                       tooltip: offline
                           ? context.l10n.duplicatesRemoveOfflineTooltip

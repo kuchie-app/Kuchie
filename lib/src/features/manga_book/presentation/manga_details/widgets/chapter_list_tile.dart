@@ -31,6 +31,7 @@ import '../../../widgets/download_status_icon.dart';
 import '../../downloads/controller/downloads_controller.dart';
 import '../controller/manga_details_controller.dart';
 import 'chapter_context_menu.dart';
+import 'source_menu.dart';
 
 typedef ChapterMenuOpener =
     void Function(RelativeRect position, void Function() refocus);
@@ -128,7 +129,7 @@ class ChapterListTile extends HookConsumerWidget {
     final queueEntry = ref.watch(downloadsFromIdProvider(chapter.id));
     final canDownload = canDownloadChapters(ref);
     final reader = ReaderRoute(
-      mangaId: manga.id,
+      mangaId: chapter.mangaId,
       chapterId: chapter.id,
       showReaderLayoutAnimation: true,
     );
@@ -138,7 +139,7 @@ class ChapterListTile extends HookConsumerWidget {
           ? context.l10n.chapterNumber(chapter.formattedChapterNumber)
           : chapter.name,
       date: int.tryParse(chapter.uploadDate).toDaysAgo(context),
-      scanlator: chapter.scanlator.isNotBlank ? chapter.scanlator : null,
+      scanlator: chapterSourceLabel(context, ref, manga.id, chapter),
       isRead: read,
       isBookmarked: bookmarked,
       lastPageRead: chapter.user.lastPageRead.getValueOnNullOrNegative(),
@@ -163,7 +164,7 @@ class ChapterListTile extends HookConsumerWidget {
           : DownloadStatusIcon(
               updateData: updateData,
               chapter: chapter,
-              mangaId: manga.id,
+              mangaId: chapter.mangaId,
               isDownloaded: downloaded,
             ),
       swipeEnabled: !selectionMode && !canTapSelect,
@@ -233,16 +234,15 @@ class ChapterListTile extends HookConsumerWidget {
     final title = showChapterNumber
         ? context.l10n.chapterNumber(chapter.formattedChapterNumber)
         : chapter.name;
-    final scanlator = (chapter.scanlator ?? '').trim().isEmpty
-        ? ''
-        : chapter.scanlator!;
+    final scanlator =
+        chapterSourceLabel(context, ref, manga.id, chapter) ?? '';
     final progress = chapter.pageCount > 0
         ? (chapter.user.lastPageRead / chapter.pageCount).clamp(0.0, 1.0)
         : 0.0;
 
     return WebRouteLink(
       location: ReaderRoute(
-        mangaId: manga.id,
+        mangaId: chapter.mangaId,
         chapterId: chapter.id,
         showReaderLayoutAnimation: true,
       ).location,
@@ -366,7 +366,7 @@ class ChapterListTile extends HookConsumerWidget {
                               child: DownloadStatusIcon(
                                 updateData: updateData,
                                 chapter: chapter,
-                                mangaId: manga.id,
+                                mangaId: chapter.mangaId,
                                 isDownloaded: chapter.user.isDownloaded
                                     .ifNull(),
                               ),

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../../manga_book/domain/manga/manga_edits.dart';
+import '../../manga_book/domain/manga/source_group.dart';
 import 'sync_records.dart';
 
 // The manga meta keys Sync reads and writes on a Suwayomi server. Rating
@@ -32,8 +32,8 @@ const readerMetaKeys = {
 
 bool ownsReaderMetaKey(String key) => readerMetaKeys.contains(key);
 
-/// Rating, tags, notes and the reader's edits as the server keeps them in
-/// [meta].
+/// Rating, tags, notes, the reader's edits and combined sources as the
+/// server keeps them in [meta].
 SeriesMeta seriesMetaFromServer(Map<String, String> meta) => SeriesMeta(
   rating: switch (int.tryParse(meta[ratingMetaKey] ?? '')) {
     final int rating when rating > 0 && rating <= 5 => rating,
@@ -45,7 +45,7 @@ SeriesMeta seriesMetaFromServer(Map<String, String> meta) => SeriesMeta(
     _ => null,
   },
   edits: {
-    for (final key in MangaEditKey.keys)
+    for (final key in seriesOwnMetaKeys)
       if (meta[key] case final String value) key: value,
   },
 );
@@ -55,7 +55,7 @@ Map<String, String?> seriesMetaToServer(SeriesMeta meta) => {
   ratingMetaKey: meta.rating == null ? null : '${meta.rating}',
   tagsMetaKey: meta.tags.isEmpty ? null : jsonEncode(meta.tags),
   notesMetaKey: meta.notes,
-  for (final key in MangaEditKey.keys) key: meta.edits[key],
+  for (final key in seriesOwnMetaKeys) key: meta.edits[key],
 };
 
 List<String> _tags(String? encoded) {

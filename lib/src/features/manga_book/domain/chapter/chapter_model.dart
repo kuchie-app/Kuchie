@@ -11,6 +11,13 @@ import 'graphql/__generated__/fragment.graphql.dart';
 
 typedef ChapterDto = Fragment$ChapterDto;
 
+/// Marks a chapter whose source gives no number; its number only says where
+/// it stands in the list. Never stored.
+/// Marks a row of a list made of several sources, which only lives in memory.
+const mergedChapterMetaKey = 'kuchie_merged';
+
+const unnumberedChapterMetaKey = 'kuchie_unnumbered';
+
 final _chapterNumberFormat = NumberFormat('#.###', 'en_US');
 
 typedef ChapterWithMangaDto = Fragment$ChapterWithMangaDto;
@@ -24,6 +31,10 @@ extension ChapterExtension on Fragment$ChapterDto {
 
   String get formattedChapterNumber =>
       _chapterNumberFormat.format(chapterNumber);
+
+  /// Whether this row is of a list several sources share, numbered by its
+  /// place in that list.
+  bool get isMerged => meta.any((meta) => meta.key == mergedChapterMetaKey);
 
   bool get hasReadingProgress =>
       user.isRead || user.lastPageRead > 0 || user.lastReadAt != '0';

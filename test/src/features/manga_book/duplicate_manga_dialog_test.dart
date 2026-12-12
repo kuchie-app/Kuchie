@@ -53,7 +53,7 @@ void main() {
   final candidate = testManga().copyWith.call(id: 1, title: 'Candidate Manga');
 
   group('single mode', () {
-    testWidgets('card tap awaits onMigrate and pops migrated only on true', (
+    testWidgets('Migrate awaits onMigrate and pops migrated only on true', (
       tester,
     ) async {
       DuplicateDialogResult? result;
@@ -79,16 +79,58 @@ void main() {
       await tester.pumpAndSettle();
 
       // false: onMigrate declines, dialog stays open.
-      await tester.tap(find.text(dup.title));
+      await tester.tap(find.text('Migrate'));
       await tester.pumpAndSettle();
       expect(result, isNull);
       expect(find.text(dup.title), findsOneWidget);
 
       // true: onMigrate accepts, dialog pops migrated.
       shouldMigrate = true;
-      await tester.tap(find.text(dup.title));
+      await tester.tap(find.text('Migrate'));
       await tester.pumpAndSettle();
       expect(result, DuplicateDialogResult.migrated);
+    });
+
+    testWidgets('of several matches, the buttons act on the ones picked', (
+      tester,
+    ) async {
+      DuplicateDialogResult? result;
+      List<MangaDto>? combined;
+      final first = _dup();
+      final second = _dup().copyWith(id: first.id + 1, title: 'Second match');
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: _Harness(
+            builder: (_) => DuplicateMangaDialog(
+              candidate: candidate,
+              duplicates: [first, second],
+              certainIds: const {},
+              trackerNameOf: (_) => null,
+              onMigrate: (_) async => true,
+              onCombine: (picked) => combined = picked,
+            ),
+            onResult: (r) => result = r,
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Second match'));
+      await tester.pumpAndSettle();
+      // Migrating takes one series.
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Migrate'))
+            .onPressed,
+        isNull,
+      );
+
+      await tester.tap(find.text('Combine'));
+      await tester.pumpAndSettle();
+      expect(result, DuplicateDialogResult.combine);
+      expect(combined?.map((manga) => manga.id), [first.id, second.id]);
     });
   });
 }
