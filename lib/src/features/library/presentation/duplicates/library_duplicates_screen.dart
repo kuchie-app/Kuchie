@@ -25,6 +25,7 @@ import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../manga_book/presentation/manga_details/widgets/add_to_library_category.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../domain/duplicate_matcher.dart';
 import '../library/controller/library_controller.dart';
@@ -74,7 +75,7 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AdaptiveAppAlert(
-          content: Text(context.l10n.duplicatesRemoveConfirm(ids.length)),
+          content: Text(removeFromLibraryPrompt(context, ids.length)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),

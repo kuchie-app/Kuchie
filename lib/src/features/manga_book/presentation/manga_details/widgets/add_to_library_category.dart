@@ -22,6 +22,7 @@ import '../../../../library/presentation/library/controller/library_controller.d
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../library/presentation/library/widgets/sources_sheet.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
@@ -291,6 +292,24 @@ Future<void> removeCombinedSources(
   }
 }
 
+bool _inLocalMode(BuildContext context) => ProviderScope.containerOf(
+  context,
+  listen: false,
+).read(localLibraryActiveProvider);
+
+/// Asks to take [count] series out of the library, and says what happens to
+/// their downloads: Local mode keeps them, Server mode deletes them.
+String removeFromLibraryPrompt(BuildContext context, int count) =>
+    _inLocalMode(context)
+    ? localText(
+        context,
+        'Remove $count ${count == 1 ? 'entry' : 'entries'} from your library? '
+            'Downloaded chapters stay on this device.',
+        'Hapus $count entri dari perpustakaan? '
+            'Chapter yang diunduh tetap ada di perangkat ini.',
+      )
+    : context.l10n.duplicatesRemoveConfirm(count);
+
 /// Asks which sources of a combined series leave the library.
 Future<Set<int>?> _pickSourcesToRemove(
   BuildContext context,
@@ -305,11 +324,17 @@ Future<Set<int>?> _pickSourcesToRemove(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            localText(
-              context,
-              'This also deletes downloaded chapters on this device.',
-              'Chapter yang diunduh di perangkat ini ikut dihapus.',
-            ),
+            _inLocalMode(context)
+                ? localText(
+                    context,
+                    'Downloaded chapters stay on this device.',
+                    'Chapter yang diunduh tetap ada di perangkat ini.',
+                  )
+                : localText(
+                    context,
+                    'This also deletes downloaded chapters on this device.',
+                    'Chapter yang diunduh di perangkat ini ikut dihapus.',
+                  ),
           ),
           const SizedBox(height: 8),
           ListTile(
@@ -351,7 +376,7 @@ Future<bool> _confirmRemoval(BuildContext context) async =>
       context: context,
       builder: (dialogContext) => AdaptiveAppAlert(
         title: Text(context.l10n.removeFromLibrary),
-        content: Text(context.l10n.duplicatesRemoveConfirm(1)),
+        content: Text(removeFromLibraryPrompt(context, 1)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
