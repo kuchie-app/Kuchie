@@ -24,7 +24,7 @@ import 'shinigami_id_migration.dart';
 const _maxPages = 4000;
 const _maxPageBytes = 64 * 1024 * 1024;
 const _maxChapterBytes = 4 * 1024 * 1024 * 1024;
-const _maxBackupBytes = 16 * 1024 * 1024;
+const _maxBackupBytes = 64 * 1024 * 1024;
 const _transferTimeout = Duration(seconds: 30);
 const _insertChange =
     'INSERT INTO sync_changes (kind, key, op, changed_at) VALUES (?, ?, ?, ?)';
@@ -1893,7 +1893,8 @@ class LocalCatalog {
     }
   });
 
-  /// Exports library, category and reading metadata. Page files stay on the device.
+  /// Exports library, category and reading metadata, History and the marks of
+  /// chapters read online included. Page files stay on the device.
   Future<void> exportMetadata(File destination) async {
     final contents = await _metadata.run(() async {
       final db = await _database;
@@ -1915,6 +1916,62 @@ class LocalCatalog {
         SELECT series_id, rating, notes, tags, edits FROM series_meta
         WHERE rating > 0 OR notes != '' OR tags != '[]' OR edits != '{}'
         ''').get();
+      // By series and as bare ids: a large library has a mark per chapter.
+      final marks = <String, Map<String, List<String>>>{};
+      for (final row in await db.customSelect('''
+        SELECT series_id, chapter_id, MAX(read) AS read,
+          MAX(bookmarked) AS bookmarked
+        FROM (
+          SELECT series_id, chapter_id, read, bookmarked FROM chapter_marks
+          UNION ALL
+          SELECT series_id, id, 0, 1 FROM chapters
+          WHERE ready = 1 AND bookmarked = 1
+        )
+        GROUP BY series_id, chapter_id
+        ''').get()) {
+        for (final mark in const ['read', 'bookmarked']) {
+          if (row.read<int>(mark) == 0) continue;
+          ((marks[row.read<String>('series_id')] ??= {})[mark] ??= []).add(
+            row.read<String>('chapter_id'),
+          );
+        }
+      }
+      // A saved chapter keeps its History on itself. It goes along here too,
+      // for a device that only reads it online.
+      final history = <String, Map<String, Object?>>{};
+      for (final row in await db.customSelect('''
+        SELECT series_id, series_title, source, chapter_id, chapter_title,
+          progress, page_count, last_read_at
+        FROM remote_history
+        UNION ALL
+        SELECT series.id, series.title, series.source, chapters.id,
+          chapters.title, chapters.progress,
+          json_array_length(chapters.page_names), chapters.last_read_at
+        FROM chapters JOIN series ON series.id = chapters.series_id
+        WHERE chapters.ready = 1 AND chapters.last_read_at IS NOT NULL
+          AND series.source IS NOT NULL
+        ORDER BY last_read_at DESC
+        ''').get()) {
+        final seriesId = row.read<String>('series_id');
+        final series = history[seriesId] ??= {
+          'id': seriesId,
+          'title': row.read<String>('series_title'),
+          'source': _decodeSeriesSource(
+            row.readNullable<String>('source'),
+          )?.toJson(includeCover: false),
+          'chapters': <String, Object?>{},
+        };
+        // Newest first, so a chapter kept in both places keeps its last read.
+        (series['chapters']! as Map<String, Object?>).putIfAbsent(
+          row.read<String>('chapter_id'),
+          () => {
+            'title': row.read<String>('chapter_title'),
+            'progress': row.read<int>('progress'),
+            'pages': row.readNullable<int>('page_count'),
+            'last_read_at': row.read<int>('last_read_at'),
+          },
+        );
+      }
       return {
         'format': 'kuchie.local.metadata',
         'version': 3,
@@ -1943,11 +2000,14 @@ class LocalCatalog {
               'edits': _decodeEdits(row.read<String>('edits')),
             },
         ],
+        // Left out of the version: an older Kuchie reads past them.
+        'marks': marks,
+        'history': history.values.toList(),
       };
     });
     final staging = File('${destination.path}.${const Uuid().v4()}.part');
     try {
-      final bytes = utf8.encode(jsonEncode(contents));
+      final bytes = await _encodeBackup(contents);
       if (bytes.length > _maxBackupBytes) {
         throw const FormatException('The metadata backup is too large.');
       }
@@ -1958,7 +2018,8 @@ class LocalCatalog {
     }
   }
 
-  /// Restores library favorites and merges metadata for chapters on this device.
+  /// Restores library favorites and merges what was read and marked. Chapters
+  /// that aren't saved here keep it where online reads do.
   Future<({int restored, int skipped})> restoreMetadata(File source) async {
     final input = await source.open();
     late final _MetadataBackup backup;
@@ -1967,7 +2028,7 @@ class LocalCatalog {
       if (length > _maxBackupBytes) {
         throw const FormatException('The metadata backup is too large.');
       }
-      backup = _MetadataBackup.parse(await input.read(length));
+      backup = await _parseBackup(await input.read(length));
     } finally {
       await input.close();
     }
@@ -1989,13 +2050,32 @@ class LocalCatalog {
       final existingFavorites = (await db.customSelect('''
         SELECT id FROM series WHERE in_library IS NULL OR in_library = 1
         ''').get()).map((row) => row.read<String>('id')).toSet();
-      final existingSeries =
-          (await db.customSelect('SELECT id FROM series').get())
-              .map((row) => row.read<String>('id'))
-              .toSet();
+      final existingSeries = <String>{};
+      // Series an extension can open: their chapters need no files here.
+      final online = {
+        for (final favorite in backup.favorites) favorite.id,
+        for (final series in backup.history)
+          if (series.source != null) series.id,
+      };
+      for (final row
+          in await db
+              .customSelect(
+                'SELECT id, source IS NOT NULL AS online FROM series',
+              )
+              .get()) {
+        final id = row.read<String>('id');
+        existingSeries.add(id);
+        if (row.read<int>('online') != 0) online.add(id);
+      }
       final matchedSeries = <String, Set<String>>{};
       final restoredChapters = <String>{};
-      var restored = 0;
+      // Where a backed-up chapter is here; null for a file that isn't.
+      final places = <(String, String), (String, String)?>{};
+      (String, String)? placeOf(String seriesId, String id) {
+        final key = (seriesId, id);
+        return places.containsKey(key) ? places[key] : key;
+      }
+
       final journals = _journals();
       final now = DateTime.now().millisecondsSinceEpoch;
       await db.batch((batch) {
@@ -2024,11 +2104,16 @@ class LocalCatalog {
           final row =
               byId[(chapter.seriesId, chapter.id)] ??
               byFingerprint[chapter.fingerprint]?.singleOrNull;
-          if (row == null) continue;
-          restored++;
+          if (row == null) {
+            if (!online.contains(chapter.seriesId)) {
+              places[(chapter.seriesId, chapter.id)] = null;
+            }
+            continue;
+          }
           final seriesId = row.read<String>('series_id');
           final id = row.read<String>('id');
           matchedSeries.putIfAbsent(chapter.seriesId, () => {}).add(seriesId);
+          places[(chapter.seriesId, chapter.id)] = (seriesId, id);
           restoredChapters.add(chapterStateKey(seriesId, id));
           if (chapter.bookmarked) {
             batch.customStatement(
@@ -2052,6 +2137,79 @@ class LocalCatalog {
                 seriesId,
                 id,
                 lastReadAt,
+              ],
+            );
+          }
+        }
+        for (final mark in backup.marks) {
+          final place = placeOf(mark.seriesId, mark.id);
+          if (place == null) continue;
+          final (seriesId, id) = place;
+          restoredChapters.add(chapterStateKey(seriesId, id));
+          batch.customStatement(
+            '''
+            INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+              read = MAX(chapter_marks.read, excluded.read),
+              bookmarked = MAX(chapter_marks.bookmarked, excluded.bookmarked)
+            ''',
+            [seriesId, id, mark.read ? 1 : 0, mark.bookmarked ? 1 : 0],
+          );
+          if (mark.bookmarked && byId.containsKey(place)) {
+            batch.customStatement(
+              'UPDATE chapters SET bookmarked = 1 WHERE series_id = ? AND id = ?',
+              [seriesId, id],
+            );
+          }
+        }
+        for (final series in backup.history) {
+          final source = _encodeSeriesSource(series.source);
+          for (final chapter in series.chapters) {
+            final place = placeOf(series.id, chapter.id);
+            if (place == null) continue;
+            final (seriesId, id) = place;
+            restoredChapters.add(chapterStateKey(seriesId, id));
+            if (byId[place] case final saved?) {
+              final pages = _decodePageNames(
+                saved.read<String>('page_names'),
+              ).length;
+              batch.customStatement(
+                '''
+                UPDATE chapters SET progress = ?, last_read_at = ?
+                WHERE series_id = ? AND id = ?
+                  AND (last_read_at IS NULL OR last_read_at < ?)
+                ''',
+                [
+                  chapter.progress.clamp(0, pages < 1 ? 0 : pages - 1),
+                  chapter.lastReadAt,
+                  seriesId,
+                  id,
+                  chapter.lastReadAt,
+                ],
+              );
+              continue;
+            }
+            batch.customStatement(
+              '''
+              INSERT INTO remote_history
+                (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+                progress = excluded.progress,
+                page_count = COALESCE(excluded.page_count, remote_history.page_count),
+                last_read_at = excluded.last_read_at
+              WHERE excluded.last_read_at > remote_history.last_read_at
+              ''',
+              [
+                seriesId,
+                series.title,
+                source,
+                id,
+                chapter.title,
+                chapter.progress,
+                chapter.pages,
+                chapter.lastReadAt,
               ],
             );
           }
@@ -2115,7 +2273,16 @@ class LocalCatalog {
           for (final meta in backup.seriesMeta) meta.seriesId,
         });
       });
-      return (restored: restored, skipped: backup.chapters.length - restored);
+      return (
+        restored: restoredChapters.length,
+        skipped: backup.chapters.where((chapter) {
+          final place = placeOf(chapter.seriesId, chapter.id);
+          if (place == null) return true;
+          // A chapter nobody read or marked has nothing to lose.
+          return (chapter.bookmarked || chapter.lastReadAt != null) &&
+              !restoredChapters.contains(chapterStateKey(place.$1, place.$2));
+        }).length,
+      );
     });
   }
 
@@ -2655,6 +2822,21 @@ class LocalSyncWrite {
       seriesMeta.isEmpty;
 }
 
+typedef _MarkBackup = ({
+  String seriesId,
+  String id,
+  bool read,
+  bool bookmarked,
+});
+
+typedef _HistoryBackup = ({
+  String id,
+  String title,
+  LocalSeriesSource? source,
+  List<({String id, String title, int progress, int? pages, int lastReadAt})>
+  chapters,
+});
+
 typedef _ChapterMetadata = ({
   String seriesId,
   String id,
@@ -2685,6 +2867,8 @@ class _MetadataBackup {
     this.chapters,
     this.favorites,
     this.seriesMeta,
+    this.marks,
+    this.history,
   );
 
   final Set<String> categories;
@@ -2692,6 +2876,10 @@ class _MetadataBackup {
   final List<_ChapterMetadata> chapters;
   final List<_FavoriteMetadata> favorites;
   final List<_SeriesMetaBackup> seriesMeta;
+
+  /// Empty in backups from before Kuchie kept them.
+  final List<_MarkBackup> marks;
+  final List<_HistoryBackup> history;
 
   factory _MetadataBackup.parse(List<int> bytes) {
     const invalid = FormatException('Invalid Kuchie Local metadata backup.');
@@ -2821,11 +3009,95 @@ class _MetadataBackup {
         chapters,
         favorites,
         seriesMeta,
+        _parseMarks(decoded['marks'] ?? const <String, Object?>{}, invalid),
+        _parseHistory(decoded['history'] ?? const <Object?>[], invalid),
       );
     }
     throw invalid;
   }
 }
+
+List<_MarkBackup> _parseMarks(Object? saved, FormatException invalid) {
+  if (saved is! Map<String, dynamic>) throw invalid;
+  final marks = <_MarkBackup>[];
+  for (final MapEntry(key: seriesId, value: series) in saved.entries) {
+    if (seriesId.isEmpty || series is! Map<String, dynamic>) throw invalid;
+    Set<String> ids(String mark) {
+      final list = series[mark] ?? const <Object?>[];
+      if (list is! List<dynamic>) throw invalid;
+      return {
+        for (final id in list)
+          if (id is String && id.isNotEmpty) id else throw invalid,
+      };
+    }
+
+    final read = ids('read');
+    final bookmarked = ids('bookmarked');
+    for (final id in {...read, ...bookmarked}) {
+      marks.add((
+        seriesId: seriesId,
+        id: id,
+        read: read.contains(id),
+        bookmarked: bookmarked.contains(id),
+      ));
+    }
+  }
+  return marks;
+}
+
+List<_HistoryBackup> _parseHistory(Object? saved, FormatException invalid) {
+  if (saved is! List<dynamic>) throw invalid;
+  return [
+    for (final row in saved)
+      if (row case {
+        'id': final String id,
+        'title': final String title,
+        'source': final Object? source,
+        'chapters': final Map<String, dynamic> chapters,
+      } when id.isNotEmpty && title.trim().isNotEmpty)
+        (
+          id: id,
+          title: title,
+          source: source == null
+              ? null
+              : LocalSeriesSource.fromJson(source) ?? (throw invalid),
+          chapters: [
+            for (final MapEntry(key: chapterId, value: chapter)
+                in chapters.entries)
+              if (chapter
+                  case {
+                    'title': final String chapterTitle,
+                    'progress': final int progress,
+                    'pages': final int? pages,
+                    'last_read_at': final int lastReadAt,
+                  }
+                  when chapterId.isNotEmpty &&
+                      chapterTitle.trim().isNotEmpty &&
+                      progress >= 0 &&
+                      (pages == null || pages >= 0) &&
+                      lastReadAt >= 0)
+                (
+                  id: chapterId,
+                  title: chapterTitle,
+                  progress: progress,
+                  pages: pages,
+                  lastReadAt: lastReadAt,
+                )
+              else
+                throw invalid,
+          ],
+        )
+      else
+        throw invalid,
+  ];
+}
+
+// A large library's backup is megabytes of JSON, so the screen never waits.
+Future<Uint8List> _encodeBackup(Map<String, Object?> contents) =>
+    Isolate.run(() => utf8.encode(jsonEncode(contents)));
+
+Future<_MetadataBackup> _parseBackup(List<int> bytes) =>
+    Isolate.run(() => _MetadataBackup.parse(bytes));
 
 class _CatalogDatabase extends GeneratedDatabase {
   _CatalogDatabase(super.executor);
