@@ -51,6 +51,13 @@ class LocalMangaBookRepository extends MangaBookRepository {
   /// with the source.
   bool showsSavedChapters(int mangaId) => _savedListings.contains(mangaId);
 
+  /// Series whose source gave no answer the last time it was asked for new
+  /// chapters; callers got the chapters known here instead.
+  final _failedChecks = <int>{};
+
+  /// Whether the last check of [mangaId] for new chapters failed.
+  bool chapterCheckFailed(int mangaId) => _failedChecks.contains(mangaId);
+
   /// The source's full details (author, status, description), per series.
   final _details = <String, LocalSourceManga>{};
 
@@ -287,6 +294,8 @@ class LocalMangaBookRepository extends MangaBookRepository {
     final online = await services.catalog.remoteReads(series.id);
     final saved = {for (final chapter in series.chapters) chapter.id: chapter};
     final source = await _source(services, series, fresh: fresh);
+    // Chapters that are only on this device have no source to ask.
+    var failed = source == null && localSeriesReference(series) != null;
     List<LocalSourceChapter>? listed = fresh ? null : _chapters[series.id];
     if (source != null && listed == null && !fresh) {
       // A series opened before shows its saved list at once; the source can
@@ -305,9 +314,11 @@ class LocalMangaBookRepository extends MangaBookRepository {
         listed = _chapters[series.id] = await services.sources.chapters(
           source.extension.id,
           source.manga,
+          onFreshness: (fromCache) => failed = fromCache,
         );
         _savedListings.remove(mangaId);
       } on Object {
+        failed = true;
         listed = _chapters[series.id];
       }
     }
@@ -400,14 +411,19 @@ class LocalMangaBookRepository extends MangaBookRepository {
         : await _serverOnlyChapters(series, fresh: fresh)
         case final serverOnly?) {
       // No extension here reads it: the sync server lists its chapters.
+      failed = false;
       for (final chapter in serverOnly) {
         add(chapterId: chapter.id, title: chapter.title);
       }
     } else {
+      failed = failed || isServerOnlySeriesId(series.id);
       // Offline or from Files: the chapters saved here.
       for (final chapter in series.chapters) {
         add(chapterId: chapter.id, title: chapter.title);
       }
+    }
+    if (fresh) {
+      failed ? _failedChecks.add(mangaId) : _failedChecks.remove(mangaId);
     }
     return rows;
   }

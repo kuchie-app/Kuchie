@@ -1177,21 +1177,25 @@ class LocalSources {
     }
   }
 
+  /// A feed that can't be reached answers with its kept copy, which
+  /// [onFreshness] tells; a Mihon extension throws.
   Future<List<LocalSourceChapter>> chapters(
     String id,
-    LocalSourceManga manga,
-  ) async {
+    LocalSourceManga manga, {
+    void Function(bool fromCache)? onFreshness,
+  }) async {
     final source = await _enabled(id);
     _checkSelection(source, manga._sourceId, manga._sourceVersion);
-    final listed = await _listChapters(source, manga);
+    final listed = await _listChapters(source, manga, onFreshness: onFreshness);
     unawaited(_saveChapters(source, manga, listed));
     return listed;
   }
 
   Future<List<LocalSourceChapter>> _listChapters(
     LocalExtension source,
-    LocalSourceManga manga,
-  ) async {
+    LocalSourceManga manga, {
+    void Function(bool fromCache)? onFreshness,
+  }) async {
     if (source._runtimeSource case final runtimeSource?) {
       final runtimeManga = manga._runtimeManga!;
       final chapters = await _runtime.chapters(
@@ -1225,7 +1229,7 @@ class LocalSources {
         for (final value in _list(data, 'chapters', 5000))
           _chapter(source, manga._feed, _object(value), seen),
       ];
-    });
+    }, onFreshness: onFreshness);
   }
 
   LocalSourceChapter _chapter(

@@ -306,9 +306,14 @@ class MangaChapterList extends _$MangaChapterList {
             : repo.getStoredChapterList(mangaId),
       );
       if (!ref.mounted) return;
+      final now = result.value?.length;
+      final failed =
+          result.hasError ||
+          onlineFetch &&
+              repo is LocalMangaBookRepository &&
+              repo.chapterCheckFailed(mangaId);
       if (onlineFetch) {
-        final now = result.value?.length;
-        _reportCheck(switch ((result.hasError, before, now)) {
+        _reportCheck(switch ((failed, before, now)) {
           (true, _, _) => (state: ChapterCheckState.failed, count: 0),
           (_, final b?, final n?) when n > b => (
             state: ChapterCheckState.newChapters,
@@ -317,7 +322,10 @@ class MangaChapterList extends _$MangaChapterList {
           _ => (state: ChapterCheckState.upToDate, count: 0),
         });
       }
-      if (!result.hasError) state = result;
+      // Without the source fewer chapters may be known than are shown.
+      if (!result.hasError && !(failed && (now ?? 0) < (before ?? 0))) {
+        state = result;
+      }
       return;
     }
     final auth = ref.read(authCredentialsStoreProvider.notifier);

@@ -202,6 +202,17 @@ void main() {
     found(2, 32, 1);
     expect(c.read(status), (state: ChapterCheckState.newChapters, count: 1));
 
+    // One that gave no answer is told, but not over a new chapter.
+    check(1, ChapterCheckState.checking);
+    check(2, ChapterCheckState.checking);
+    check(1, ChapterCheckState.failed);
+    check(2, ChapterCheckState.upToDate);
+    expect(c.read(status)?.state, ChapterCheckState.failed);
+    check(2, ChapterCheckState.checking);
+    found(2, 33, 1);
+    expect(c.read(status), (state: ChapterCheckState.newChapters, count: 1));
+    found(1, 16, 1);
+
     // One source on its own tells of its own chapters.
     c.read(sourceViewProvider('g').notifier).show(1);
     expect(c.read(status), (state: ChapterCheckState.newChapters, count: 1));
