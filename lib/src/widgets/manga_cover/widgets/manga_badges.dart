@@ -102,8 +102,23 @@ class MangaBadgesRow extends ConsumerWidget {
     final langCode = source?.lang;
     final langFlag = isLocal ? null : languageFlagEmoji(langCode);
 
+    // A title kept from several sources, as one entry.
+    final sources =
+        sourceLinkOf(manga) == null ||
+            !ref.watch(sourcesBadgeProvider).ifNull(true)
+        ? null
+        : ref.watch(
+            sourceGroupsProvider.select(
+              (groups) => groups[manga.id]?.members.length,
+            ),
+          );
+
     _Segment? segmentFor(LibraryBadge badge) {
       switch (badge) {
+        case LibraryBadge.sources:
+          return sources == null
+              ? null
+              : _sourcesSegment(sources, scheme, height);
         case LibraryBadge.unread:
           if (!unreadMode.isVisible ||
               !manga.user.unreadCount.isGreaterThan(0)) {
@@ -172,17 +187,7 @@ class MangaBadgesRow extends ConsumerWidget {
       }
     }
 
-    // A title kept from several sources, as one entry.
-    final sources = sourceLinkOf(manga) == null
-        ? null
-        : ref.watch(
-            sourceGroupsProvider.select(
-              (groups) => groups[manga.id]?.members.length,
-            ),
-          );
-    final left = <_Segment>[
-      if (sources != null) _sourcesSegment(sources, scheme, height),
-    ];
+    final left = <_Segment>[];
     final right = <_Segment>[];
     for (final placement in layout) {
       final segment = segmentFor(placement.badge);
@@ -565,12 +570,14 @@ class MangaBadgePreview extends StatelessWidget {
     required this.unread,
     required this.downloaded,
     this.onDevice = false,
+    this.sources = false,
     this.unreadAsDot = false,
   });
 
   final bool unread;
   final bool downloaded;
   final bool onDevice;
+  final bool sources;
   final bool unreadAsDot;
 
   @override
@@ -578,6 +585,7 @@ class MangaBadgePreview extends StatelessWidget {
     final scheme = context.theme.colorScheme;
     final height = _stripHeight(context);
     final counts = <_Segment>[
+      if (sources) _sourcesSegment(2, scheme, height),
       if (unread)
         unreadAsDot
             ? _plainSegment(scheme.primary, height)

@@ -17,6 +17,7 @@ import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../../widgets/manga_cover/widgets/manga_badges.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
+import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../search/settings_search_registry.dart';
 
 /// How the library lays out its covers: the same choices as the library's
@@ -231,10 +232,12 @@ class _BadgesTile extends ConsumerWidget {
     final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
     final onDevice =
         onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
+    final sources = ref.watch(sourcesBadgeProvider).ifNull(true);
     final shown = [
       if (unreadMode.isVisible) context.l10n.unread,
       if (downloaded) context.l10n.downloaded,
       if (onDevice) context.l10n.onDevice,
+      if (sources) LibraryBadge.sources.toLocale(context),
     ];
     return ListTile(
       leading: _leading(context, icon),
@@ -248,6 +251,7 @@ class _BadgesTile extends ConsumerWidget {
             unreadAsDot: unreadMode == UnreadBadgeMode.dot,
             downloaded: downloaded,
             onDevice: onDevice,
+            sources: sources,
           ),
           const SizedBox(width: 8),
           const Icon(FluentIcons.chevron_right_24_regular),
@@ -273,6 +277,7 @@ class _BadgesSheet extends ConsumerWidget {
     final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
     final onDevice =
         onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
+    final sources = ref.watch(sourcesBadgeProvider).ifNull(true);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -283,6 +288,7 @@ class _BadgesSheet extends ConsumerWidget {
             unreadAsDot: unreadMode == UnreadBadgeMode.dot,
             downloaded: downloaded,
             onDevice: onDevice,
+            sources: sources,
           ),
         ),
         CheckboxListTile(
@@ -314,6 +320,19 @@ class _BadgesSheet extends ConsumerWidget {
             onChanged: (on) =>
                 ref.read(onDeviceBadgeProvider.notifier).update(on ?? false),
           ),
+        CheckboxListTile(
+          title: Text(LibraryBadge.sources.toLocale(context)),
+          subtitle: Text(
+            localText(
+              context,
+              'How many sources a combined series has',
+              'Berapa source yang digabung dalam satu seri',
+            ),
+          ),
+          value: sources,
+          onChanged: (on) =>
+              ref.read(sourcesBadgeProvider.notifier).update(on ?? false),
+        ),
         SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
       ],
     );

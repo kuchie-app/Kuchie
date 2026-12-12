@@ -550,6 +550,11 @@ class _BadgesColumn extends ConsumerWidget {
               .update,
         ),
         _PanelCheckRow(
+          title: LibraryBadge.sources.toLocale(context),
+          provider: sourcesBadgeProvider,
+          onChanged: ref.read(sourcesBadgeProvider.notifier).update,
+        ),
+        _PanelCheckRow(
           title: context.l10n.sourceBadge,
           provider: sourceBadgeProvider,
           onChanged: ref.read(sourceBadgeProvider.notifier).update,

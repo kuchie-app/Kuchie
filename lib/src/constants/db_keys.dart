@@ -59,6 +59,7 @@ enum DBKeys<T> {
   readProgressBar(false),
   languageBadge(false),
   sourceBadge(false),
+  sourcesBadge(true),
   libraryGridStyle(LibraryGridStyle.uniform),
   outlineOnCovers(true),
   // Persist LibraryBadge ids; badgeRightSide assigns physical top-right placement.
