@@ -6,11 +6,14 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/history/domain/history_item.dart';
+import 'package:kuchie/src/features/history/presentation/history_controller.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_manga_list.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/source_groups.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/source_group.dart';
@@ -35,6 +38,13 @@ class _FixedManga extends MangaWithId {
   final MangaDto manga;
   @override
   Future<MangaDto?> build({required int mangaId}) async => manga;
+}
+
+class _FixedHistory extends ReadingHistory {
+  _FixedHistory(this.items);
+  final List<HistoryItemDto> items;
+  @override
+  Future<List<HistoryItemDto>?> build() async => items;
 }
 
 MangaDto _manga(int id, String source, {int? position, String lang = 'en'}) =>
@@ -82,8 +92,9 @@ List<ChapterDto> _chapters(
 
 Future<ProviderContainer> _container(
   List<MangaDto> library,
-  Map<int, List<ChapterDto>> chapters,
-) async {
+  Map<int, List<ChapterDto>> chapters, {
+  List<HistoryItemDto> history = const [],
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final c = ProviderContainer(
@@ -91,6 +102,7 @@ Future<ProviderContainer> _container(
       sharedPreferencesProvider.overrideWithValue(prefs),
       libraryMangaListProvider.overrideWith((ref) async => library),
       combinedChaptersProvider.overrideWith((ref) async => chapters),
+      readingHistoryProvider.overrideWith(() => _FixedHistory(history)),
       for (final manga in library) ...[
         mangaWithIdProvider(
           mangaId: manga.id,
@@ -254,6 +266,51 @@ void main() {
       {1: _chapters(1, 13), 2: split},
     );
     expect(c.read(seriesChaptersProvider(chapterListOf(1))).mixed, [1]);
+  });
+
+  test('History has one row, with the chapter read last anywhere', () async {
+    HistoryItemDto item(int mangaId, int readAt) => HistoryItemDto.fromJson({
+      ..._chapters(mangaId, 1).single
+          .copyWith(
+            user: _chapters(
+              mangaId,
+              1,
+            ).single.user.copyWith(lastPageRead: 2, lastReadAt: '$readAt'),
+          )
+          .toJson(),
+      '__typename': 'ChapterType',
+      'manga': {
+        '__typename': 'MangaType',
+        'id': mangaId,
+        'title': 'Title $mangaId',
+        'thumbnailUrl': null,
+        'thumbnailUrlLastFetched': null,
+        'author': null,
+        'meta': const <Object>[],
+        'user': {
+          '__typename': 'MangaUserType',
+          'inLibrary': true,
+          'unreadCount': 9,
+        },
+      },
+    });
+    final c = await _container(
+      [official, fans, _manga(3, 'Other')],
+      {
+        1: _chapters(1, 13),
+        2: _chapters(2, 31, readUpTo: 29),
+        3: _chapters(3, 4),
+      },
+      history: [item(2, 1700000300), item(3, 1700000200), item(1, 1700000100)],
+    );
+    c.listen(readingHistoryProvider, (_, _) {});
+    await c.read(readingHistoryProvider.future);
+    final rows = [
+      for (final group in c.read(historyGroupedByDateProvider)) ...group.items,
+    ];
+    expect(rows.map((row) => row.mangaId), [2, 3]);
+    expect(rows.first.manga.title, 'Title 1');
+    expect(rows.first.manga.user.unreadCount, 2);
   });
 
   test('links: combining joins groups', () {

@@ -107,7 +107,7 @@ void main() {
       await tester.pump();
 
       expect(
-        await pending,
+        (await pending)?.chapterId,
         2,
         reason:
             'two slots back from chapter 3 is chapter 2, found even though '

@@ -20,6 +20,7 @@ import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../history/presentation/history_controller.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_reading_stats.dart';
 import '../../../offline/data/offline_download_providers.dart';
@@ -33,6 +34,7 @@ import '../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mo
 import '../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
+import '../../domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/manga/manga_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/controller/scanlator_dedup.dart';
@@ -67,9 +69,23 @@ class ReaderScreen extends HookConsumerWidget {
     final chapterProviderWithIndex = chapterProvider(chapterId: chapterId);
     ref.watch(localKoSyncProgressProvider(chapterId: chapterId));
     final chapterPages = ref.watch(chapterPagesProvider(chapterId: chapterId));
-    final manga = ref
-        .watch(mangaProvider)
-        .whenData((manga) => manga?.withEdits());
+    // A combined series is read under its first source's name, whichever
+    // source the open chapter is from.
+    final group = ref.watch(sourceGroupProvider(mangaId));
+    final pageId = group?.main.mangaId ?? mangaId;
+    final listed = group == null
+        ? const <int, MangaDto>{}
+        : ref.watch(librarySeriesProvider('$mangaId,$pageId'));
+    final main = pageId == mangaId ? null : listed[pageId]?.withEdits();
+    final loaded = ref.watch(mangaProvider);
+    final AsyncValue<MangaDto?> known =
+        loaded.value == null && listed[mangaId] != null
+        ? AsyncData(listed[mangaId])
+        : loaded;
+    final AsyncValue<MangaDto?> manga = known.whenData((manga) {
+      final own = manga?.withEdits();
+      return main == null ? own : own?.copyWith(title: main.title);
+    });
     final chapter = ref.watch(chapterProviderWithIndex);
     final defaultReaderMode = ref.watch(readerModeKeyProvider);
     final ignoreSafeArea = ref.watch(readerIgnoreSafeAreaProvider).ifNull();
@@ -82,7 +98,7 @@ class ReaderScreen extends HookConsumerWidget {
 
     // Pin auto-detection inputs so a metadata reload cannot switch viewer engines mid-read.
     final mangaData = manga.value;
-    final autoSource = _usePinned(mangaData, mangaId);
+    final autoSource = _usePinned(main ?? mangaData, mangaId);
     final autoReaderMode = mangaData == null || autoSource == null
         ? null
         : sessionAutoReaderMode(
@@ -98,7 +114,7 @@ class ReaderScreen extends HookConsumerWidget {
     // Reading time for Reading Insights, shared with the Local collection.
     final readingTitle = useRef<(String, String?)?>(null);
     if (mangaData != null) {
-      readingTitle.value = (mangaData.title, mangaData.thumbnailUrl);
+      readingTitle.value = (mangaData.title, (main ?? mangaData).thumbnailUrl);
     }
     final reading = useMemoized(() => Stopwatch()..start());
     void recordReading() {
@@ -109,8 +125,8 @@ class ReaderScreen extends HookConsumerWidget {
       unawaited(
         LocalReadingStats.instance.add(
           // Local mode keeps time by the series' own id, as before.
-          localReadingKey(providerContainer, mangaId) ??
-              serverReadingKey(mangaId),
+          localReadingKey(providerContainer, pageId) ??
+              serverReadingKey(pageId),
           titled.$1,
           elapsed,
           cover: titled.$2,
@@ -238,13 +254,19 @@ class ReaderScreen extends HookConsumerWidget {
             unawaited(flushPendingReadDeletes(providerContainer));
             // Re-reconcile with the normal (not +1) deleteWhileReading slots
             // so the boundary buffer from the last chapter boundary is released.
-            unawaited(reconcileMangaContainer(providerContainer, mangaId));
+            // Reading may have gone on into another source.
+            final sources = group?.mangaIds ?? [mangaId];
+            for (final id in sources) {
+              unawaited(reconcileMangaContainer(providerContainer, id));
+            }
             // Defer post-write invalidation past the pop build phase.
             WidgetsBinding.instance.addPostFrameCallback((_) {
               providerContainer.invalidate(chapterProviderWithIndex);
-              providerContainer.invalidate(
-                mangaChapterListProvider(mangaId: mangaId),
-              );
+              for (final id in sources) {
+                providerContainer.invalidate(
+                  mangaChapterListProvider(mangaId: id),
+                );
+              }
               providerContainer.invalidate(readingHistoryProvider);
               providerContainer.invalidate(libraryMangaListProvider);
               providerContainer.invalidate(categoryMangaListProvider);

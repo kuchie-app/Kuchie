@@ -25,6 +25,15 @@ class MergedChapters {
   final Map<int, List<ChapterDto>> versions;
 
   int get unread => chapters.where((chapter) => !chapter.user.isRead).length;
+
+  /// Every source's version of [chapter], which may be newer than this list.
+  List<ChapterDto> versionsOf(ChapterDto chapter) {
+    if (versions[chapter.id] case final known?) return known;
+    final number = _number(chapter);
+    if (number == null) return const [];
+    final same = chapters.firstWhereOrNull((row) => _number(row) == number);
+    return versions[same?.id] ?? const [];
+  }
 }
 
 /// How much of the shared number range two sources must agree on. Sources

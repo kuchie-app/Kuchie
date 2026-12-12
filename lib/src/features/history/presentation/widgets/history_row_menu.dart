@@ -14,6 +14,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
+import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
 import '../../../local_collection/data/local_history_bridge.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -363,6 +364,18 @@ Future<void> _showLocalHistorySheet({
                   title: Text(context.l10n.delete),
                   onTap: () async {
                     Navigator.pop(sheetContext);
+                    // The row stands for every source of a combined series.
+                    final group = ref.read(sourceGroupProvider(item.mangaId));
+                    final known = ref
+                        .read(localHistoryIndexProvider)
+                        .value
+                        ?.series;
+                    for (final id in group?.mangaIds ?? const <int>[]) {
+                      final other = known?[id]?.id;
+                      if (other != null && other != entry.book.id) {
+                        await remove(other);
+                      }
+                    }
                     await remove(entry.book.id);
                     await changed();
                   },

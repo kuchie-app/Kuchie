@@ -261,6 +261,16 @@ final seriesChapterCheckProvider = Provider.autoDispose
           : (state: ChapterCheckState.upToDate, count: 0);
     });
 
+/// [chapter] as its own source has it: a row of a combined list also shows
+/// what was read in the other sources.
+ChapterDto ownChapterRow(WidgetRef ref, ChapterDto chapter) => !chapter.isMerged
+    ? chapter
+    : ref
+              .read(mangaChapterListProvider(mangaId: chapter.mangaId))
+              .value
+              ?.firstWhereOrNull((row) => row.id == chapter.id) ??
+          chapter;
+
 /// Every source's version of [chapters] that the list they are in mixes, for
 /// what has to change in all of them: one read anywhere shows as read.
 List<ChapterDto> chapterVersions(WidgetRef ref, List<ChapterDto> chapters) {

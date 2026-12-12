@@ -17,10 +17,12 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/web_route_link.dart';
+import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/local_history_bridge.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_reading_stats.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
+import '../../../manga_book/presentation/manga_details/controller/series_chapters.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../domain/history_item.dart';
 import 'history_row_menu.dart';
@@ -31,6 +33,15 @@ bool isHistoryChapterCompleted(HistoryItemDto item) {
       item.pageCount > 0 && item.user.lastPageRead >= (item.pageCount - 1);
   return isFullyRead || hasFinishedChapter;
 }
+
+/// A combined series' row says which source its chapter is from.
+String _chapterTitle(WidgetRef ref, HistoryItemDto item) => [
+  item.name,
+  ?ref
+      .watch(sourceGroupProvider(item.mangaId))
+      ?.member(item.mangaId)
+      ?.sourceName,
+].join(' · ');
 
 /// The page a reader resumes on, counted from 1; the server stores it from 0.
 int historyResumePage(HistoryItemDto item) => item.user.lastPageRead + 1;
@@ -69,11 +80,14 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
   final completer = Completer<void>();
   ProviderSubscription? subscription;
 
-  void navigateAndCleanup(int chapterId) {
+  void navigateAndCleanup(int chapterId, {int? mangaId}) {
     if (completer.isCompleted) return;
 
     if (context.mounted) {
-      ReaderRoute(mangaId: item.mangaId, chapterId: chapterId).push(context);
+      ReaderRoute(
+        mangaId: mangaId ?? item.mangaId,
+        chapterId: chapterId,
+      ).push(context);
     }
     subscription?.close();
     completer.complete();
@@ -89,7 +103,8 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
             chapterId: item.id,
           ),
         );
-        navigateAndCleanup(nextPrevChapterPair?.first?.id ?? item.id);
+        final next = nextPrevChapterPair?.first;
+        navigateAndCleanup(next?.id ?? item.id, mangaId: next?.mangaId);
       } else if (next is AsyncError) {
         navigateAndCleanup(item.id);
       }
@@ -238,7 +253,7 @@ class _DesktopTile extends HookConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            item.name,
+                            _chapterTitle(ref, item),
                             style: context.theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -396,8 +411,14 @@ class HistoryCover extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pageId = ref.watch(seriesPageIdProvider(item.mangaId));
     final localCover = ref.watch(localLibraryActiveProvider)
-        ? ref.watch(localHistoryIndexProvider).value?.covers[item.mangaId]
+        ? ref.watch(
+            localHistoryIndexProvider.select((index) {
+              final covers = index.value?.covers;
+              return covers?[pageId] ?? covers?[item.mangaId];
+            }),
+          )
         : null;
     if (localCover == null) {
       return ServerImage(
@@ -436,14 +457,19 @@ class _PhoneTile extends ConsumerWidget {
         ? ref.watch(localHistoryIndexProvider).value
         : null;
     final localSeries = local?.entryFor(item)?.book.id;
+    final group = ref.watch(sourceGroupProvider(item.mangaId));
     return HistoryRowView(
       cover: (size) => HistoryCover(item: item, size: size),
       seriesTitle: item.manga.displayTitle,
-      chapterTitle: item.name,
+      chapterTitle: _chapterTitle(ref, item),
       readAt: item.readAt,
-      readingTime: LocalReadingStats.instance.timeFor(
+      readingTime: [
         localSeries ?? serverReadingKey(item.mangaId),
-      ),
+        for (final id in group?.mangaIds ?? const <int>[])
+          if (id != item.mangaId)
+            localReadingKey(ProviderScope.containerOf(context), id) ??
+                serverReadingKey(id),
+      ].map(LocalReadingStats.instance.timeFor).reduce((a, b) => a + b),
       linkLocation: MangaRoute(mangaId: item.mangaId).location,
       // Like Tachimanga: the row opens the series; resuming is in the sheet.
       onTap: onTap ?? () => MangaRoute(mangaId: item.mangaId).push(context),

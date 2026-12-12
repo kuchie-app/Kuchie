@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -38,18 +39,12 @@ typedef _Unsaved = ({int chapterId, int page, int generation});
 /// Saves the page being read, the same way in every reading mode: two seconds
 /// after the last move, at once on a chapter's last page, and on leaving.
 class ReaderProgress {
-  ReaderProgress._(
-    this._ref,
-    this._mangaId,
-    this._scanlatorGroup,
-    this._loaded,
-    this._opened,
-  ) : _restoring = _opened.$2 != 0;
+  ReaderProgress._(this._ref, this._scanlatorGroup, this._loaded, this._opened)
+    : _restoring = _opened.$2 != 0;
 
   static const _settle = Duration(seconds: 2);
 
   final WidgetRef _ref;
-  final int _mangaId;
   final String _scanlatorGroup;
   final ObjectRef<List<LoadedReaderChapter>> _loaded;
 
@@ -83,6 +78,14 @@ class ReaderProgress {
     return -1;
   }
 
+  /// The series [chapterId] belongs to: a combined one reads on from one
+  /// source into another.
+  int _mangaId(int chapterId) =>
+      (_loaded.value.firstWhereOrNull((e) => e.chapterId == chapterId) ??
+              _loaded.value.first)
+          .chapter
+          .mangaId;
+
   bool _isRead(int chapterId) => _loaded.value.any(
     (entry) => entry.chapterId == chapterId && entry.chapter.user.isRead,
   );
@@ -97,7 +100,7 @@ class ReaderProgress {
     unawaited(
       downloadAhead(
         _ref,
-        _mangaId,
+        _mangaId(chapterId),
         chapterId,
         page,
         readerScanlatorGroup: _scanlatorGroup,
@@ -175,11 +178,12 @@ class ReaderProgress {
     if (_ref.read(incognitoModeProvider)) return;
     final last = _lastPage(chapterId);
     if (last < 0) return;
+    final mangaId = _mangaId(chapterId);
     final completed = page >= last;
     final firstFinish = completed && _finished.add(chapterId);
     final result = await recordReadingProgress(
       _ref,
-      mangaId: _mangaId,
+      mangaId: mangaId,
       chapterId: chapterId,
       lastPageRead: page,
       isRead: completed,
@@ -197,7 +201,7 @@ class ReaderProgress {
       unawaited(
         maybeTrackProgressOnReadFetch(
           _ref.read,
-          mangaId: _mangaId,
+          mangaId: mangaId,
           isRead: true,
           manual: false,
         ),
@@ -205,7 +209,7 @@ class ReaderProgress {
       unawaited(
         noteChapterFinishedInReader(
           _ref,
-          mangaId: _mangaId,
+          mangaId: mangaId,
           chapterId: chapterId,
         ),
       );
@@ -223,7 +227,6 @@ class ReaderProgress {
 /// ReaderScreen save before it refreshes the lists behind the reader.
 ReaderProgress useReaderProgress(
   WidgetRef ref, {
-  required int mangaId,
   required String readerScanlatorGroup,
   required ObjectRef<List<LoadedReaderChapter>> loaded,
   required int openedChapterId,
@@ -231,7 +234,7 @@ ReaderProgress useReaderProgress(
   ObjectRef<Future<void> Function()?>? saveOnExit,
 }) {
   final progress = useMemoized(
-    () => ReaderProgress._(ref, mangaId, readerScanlatorGroup, loaded, (
+    () => ReaderProgress._(ref, readerScanlatorGroup, loaded, (
       openedChapterId,
       openedPage,
     )),
@@ -247,7 +250,10 @@ ReaderProgress useReaderProgress(
   final repository = ref.read(mangaBookRepositoryProvider);
   final queues = ref.read(readerProgressQueuesProvider);
   final incognito = ref.watch(incognitoModeProvider);
-  final chapters = ref.watch(mangaChapterListProvider(mangaId: mangaId)).value;
+  final chapters = {
+    for (final id in {for (final entry in loaded.value) entry.chapter.mangaId})
+      id: ref.watch(mangaChapterListProvider(mangaId: id)).value,
+  };
   final saveOnTeardown = useRef<VoidCallback?>(null);
   saveOnTeardown.value = () {
     progress._debounce?.cancel();
@@ -271,7 +277,9 @@ ReaderProgress useReaderProgress(
         isRead: completed,
         // A completion carries the same release expansion as a normal save.
         completionChapterIds: completed
-            ? expandIdsForDuplicates(chapters, [chapterId])
+            ? expandIdsForDuplicates(chapters[progress._mangaId(chapterId)], [
+                chapterId,
+              ])
             : null,
       );
     }).ignore();

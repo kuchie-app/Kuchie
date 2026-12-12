@@ -253,7 +253,7 @@ class ReaderWrapper extends HookConsumerWidget {
     }, [chapter.id, conflict, localConflict, pulledChapter]);
     final nextPrevChapterPair = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
+        mangaId: chapter.mangaId,
         chapterId: chapter.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
@@ -491,7 +491,7 @@ class ReaderWrapper extends HookConsumerWidget {
       navigateWithGapConfirmation(
         target,
         () => ReaderRoute(
-          mangaId: manga.id,
+          mangaId: target.mangaId,
           chapterId: target.id,
           transVertical: transVertical,
           toPrev: toPrev,
@@ -515,7 +515,7 @@ class ReaderWrapper extends HookConsumerWidget {
       navigateWithGapConfirmation(
         target,
         () => ReaderRoute(
-          mangaId: manga.id,
+          mangaId: target.mangaId,
           chapterId: target.id,
           transVertical: transVertical,
           toPrev: toPrev,
@@ -795,7 +795,6 @@ class ReaderWrapper extends HookConsumerWidget {
                             visibility.value = !visibility.value;
                           },
                           scrollDirection: scrollDirection,
-                          mangaId: manga.id,
                           readerScanlatorGroup: readerScanlatorGroup ?? '',
                           onNext: onAdvanceNext,
                           onPrevious: onAdvancePrevious,
@@ -1144,7 +1143,6 @@ class ReaderView extends HookConsumerWidget {
     super.key,
     required this.toggleVisibility,
     required this.scrollDirection,
-    required this.mangaId,
     required this.readerScanlatorGroup,
     required this.onNext,
     required this.onPrevious,
@@ -1173,7 +1171,6 @@ class ReaderView extends HookConsumerWidget {
   final VoidCallback? onNextChapterCommand;
   final VoidCallback? onPreviousChapterCommand;
   final Axis scrollDirection;
-  final int mangaId;
   final String readerScanlatorGroup;
   final VoidCallback onNext;
   final VoidCallback onPrevious;
@@ -1321,7 +1318,6 @@ class ReaderView extends HookConsumerWidget {
         resolvedReaderMode: resolvedReaderMode,
         currentIndex: currentIndex,
         chapterPages: chapterPages,
-        mangaId: mangaId,
         prevNextChapterPair: prevNextChapterPair,
         onNextPage: onNext,
         onPreviousPage: onPrevious,

@@ -39,6 +39,7 @@ import '../../../../../domain/chapter/chapter_model.dart';
 import '../../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../../domain/manga/manga_model.dart';
 import '../../../../manga_details/controller/manga_details_controller.dart';
+import '../../../../manga_details/controller/series_chapters.dart';
 import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
@@ -240,7 +241,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         useRef<({ChapterDto? first, ChapterDto? second})?>(null);
     nextPrevChapterPair.value = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
+        mangaId: currentVisibleChapter.value.mangaId,
         chapterId: currentVisibleChapter.value.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
@@ -271,7 +272,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
 
     final progress = useReaderProgress(
       ref,
-      mangaId: manga.id,
       readerScanlatorGroup: readerScanlatorGroup,
       loaded: loadedRef,
       openedChapterId: chapter.id,
@@ -624,7 +624,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         if (loadedRef.value.any((e) => e.chapterId == next.id)) return;
         loadedRef.value = loadedChapters.value = [
           ...loadedRef.value,
-          (pages: pages, chapter: next, chapterId: next.id),
+          (pages: pages, chapter: ownChapterRow(ref, next), chapterId: next.id),
         ];
         prefetchPagesFrom(currentGlobalIndex());
       } catch (_) {
@@ -683,7 +683,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         } catch (_) {}
 
         loadedRef.value = loadedChapters.value = [
-          (pages: pages, chapter: prev, chapterId: prev.id),
+          (pages: pages, chapter: ownChapterRow(ref, prev), chapterId: prev.id),
           ...loadedRef.value,
         ];
         // Prepending shifts indices, invalidating the previous direction sample.

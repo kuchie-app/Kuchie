@@ -131,13 +131,14 @@ ChapterDto _chapter({
   required int id,
   required int sourceOrder,
   required int pageCount,
+  int mangaId = 1,
   int lastPageRead = 0,
   bool isRead = false,
 }) => Fragment$ChapterDto(
   chapterNumber: sourceOrder.toDouble(),
   fetchedAt: '0',
   id: id,
-  mangaId: 1,
+  mangaId: mangaId,
   name: 'Chapter $id',
   pageCount: pageCount,
   sourceOrder: sourceOrder,
@@ -187,8 +188,10 @@ WindowChapter _windowChapter(int id, int pageCount) => WindowChapter(
 );
 
 void main() {
-  for (final nextNumber in [2, 5]) {
-    testWidgets('paged reader crosses into chapter $nextNumber in-place', (
+  // The next chapter may be another source's of a combined series.
+  for (final (nextNumber, nextManga) in [(2, 1), (5, 1), (2, 2)]) {
+    testWidgets('paged reader crosses into chapter $nextNumber of series '
+        '$nextManga in-place', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 1600);
@@ -204,7 +207,12 @@ void main() {
       final repo = _RecordingRepo();
 
       final ch1 = _chapter(id: 1, sourceOrder: 1, pageCount: 3);
-      final ch2 = _chapter(id: 2, sourceOrder: nextNumber, pageCount: 2);
+      final ch2 = _chapter(
+        id: 2,
+        mangaId: nextManga,
+        sourceOrder: nextNumber,
+        pageCount: 2,
+      );
 
       await tester.pumpWidget(
         ProviderScope(
@@ -229,7 +237,7 @@ void main() {
               readerScanlatorGroup: '',
             ).overrideWithValue((first: ch2, second: null)),
             getNextAndPreviousChaptersProvider(
-              mangaId: 1,
+              mangaId: nextManga,
               chapterId: 2,
               readerScanlatorGroup: '',
             ).overrideWithValue((first: null, second: ch1)),
@@ -300,6 +308,11 @@ void main() {
         ),
         isTrue,
         reason: 'chapter 1 was not marked read on the forward crossing',
+      );
+      expect(
+        repo.putChapterCalls.any((c) => c.chapterId == 2),
+        isTrue,
+        reason: 'reading on in chapter 2 was not saved',
       );
     });
   }

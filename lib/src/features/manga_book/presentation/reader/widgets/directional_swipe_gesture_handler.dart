@@ -31,7 +31,6 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
     required this.resolvedReaderMode,
     required this.currentIndex,
     required this.chapterPages,
-    required this.mangaId,
     this.readerScanlatorGroup = '',
     required this.prevNextChapterPair,
     required this.onNextPage,
@@ -56,7 +55,6 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
   final ReaderMode resolvedReaderMode;
   final int currentIndex;
   final ChapterPagesDto chapterPages;
-  final int mangaId;
   final String readerScanlatorGroup;
   final ({ChapterDto? first, ChapterDto? second})? prevNextChapterPair;
   final VoidCallback onNextPage;
@@ -283,7 +281,7 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
     if (prevNextChapterPair?.first != null) {
       try {
         ReaderRoute(
-          mangaId: mangaId,
+          mangaId: prevNextChapterPair!.first!.mangaId,
           chapterId: prevNextChapterPair!.first!.id,
           transVertical: scrollDirection == Axis.vertical,
           readerScanlatorGroup: readerScanlatorGroup,
@@ -305,7 +303,7 @@ class DirectionalSwipeGestureHandler extends HookConsumerWidget {
     if (prevNextChapterPair?.second != null) {
       try {
         ReaderRoute(
-          mangaId: mangaId,
+          mangaId: prevNextChapterPair!.second!.mangaId,
           chapterId: prevNextChapterPair!.second!.id,
           toPrev: true,
           transVertical: scrollDirection == Axis.vertical,

@@ -57,6 +57,7 @@ import '../../widgets/update_status_popup_menu.dart';
 import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/widgets/chapter_selection_header.dart';
 import '../reader/controller/reader_controller.dart';
+import 'controller/combined_updates.dart';
 import 'controller/updates_filter_controller.dart';
 import 'controller/updates_grouping_controller.dart';
 import 'widgets/chapter_manga_grouped_tile.dart';
@@ -149,8 +150,11 @@ class _UpdatesPagedList extends StatefulWidget {
     required this.resetList,
     required this.refetchChapter,
     required this.lastUpdatedAboveList,
+    required this.combined,
   });
 
+  /// Set when the library has combined series.
+  final CombinedUpdates? combined;
   final ServerPagingController<ChapterWithMangaDto> controller;
   final UpdatesGroupingMode groupingMode;
   final UpdatesDisplayMode displayMode;
@@ -170,6 +174,29 @@ class _UpdatesPagedList extends StatefulWidget {
 }
 
 class _UpdatesPagedListState extends State<_UpdatesPagedList> {
+  // The pages as combined series show in them, made once per page set.
+  List<List<ChapterWithMangaDto>>? _sourcePages;
+  CombinedUpdates? _sourceCombined;
+  List<List<ChapterWithMangaDto>>? _shownPages;
+
+  PagingState<int, ChapterWithMangaDto> _shown(
+    PagingState<int, ChapterWithMangaDto> state,
+  ) {
+    final combined = widget.combined;
+    final pages = state.pages;
+    if (combined == null || pages == null) return state;
+    if (!identical(_sourcePages, pages) ||
+        !identical(_sourceCombined, combined)) {
+      final shown = combined.shown([for (final page in pages) ...page]);
+      _sourcePages = pages;
+      _sourceCombined = combined;
+      _shownPages = [
+        for (final page in pages) [for (final row in page) ?shown[row.id]],
+      ];
+    }
+    return state.copyWith(pages: _shownPages);
+  }
+
   // Cache by pages identity, not items (a fresh flattened list), to group once per page set rather than per row.
   List<List<ChapterWithMangaDto>>? _memoPages;
   List<ChapterWithMangaDto>? _memoItems;
@@ -198,7 +225,10 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
     final items = [
       for (final page in pages ?? <List<ChapterWithMangaDto>>[]) ...page,
     ];
-    final groups = groupUpdatesForDisplay(items);
+    final groups = groupUpdatesForDisplay(
+      items,
+      seriesOf: widget.combined?.seriesOf,
+    );
     final headIndex = headFlatIndexToDisplayIndex(items, groups);
     final headerIndices = dateHeaderIndices(items);
     final sections = {
@@ -237,6 +267,11 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
   }
 
   Future<void> _refreshManga(int mangaId) => _refreshMangas({mangaId});
+
+  Future<void> _refreshGroup(UpdatesGroupedEntry group) => _refreshMangas({
+    group.head.mangaId,
+    for (final row in group.tail) row.mangaId,
+  });
 
   Future<void> _refreshMangas(
     Set<int> mangaIds, {
@@ -340,7 +375,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
       tail: group.tail,
       updatePairFor: (chapter) =>
           () => _updatePair(chapter),
-      refreshManga: () => _refreshManga(group.head.mangaId),
+      refreshManga: () => _refreshGroup(group),
       refreshRowActions: (mangaIds) =>
           _refreshMangas(mangaIds, freshWins: true),
       isSelectedFor: (chapter) =>
@@ -360,7 +395,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
     List<ChapterWithMangaDto> items,
   ) => UpdatesGridCard(
     group: group,
-    refreshManga: () => _refreshManga(group.head.mangaId),
+    refreshManga: () => _refreshGroup(group),
     refreshRowActions: (mangaIds) => _refreshMangas(mangaIds, freshWins: true),
     isSelectedFor: (chapter) =>
         widget.selectedChapters.value.containsKey(chapter.id),
@@ -393,7 +428,8 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
   Widget build(BuildContext context) {
     return PagingListener(
       controller: widget.controller,
-      builder: (context, state, fetchNextPage) {
+      builder: (context, source, fetchNextPage) {
+        final state = _shown(source);
         final delegate = PagedChildBuilderDelegate<ChapterWithMangaDto>(
           firstPageProgressIndicatorBuilder: (context) =>
               const CenterKuchieShimmerIndicator(),
@@ -476,7 +512,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
                   !state.isLoading &&
                   state.error == null) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && widget.controller.value == state) {
+                  if (mounted && widget.controller.value == source) {
                     fetchNextPage();
                   }
                 });
@@ -666,6 +702,7 @@ class UpdatesScreen extends HookConsumerWidget {
     final lastUpdated = local
         ? localUpdates?.checkedAt?.millisecondsSinceEpoch.toString()
         : ref.watch(libraryLastUpdatedProvider).value;
+    final combined = ref.watch(combinedUpdatesProvider);
     final selectedChapters = useState<Map<int, ChapterDto>>({});
     final selectionAnchor = useState<int?>(null);
     final filter = ref.watch(updatesFilterProvider);
@@ -1089,7 +1126,9 @@ class UpdatesScreen extends HookConsumerWidget {
         ? ListenableBuilder(
             listenable: controller,
             builder: (context, _) {
-              final loadedChapters = controller.items ?? const <ChapterDto>[];
+              final rows = controller.items ?? const <ChapterWithMangaDto>[];
+              final loadedChapters =
+                  combined?.shown(rows).values.toList() ?? rows;
               return ChapterSelectionHeader(
                 selected: selectedChapters.value.values.toList(),
                 ordered: loadedChapters,
@@ -1189,6 +1228,7 @@ class UpdatesScreen extends HookConsumerWidget {
                     resetList: resetList,
                     refetchChapter: (id) => refetchChapter(ref, id),
                     lastUpdatedAboveList: showLastUpdated,
+                    combined: combined,
                   ),
                   const SliverBottomInset(),
                 ],

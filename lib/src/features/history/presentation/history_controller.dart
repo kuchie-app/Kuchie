@@ -4,13 +4,19 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:collection/collection.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/db_keys.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../library/presentation/library/controller/library_manga_list.dart';
+import '../../library/presentation/library/controller/source_groups.dart';
 import '../../local_collection/data/local_history_bridge.dart';
 import '../../local_collection/data/local_library_bridge.dart';
+import '../../manga_book/domain/manga/manga_model.dart';
+import '../../manga_book/domain/manga/source_group.dart';
+import '../data/graphql/__generated__/query.graphql.dart';
 import '../data/history_repository.dart';
 import '../domain/history_group.dart';
 import '../domain/history_item.dart';
@@ -135,9 +141,57 @@ bool historyItemMatchesFilter(HistoryItemDto item, HistoryFilter filter) {
   return true;
 }
 
+/// A combined series once, as its first source, with the chapter read last in
+/// any of them. [items] come newest first.
+List<HistoryItemDto> _asEntries(
+  List<HistoryItemDto> items,
+  Map<int, SourceGroup> groups,
+  List<MangaDto> library,
+  Map<String, CombinedSeries> combined,
+) {
+  if (groups.isEmpty) return items;
+  final seen = <String>{};
+  return [
+    for (final item in items)
+      if (groups[item.mangaId] case final group?) ...[
+        if (seen.add(group.id))
+          if (library.firstWhereOrNull(
+                (manga) => manga.id == group.main.mangaId,
+              )
+              case final main?)
+            item.copyWith(
+              manga: item.manga.copyWith(
+                title: main.title,
+                thumbnailUrl: main.thumbnailUrl,
+                thumbnailUrlLastFetched: main.thumbnailUrlLastFetched,
+                meta: [
+                  for (final meta in main.meta)
+                    Fragment$HistoryChapterDto$manga$meta(
+                      key: meta.key,
+                      value: meta.value,
+                    ),
+                ],
+                user: item.manga.user.copyWith(
+                  unreadCount:
+                      combined[group.id]?.unread ?? main.user.unreadCount,
+                ),
+              ),
+            )
+          else
+            item,
+      ] else
+        item,
+  ];
+}
+
 @riverpod
 List<HistoryGroup> historyGroupedByDate(Ref ref) {
-  final allItems = ref.watch(readingHistoryProvider).value ?? [];
+  final allItems = _asEntries(
+    ref.watch(readingHistoryProvider).value ?? [],
+    ref.watch(sourceGroupsProvider),
+    ref.watch(libraryMangaListProvider).value ?? const [],
+    ref.watch(combinedSeriesProvider),
+  );
   final filter = ref.watch(historyFilterProvider);
   final historyItems = filter == kNoHistoryFilter
       ? allItems

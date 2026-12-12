@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../offline/data/offline_download_providers.dart';
+import '../../../manga_details/controller/series_chapters.dart';
 import '../../controller/reader_controller.dart';
 
 class ReaderBookmarkButton extends ConsumerWidget {
@@ -61,11 +62,23 @@ AppleGlassToolbarAction watchReaderBookmarkAction(
         ? FluentIcons.bookmark_24_filled
         : FluentIcons.bookmark_24_regular,
     onPressed: () async {
+      final chapter = ref.read(chapterProvider(chapterId: chapterId)).value;
       await recordBookmark(
         ref,
         chapterId: chapterId,
         isBookmarked: !isBookmarked,
       );
+      // A combined list shows a bookmark any source's version has.
+      if (isBookmarked && chapter != null && context.mounted) {
+        for (final version in chapterVersions(ref, [chapter])) {
+          if (version.id == chapterId || !version.user.isBookmarked) continue;
+          await recordBookmark(
+            ref,
+            chapterId: version.id,
+            isBookmarked: false,
+          );
+        }
+      }
       if (context.mounted) {
         final refreshed = ref.refresh(
           chapterProvider(chapterId: chapterId).future,

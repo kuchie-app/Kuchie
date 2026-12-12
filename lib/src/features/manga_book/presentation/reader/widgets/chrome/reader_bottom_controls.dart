@@ -44,6 +44,7 @@ import '../../../../domain/manga/manga_model.dart';
 import '../../../../widgets/download_status_icon.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
 import '../../../manga_details/controller/scanlator_dedup.dart';
+import '../../../manga_details/widgets/source_menu.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
 import '../../translation/page_translation_options.dart';
@@ -812,14 +813,15 @@ Future<void> showReaderChapterPicker({
         (items) => _ReaderChapterSheet(
           chapters: items ?? const [],
           currentChapterId: currentChapterId,
-          mangaId: mangaId,
           readerContext: readerContext,
           scrollController: scrollController,
           transVertical: transVertical,
           floating: floating,
-          refreshChapters: () async {
+          sourceLabel: (chapter) =>
+              chapterSourceLabel(context, ref, mangaId, chapter),
+          refreshChapters: (chapter) async {
             final reload = ref.refresh(
-              mangaChapterListProvider(mangaId: mangaId).future,
+              mangaChapterListProvider(mangaId: chapter.mangaId).future,
             );
             await reload;
           },
@@ -911,7 +913,7 @@ class _ReaderChapterSheet extends StatelessWidget {
   const _ReaderChapterSheet({
     required this.chapters,
     required this.currentChapterId,
-    required this.mangaId,
+    required this.sourceLabel,
     required this.readerContext,
     required this.scrollController,
     required this.transVertical,
@@ -921,11 +923,11 @@ class _ReaderChapterSheet extends StatelessWidget {
 
   final List<ChapterDto> chapters;
   final int currentChapterId;
-  final int mangaId;
+  final String? Function(ChapterDto chapter) sourceLabel;
   final BuildContext readerContext;
   final ScrollController? scrollController;
   final bool transVertical;
-  final Future<void> Function() refreshChapters;
+  final Future<void> Function(ChapterDto chapter) refreshChapters;
   final bool floating;
 
   @override
@@ -935,7 +937,7 @@ class _ReaderChapterSheet extends StatelessWidget {
       final isCurrent = chapter.id == currentChapterId;
       final lastPageRead = chapter.user.lastPageRead.getValueOnNullOrNegative();
       final details = [
-        if (chapter.scanlator.isNotBlank) chapter.scanlator!,
+        ?sourceLabel(chapter),
         if (lastPageRead > 0) context.l10n.page(lastPageRead + 1),
       ];
       final trailing = IconButtonTheme(
@@ -948,9 +950,9 @@ class _ReaderChapterSheet extends StatelessWidget {
           ),
         ),
         child: DownloadStatusIcon(
-          updateData: refreshChapters,
+          updateData: () => refreshChapters(chapter),
           chapter: chapter,
-          mangaId: mangaId,
+          mangaId: chapter.mangaId,
           isDownloaded: chapter.user.isDownloaded.ifNull(),
         ),
       );
@@ -961,7 +963,7 @@ class _ReaderChapterSheet extends StatelessWidget {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!readerContext.mounted) return;
           ReaderRoute(
-            mangaId: mangaId,
+            mangaId: chapter.mangaId,
             chapterId: chapter.id,
             readerScanlatorGroup: scanlatorGroupOf(chapter),
             showReaderLayoutAnimation: true,

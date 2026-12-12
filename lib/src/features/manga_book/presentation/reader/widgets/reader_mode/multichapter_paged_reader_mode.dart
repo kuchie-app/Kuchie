@@ -27,6 +27,7 @@ import '../../../../domain/chapter/missing_chapters.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
+import '../../../manga_details/controller/series_chapters.dart';
 import '../../../recommends/end_of_series_suggestions.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_controller.dart';
@@ -192,7 +193,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         useRef<({ChapterDto? first, ChapterDto? second})?>(null);
     nextPrevChapterPair.value = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
+        mangaId: currentVisibleChapter.value.mangaId,
         chapterId: currentVisibleChapter.value.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
@@ -207,7 +208,6 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
 
     final progress = useReaderProgress(
       ref,
-      mangaId: manga.id,
       readerScanlatorGroup: readerScanlatorGroup,
       loaded: loadedRef,
       openedChapterId: chapter.id,
@@ -252,7 +252,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         final base = pending.value ?? loadedRef.value;
         pending.value = [
           ...base,
-          (pages: pages, chapter: next, chapterId: next.id),
+          (pages: pages, chapter: ownChapterRow(ref, next), chapterId: next.id),
         ];
       } catch (_) {
         // Invalidate transient failures so the next gesture can retry.
@@ -292,7 +292,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         if (loadedRef.value.any((e) => e.chapterId == prev.id)) return;
         final base = pending.value ?? loadedRef.value;
         pending.value = [
-          (pages: pages, chapter: prev, chapterId: prev.id),
+          (pages: pages, chapter: ownChapterRow(ref, prev), chapterId: prev.id),
           ...base,
         ];
       } catch (_) {
@@ -434,19 +434,19 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       ],
     );
 
-    final firstLoadedId = loadedChapters.value.first.chapterId;
-    final lastLoadedId = loadedChapters.value.last.chapterId;
+    final firstLoaded = loadedChapters.value.first.chapter;
+    final lastLoaded = loadedChapters.value.last.chapter;
     final headAdjacency = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
-        chapterId: firstLoadedId,
+        mangaId: firstLoaded.mangaId,
+        chapterId: firstLoaded.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
     );
     final tailAdjacency = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
-        chapterId: lastLoadedId,
+        mangaId: lastLoaded.mangaId,
+        chapterId: lastLoaded.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
     );
