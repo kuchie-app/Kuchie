@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/local_cover_image.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/web_route_link.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
@@ -429,18 +430,7 @@ class HistoryCover extends ConsumerWidget {
         size: size,
       );
     }
-    return Image(
-      image: ResizeImage.resizeIfNeeded(
-        (size.width * MediaQuery.devicePixelRatioOf(context)).round(),
-        null,
-        localCover,
-      ),
-      width: size.width,
-      height: size.height,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) =>
-          SizedBox.fromSize(size: size, child: const Icon(Icons.book_outlined)),
-    );
+    return LocalCoverImage(image: localCover, size: size);
   }
 }
 
@@ -515,21 +505,21 @@ class HistoryRowView extends StatelessWidget {
   final VoidCallback? onMore;
   final String? linkLocation;
 
-  static const coverSize = Size(64, 92);
+  static const coverSize = Size(84, 122);
 
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
-    final meta = context.textTheme.bodySmall?.copyWith(
+    final meta = context.textTheme.bodyMedium?.copyWith(
       color: cs.onSurfaceVariant,
     );
     final readAt = this.readAt;
     Widget metaRow(IconData icon, String text) => Padding(
-      padding: const EdgeInsets.only(top: 3),
+      padding: const EdgeInsets.only(top: 1),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: cs.onSurfaceVariant),
+          Icon(icon, size: 16, color: cs.onSurfaceVariant),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -548,12 +538,13 @@ class HistoryRowView extends StatelessWidget {
         onTap: () => WebRouteLink.handleTap(openInNewTab, onTap),
         onLongPress: onLongPress,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          // With the list's own margin, Tachimanga's 12 points to the cover.
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(12),
                 child: SizedBox.fromSize(
                   size: coverSize,
                   child: cover(coverSize),
@@ -566,8 +557,8 @@ class HistoryRowView extends StatelessWidget {
                   children: [
                     Text(
                       seriesTitle,
-                      style: context.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: context.textTheme.titleMedium?.copyWith(
+                        height: 1.28,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
