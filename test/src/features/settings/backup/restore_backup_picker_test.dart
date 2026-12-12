@@ -53,7 +53,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Restore backup'));
+    await tester.tap(find.text('Import Mihon backup'));
     await tester.pumpAndSettle();
   }
 
@@ -63,7 +63,7 @@ void main() {
     await openRestorePicker(tester, _BackupFilePicker());
 
     try {
-      expect(find.text('Restore backup'), findsOneWidget);
+      expect(find.text('Import Mihon backup'), findsOneWidget);
       expect(find.byType(ToastWidget), findsNothing);
     } finally {
       await tester.pump(const Duration(seconds: 3));
