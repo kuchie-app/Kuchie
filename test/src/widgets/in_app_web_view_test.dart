@@ -6,6 +6,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/launch_url_in_web.dart';
 import 'package:kuchie/src/widgets/in_app_web_view.dart';
@@ -63,14 +64,16 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => openInAppWebView(context, initialPage),
-              child: const Text('Preview'),
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => openInAppWebView(context, initialPage),
+                child: const Text('Preview'),
+              ),
             ),
           ),
         ),
@@ -137,23 +140,25 @@ void main() {
       });
 
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (dialog) => TextButton(
-                    onPressed: () {
-                      launchUrlInWeb(dialog, page);
-                      Navigator.pop(dialog);
-                    },
-                    child: const Text('Changelog'),
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (dialog) => TextButton(
+                      onPressed: () {
+                        launchUrlInWeb(dialog, page);
+                        Navigator.pop(dialog);
+                      },
+                      child: const Text('Changelog'),
+                    ),
                   ),
+                  child: const Text('Update'),
                 ),
-                child: const Text('Update'),
               ),
             ),
           ),

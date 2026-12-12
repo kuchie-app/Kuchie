@@ -5,6 +5,7 @@
 // file, you can obtain one at http://mozilla.org/MPL/2.0/.
 
 import Flutter
+import NaturalLanguage
 import SafariServices
 import UIKit
 import WebKit
@@ -85,6 +86,9 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
   private var lastAttemptedURL: URL?
   private var failed = false
   private var desktop = false
+  private var canTranslate = false
+  private var translating = false
+  private var translated = false
 
   init(
     frame: CGRect, channel: FlutterMethodChannel, initialURL: URL?, userAgent: String?,
@@ -129,6 +133,11 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
       case "configure":
         self.configure(call.arguments as? [String: Any] ?? [:])
         result(nil)
+      case "pageTexts": self.pageTexts(result)
+      case "setTexts": self.setTexts(call.arguments as? [String: Any] ?? [:], result)
+      case "translationEnded":
+        self.translating = false
+        result(nil)
       default: result(FlutterMethodNotImplemented)
       }
     }
@@ -150,6 +159,7 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
 
   private func configure(_ chrome: [String: Any]) {
     if let labels = chrome["labels"] as? [String: String] { self.labels = labels }
+    canTranslate = chrome["translate"] as? Bool == true
     browser.apply(
       dark: chrome["dark"] as? Bool,
       rtl: chrome["rtl"] as? Bool,
@@ -192,24 +202,24 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     ])
   }
 
+  /// The rows of Safari's own page menu that a page inside an app can offer,
+  /// in Safari's order.
   private func pageMenu() -> [UIMenuElement] {
     var sections: [UIMenuElement] = []
-    let zoom = webView.pageZoom
-    let zoomOut = UIAction(
-      title: labels["zoomOut"] ?? "", image: UIImage(systemName: "minus.magnifyingglass"),
-      attributes: Self.zoomSteps.first.map { zoom <= $0 + 0.001 } == true ? .disabled : []
-    ) { [weak self] _ in self?.stepZoom(-1) }
-    let reset = UIAction(title: "\(Int((zoom * 100).rounded()))%") { [weak self] _ in
-      self?.webView.pageZoom = 1
+    if canTranslate, !failed {
+      let symbol = UIImage(systemName: "translate") ?? UIImage(systemName: "character.bubble")
+      sections.append(
+        UIMenu(options: .displayInline, children: [
+          UIAction(
+            title: (translated ? labels["showOriginal"] : labels["translate"]) ?? "",
+            image: symbol, attributes: translating ? .disabled : []
+          ) { [weak self] _ in
+            guard let self else { return }
+            if self.translated { self.showOriginal() } else { self.send("translate") }
+          },
+        ]))
     }
-    let zoomIn = UIAction(
-      title: labels["zoomIn"] ?? "", image: UIImage(systemName: "plus.magnifyingglass"),
-      attributes: Self.zoomSteps.last.map { zoom >= $0 - 0.001 } == true ? .disabled : []
-    ) { [weak self] _ in self?.stepZoom(1) }
-    let zoomMenu = UIMenu(
-      title: labels["pageZoom"] ?? "", options: .displayInline, children: [zoomOut, reset, zoomIn])
-    if #available(iOS 16.0, *) { zoomMenu.preferredElementSize = .small }
-    var pageTools: [UIMenuElement] = [zoomMenu]
+    var pageTools: [UIMenuElement] = [zoomMenu()]
     if #available(iOS 16.0, *) {
       pageTools.append(
         UIAction(
@@ -219,16 +229,25 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
         })
     }
     sections.append(UIMenu(options: .displayInline, children: pageTools))
+    var site: [UIMenuElement] = []
+    if !failed, webView.url != nil {
+      let secure = webView.hasOnlySecureContent
+      site.append(
+        UIAction(
+          title: labels["connection"] ?? "",
+          subtitle: secure ? labels["connectionSecure"] : labels["connectionNotSecure"],
+          image: UIImage(systemName: secure ? "lock" : "lock.open")
+        ) { [weak self] _ in self?.showConnection() })
+    }
     // A custom user agent carries a Cloudflare clearance; switching it would void the cookie.
     if !hasCustomUserAgent {
-      sections.append(
-        UIMenu(options: .displayInline, children: [
-          UIAction(
-            title: (desktop ? labels["requestMobile"] : labels["requestDesktop"]) ?? "",
-            image: UIImage(systemName: desktop ? "iphone" : "desktopcomputer")
-          ) { [weak self] _ in self?.toggleDesktop() },
-        ]))
+      site.append(
+        UIAction(
+          title: (desktop ? labels["requestMobile"] : labels["requestDesktop"]) ?? "",
+          image: UIImage(systemName: desktop ? "iphone" : "desktopcomputer")
+        ) { [weak self] _ in self?.toggleDesktop() })
     }
+    sections.append(UIMenu(options: .displayInline, children: site))
     var links: [UIMenuElement] = [
       UIAction(title: labels["copyLink"] ?? "", image: UIImage(systemName: "doc.on.doc")) {
         [weak self] _ in self?.send("copyLink")
@@ -242,6 +261,123 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     }
     sections.append(UIMenu(options: .displayInline, children: links))
     return sections
+  }
+
+  /// One row, like Safari's, that opens the steps.
+  private func zoomMenu() -> UIMenu {
+    let zoom = webView.pageZoom
+    // Stays open for the next step, with the percentage it led to.
+    let staying: UIMenuElement.Attributes = {
+      if #available(iOS 16.0, *) { return .keepsMenuPresented }
+      return []
+    }()
+    let zoomIn = UIAction(
+      title: labels["zoomIn"] ?? "", image: UIImage(systemName: "plus.magnifyingglass"),
+      attributes: Self.zoomSteps.last.map { zoom >= $0 - 0.001 } == true ? .disabled : staying
+    ) { [weak self] _ in self?.stepZoom(1) }
+    let zoomOut = UIAction(
+      title: labels["zoomOut"] ?? "", image: UIImage(systemName: "minus.magnifyingglass"),
+      attributes: Self.zoomSteps.first.map { zoom <= $0 + 0.001 } == true ? .disabled : staying
+    ) { [weak self] _ in self?.stepZoom(-1) }
+    let reset = UIAction(title: "100%", image: UIImage(systemName: "1.magnifyingglass")) {
+      [weak self] _ in self?.webView.pageZoom = 1
+    }
+    return UIMenu(
+      title: labels["pageZoom"] ?? "", image: UIImage(systemName: "plus.magnifyingglass"),
+      children: [zoomIn, zoomOut, reset])
+  }
+
+  private func showConnection() {
+    guard let url = webView.url else { return }
+    var lines = [
+      (webView.hasOnlySecureContent ? labels["connectionSecure"] : labels["connectionNotSecure"]) ?? "",
+    ]
+    let chain = webView.serverTrust.flatMap { SecTrustCopyCertificateChain($0) as? [SecCertificate] } ?? []
+    if let site = chain.first.flatMap({ SecCertificateCopySubjectSummary($0) as String? }) {
+      lines.append("\(labels["certificate"] ?? ""): \(site)")
+    }
+    if chain.count > 1, let issuer = SecCertificateCopySubjectSummary(chain[1]) as String? {
+      lines.append("\(labels["certificateIssuer"] ?? ""): \(issuer)")
+    }
+    let alert = UIAlertController(
+      title: url.host, message: lines.joined(separator: "\n"), preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: labels["close"], style: .default))
+    alert.overrideUserInterfaceStyle = browser.traitCollection.userInterfaceStyle
+    topController()?.present(alert, animated: true)
+  }
+
+  private func topController() -> UIViewController? {
+    var top = browser.window?.rootViewController
+    while let next = top?.presentedViewController { top = next }
+    return top
+  }
+
+  // MARK: Translation
+
+  /// The texts the page shows, kept beside their places for [setTexts].
+  private static let collectTexts = """
+    const skip = 'script,style,noscript,textarea,code,pre,[translate=no],.notranslate';
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (nodes.length < 1500 && walker.nextNode()) {
+      const node = walker.currentNode, parent = node.parentElement;
+      if (!parent || !/\\p{L}{2}/u.test(node.data) || parent.closest(skip)) continue;
+      if (!parent.getClientRects().length) continue;
+      nodes.push(node);
+    }
+    window.kuchieTexts = nodes.map((node) => ({ node, text: node.data }));
+    return nodes.map((node) => node.data.trim());
+    """
+
+  private static let replaceTexts = """
+    texts.forEach((text, index) => {
+      const entry = (window.kuchieTexts || [])[from + index];
+      if (!entry || entry.node.data !== entry.text) return;
+      entry.node.data = entry.text.match(/^\\s*/)[0] + text + entry.text.match(/\\s*$/)[0];
+      entry.shown = entry.node.data;
+    });
+    """
+
+  private static let restoreTexts = """
+    for (const entry of window.kuchieTexts || []) {
+      if (entry.shown !== undefined && entry.node.data === entry.shown) entry.node.data = entry.text;
+    }
+    window.kuchieTexts = undefined;
+    """
+
+  private func pageTexts(_ result: @escaping FlutterResult) {
+    translating = true
+    webView.callAsyncJavaScript(Self.collectTexts, in: nil, in: .defaultClient) { outcome in
+      guard case .success(let value) = outcome, let texts = value as? [String] else {
+        result(nil)
+        return
+      }
+      let recognizer = NLLanguageRecognizer()
+      recognizer.processString(String(texts.joined(separator: "\n").prefix(4000)))
+      var page: [String: Any] = ["texts": texts]
+      page["language"] = recognizer.dominantLanguage?.rawValue
+      result(page)
+    }
+  }
+
+  private func setTexts(_ arguments: [String: Any], _ result: @escaping FlutterResult) {
+    // Another page meanwhile, or the original is wanted back.
+    guard translating else {
+      result(false)
+      return
+    }
+    translated = true
+    webView.callAsyncJavaScript(
+      Self.replaceTexts,
+      arguments: ["texts": arguments["texts"] ?? [], "from": arguments["from"] ?? 0],
+      in: nil, in: .defaultClient
+    ) { _ in result(true) }
+  }
+
+  private func showOriginal() {
+    translating = false
+    translated = false
+    webView.callAsyncJavaScript(Self.restoreTexts, in: nil, in: .defaultClient) { _ in }
   }
 
   private func historyMenu() -> [UIMenuElement] {
@@ -287,9 +423,8 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
 
   private func share() {
     guard let url = (failed ? lastAttemptedURL : webView.url) ?? lastAttemptedURL,
-          var presenter = browser.window?.rootViewController
+          let presenter = topController()
     else { return }
-    while let next = presenter.presentedViewController { presenter = next }
     let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
     sheet.popoverPresentationController?.sourceView = browser.shareButton
     sheet.popoverPresentationController?.sourceRect = browser.shareButton.bounds
@@ -380,6 +515,8 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
 
   func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
     failed = false
+    translating = false
+    translated = false
     browser.setCollapsed(false, animated: true)
     publishState()
   }

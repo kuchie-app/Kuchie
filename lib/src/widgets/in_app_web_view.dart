@@ -11,9 +11,14 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../features/local_collection/presentation/local_ui.dart';
+import '../features/manga_book/presentation/reader/translation/page_translation_service.dart';
+import '../features/manga_book/presentation/reader/translation/page_translation_settings.dart';
+import '../features/manga_book/presentation/reader/translation/page_translation_text.dart';
 import '../routes/router_config.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/launch_url_in_web.dart';
@@ -93,7 +98,7 @@ String? serverWebViewLink(String apiBase, String? sourceUrl) {
   return base.replace(path: '${path}webview', fragment: sourceUrl).toString();
 }
 
-class _InAppWebView extends StatefulWidget {
+class _InAppWebView extends ConsumerStatefulWidget {
   const _InAppWebView({
     required this.initial,
     this.serverWebView,
@@ -110,17 +115,32 @@ class _InAppWebView extends StatefulWidget {
   final String? userAgent;
 
   @override
-  State<_InAppWebView> createState() => _InAppWebViewState();
+  ConsumerState<_InAppWebView> createState() => _InAppWebViewState();
 }
 
-class _InAppWebViewState extends State<_InAppWebView> {
+class _InAppWebViewState extends ConsumerState<_InAppWebView> {
   MethodChannel? _channel;
   var _stateReceived = false;
   Map<String, Object?>? _chrome;
   Uri? _url;
   var _failed = false;
 
+  /// Apple Translation (iOS 18) works here.
+  var _canTranslate = false;
+
   Uri get _current => _url ?? widget.initial;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      ref.read(pageTranslationCapabilitiesProvider.future).then((device) {
+        if (!mounted || !device.translate) return;
+        _canTranslate = true;
+        _configure();
+      }),
+    );
+  }
 
   Future<void> _onCreated(int viewId) async {
     if (!mounted) return;
@@ -152,6 +172,7 @@ class _InAppWebViewState extends State<_InAppWebView> {
       'topPadding': padding.top,
       'bottomPadding': padding.bottom,
       'serverWebView': widget.serverWebView != null,
+      'translate': _canTranslate,
       'labels': {
         'close': l10n.close,
         'menu': l10n.webViewPageMenu,
@@ -164,6 +185,33 @@ class _InAppWebViewState extends State<_InAppWebView> {
         'zoomIn': l10n.webViewZoomIn,
         'zoomOut': l10n.webViewZoomOut,
         'findOnPage': l10n.webViewFindOnPage,
+        'translate': localText(
+          context,
+          'Translate Website…',
+          'Terjemahkan Situs…',
+        ),
+        'showOriginal': localText(
+          context,
+          'Show Original',
+          'Tampilkan Aslinya',
+        ),
+        'connection': localText(
+          context,
+          'Connection Security Details',
+          'Detail Keamanan Koneksi',
+        ),
+        'connectionSecure': localText(
+          context,
+          'Secure Connection',
+          'Koneksi Aman',
+        ),
+        'connectionNotSecure': localText(context, 'Not Secure', 'Tidak Aman'),
+        'certificate': localText(context, 'Certificate', 'Sertifikat'),
+        'certificateIssuer': localText(
+          context,
+          'Issued by',
+          'Diterbitkan oleh',
+        ),
         'requestDesktop': l10n.webViewRequestDesktop,
         'requestMobile': l10n.webViewRequestMobile,
         'copyLink': l10n.webViewCopyLink,
@@ -175,6 +223,10 @@ class _InAppWebViewState extends State<_InAppWebView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _configure();
+  }
+
+  void _configure() {
     final chrome = _chromeOf(context);
     if (const DeepCollectionEquality().equals(_chrome, chrome)) return;
     final first = _chrome == null;
@@ -200,6 +252,8 @@ class _InAppWebViewState extends State<_InAppWebView> {
         Navigator.of(context).maybePop();
       case 'openInBrowser':
         _openInBrowser();
+      case 'translate':
+        unawaited(_translate());
       case 'copyLink':
         unawaited(_copyUrl());
       case 'openServerWebView':
@@ -212,6 +266,49 @@ class _InAppWebViewState extends State<_InAppWebView> {
             ),
           );
         }
+    }
+  }
+
+  /// Translates the texts of the page in place, the first ones first.
+  Future<void> _translate() async {
+    final channel = _channel;
+    if (channel == null) return;
+    final toast = widget.toast ?? Toast(context);
+    final failed = context.l10n.errorSomethingWentWrong;
+    final target = ref.read(pageTranslationTargetProvider);
+    final already = localText(
+      context,
+      'Already in ${translationTargets[target] ?? target}',
+      'Sudah dalam ${translationTargets[target] ?? target}',
+    );
+    try {
+      final page = await channel.invokeMapMethod<String, Object?>('pageTexts');
+      final texts = (page?['texts'] as List?)?.cast<String>() ?? const [];
+      final language = page?['language'] as String?;
+      if (texts.isEmpty) return;
+      if (language == target) {
+        toast.show(already);
+        return;
+      }
+      const batch = 40;
+      for (var from = 0; from < texts.length; from += batch) {
+        final translated = await const PageTranslationChannel().translate(
+          texts.sublist(from, math.min(from + batch, texts.length)),
+          source: language,
+          target: target,
+        );
+        if (!mounted) return;
+        // Another page opened, or the original is wanted back.
+        final shown = await channel.invokeMethod<bool>('setTexts', {
+          'from': from,
+          'texts': translated,
+        });
+        if (shown != true) return;
+      }
+    } on PlatformException {
+      toast.showError(failed);
+    } finally {
+      if (mounted) await channel.invokeMethod<void>('translationEnded');
     }
   }
 
