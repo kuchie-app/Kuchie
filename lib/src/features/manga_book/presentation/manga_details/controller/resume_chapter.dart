@@ -2,6 +2,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter/merged_chapters.dart';
 import '../../updates/widgets/updates_row_actions.dart';
 import 'manga_details_controller.dart';
 import 'series_chapters.dart';
@@ -32,7 +33,7 @@ final resumeChapterProvider = Provider.autoDispose.family<ChapterDto?, int>((
                   ?.where(
                     (chapter) =>
                         !chapter.user.isRead &&
-                        chapter.chapterNumber > elsewhere,
+                        (chapterNumberKey(chapter) ?? -1) > elsewhere * 100,
                   )
                   .fold<ChapterDto?>(
                     null,

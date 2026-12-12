@@ -11,7 +11,7 @@ import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../domain/chapter/chapter_model.dart';
-import '../../../../../domain/chapter/missing_chapters.dart';
+import '../../../../../domain/chapter/merged_chapters.dart';
 import '../../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../reader_chapter_gap_warning.dart';
 
@@ -197,9 +197,9 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
           chapterGroup: chapterData.chapter.scanlator,
           nextChapterGroup: loadedChapters[i + 1].chapter.scanlator,
           isChapterStart: false,
-          gapCount: chapterGap(
-            higher: loadedChapters[i + 1].chapter.chapterNumber,
-            lower: chapterData.chapter.chapterNumber,
+          gapCount: chaptersBetween(
+            chapterData.chapter,
+            loadedChapters[i + 1].chapter,
           ),
         );
       }

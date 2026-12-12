@@ -8,7 +8,9 @@ import 'package:collection/collection.dart';
 
 import '../manga/source_group.dart';
 import 'chapter_model.dart';
+import 'chapter_name_number.dart';
 import 'graphql/__generated__/fragment.graphql.dart';
+import 'missing_chapters.dart';
 
 /// One source's chapters, as [mergeChapters] takes them.
 typedef SourceChapters = ({int mangaId, List<ChapterDto> chapters});
@@ -29,9 +31,11 @@ class MergedChapters {
   /// Every source's version of [chapter], which may be newer than this list.
   List<ChapterDto> versionsOf(ChapterDto chapter) {
     if (versions[chapter.id] case final known?) return known;
-    final number = _number(chapter);
+    final number = chapterNumberKey(chapter);
     if (number == null) return const [];
-    final same = chapters.firstWhereOrNull((row) => _number(row) == number);
+    final same = chapters.firstWhereOrNull(
+      (row) => chapterNumberKey(row) == number,
+    );
     return versions[same?.id] ?? const [];
   }
 }
@@ -105,7 +109,7 @@ MergedChapters mergeChapters(
       });
     _Unit? previous;
     for (final chapter in ordered) {
-      final number = _number(chapter);
+      final number = chapterNumberKey(chapter);
       final name = _name(chapter);
       final _Unit? known;
       if (lead) {
@@ -150,7 +154,7 @@ MergedChapters mergeChapters(
 /// The numbers of the chapters read in [chapters].
 ReadNumbers readNumbers(List<ChapterDto> chapters) => ReadNumbers._({
   for (final chapter in chapters)
-    if (chapter.user.isRead) ?_number(chapter),
+    if (chapter.user.isRead) ?chapterNumberKey(chapter),
 });
 
 class ReadNumbers {
@@ -160,7 +164,8 @@ class ReadNumbers {
 
   double? get furthest => _read.isEmpty ? null : _read.max / 100;
 
-  bool contains(ChapterDto chapter) => _read.contains(_number(chapter));
+  bool contains(ChapterDto chapter) =>
+      _read.contains(chapterNumberKey(chapter));
 }
 
 /// A chapter and every source's versions of it, by source index.
@@ -238,6 +243,10 @@ ChapterDto _shown(
     }
   }
   return row.copyWith(
+    // Its place in its own source's list says nothing in this one.
+    chapterNumber: _unnumbered(row)
+        ? chapterNumberInName(row.name) ?? -1
+        : row.chapterNumber,
     sourceOrder: order,
     meta: [
       ...row.meta,
@@ -251,18 +260,35 @@ ChapterDto _shown(
   );
 }
 
-/// Numbers by the hundredth, the tolerance chapter matching uses elsewhere;
-/// null when the source gives none.
-int? _number(ChapterDto chapter) {
-  if (chapter.meta.any((meta) => meta.key == unnumberedChapterMetaKey)) {
-    return null;
-  }
-  final number = chapter.chapterNumber;
+/// A chapter's number to tell it by among several sources, by the hundredth,
+/// the tolerance chapter matching uses elsewhere. From a source that gives
+/// none it is the one in its name; null without that.
+int? chapterNumberKey(ChapterDto chapter) {
+  final number = _unnumbered(chapter)
+      ? chapterNumberInName(chapter.name) ?? -1
+      : chapter.chapterNumber;
   return number.isFinite && number >= 0 ? (number * 100).round() : null;
 }
 
+bool _unnumbered(ChapterDto chapter) =>
+    chapter.meta.any((meta) => meta.key == unnumberedChapterMetaKey);
+
+/// How many chapters are missing between [lower] and [higher]. Places in the
+/// list that stand in for numbers only compare within one source's own list.
+int chaptersBetween(ChapterDto? lower, ChapterDto? higher) {
+  if (lower == null || higher == null) return 0;
+  if (lower.mangaId == higher.mangaId && !lower.isMerged && !higher.isMerged) {
+    return chapterGap(higher: higher.chapterNumber, lower: lower.chapterNumber);
+  }
+  double? number(ChapterDto chapter) => switch (chapterNumberKey(chapter)) {
+    final key? => key / 100,
+    null => null,
+  };
+  return chapterGap(higher: number(higher), lower: number(lower));
+}
+
 Set<int> _numbers(List<ChapterDto> chapters) => {
-  for (final chapter in chapters) ?_number(chapter),
+  for (final chapter in chapters) ?chapterNumberKey(chapter),
 };
 
 String _name(ChapterDto chapter) =>
@@ -277,7 +303,7 @@ bool _restarts(List<ChapterDto> chapters) {
   int? previous;
   var again = 0;
   for (final chapter in ordered) {
-    final number = _number(chapter);
+    final number = chapterNumberKey(chapter);
     if (number == null || number == previous) continue;
     if (!seen.add(number)) again++;
     previous = number;

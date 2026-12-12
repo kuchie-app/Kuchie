@@ -6,7 +6,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/merged_chapters.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/missing_chapters.dart';
 
 import '../manga_details/chapter_test_helpers.dart';
 
@@ -30,6 +32,38 @@ SourceChapters source(
       ),
   ],
 );
+
+/// Chapters of a source that gives no numbers, as Local mode lists them: the
+/// place in the list stands in, flagged as such.
+SourceChapters unnumbered(
+  int mangaId,
+  Iterable<String> names, {
+  Set<String> read = const {},
+}) => (
+  mangaId: mangaId,
+  chapters: [
+    for (final (index, name) in names.indexed)
+      ch(
+        id: mangaId * 1000 + index,
+        mangaId: mangaId,
+        number: index + 1,
+        name: name,
+        isRead: read.contains(name),
+        sourceOrder: index + 1,
+      ).copyWith(
+        meta: [
+          Fragment$ChapterDto$meta(
+            key: unnumberedChapterMetaKey,
+            value: 'true',
+          ),
+        ],
+      ),
+  ],
+);
+
+Iterable<String> named(int from, int to, [String word = 'Chapter']) => [
+  for (var i = from; i <= to; i++) '$word ${'$i'.padLeft(2, '0')}',
+];
 
 Iterable<int> upTo(int last) => [for (var i = 1; i <= last; i++) i];
 
@@ -132,6 +166,82 @@ void main() {
     ]);
     expect(merged.chapters.map((c) => c.name), ['Prologue', 'Oneshot']);
     expect(merged.versions[1000], hasLength(2));
+  });
+
+  group('a source that gives no numbers', () {
+    test('goes by those in its names', () {
+      final official = unnumbered(1, named(1, 13));
+      final fans = unnumbered(2, named(1, 31, 'Ch.'));
+      expect(chapterNumbersMatch(official.chapters, fans.chapters), isTrue);
+      final merged = mergeChapters([official, fans]);
+      expect(merged.chapters, hasLength(31));
+      expect(merged.chapters.map((c) => c.chapterNumber), upTo(31));
+      expect(merged.versions[1012], hasLength(2));
+      expect(merged.versions[2013], hasLength(1));
+    });
+
+    test('mixes with one that does', () {
+      // It starts at 12, so its places say nothing.
+      final late = unnumbered(2, named(12, 15), read: {'Chapter 14'});
+      final merged = mergeChapters([source(1, upTo(13)), late]);
+      expect(merged.chapters.map((c) => c.chapterNumber), upTo(15));
+      expect(merged.chapters[13].user.isRead, isTrue);
+      expect(readNumbers(late.chapters).furthest, 14);
+      expect(merged.versionsOf(late.chapters.first), hasLength(2));
+      // Its own rows stay as they were.
+      expect(merged.versions[2002]!.single.chapterNumber, 3);
+    });
+
+    test('keeps chapters whose names say nothing apart', () {
+      final merged = mergeChapters([
+        unnumbered(1, ['Prologue', ...named(1, 4), 'Extra 1']),
+        unnumbered(2, [...named(1, 5), 'Extra 1', 'Extra 2']),
+      ]);
+      expect(merged.chapters.map((c) => c.name), [
+        'Prologue',
+        ...named(1, 4),
+        'Chapter 05',
+        'Extra 1',
+      ]);
+      expect(merged.versions[1005], hasLength(2));
+    });
+
+    test('makes no gap of the place of a chapter without one', () {
+      final merged = mergeChapters([
+        unnumbered(1, [...named(1, 4), for (final i in upTo(9)) 'Extra $i']),
+        unnumbered(2, named(1, 5)),
+      ]);
+      expect(
+        findMissingChapterRanges(merged.chapters.map((c) => c.chapterNumber)),
+        isEmpty,
+      );
+    });
+
+    test('does not match when its names start over each season', () {
+      final seasons = unnumbered(1, [
+        for (final i in upTo(20)) 'S1 Ep. $i',
+        for (final i in upTo(20)) 'S2 Ep. $i',
+      ]);
+      expect(
+        chapterNumbersMatch(seasons.chapters, source(2, upTo(40)).chapters),
+        isFalse,
+      );
+    });
+
+    test('has no gap where its place and its number differ', () {
+      final late = unnumbered(2, named(12, 15)).chapters;
+      final merged = mergeChapters([
+        source(1, upTo(13)),
+        (mangaId: 2, chapters: late),
+      ]);
+      // From its own row of 14 on to the list's 15, and from the other
+      // source's 13 to its own row of 14.
+      expect(chaptersBetween(late[2], merged.chapters[14]), 0);
+      expect(chaptersBetween(source(1, upTo(13)).chapters.last, late[2]), 0);
+      expect(chaptersBetween(merged.chapters[9], late[2]), 3);
+      // Within one source's own list its places count, as before.
+      expect(chaptersBetween(late[0], late[3]), 2);
+    });
   });
 
   test('several releases within one source all stay', () {

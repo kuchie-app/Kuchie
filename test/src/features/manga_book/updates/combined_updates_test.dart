@@ -154,6 +154,30 @@ void main() {
     expect(updates.shown([_row(1, 14, found: 1)])[114]!.user.isRead, isTrue);
   });
 
+  test('chapters without a number go by the one in their name', () {
+    ChapterWithMangaDto unnumbered(ChapterWithMangaDto row, {String? name}) =>
+        row.copyWith(
+          chapterNumber: 0,
+          name: name ?? row.name,
+          meta: [
+            Fragment$ChapterWithMangaDto$meta(
+              key: unnumberedChapterMetaKey,
+              value: 'true',
+            ),
+          ],
+        );
+    final updates = _updates({1: _known(1, 13), 2: _known(2, 13)}, local: true);
+    final rows = [
+      unnumbered(_row(2, 15, found: 200)),
+      unnumbered(_row(2, 14, found: 200)),
+      unnumbered(_row(1, 14, found: 300)),
+      // Nothing to go by: each is only like itself.
+      unnumbered(_row(1, 98, found: 300), name: 'Notice'),
+      unnumbered(_row(2, 99, found: 200), name: 'Extra 14'),
+    ];
+    expect(updates.shown(rows).keys, [215, 214, 198, 299]);
+  });
+
   test('rows of one day join whichever source they are from', () {
     final updates = _updates({1: _known(1, 13), 2: _known(2, 13)});
     final rows = [_row(2, 15), _row(1, 14)];

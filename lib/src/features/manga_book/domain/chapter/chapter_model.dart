@@ -11,11 +11,11 @@ import 'graphql/__generated__/fragment.graphql.dart';
 
 typedef ChapterDto = Fragment$ChapterDto;
 
-/// Marks a chapter whose source gives no number; its number only says where
-/// it stands in the list. Never stored.
 /// Marks a row of a list made of several sources, which only lives in memory.
 const mergedChapterMetaKey = 'kuchie_merged';
 
+/// Marks a chapter whose source gives no number; its number only says where
+/// it stands in the list. Never stored.
 const unnumberedChapterMetaKey = 'kuchie_unnumbered';
 
 final _chapterNumberFormat = NumberFormat('#.###', 'en_US');

@@ -23,7 +23,7 @@ import '../../../../../settings/presentation/reader/widgets/reader_mouse_scroll_
 import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../../../domain/chapter/chapter_model.dart';
-import '../../../../domain/chapter/missing_chapters.dart';
+import '../../../../domain/chapter/merged_chapters.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
@@ -467,13 +467,9 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
               chapterName: loadedChapters.value[index].chapter.name,
               hasGapBefore:
                   index > 0 &&
-                  chapterGap(
-                        higher:
-                            loadedChapters.value[index].chapter.chapterNumber,
-                        lower: loadedChapters
-                            .value[index - 1]
-                            .chapter
-                            .chapterNumber,
+                  chaptersBetween(
+                        loadedChapters.value[index - 1].chapter,
+                        loadedChapters.value[index].chapter,
                       ) >
                       0,
               mapping: buildSpreadMapping(
@@ -613,10 +609,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         note: t.isEnd && tailAdjacency != null && to == null
             ? context.l10n.noMoreChaptersAhead
             : null,
-        gapCount: chapterGap(
-          higher: to?.chapterNumber,
-          lower: from?.chapterNumber,
-        ),
+        gapCount: chaptersBetween(from, to),
         loadingNext: t.isEnd && to != null && loadingNext.value,
         suggestionsFor: t.isEnd && showSuggestions ? manga : null,
         onSuggestionTouched: controller.ignoreTap,

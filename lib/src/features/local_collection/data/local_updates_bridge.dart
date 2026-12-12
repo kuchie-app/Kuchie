@@ -438,7 +438,14 @@ List<ChapterWithMangaDto> localUpdateRows(
       'sourceOrder': 0,
       'uploadDate': '${chapter.uploadDate?.millisecondsSinceEpoch ?? 0}',
       'url': chapter.id,
-      'meta': const <Object>[],
+      'meta': [
+        if (chapter.number == null)
+          {
+            '__typename': 'ChapterMetaType',
+            'key': unnumberedChapterMetaKey,
+            'value': 'true',
+          },
+      ],
       'manga': {
         '__typename': 'MangaType',
         'age': null,

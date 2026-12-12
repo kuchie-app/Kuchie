@@ -11,6 +11,7 @@ import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
+import '../../../domain/chapter/merged_chapters.dart';
 import '../../../domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../domain/manga/manga_model.dart';
 
@@ -101,13 +102,9 @@ class CombinedUpdates {
     return {for (final row in rows) row.id: ?show(row)};
   }
 
+  // Without a number only itself is alike.
   static int _number(ChapterDto chapter) =>
-      // Without a number only itself is alike.
-      chapter.chapterNumber >= 0 &&
-          chapter.chapterNumber.isFinite &&
-          !chapter.meta.any((meta) => meta.key == unnumberedChapterMetaKey)
-      ? (chapter.chapterNumber * 100).round()
-      : -chapter.id.abs() - 1;
+      chapterNumberKey(chapter) ?? -chapter.id.abs() - 1;
 }
 
 /// Null without combined series: the list is as the collection has it.

@@ -34,7 +34,7 @@ import '../../../../settings/presentation/reader/widgets/reader_volume_tap_inver
 import '../../../../settings/presentation/reader/widgets/reader_volume_tap_tile/reader_volume_tap_tile.dart';
 import '../../../../settings/presentation/reader/widgets/tap_zones_overlay/tap_zones_overlay.dart';
 import '../../../domain/chapter/chapter_model.dart';
-import '../../../domain/chapter/missing_chapters.dart';
+import '../../../domain/chapter/merged_chapters.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
@@ -461,11 +461,11 @@ class ReaderWrapper extends HookConsumerWidget {
     }) {
       if (gapConfirmationPending.value) return;
       final (higher, lower) = forward
-          ? (target.chapterNumber, chapter.chapterNumber)
-          : (chapter.chapterNumber, target.chapterNumber);
+          ? (target, chapter)
+          : (chapter, target);
       final count = visualTransitionShown
           ? 0
-          : chapterGap(higher: higher, lower: lower);
+          : chaptersBetween(lower, higher);
       if (count == 0) {
         navigate();
         return;
