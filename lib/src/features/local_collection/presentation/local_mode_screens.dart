@@ -201,7 +201,9 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
     ref.read(localLibraryActionsProvider).changed?.call();
     final services = _bound;
     if (services != null && mounted) {
-      setState(() => _library = services.catalog.list());
+      setState(() {
+        _library = services.catalog.list();
+      });
     }
   }
 

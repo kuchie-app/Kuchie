@@ -1056,7 +1056,10 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
   }
 
   void _reload() {
-    if (mounted) setState(() => _files = _backups.list());
+    if (!mounted) return;
+    setState(() {
+      _files = _backups.list();
+    });
   }
 
   LocalCatalog get _catalog => widget.services.catalog;

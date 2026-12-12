@@ -54,7 +54,9 @@ class _ReaderPageFileState extends State<ReaderPageFile> {
     }
   }
 
-  void _retry() => setState(() => _file = widget.prepare(widget.uri));
+  void _retry() => setState(() {
+    _file = widget.prepare(widget.uri);
+  });
 
   @override
   void dispose() {
