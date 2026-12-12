@@ -238,7 +238,8 @@ class SyncStateStore {
 
   /// Every kind is synced until the reader turns it off, except rating,
   /// tags and notes, which start off (design 3.4) until the reader turns
-  /// them on or the server turns out to hold them already.
+  /// them on or the server turns out to hold them already. Combined sources
+  /// go with the library.
   bool includes(SyncDataKind kind) =>
       _prefs.getBool(kind.preferenceKey) ?? kind != SyncDataKind.seriesMeta;
 

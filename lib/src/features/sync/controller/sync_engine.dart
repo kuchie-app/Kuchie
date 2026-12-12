@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../../local_collection/data/local_catalog.dart';
 import '../../local_collection/data/local_collection_services.dart';
 import '../../local_collection/data/local_series_reader_meta.dart';
+import '../../manga_book/domain/manga/manga_edits.dart';
 import '../../manga_book/domain/manga/source_group.dart';
 import '../data/suwayomi/suwayomi_identity.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
@@ -914,14 +915,14 @@ class _Cycle {
     final syncsLibrary = store.includes(SyncDataKind.library);
     final syncsProgress = store.includes(SyncDataKind.progress);
     final syncsBookmarks = store.includes(SyncDataKind.bookmarks);
-    // Rating, tags, notes, edits and combined sources start off, unless the
-    // server holds them already, as after Server mode (design 3.4).
+    // Rating, tags, notes and edits start off, unless the server holds them
+    // already, as after Server mode (design 3.4).
     if (!store.choseIncludes(SyncDataKind.seriesMeta) &&
         remoteLibrary.any(
           (series) =>
               series.meta.containsKey(ratingMetaKey) ||
               series.meta.containsKey(tagsMetaKey) ||
-              seriesOwnMetaKeys.any(series.meta.containsKey),
+              MangaEditKey.keys.any(series.meta.containsKey),
         )) {
       await store.setIncludes(SyncDataKind.seriesMeta, true);
     }
@@ -1075,19 +1076,30 @@ class _Cycle {
           }
         }
 
-        if (syncsSeriesMeta) {
+        if (syncsSeriesMeta || syncsLibrary) {
+          // Which sources are combined belongs to the library: without the
+          // rest of the series' data, only that takes part.
+          SeriesMeta shared(SeriesMeta meta) => syncsSeriesMeta
+              ? meta
+              : const SeriesMeta().withSourceLink(meta.sourceLink);
+          SeriesMeta whole(SeriesMeta meta, SeriesMeta merged) =>
+              syncsSeriesMeta ? merged : meta.withSourceLink(merged.sourceLink);
           final stored = await catalog.seriesMeta(pair.localId);
-          final local = SeriesMeta(
+          final here = SeriesMeta(
             rating: stored.rating == 0 ? null : stored.rating,
             tags: stored.tags,
             notes: stored.notes.isEmpty ? null : stored.notes,
             edits: stored.edits,
           );
-          final server = seriesMetaFromServer(remote.meta);
-          final base = switch (seriesMetaBases[pair.localId]) {
+          final local = shared(here);
+          final server = shared(seriesMetaFromServer(remote.meta));
+          final agreed = switch (seriesMetaBases[pair.localId]) {
             final json? => SeriesMeta.fromJson(json),
             null => null,
           };
+          final base = agreed == null && syncsSeriesMeta
+              ? null
+              : shared(agreed ?? const SeriesMeta());
           final merged = switch (choice) {
             // Without times a conflict goes to `local`: the chosen side.
             ConnectChoice.useServer => mergeSeriesMeta(
@@ -1110,11 +1122,23 @@ class _Cycle {
                   metaChangedAt[(SyncRecordKind.seriesMeta, pair.localId)],
             ).value,
           };
-          if (merged != local) seriesMetaWrites[pair.localId] = merged;
-          if (merged != server) {
-            push(seriesMetaToServer(merged), remote.meta);
+          if (merged != local) {
+            seriesMetaWrites[pair.localId] = whole(here, merged);
           }
-          if (merged != base) seriesMetaBase[pair.localId] = merged;
+          if (merged != server) {
+            push(
+              syncsSeriesMeta
+                  ? seriesMetaToServer(merged)
+                  : {sourceGroupMetaKey: merged.sourceLink},
+              remote.meta,
+            );
+          }
+          if (merged != base) {
+            seriesMetaBase[pair.localId] = whole(
+              agreed ?? const SeriesMeta(),
+              merged,
+            );
+          }
         }
         if (readerMeta != null) {
           final stored = readerMeta.read(pair.localId);

@@ -58,6 +58,22 @@ Map<String, String?> seriesMetaToServer(SeriesMeta meta) => {
   for (final key in seriesOwnMetaKeys) key: meta.edits[key],
 };
 
+/// Which other sources a series is combined with, among its edits.
+extension SeriesMetaSourceLink on SeriesMeta {
+  String? get sourceLink => edits[sourceGroupMetaKey];
+
+  SeriesMeta withSourceLink(String? link) => SeriesMeta(
+    rating: rating,
+    tags: tags,
+    notes: notes,
+    edits: {
+      for (final MapEntry(:key, :value) in edits.entries)
+        if (key != sourceGroupMetaKey) key: value,
+      sourceGroupMetaKey: ?link,
+    },
+  );
+}
+
 List<String> _tags(String? encoded) {
   if (encoded == null || encoded.isEmpty) return const [];
   try {

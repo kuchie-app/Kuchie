@@ -903,19 +903,66 @@ void main() {
       expect(store.includes(SyncDataKind.seriesMeta), isTrue);
     });
 
-    test('a series combined on the server is combined here, too', () async {
-      a.meta[sourceGroupMetaKey] = '{"g":"x","p":0}';
-      await engine().sync(manual: true);
-      Future<Map<String, String>> edits() async =>
-          (await catalog.seriesMeta(_seriesId('/a'))).edits;
-      expect(await edits(), {sourceGroupMetaKey: '{"g":"x","p":0}'});
-      expect(server.writes, isEmpty);
+    group('combined sources go with the library', () {
+      const link = '{"g":"x","p":0}';
+      Future<SeriesMeta> here() async {
+        final meta = await catalog.seriesMeta(_seriesId('/a'));
+        return SeriesMeta(
+          rating: meta.rating == 0 ? null : meta.rating,
+          notes: meta.notes.isEmpty ? null : meta.notes,
+          edits: meta.edits,
+        );
+      }
 
-      // Split there, split here.
-      a.meta.remove(sourceGroupMetaKey);
-      await engine().sync(manual: true);
-      expect(await edits(), isEmpty);
-      expect(server.writes, isEmpty);
+      setUp(() async {
+        // Stays here: the reader never asked to sync it.
+        await catalog.setNotes(_seriesId('/a'), 'Mine');
+      });
+
+      test('from the server', () async {
+        a.meta[sourceGroupMetaKey] = link;
+        await engine().sync(manual: true);
+        expect((await here()).edits, {sourceGroupMetaKey: link});
+        expect((await here()).notes, 'Mine');
+        expect(store.includes(SyncDataKind.seriesMeta), isFalse);
+        expect(server.writes, isEmpty);
+
+        // Split there, split here.
+        a.meta.remove(sourceGroupMetaKey);
+        await engine().sync(manual: true);
+        expect((await here()).edits, isEmpty);
+        expect((await here()).notes, 'Mine');
+        expect(server.writes, isEmpty);
+      });
+
+      test('to the server, and nothing else with them', () async {
+        await catalog.setEdits(_seriesId('/a'), {
+          sourceGroupMetaKey: link,
+          'kuchie_title': 'My title',
+        });
+        await engine().sync();
+        expect(a.meta, {sourceGroupMetaKey: link});
+        final quiet = await engine().sync(manual: true);
+        expect(quiet.pushed + quiet.pulled, 0);
+
+        await catalog.setEdits(_seriesId('/a'), {'kuchie_title': 'My title'});
+        await engine().sync();
+        expect(a.meta, isEmpty);
+        expect((await here()).edits, {'kuchie_title': 'My title'});
+
+        // Asked for later, the rest follows; nothing is taken as deleted.
+        await store.setIncludes(SyncDataKind.seriesMeta, true);
+        await engine().sync(manual: true);
+        expect(a.meta, {'kuchie_notes': 'Mine', 'kuchie_title': 'My title'});
+        expect((await here()).notes, 'Mine');
+      });
+
+      test('not at all while the library is left out', () async {
+        await store.setIncludes(SyncDataKind.library, false);
+        await catalog.setEdits(_seriesId('/a'), {sourceGroupMetaKey: link});
+        await engine().sync(manual: true);
+        expect(a.meta, isEmpty);
+      });
     });
 
     test(

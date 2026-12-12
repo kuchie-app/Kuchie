@@ -179,8 +179,8 @@ class _SuwayomiAdvancedScreenState
   String _label(SyncDataKind kind) => switch (kind) {
     SyncDataKind.library => localText(
       context,
-      'Library & categories',
-      'Library & kategori',
+      'Library, categories & combined sources',
+      'Library, kategori & gabungan source',
     ),
     SyncDataKind.progress => localText(
       context,
