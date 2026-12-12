@@ -6,6 +6,7 @@ import 'package:graphql/client.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_services.dart';
 import 'package:kuchie/src/features/local_collection/data/local_series_reader_meta.dart';
+import 'package:kuchie/src/features/manga_book/domain/manga/source_group.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_identity.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_reachability.dart';
@@ -900,6 +901,21 @@ void main() {
       expect(meta.tags, ['Reread', 'Favourite']);
       expect(server.writes, isEmpty);
       expect(store.includes(SyncDataKind.seriesMeta), isTrue);
+    });
+
+    test('a series combined on the server is combined here, too', () async {
+      a.meta[sourceGroupMetaKey] = '{"g":"x","p":0}';
+      await engine().sync(manual: true);
+      Future<Map<String, String>> edits() async =>
+          (await catalog.seriesMeta(_seriesId('/a'))).edits;
+      expect(await edits(), {sourceGroupMetaKey: '{"g":"x","p":0}'});
+      expect(server.writes, isEmpty);
+
+      // Split there, split here.
+      a.meta.remove(sourceGroupMetaKey);
+      await engine().sync(manual: true);
+      expect(await edits(), isEmpty);
+      expect(server.writes, isEmpty);
     });
 
     test(

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../../local_collection/data/local_catalog.dart';
 import '../../local_collection/data/local_collection_services.dart';
 import '../../local_collection/data/local_series_reader_meta.dart';
+import '../../manga_book/domain/manga/source_group.dart';
 import '../data/suwayomi/suwayomi_identity.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_backend.dart';
@@ -913,13 +914,14 @@ class _Cycle {
     final syncsLibrary = store.includes(SyncDataKind.library);
     final syncsProgress = store.includes(SyncDataKind.progress);
     final syncsBookmarks = store.includes(SyncDataKind.bookmarks);
-    // Rating, tags and notes start off, unless the server holds them
-    // already, as after Server mode (design 3.4).
+    // Rating, tags, notes, edits and combined sources start off, unless the
+    // server holds them already, as after Server mode (design 3.4).
     if (!store.choseIncludes(SyncDataKind.seriesMeta) &&
         remoteLibrary.any(
           (series) =>
               series.meta.containsKey(ratingMetaKey) ||
-              series.meta.containsKey(tagsMetaKey),
+              series.meta.containsKey(tagsMetaKey) ||
+              seriesOwnMetaKeys.any(series.meta.containsKey),
         )) {
       await store.setIncludes(SyncDataKind.seriesMeta, true);
     }
