@@ -66,7 +66,7 @@ void main() {
     await tester.pump();
 
     final filters = find.byType(BackdropFilter);
-    expect(filters, findsNWidgets(5));
+    expect(filters, findsNWidgets(8));
     double sigma(Element e) => double.parse(
       RegExp(
         r'blur\(([\d.]+)',
@@ -76,9 +76,13 @@ void main() {
     for (var i = 1; i < sigmas.length; i++) {
       expect(sigmas[i], lessThan(sigmas[i - 1]));
     }
-    final pinnedBottom = tester.getRect(find.byKey(const Key('pinned'))).bottom;
-    expect(tester.getRect(filters.first).bottom, pinnedBottom);
-    expect(tester.getRect(filters.last).bottom, pinnedBottom + 24);
+    final pinned = tester.getRect(find.byKey(const Key('pinned')));
+    expect(
+      tester.getRect(filters.last).bottom,
+      pinned.center.dy,
+      reason: 'gone by the middle of the filters',
+    );
+    expect(tester.getRect(filters.first).bottom, pinned.center.dy - 56);
   });
 
   test('a kept search travels with popular and latest', () {

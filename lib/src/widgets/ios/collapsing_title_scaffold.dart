@@ -267,16 +267,16 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                           barBottom + _headerHeight - offset,
                         ) +
                         widget.pinned.preferredSize.height;
+                    // The blur thins out downward and is gone by
+                    // the middle of the filters.
+                    final end = bottom - widget.pinned.preferredSize.height / 2;
                     return Positioned(
                       top: 0,
                       left: 0,
                       right: 0,
-                      height: bottom + _ScrollEdgeBlur.fadeHeight,
+                      height: end,
                       child: IgnorePointer(
-                        child: _ScrollEdgeBlur(
-                          covered: covered,
-                          solidHeight: bottom,
-                        ),
+                        child: _ScrollEdgeBlur(covered: covered, height: end),
                       ),
                     );
                   },
@@ -336,22 +336,21 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
       };
 }
 
-/// The blur behind the bar and filters, fading out below them like iOS's
-/// scroll edge instead of ending on a hard line.
+/// The blur behind the bar and filters: full strength at the top, thinning
+/// out in steps over [fadeHeight] and gone at the bottom of [height], like
+/// iOS's scroll edge instead of ending on a hard line.
 ///
-/// Full strength down to [solidHeight], then [bands] strips with less blur
-/// each over [fadeHeight]. The strips never overlap, so they share one
-/// backdrop read.
+/// The strips never overlap, so they share one backdrop read.
 class _ScrollEdgeBlur extends StatelessWidget {
-  const _ScrollEdgeBlur({required this.covered, required this.solidHeight});
+  const _ScrollEdgeBlur({required this.covered, required this.height});
 
-  static const fadeHeight = 24.0;
-  static const bands = 4;
+  static const fadeHeight = 56.0;
+  static const bands = 7;
   static const _sigma = 6.0;
   static const _tint = .12;
 
   final double covered;
-  final double solidHeight;
+  final double height;
 
   Widget _band(double height, double strength, Color top, Color bottom) =>
       SizedBox(
@@ -380,14 +379,15 @@ class _ScrollEdgeBlur extends StatelessWidget {
     Color tint(double strength) =>
         OnImage.shadow.withValues(alpha: _tint * covered * strength);
     final full = tint(1);
+    final fade = math.min(fadeHeight, height);
     return BackdropGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _band(solidHeight, 1, full, full),
+          if (height > fade) _band(height - fade, 1, full, full),
           for (var i = 0; i < bands; i++)
             _band(
-              fadeHeight / bands,
+              fade / bands,
               1 - (i + .5) / bands,
               tint(1 - i / bands),
               tint(1 - (i + 1) / bands),
