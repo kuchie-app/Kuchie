@@ -300,10 +300,19 @@ const kAppleGlassBarInset = 14.0;
 
 /// Space between a bar's search field and the glass button beside it.
 ///
-/// With the 2pt the button draws inside its box this leaves an 8pt gap
+/// With the 2pt the button draws inside its box this leaves the 8pt gap
 /// between the visible shapes, the standard set by the owner's screenshot.
 /// Use it wherever a search field sits beside a glass button.
-const kAppleGlassFieldGap = 6.0;
+const kAppleGlassFieldGap = 5.0;
+
+/// Space between two separate glass buttons in a search bar: with the 2pt
+/// each draws inside its box this leaves the standard 8pt gap.
+const kAppleGlassButtonGap = 3.0;
+
+/// Side margin of a bar that holds a search field. Its glass buttons draw
+/// 2pt inside their box, so the trailing one lines up 16pt from the edge;
+/// the field pads itself by those 2pt to line up 16pt from the other edge.
+const kAppleGlassSearchBarSpacing = kAppleGlassBarInset;
 
 /// Leading slot that holds one glass button at [kAppleGlassBarInset].
 const kAppleGlassLeadingWidth = kAppleGlassBarInset + 48;

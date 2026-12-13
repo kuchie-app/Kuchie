@@ -140,14 +140,19 @@ class SearchField extends HookWidget {
       native: (context) => Row(
         children: [
           Expanded(
-            child: AppleGlassSearchControl.field(
-              controller: textController,
-              focusNode: effectiveFocusNode,
-              autofocus: autofocus,
-              label: unfocusedText,
-              placeholder: decorationHint ?? decorationLabel ?? unfocusedText,
-              onChanged: onChanged,
-              onSubmitted: onSubmitted,
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: 16 - kAppleGlassSearchBarSpacing,
+              ),
+              child: AppleGlassSearchControl.field(
+                controller: textController,
+                focusNode: effectiveFocusNode,
+                autofocus: autofocus,
+                label: unfocusedText,
+                placeholder: decorationHint ?? decorationLabel ?? unfocusedText,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+              ),
             ),
           ),
           if (actions != null || onClose != null)

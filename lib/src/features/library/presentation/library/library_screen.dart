@@ -220,6 +220,7 @@ Widget _phoneLibrarySearchField(
         onClose: onClose,
       ),
     ),
+    const SizedBox(width: kAppleGlassButtonGap),
     _organizerButton(),
   ],
 );
@@ -569,6 +570,9 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                         context,
                         searching: showSearch,
                       ),
+                      titleSpacing: showSearch && phone
+                          ? kAppleGlassSearchBarSpacing
+                          : null,
                       title: !showSearch
                           ? _LibraryTitle(sections: _categorySections(data))
                           : phone
@@ -1103,6 +1107,9 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                     automaticallyImplyActions: false,
                     centerTitle: ApplePageTitle.centered(context),
                     leading: _leadingSyncStatus(context, searching: showSearch),
+                    titleSpacing: showSearch && phone
+                        ? kAppleGlassSearchBarSpacing
+                        : null,
                     title: !showSearch
                         ? _LibraryTitle(sections: _groupSections(tabs))
                         : phone

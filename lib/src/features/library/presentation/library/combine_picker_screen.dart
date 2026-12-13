@@ -213,7 +213,7 @@ class CombinePickerScreen extends HookConsumerWidget {
       appBar: search != null
           ? AppBar(
               automaticallyImplyLeading: false,
-              titleSpacing: 16,
+              titleSpacing: kAppleGlassSearchBarSpacing,
               title: search,
             )
           : detailNavigationAppBar(

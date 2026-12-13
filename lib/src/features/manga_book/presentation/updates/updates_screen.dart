@@ -33,6 +33,7 @@ import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/paging_footer.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
+import '../../../../widgets/search_field.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
@@ -151,7 +152,11 @@ class _UpdatesPagedList extends StatefulWidget {
     required this.refetchChapter,
     required this.lastUpdatedAboveList,
     required this.combined,
+    this.titleQuery = '',
   });
+
+  /// Shows only the series whose title holds this text; empty shows all.
+  final String titleQuery;
 
   /// Set when the library has combined series.
   final CombinedUpdates? combined;
@@ -179,7 +184,36 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
   CombinedUpdates? _sourceCombined;
   List<List<ChapterWithMangaDto>>? _shownPages;
 
+  // The pages matching the title search, made once per page set and query.
+  List<List<ChapterWithMangaDto>>? _matchSource;
+  String _matchQuery = '';
+  List<List<ChapterWithMangaDto>>? _matchPages;
+
   PagingState<int, ChapterWithMangaDto> _shown(
+    PagingState<int, ChapterWithMangaDto> state,
+  ) => _matching(_combinedShown(state));
+
+  PagingState<int, ChapterWithMangaDto> _matching(
+    PagingState<int, ChapterWithMangaDto> state,
+  ) {
+    final query = widget.titleQuery.trim().toLowerCase();
+    final pages = state.pages;
+    if (query.isEmpty || pages == null) return state;
+    if (!identical(_matchSource, pages) || _matchQuery != query) {
+      _matchSource = pages;
+      _matchQuery = query;
+      _matchPages = [
+        for (final page in pages)
+          [
+            for (final row in page)
+              if (row.manga.title.toLowerCase().contains(query)) row,
+          ],
+      ];
+    }
+    return state.copyWith(pages: _matchPages);
+  }
+
+  PagingState<int, ChapterWithMangaDto> _combinedShown(
     PagingState<int, ChapterWithMangaDto> state,
   ) {
     final combined = widget.combined;
@@ -704,6 +738,10 @@ class UpdatesScreen extends HookConsumerWidget {
         : ref.watch(libraryLastUpdatedProvider).value;
     final combined = ref.watch(combinedUpdatesProvider);
     final selectedChapters = useState<Map<int, ChapterDto>>({});
+    // Phones search Updates in place: the field takes the bar and the list
+    // keeps only matching series, as in History and the Library.
+    final searching = useState(false);
+    final titleQuery = useState('');
     final selectionAnchor = useState<int?>(null);
     final filter = ref.watch(updatesFilterProvider);
     final hasActiveFilters = ref.watch(updatesHasActiveFiltersProvider);
@@ -1061,8 +1099,6 @@ class UpdatesScreen extends HookConsumerWidget {
       ),
     ];
     final actions = <Widget>[
-      if (phone && !persistentBox)
-        const PhoneSearchEntry(origin: PhoneSearchOrigin.plain),
       if (desktop)
         ...desktopActions(false)
       else ...[
@@ -1070,6 +1106,14 @@ class UpdatesScreen extends HookConsumerWidget {
         AppleGlassToolbar(
           joined: true,
           actions: [
+            if (phone && !persistentBox)
+              AppleGlassToolbarAction(
+                id: 'search-updates',
+                symbol: 'magnifyingglass',
+                label: context.l10n.search,
+                fallbackIcon: FluentIcons.search_24_regular,
+                onPressed: () => searching.value = true,
+              ),
             AppleGlassToolbarAction(
               id: 'filter-updates',
               symbol: 'line.3.horizontal.decrease',
@@ -1127,6 +1171,7 @@ class UpdatesScreen extends HookConsumerWidget {
         lastUpdated != null &&
         !(desktop && selecting) &&
         (int.tryParse(lastUpdated) ?? 0) > 0;
+    final phoneSearch = phone && !persistentBox && searching.value;
     final scaffold = Scaffold(
       appBar: selecting && !desktop
           ? (topBar
@@ -1134,6 +1179,19 @@ class UpdatesScreen extends HookConsumerWidget {
                 : AppBar(leading: closeSelection, title: selectionTitle))
           : topBar
           ? null
+          : phoneSearch
+          ? AppBar(
+              automaticallyImplyLeading: false,
+              titleSpacing: kAppleGlassSearchBarSpacing,
+              title: SearchField(
+                initialText: titleQuery.value,
+                onChanged: (value) => titleQuery.value = value ?? '',
+                onClose: () {
+                  titleQuery.value = '';
+                  searching.value = false;
+                },
+              ),
+            )
           : AppBar(
               centerTitle: ApplePageTitle.centered(context),
               title: context.usesDesktopShell
@@ -1200,6 +1258,7 @@ class UpdatesScreen extends HookConsumerWidget {
                     refetchChapter: (id) => refetchChapter(ref, id),
                     lastUpdatedAboveList: showLastUpdated,
                     combined: combined,
+                    titleQuery: phoneSearch ? titleQuery.value : '',
                   ),
                   const SliverBottomInset(),
                 ],

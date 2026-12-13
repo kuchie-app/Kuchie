@@ -239,6 +239,7 @@ class HistoryScreen extends HookConsumerWidget {
               centerTitle: ApplePageTitle.centered(context),
               leading: phoneSearch ? null : backButton,
               automaticallyImplyLeading: !phoneSearch,
+              titleSpacing: phoneSearch ? kAppleGlassSearchBarSpacing : null,
               title: phoneSearch
                   ? SearchField(
                       initialText: searchQuery,

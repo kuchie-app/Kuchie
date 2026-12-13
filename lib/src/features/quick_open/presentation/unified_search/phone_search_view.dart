@@ -397,9 +397,11 @@ class PhoneSearchOverlay extends HookConsumerWidget {
               children: [
                 Padding(
                   // The same inset as the page's own top buttons.
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    4,
+                    kAppleGlassSearchBarSpacing,
+                    4,
                   ),
                   child: AppleGlassSearch(
                     native: (context) => searchRow(

@@ -10,6 +10,7 @@ import '../pull_refresh_indicator.dart';
 import '../shell/detail_navigation_shell_screen.dart';
 import 'apple_glass_capability.dart';
 import 'apple_glass_floating_header.dart';
+import 'apple_glass_toolbar.dart';
 
 /// A browse screen with a large title that scrolls up into the navigation
 /// bar and a row of filters that stays pinned under it, as in iOS apps.
@@ -168,7 +169,9 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
             leading: widget.barSearch == null ? leading : null,
             automaticallyImplyLeading: widget.barSearch == null,
             centerTitle: widget.barSearch == null,
-            titleSpacing: widget.barSearch == null ? null : 16,
+            titleSpacing: widget.barSearch == null
+                ? null
+                : kAppleGlassSearchBarSpacing,
             elevation: 0,
             scrolledUnderElevation: 0,
             surfaceTintColor: Colors.transparent,
