@@ -238,11 +238,21 @@ class ReaderTopBarView extends ConsumerWidget {
       ...extraMenu,
     ];
     if (floating) {
+      final address = link ?? source;
       return FloatingReaderTopBar(
         chapterTitle: chapterTitle.isNotBlank ? chapterTitle : seriesTitle,
         onBack: onBack,
         onOpenChapters: onOpenChapters,
         menu: menu,
+        address: address,
+        onOpenAddress: address == null
+            ? null
+            : () => openInAppWebView(
+                context,
+                address,
+                serverWebViewUrl: link == null ? null : serverWebViewUrl,
+                toast: ref.read(toastProvider),
+              ),
       );
     }
     final systemTopInset = MediaQuery.viewPaddingOf(context).top;
@@ -297,12 +307,18 @@ class FloatingReaderTopBar extends StatelessWidget {
     required this.onBack,
     required this.onOpenChapters,
     required this.menu,
+    this.address,
+    this.onOpenAddress,
   });
 
   final String chapterTitle;
   final VoidCallback onBack;
   final VoidCallback? onOpenChapters;
   final List<AppleGlassToolbarMenuItem> menu;
+
+  /// The chapter's page at its source, under the title; a tap opens it.
+  final String? address;
+  final VoidCallback? onOpenAddress;
 
   @override
   Widget build(BuildContext context) {
@@ -327,7 +343,7 @@ class FloatingReaderTopBar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final pillWidth = (constraints.maxWidth - 108).clamp(48.0, 174.0);
-            return Row(
+            final row = Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 ReaderToolbarBack(onBack: onBack, floating: true),
@@ -371,6 +387,27 @@ class FloatingReaderTopBar extends StatelessWidget {
                   ),
                 ),
                 ReaderToolbarMore(floating: true, menu: menu),
+              ],
+            );
+            final shown = address;
+            if (shown == null) return row;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                row,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onOpenAddress,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: MiddleEllipsisText(
+                      shown,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: OnImage.text.withValues(alpha: .6),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             );
           },
@@ -448,5 +485,60 @@ class ReaderToolbarMore extends StatelessWidget {
                 ),
             ],
           );
+  }
+}
+
+/// One line that keeps both ends of [text] (a site and its chapter) and
+/// cuts the middle when it does not fit.
+class MiddleEllipsisText extends StatelessWidget {
+  const MiddleEllipsisText(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = DefaultTextStyle.of(context).style.merge(style);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        bool fits(String value) {
+          final painter = TextPainter(
+            text: TextSpan(text: value, style: resolved),
+            maxLines: 1,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width <= constraints.maxWidth;
+        }
+
+        var shown = text;
+        if (!fits(text)) {
+          // The most characters kept from each end that still fit.
+          var low = 0;
+          var high = text.length ~/ 2;
+          while (low < high) {
+            final mid = (low + high + 1) ~/ 2;
+            final candidate =
+                '${text.substring(0, mid)}…${text.substring(text.length - mid)}';
+            if (fits(candidate)) {
+              low = mid;
+            } else {
+              high = mid - 1;
+            }
+          }
+          shown =
+              '${text.substring(0, low)}…${text.substring(text.length - low)}';
+        }
+        return Text(
+          shown,
+          style: resolved,
+          maxLines: 1,
+          overflow: TextOverflow.clip,
+          textAlign: TextAlign.center,
+        );
+      },
+    );
   }
 }

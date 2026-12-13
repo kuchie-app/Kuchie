@@ -223,8 +223,17 @@ class ReaderScreen extends HookConsumerWidget {
               pageCount: opening.pageCount,
             ) ==
             null;
+    final openingMode = switch (autoReaderMode ?? defaultReaderMode) {
+      null || ReaderMode.defaultReader => switch (defaultReaderMode) {
+        null || ReaderMode.defaultReader => ReaderMode.singleHorizontalRTL,
+        final mode => mode,
+      },
+      final mode => mode,
+    };
     final loadingChapter = _ReaderChapterLoading(
       chapterName: nameStays ? opening.name : null,
+      modeLabel: openingMode.toLocale(context),
+      pageCount: (opening?.pageCount ?? 0) > 0 ? opening!.pageCount : null,
       // Times out like a page does; Retry asks for the chapter again.
       onRetry: () {
         providerContainer.invalidate(chapterProviderWithIndex);
@@ -233,12 +242,9 @@ class ReaderScreen extends HookConsumerWidget {
         );
       },
     );
-    // No bar: loading shows only the loader and its Cancel; an error gets
-    // the glass back button floating at the top, as on the details page.
+    // No bar: loading and errors get the glass back button floating at the
+    // top, as on the details page.
     Widget readerStatus(Widget body) {
-      if (identical(body, loadingChapter)) {
-        return Scaffold(body: SafeArea(child: body));
-      }
       final back = detailNavigationBackButton(context);
       return Scaffold(
         body: Stack(
@@ -570,11 +576,22 @@ class ReaderScreen extends HookConsumerWidget {
 
 /// Shown while a chapter's pages are fetched: the chapter's name on top, the
 /// muted Kuchie brush mark, which keeps moving while it waits, and a retry
-/// once it times out. No bar: Cancel and the back gesture leave.
+/// once it times out. The glass back button and the back gesture leave.
 class _ReaderChapterLoading extends StatefulWidget {
-  const _ReaderChapterLoading({required this.onRetry, this.chapterName});
+  const _ReaderChapterLoading({
+    required this.onRetry,
+    required this.modeLabel,
+    this.chapterName,
+    this.pageCount,
+  });
 
   final VoidCallback onRetry;
+
+  /// The reading mode it opens in, shown at the bottom as the reader will.
+  final String modeLabel;
+
+  /// Known before the pages are: shown as 1 / n.
+  final int? pageCount;
 
   /// Null until known, and where the reader won't keep it on screen.
   final String? chapterName;
@@ -604,7 +621,6 @@ class _ReaderChapterLoadingState extends State<_ReaderChapterLoading> {
 
   @override
   Widget build(BuildContext context) {
-    final route = ModalRoute.of(context);
     final name = widget.chapterName;
     return Stack(
       children: [
@@ -632,12 +648,27 @@ class _ReaderChapterLoadingState extends State<_ReaderChapterLoading> {
                   duration: const Duration(milliseconds: 200),
                   child: ReaderPageLoader(size: 56, onRetry: widget.onRetry),
                 ),
-                if (route?.impliesAppBarDismissal ?? false)
-                  TextButton(
-                    onPressed: () => Navigator.maybePop(context),
-                    child: Text(context.l10n.cancel),
-                  ),
               ],
+            ),
+          ),
+        ),
+        // Where the reader shows them once the pages are in.
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AnimatedOpacity(
+              opacity: _visible ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  ReaderOverlayBadge(text: widget.modeLabel, dark: true),
+                  if (widget.pageCount case final count?)
+                    ReaderOverlayBadge(text: '1 / $count', dark: true),
+                ],
+              ),
             ),
           ),
         ),

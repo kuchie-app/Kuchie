@@ -554,7 +554,7 @@ void main() {
   });
 
   testWidgets(
-    'page loading shows only the loader; a failed fetch has back and retry',
+    'page loading shows the loader and back; a failed fetch has back and retry',
     (tester) async {
       final firstFetch = Completer<ChapterPagesDto?>();
       var fetchCount = 0;
@@ -568,10 +568,10 @@ void main() {
       );
 
       expect(fetchCount, 1);
-      // Nothing but the loader and its Cancel while the chapter loads.
+      // The loader and the floating back button while the chapter loads.
       expect(find.byType(AppBar), findsNothing);
-      expect(find.byType(BackButton), findsNothing);
-      expect(find.widgetWithText(TextButton, 'Cancel'), findsOneWidget);
+      expect(find.byType(BackButton), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsNothing);
       // Pages turned one by one don't show the name, so neither does this.
       expect(find.text('Current:'), findsNothing);
       expect(find.byType(PagedReaderViewport), findsNothing);
@@ -636,13 +636,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('cancel leaves the reader without waiting for page data', (
+  testWidgets('back leaves the reader without waiting for page data', (
     tester,
   ) async {
     final fetch = Completer<ChapterPagesDto?>();
     await _openReader(tester, chapterPages: (_) => fetch.future, settle: false);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(fetch.isCompleted, isFalse);
     expect(find.text('Open reader'), findsOneWidget);

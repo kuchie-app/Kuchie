@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
@@ -243,6 +245,7 @@ class ReaderChromeView extends StatelessWidget {
             )
           : null,
       bottomBar: bottomBar,
+      modeLabel: resolvedReaderMode.toLocale(context),
     );
   }
 }
@@ -260,7 +263,12 @@ class ReaderChromeLayout extends HookConsumerWidget {
     required this.topBar,
     required this.bottomBar,
     this.utilsBar,
+    this.modeLabel,
   });
+
+  /// The reading mode's name, shown for a moment above the page number when
+  /// the reader opens or the mode changes.
+  final String? modeLabel;
 
   final int currentIndex;
   final int pageCount;
@@ -371,6 +379,16 @@ class ReaderChromeLayout extends HookConsumerWidget {
         : 0.0;
     final sideInset = floating ? ReaderSideSeekBar.inset + cornerInset : 6.0;
     final short = floating && context.isLandscapePhone;
+    final showMode = useState(modeLabel != null);
+    useEffect(() {
+      if (modeLabel == null) return null;
+      showMode.value = true;
+      final hide = Timer(
+        const Duration(milliseconds: 1800),
+        () => showMode.value = false,
+      );
+      return hide.cancel;
+    }, [modeLabel]);
 
     return ValueListenableBuilder<bool>(
       valueListenable: visibility,
@@ -387,7 +405,8 @@ class ReaderChromeLayout extends HookConsumerWidget {
               ),
 
               // The bottom bar would show it through.
-              if (showPageNumber && pageCount > 0 && !visible)
+              if (!visible &&
+                  ((showPageNumber && pageCount > 0) || modeLabel != null))
                 Positioned(
                   left: 0,
                   right: 0,
@@ -397,12 +416,25 @@ class ReaderChromeLayout extends HookConsumerWidget {
                       top: false,
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: Center(
-                          child: _PageNumberIndicator(
-                            currentPage: currentIndex + 1,
-                            pageCount: pageCount,
-                            dark: floating,
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8,
+                          children: [
+                            if (modeLabel case final mode?)
+                              AnimatedOpacity(
+                                opacity: showMode.value ? 1 : 0,
+                                duration: const Duration(milliseconds: 250),
+                                child: ReaderOverlayBadge(
+                                  text: mode,
+                                  dark: floating,
+                                ),
+                              ),
+                            if (showPageNumber && pageCount > 0)
+                              ReaderOverlayBadge(
+                                text: '${currentIndex + 1} / $pageCount',
+                                dark: floating,
+                              ),
+                          ],
                         ),
                       ),
                     ),
@@ -503,15 +535,11 @@ class ReaderChromeLayout extends HookConsumerWidget {
   }
 }
 
-class _PageNumberIndicator extends StatelessWidget {
-  const _PageNumberIndicator({
-    required this.currentPage,
-    required this.pageCount,
-    required this.dark,
-  });
+/// A small label over the page: the page number, or the reading mode.
+class ReaderOverlayBadge extends StatelessWidget {
+  const ReaderOverlayBadge({super.key, required this.text, required this.dark});
 
-  final int currentPage;
-  final int pageCount;
+  final String text;
   final bool dark;
 
   @override
@@ -527,7 +555,7 @@ class _PageNumberIndicator extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             child: Text(
-              '$currentPage / $pageCount',
+              text,
               style: context.textTheme.labelMedium?.copyWith(
                 color: OnImage.text,
               ),
@@ -545,7 +573,7 @@ class _PageNumberIndicator extends StatelessWidget {
         borderRadius: BorderRadius.circular(dark ? 24 : 12),
       ),
       child: Text(
-        '$currentPage / $pageCount',
+        text,
         style: context.textTheme.labelMedium?.copyWith(
           color: dark ? OnImage.text : cs.onSurface,
         ),
