@@ -69,6 +69,29 @@ class LocalMangaBookRepository extends MangaBookRepository {
   }) async {
     final known = _details[series.id];
     if (!fresh && known != null) return known;
+    return _askingDetails[series.id] ??= _askDetails(services, series, source)
+        .whenComplete(() {
+          _askingDetails.remove(series.id);
+        });
+  }
+
+  /// Details the source is being asked for, so the page and its chapter list
+  /// share one request.
+  final _askingDetails = <String, Future<LocalSourceManga?>>{};
+
+  /// Series whose page opened without the source's details. An extension
+  /// answers one request at a time and may take half a minute to list
+  /// hundreds of chapters, so their chapters are asked for after the details.
+  final _detailsFirst = <int>{};
+
+  /// Marks the page of [mangaId] as open and still without details.
+  void wantDetails(int mangaId) => _detailsFirst.add(mangaId);
+
+  Future<LocalSourceManga?> _askDetails(
+    LocalCollectionServices services,
+    LocalSeries series,
+    ({LocalExtension extension, LocalSourceManga manga}) source,
+  ) async {
     try {
       final details = _details[series.id] = await services.sources.mangaDetails(
         source.extension.id,
@@ -82,7 +105,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
       );
       return details;
     } on Object {
-      return known;
+      return _details[series.id];
     }
   }
 
@@ -347,6 +370,9 @@ class LocalMangaBookRepository extends MangaBookRepository {
       }
     }
     if (source != null && listed == null && !knownOnly) {
+      if (_detailsFirst.remove(mangaId)) {
+        await _fullDetails(services, series, source);
+      }
       try {
         final answer = await services.sources.chapters(
           source.extension.id,

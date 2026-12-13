@@ -50,6 +50,10 @@ class MangaWithId extends _$MangaWithId {
     // Local mode: this iPhone's catalog, no server mirror to fall back on.
     if (ref.watch(localLibraryActiveProvider)) {
       final repository = ref.watch(mangaBookRepositoryProvider);
+      if (repository case final LocalMangaBookRepository local
+          when !local.hasDetails(mangaId)) {
+        local.wantDetails(mangaId);
+      }
       final manga = await repository.getManga(mangaId: mangaId);
       if (!ref.mounted) return manga;
       ref.keepAlive();

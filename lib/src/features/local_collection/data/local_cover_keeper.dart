@@ -48,6 +48,7 @@ Future<bool> refreshLocalDetails(
   bool sameCover = false,
 }) async {
   final details = await services.sources.mangaDetails(extension.id, manga);
+  unawaited(services.sources.saveDetails(book.id, details));
   final known = book.source?.cover;
   final kept =
       (sameCover ||
