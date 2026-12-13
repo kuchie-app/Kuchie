@@ -29,6 +29,9 @@ Future<void> showTrackSheet(
   // Signed in to no tracker and nothing bound: the Tracking settings, where
   // the trackers sign in, instead of an empty sheet.
   final container = ProviderScope.containerOf(context, listen: false);
+  // Progress may have moved since the records were last read (reading, a
+  // change on the tracker's site): the sheet asks again each time it opens.
+  container.invalidate(mangaTrackRecordsProvider(mangaId: mangaId));
   final trackers = await AsyncValue.guard(
     () => container.read(trackersProvider.future),
   );

@@ -14,6 +14,7 @@ import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
+import '../../controller/manga_track_records_controller.dart';
 import '../graphql/__generated__/query.graphql.dart';
 import '../tracker_repository.dart';
 import 'local_track_store.dart';
@@ -480,6 +481,8 @@ class LocalTrackerRepository implements TrackerRepository {
   /// Shows the change on the series page, and in the Library when what it
   /// reads (bound trackers, status, score) changed.
   void _changed(int mangaId, {required bool membership}) {
+    // The Tracking sheet and recommendations read the records from here.
+    _ref.invalidate(mangaTrackRecordsProvider(mangaId: mangaId));
     final page = mangaWithIdProvider(mangaId: mangaId);
     if (_ref.read(page.exists)) {
       _ref.read(page.notifier).showTrackRecords([
