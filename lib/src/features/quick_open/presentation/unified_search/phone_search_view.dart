@@ -369,6 +369,7 @@ class PhoneSearchOverlay extends HookConsumerWidget {
             icon: const Icon(FluentIcons.dismiss_circle_24_regular),
             onPressed: controller.clear,
           ),
+        const SizedBox(width: kAppleGlassFieldGap),
         AppleGlassToolbarButton(
           id: 'close-search',
           symbol: 'xmark',

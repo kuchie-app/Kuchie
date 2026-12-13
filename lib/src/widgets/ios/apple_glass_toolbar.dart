@@ -298,6 +298,13 @@ class AppleGlassToolbarButton extends StatelessWidget {
 /// edge up with the 16pt title and content margin on both sides.
 const kAppleGlassBarInset = 14.0;
 
+/// Space between a bar's search field and the glass button beside it.
+///
+/// With the 2pt the button draws inside its box this leaves an 8pt gap
+/// between the visible shapes, the standard set by the owner's screenshot.
+/// Use it wherever a search field sits beside a glass button.
+const kAppleGlassFieldGap = 6.0;
+
 /// Leading slot that holds one glass button at [kAppleGlassBarInset].
 const kAppleGlassLeadingWidth = kAppleGlassBarInset + 48;
 

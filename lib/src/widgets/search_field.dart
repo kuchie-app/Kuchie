@@ -150,6 +150,8 @@ class SearchField extends HookWidget {
               onSubmitted: onSubmitted,
             ),
           ),
+          if (actions != null || onClose != null)
+            const SizedBox(width: kAppleGlassFieldGap),
           ...?actions,
           if (onClose != null)
             AppleGlassToolbarButton(

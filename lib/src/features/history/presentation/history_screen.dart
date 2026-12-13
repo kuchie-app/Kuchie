@@ -94,6 +94,15 @@ class HistoryScreen extends HookConsumerWidget {
     );
     final scheme = context.theme.colorScheme;
     final picking = useState(false);
+    // The standard search: the field takes the bar and the list filters
+    // under it, as on Browse and a source's page.
+    final searching = useState(phone && searchQuery.isNotBlank);
+    final phoneSearch = phone && !persistentBox && searching.value;
+    void closeSearch() {
+      ref.read(historySearchQueryProvider.notifier).clearQuery();
+      searching.value = false;
+    }
+
     final picked = useState(const <int>{});
     final shown = [for (final group in historyGroups) ...group.items];
     usePruneSelection(picked, {for (final item in shown) item.id}, context);
@@ -202,14 +211,20 @@ class HistoryScreen extends HookConsumerWidget {
               ref.read(incognitoModeProvider.notifier).set(!incognito),
         ),
       // Search and delete share one glass capsule.
-      if (phone && !persistentBox) ...[
-        const PhoneSearchClearFilter(origin: PhoneSearchOrigin.history),
-        PhoneSearchEntry(
-          origin: PhoneSearchOrigin.history,
-          joinedWith: [trash],
-        ),
-      ] else
-        AppleGlassToolbar(actions: [trash]),
+      AppleGlassToolbar(
+        joined: phone && !persistentBox,
+        actions: [
+          if (phone && !persistentBox)
+            AppleGlassToolbarAction(
+              id: 'history-search',
+              symbol: 'magnifyingglass',
+              label: l10n.search,
+              fallbackIcon: FluentIcons.search_24_regular,
+              onPressed: () => searching.value = true,
+            ),
+          trash,
+        ],
+      ),
       if (!compactGlass)
         IconButton(
           onPressed: () => ref.read(readingHistoryProvider.notifier).refresh(),
@@ -222,8 +237,17 @@ class HistoryScreen extends HookConsumerWidget {
           ? null
           : AppBar(
               centerTitle: ApplePageTitle.centered(context),
-              leading: backButton,
-              title: desktop
+              leading: phoneSearch ? null : backButton,
+              automaticallyImplyLeading: !phoneSearch,
+              title: phoneSearch
+                  ? SearchField(
+                      initialText: searchQuery,
+                      onChanged: (query) => ref
+                          .read(historySearchQueryProvider.notifier)
+                          .updateQuery(query ?? ''),
+                      onClose: closeSearch,
+                    )
+                  : desktop
                   ? Align(
                       alignment: Alignment.centerLeft,
                       child: ConstrainedBox(
@@ -237,7 +261,7 @@ class HistoryScreen extends HookConsumerWidget {
                       origin: PhoneSearchOrigin.history,
                     )
                   : null,
-              actions: actions,
+              actions: phoneSearch ? null : actions,
             ),
       body: PopScope(
         canPop: !picking.value,
