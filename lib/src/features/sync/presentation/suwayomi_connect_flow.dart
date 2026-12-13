@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
+import '../../../utils/motion/motion_tier.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
@@ -26,6 +27,7 @@ import '../controller/sync_disconnect.dart';
 import '../controller/sync_library_sizes.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
+import 'connect_ios_parts.dart';
 import 'connect_stage.dart';
 import 'scarf_link.dart';
 import 'sync_step_list.dart';
@@ -65,7 +67,21 @@ const syncServerStepHost = ServerStepHost(
   signedIn: _syncSignedIn,
   stepLabel: false,
   intro: _connectIntro,
+  iosHeader: _connectHeader,
 );
+
+/// iOS: the address step's card, with this device looking for the server.
+Widget _connectHeader(BuildContext context, String title, String? intro) =>
+    Consumer(
+      builder: (context, ref, _) => ConnectHeroCard(
+        stage: ConnectStage(
+          kind: ConnectStageKind.find,
+          count: ref.watch(syncLibrarySizesProvider).value?.library,
+        ),
+        title: title,
+        body: intro,
+      ),
+    );
 
 String _connectIntro(BuildContext context) => localText(
   context,
@@ -168,7 +184,9 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              padding: settingsUseIOSGroups(context)
+                  ? const EdgeInsets.fromLTRB(16, 4, 16, 0)
+                  : const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: _ConnectSteps(current: _step.index),
             ),
             Expanded(
@@ -200,27 +218,39 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     ),
   );
 
-  Widget _serverStep(BuildContext context) => _StepPage(
+  Widget _serverStep(BuildContext context) {
+    final step = ServerStep(
+      host: syncServerStepHost,
+      nextRequest: _nextRequest,
+      onActivityChanged: (activity) {
+        if (mounted) setState(() => _activity = activity);
+      },
+      onSignedIn: () {
+        if (!mounted) return;
+        ref.invalidate(connectAnalysisProvider);
+        setState(() {
+          _activity = null;
+          _step = _Step.analysis;
+        });
+      },
+    );
+    if (settingsUseIOSGroups(context)) {
+      return ConnectIOSPage(
+        action: (
+          label: _activity ?? localText(context, 'Continue', 'Lanjut'),
+          onPressed: _activity == null
+              ? () => setState(() => _nextRequest++)
+              : null,
+        ),
+        children: [step],
+      );
+    }
+    return _materialServerStep(context, step);
+  }
+
+  Widget _materialServerStep(BuildContext context, Widget step) => _StepPage(
     children: [
-      if (settingsUseIOSGroups(context)) ...[
-        const SizedBox(height: 16),
-        const ConnectStage(kind: ConnectStageKind.find),
-      ],
-      ServerStep(
-        host: syncServerStepHost,
-        nextRequest: _nextRequest,
-        onActivityChanged: (activity) {
-          if (mounted) setState(() => _activity = activity);
-        },
-        onSignedIn: () {
-          if (!mounted) return;
-          ref.invalidate(connectAnalysisProvider);
-          setState(() {
-            _activity = null;
-            _step = _Step.analysis;
-          });
-        },
-      ),
+      step,
       const SizedBox(height: 16),
       FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
@@ -242,34 +272,37 @@ class _StepPage extends StatelessWidget {
   final ({String label, VoidCallback? onPressed})? action;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
-          ),
-        ),
-        if (action case (:final label, :final onPressed))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
+  Widget build(BuildContext context) => settingsUseIOSGroups(context)
+      // iOS: edge-to-edge groups, and the button under them as designed.
+      ? ConnectIOSPage(action: action, children: children)
+      : SafeArea(
+          top: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
               ),
-              onPressed: onPressed,
-              child: Text(label),
-            ),
+              if (action case (:final label, :final onPressed))
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: onPressed,
+                    child: Text(label),
+                  ),
+                ),
+            ],
           ),
-      ],
-    ),
-  );
+        );
 }
 
 /// What a stage is about, in the style of the address stage's title.
@@ -282,7 +315,7 @@ class _StepTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 24),
@@ -304,20 +337,42 @@ class _StepTitle extends StatelessWidget {
         const SizedBox(height: 20),
       ],
     );
+    return settingsUseIOSGroups(context)
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: column,
+          )
+        : column;
   }
 }
 
 /// A question on the page: its title, what it means, then the answers.
 class _Section extends StatelessWidget {
-  const _Section({required this.child, this.title, this.note});
+  const _Section({required this.child, this.title, this.note, this.grouped});
 
   final String? title;
   final String? note;
   final Widget child;
 
+  /// iOS Settings' heading, group and footer; null follows the platform.
+  final bool? grouped;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (grouped ?? settingsUseIOSGroups(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title case final title?)
+            SettingsGroupHeading(label: title)
+          else
+            const ConnectGroupGap(),
+          child,
+          if (note case final note?) SettingsGroupFooter(note),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -347,37 +402,54 @@ class _Choices<T extends Object> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     required this.options,
+    this.grouped,
   });
 
   final T value;
   final ValueChanged<T> onChanged;
   final List<({T value, String title, String note})> options;
 
+  /// iOS Settings' check list; null follows the platform.
+  final bool? grouped;
+
   @override
-  Widget build(BuildContext context) => ListTileTheme.merge(
-    horizontalTitleGap: 8,
-    child: RadioGroup<T>(
-      groupValue: value,
-      onChanged: (value) {
-        if (value != null) onChanged(value);
-      },
-      child: SettingsGroupCard(
-        inset: 0,
-        children: [
-          for (final option in options)
-            RadioListTile<T>(
-              contentPadding: const EdgeInsetsDirectional.only(
-                start: 8,
-                end: 16,
+  Widget build(BuildContext context) =>
+      (grouped ?? settingsUseIOSGroups(context))
+      ? SettingsGroupCard(
+          children: [
+            for (final option in options)
+              SettingsCheckRow(
+                title: option.title,
+                subtitle: option.note,
+                selected: option.value == value,
+                onTap: () => onChanged(option.value),
               ),
-              value: option.value,
-              title: Text(option.title),
-              subtitle: Text(option.note),
+          ],
+        )
+      : ListTileTheme.merge(
+          horizontalTitleGap: 8,
+          child: RadioGroup<T>(
+            groupValue: value,
+            onChanged: (value) {
+              if (value != null) onChanged(value);
+            },
+            child: SettingsGroupCard(
+              inset: 0,
+              children: [
+                for (final option in options)
+                  RadioListTile<T>(
+                    contentPadding: const EdgeInsetsDirectional.only(
+                      start: 8,
+                      end: 16,
+                    ),
+                    value: option.value,
+                    title: Text(option.title),
+                    subtitle: Text(option.note),
+                  ),
+              ],
             ),
-        ],
-      ),
-    ),
-  );
+          ),
+        );
 }
 
 class _AnalysisStep extends ConsumerWidget {
@@ -409,42 +481,48 @@ class _AnalysisStep extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final analysis = ref.watch(connectAnalysisProvider);
     return analysis.when(
-      loading: () => _StepPage(
-        children: [
-          const SizedBox(height: 16),
-          _ConnectHero(
-            working: true,
-            stage: ConnectStageKind.compare,
-            title: localText(
-              context,
-              'Looking at your server',
-              'Melihat server-mu',
+      loading: () => settingsUseIOSGroups(context)
+          ? _checkingIOS(context)
+          : _StepPage(
+              children: [
+                const SizedBox(height: 16),
+                _ConnectHero(
+                  working: true,
+                  stage: ConnectStageKind.compare,
+                  title: localText(
+                    context,
+                    'Looking at your server',
+                    'Melihat server-mu',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SyncStepList(
+                  steps: [
+                    SyncStepView(
+                      state: SyncStepState.done,
+                      title: localText(
+                        context,
+                        'Server answered',
+                        'Server menjawab',
+                      ),
+                    ),
+                    SyncStepView(
+                      state: SyncStepState.running,
+                      title: localText(
+                        context,
+                        'Comparing libraries',
+                        'Membandingkan library',
+                      ),
+                      detail: localText(
+                        context,
+                        'This iPhone and the server. Nothing changes yet.',
+                        'iPhone dan server. Belum ada yang diubah.',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 16),
-          SyncStepList(
-            steps: [
-              SyncStepView(
-                state: SyncStepState.done,
-                title: localText(context, 'Server answered', 'Server menjawab'),
-              ),
-              SyncStepView(
-                state: SyncStepState.running,
-                title: localText(
-                  context,
-                  'Comparing libraries',
-                  'Membandingkan library',
-                ),
-                detail: localText(
-                  context,
-                  'This iPhone and the server. Nothing changes yet.',
-                  'iPhone dan server. Belum ada yang diubah.',
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
       error: (error, _) {
         final signIn = error is ConnectFailure && error.signInNeeded;
         if (error is ConnectFailure && error.anotherServer) {
@@ -497,6 +575,42 @@ class _AnalysisStep extends ConsumerWidget {
       ),
     );
   }
+
+  /// iOS: the server answered and the libraries are being compared.
+  Widget _checkingIOS(BuildContext context) => ConnectIOSPage(
+    children: [
+      ConnectHeroCard(
+        stage: const ConnectStage(kind: ConnectStageKind.compare),
+        title: localText(
+          context,
+          'Looking at your server',
+          'Melihat server-mu',
+        ),
+      ),
+      const ConnectGroupGap(),
+      ConnectStepRows(
+        steps: [
+          SyncStepView(
+            state: SyncStepState.done,
+            title: localText(context, 'Server answered', 'Server menjawab'),
+          ),
+          SyncStepView(
+            state: SyncStepState.running,
+            title: localText(
+              context,
+              'Comparing libraries',
+              'Membandingkan library',
+            ),
+            detail: localText(
+              context,
+              'This iPhone and the server. Nothing changes yet.',
+              'iPhone dan server. Belum ada yang diubah.',
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
 }
 
 /// A different server answers than the one still connected, such as a
@@ -632,6 +746,7 @@ class ConnectReport extends StatelessWidget {
     final asksToSend = a.branch == ConnectBranch.remoteEmpty;
     // Only series on both sides can have two different progresses.
     final asksProgress = keepsLibrary && a.matched > 0;
+    final ios = settingsUseIOSGroups(context);
     return _StepPage(
       action: (
         label: localText(context, 'Start sync', 'Mulai sinkronisasi'),
@@ -649,21 +764,28 @@ class ConnectReport extends StatelessWidget {
         },
       ),
       children: [
-        // iOS: how the libraries differ at a glance, as in the design.
-        if (settingsUseIOSGroups(context) &&
-            a.branch == ConnectBranch.differs) ...[
-          const SizedBox(height: 16),
-          ConnectBars(
-            onlyHere: a.onlyLocal,
-            both: a.matched,
-            onlyServer: a.onlyRemote,
+        if (ios) ...[
+          // How the libraries differ at a glance, as in the design.
+          ConnectHeroCard(
+            stage: ConnectBars(
+              onlyHere: a.onlyLocal,
+              both: a.matched,
+              onlyServer: a.onlyRemote,
+            ),
+            title: title,
+            body: body,
           ),
+          if (_Numbers.hasRows(a)) ...[
+            const ConnectGroupGap(),
+            _Numbers(analysis: a),
+          ],
+        ] else ...[
+          _StepTitle(title: title, body: body),
+          _Numbers(analysis: a),
         ],
-        _StepTitle(title: title, body: body),
-        _Numbers(analysis: a),
         // Kept apart, the two libraries are never put together.
         if (implied == null && keepsLibrary) ...[
-          const SizedBox(height: 12),
+          if (ios) const ConnectGroupGap() else const SizedBox(height: 12),
           _Choices<ConnectChoice>(
             value: choice,
             onChanged: onChoice,
@@ -678,7 +800,7 @@ class ConnectReport extends StatelessWidget {
           ),
         ],
         if (onProgress case final onProgress? when asksProgress) ...[
-          const SizedBox(height: 28),
+          if (!ios) const SizedBox(height: 28),
           _ProgressChoice(
             series: a.matched,
             value: progress,
@@ -687,14 +809,14 @@ class ConnectReport extends StatelessWidget {
         ],
         if (onKeep case final onKeep?) ...[
           if (asksToSend) ...[
-            const SizedBox(height: 12),
+            if (ios) const ConnectGroupGap() else const SizedBox(height: 12),
             _EmptyServerChoice(
               analysis: a,
               send: keepsLibrary,
               onSend: (send) => onKeep(KeepOnIphone.library, send),
             ),
           ],
-          const SizedBox(height: 28),
+          if (!ios) const SizedBox(height: 28),
           _KeepOnIphone(
             analysis: a,
             keep: keep,
@@ -707,8 +829,12 @@ class ConnectReport extends StatelessWidget {
           ),
         ],
         if (onDownloads case final onDownloads?) ...[
-          const SizedBox(height: 28),
-          DownloadsTargetChoice(value: downloads, onChanged: onDownloads),
+          if (!ios) const SizedBox(height: 28),
+          DownloadsTargetChoice(
+            value: downloads,
+            onChanged: onDownloads,
+            grouped: true,
+          ),
         ],
       ],
     );
@@ -987,8 +1113,76 @@ class _Numbers extends StatelessWidget {
 
   final ConnectAnalysis analysis;
 
+  /// Whether iOS, which leaves the two totals to the bars, has rows to show.
+  static bool hasRows(ConnectAnalysis a) {
+    final differ = a.branch == ConnectBranch.differs;
+    return (differ && (a.matched > 0 || a.onlyLocal > 0 || a.onlyRemote > 0)) ||
+        a.unsendable > 0 ||
+        a.notReadableHere > 0;
+  }
+
+  /// iOS (design): the totals are on the bars above; here only the
+  /// differences, each with its count at the row's end.
+  Widget _buildIOS(BuildContext context) {
+    final a = analysis;
+    final scheme = Theme.of(context).colorScheme;
+    Widget row(String label, int count, {String? note}) => ListTile(
+      title: Text(label),
+      subtitle: note == null
+          ? null
+          : Text(note, style: TextStyle(color: scheme.onSurfaceVariant)),
+      trailing: Text(
+        '$count',
+        style: TextStyle(
+          fontSize: 17,
+          color: scheme.onSurfaceVariant,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+    final differ = a.branch == ConnectBranch.differs;
+    final readable = localText(
+      context,
+      'Readable only through the server',
+      'Hanya bisa dibaca lewat server',
+    );
+    // The same series: said once, under "Only on the server".
+    final readableUnder =
+        differ && a.onlyRemote > 0 && a.notReadableHere == a.onlyRemote;
+    return SettingsGroupCard(
+      children: [
+        if (differ && a.matched > 0)
+          row(localText(context, 'On both', 'Ada di keduanya'), a.matched),
+        if (differ && a.onlyLocal > 0)
+          row(
+            localText(context, 'Only on iPhone', 'Hanya di iPhone'),
+            a.onlyLocal,
+          ),
+        if (a.unsendable > 0)
+          row(
+            localText(context, "Can't be sent", 'Tidak bisa dikirim'),
+            a.unsendable,
+            note: localText(
+              context,
+              'Imports, the Kuchie repo, or an extension the server lacks.',
+              'Import, repo Kuchie, atau extension yang belum ada di server.',
+            ),
+          ),
+        if (differ && a.onlyRemote > 0)
+          row(
+            localText(context, 'Only on the server', 'Hanya di server'),
+            a.onlyRemote,
+            note: readableUnder ? readable : null,
+          ),
+        if (a.notReadableHere > 0 && !readableUnder)
+          row(readable, a.notReadableHere),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (settingsUseIOSGroups(context)) return _buildIOS(context);
     final a = analysis;
     final theme = Theme.of(context);
     Widget side(IconData icon, String label, int count) => Expanded(
@@ -1156,7 +1350,7 @@ class _KeepOnIphone extends StatelessWidget {
         'Selama terhubung, Anda memakai library server. Yang disimpan di sini tetap bisa dipakai saat server tidak terjangkau atau koneksi diputus.',
       ),
       child: SettingsGroupCard(
-        inset: 0,
+        inset: settingsUseIOSGroups(context) ? null : 0,
         children: [
           for (final kind in kinds)
             CompactSwitchListTile(
@@ -1179,6 +1373,7 @@ class DownloadsTargetChoice extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.showTitle = true,
+    this.grouped = false,
   });
 
   final DownloadsTarget value;
@@ -1187,8 +1382,12 @@ class DownloadsTargetChoice extends StatelessWidget {
   /// Off where the page title already says it.
   final bool showTitle;
 
+  /// On iOS, a heading, a check list and a footer, as connecting shows it.
+  final bool grouped;
+
   @override
   Widget build(BuildContext context) {
+    final ios = grouped && settingsUseIOSGroups(context);
     (String, String) copy(DownloadsTarget target) => switch (target) {
       DownloadsTarget.server => (
         localText(context, 'Server', 'Server'),
@@ -1216,6 +1415,7 @@ class DownloadsTargetChoice extends StatelessWidget {
       ),
     };
     return _Section(
+      grouped: ios,
       title: showTitle
           ? localText(context, 'Downloaded chapters', 'Chapter yang diunduh')
           : null,
@@ -1231,6 +1431,7 @@ class DownloadsTargetChoice extends StatelessWidget {
               'Tempat chapter yang Anda unduh dari layar server disimpan.',
             ),
       child: _Choices<DownloadsTarget>(
+        grouped: ios,
         value: value,
         onChanged: onChanged,
         options: [
@@ -1260,7 +1461,8 @@ class ConnectProgress extends ConsumerWidget {
     final mirror = ref.watch(serverMirrorProvider);
     // What the server holds now: the count read before connecting stays 0
     // for an empty server while this iPhone's library is being sent.
-    final shared = ref.watch(syncLibrarySizesProvider).value?.server;
+    final sizes = ref.watch(syncLibrarySizesProvider).value;
+    final shared = sizes?.server;
     return ValueListenableBuilder<MirrorProgress>(
       valueListenable: mirror.progress,
       builder: (context, progress, _) {
@@ -1319,6 +1521,18 @@ class ConnectProgress extends ConsumerWidget {
         final working = {progress.library, progress.extensions}.any(
           (step) => step == MirrorStep.running || step == MirrorStep.waiting,
         );
+        if (settingsUseIOSGroups(context)) {
+          return _buildIOS(
+            context,
+            progress: progress,
+            working: working,
+            serverSeries: serverSeries,
+            shared: shared,
+            library: sizes?.library,
+            state: state,
+            extensionsDetail: extensionsDetail,
+          );
+        }
         return _StepPage(
           action: (
             label: localText(
@@ -1424,6 +1638,119 @@ class ConnectProgress extends ConsumerWidget {
   }
 }
 
+extension on ConnectProgress {
+  /// iOS (design): the stage with what travels, then the steps as a group.
+  /// The address is on Sync's page; it isn't repeated here.
+  Widget _buildIOS(
+    BuildContext context, {
+    required MirrorProgress progress,
+    required bool working,
+    required int serverSeries,
+    required int? shared,
+    required int? library,
+    required SyncStepState Function(MirrorStep step) state,
+    required String extensionsDetail,
+  }) {
+    final copying =
+        progress.library == MirrorStep.running ||
+        progress.library == MirrorStep.waiting;
+    final copiedSoFar = math.min(shared ?? 0, serverSeries);
+    return _StepPage(
+      action: (
+        label: localText(
+          context,
+          'Open the server library',
+          'Buka library server',
+        ),
+        onPressed: onOpen,
+      ),
+      children: [
+        ConnectHeroCard(
+          stage: ConnectStage(
+            kind: working ? ConnectStageKind.copy : ConnectStageKind.done,
+            count: progress.library == MirrorStep.done
+                ? progress.librarySeries
+                : library,
+            copied: working && copying && serverSeries > 0
+                ? (done: copiedSoFar, total: serverSeries)
+                : null,
+          ),
+          title: working
+              ? localText(context, 'Setting things up', 'Menyiapkan semuanya')
+              : localText(context, 'All set', 'Semua siap'),
+        ),
+        const ConnectGroupGap(),
+        ConnectStepRows(
+          pop: true,
+          steps: [
+            SyncStepView(
+              state: SyncStepState.done,
+              title: localText(
+                context,
+                'Server library ready',
+                'Library server siap',
+              ),
+              detail: localText(
+                context,
+                '$serverSeries series',
+                '$serverSeries series',
+              ),
+            ),
+            SyncStepView(
+              state: state(progress.library),
+              title: localText(
+                context,
+                'Library & history on this iPhone',
+                'Library & riwayat di iPhone',
+              ),
+              detail: switch (progress.library) {
+                MirrorStep.off => localText(
+                  context,
+                  'Stays as it is, apart from the server',
+                  'Tetap seperti semula, terpisah dari server',
+                ),
+                MirrorStep.done => localText(
+                  context,
+                  '${progress.librarySeries} series on this iPhone',
+                  '${progress.librarySeries} series di iPhone ini',
+                ),
+                MirrorStep.failed => localText(
+                  context,
+                  'Will try again on the next sync',
+                  'Dicoba lagi pada sync berikutnya',
+                ),
+                _ => localText(context, 'Copying…', 'Menyalin…'),
+              },
+              progress:
+                  progress.library == MirrorStep.running && serverSeries > 0
+                  ? copiedSoFar / serverSeries
+                  : null,
+            ),
+            SyncStepView(
+              state: state(progress.extensions),
+              title: localText(
+                context,
+                'Extensions on this iPhone',
+                'Extension di iPhone',
+              ),
+              // The design counts them in the line, with no bar.
+              detail: extensionsDetail,
+            ),
+          ],
+        ),
+        if (working)
+          SettingsGroupFooter(
+            localText(
+              context,
+              'Copying goes on in the background; the server library is ready now.',
+              'Penyalinan berjalan di latar belakang; library server sudah bisa dibuka sekarang.',
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Where the reader is in connecting: the address, what to sync, then the
 /// copy. Done stages take the accent colour.
 class _ConnectSteps extends StatelessWidget {
@@ -1439,6 +1766,7 @@ class _ConnectSteps extends StatelessWidget {
       localText(context, 'What to sync', 'Yang disinkron'),
       localText(context, 'Copy', 'Salin'),
     ];
+    if (settingsUseIOSGroups(context)) return _buildIOS(context, labels);
     return Semantics(
       label: localText(
         context,
@@ -1474,6 +1802,79 @@ class _ConnectSteps extends StatelessWidget {
                           ? scheme.primary
                           : scheme.onSurfaceVariant,
                       fontWeight: i == current ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+extension on _ConnectSteps {
+  /// iOS (design): the bars of the steps reached are filled, the current one
+  /// filling in; their names are bright, done ones with a check.
+  Widget _buildIOS(BuildContext context, List<String> labels) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      label: localText(
+        context,
+        'Step ${current + 1} of ${labels.length}: ${labels[current]}',
+        'Langkah ${current + 1} dari ${labels.length}: ${labels[current]}',
+      ),
+      excludeSemantics: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < labels.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: ColoredBox(
+                      color: scheme.surfaceContainerHighest,
+                      child: SizedBox(
+                        height: 4,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TweenAnimationBuilder<double>(
+                            // A new key per step: the current bar fills in.
+                            key: ValueKey('$i:${i == current}'),
+                            tween: Tween(
+                              begin: i == current ? 0 : null,
+                              end: i <= current ? 1 : 0,
+                            ),
+                            duration: context.motionDuration(
+                              const Duration(milliseconds: 800),
+                            ),
+                            curve: const Cubic(.2, .8, .2, 1),
+                            builder: (context, fill, _) => FractionallySizedBox(
+                              widthFactor: fill,
+                              heightFactor: 1,
+                              child: ColoredBox(color: scheme.primary),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    i < current ? '✓ ${labels[i]}' : labels[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: i <= current
+                          ? scheme.onSurface
+                          : scheme.onSurfaceVariant.withValues(alpha: .7),
                     ),
                   ),
                 ],
