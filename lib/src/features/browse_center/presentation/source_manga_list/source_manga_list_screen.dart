@@ -14,6 +14,7 @@ import '../../../../constants/db_keys.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
@@ -191,8 +192,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
     final searchFocus = useFocusNode();
 
     useEffect(() {
-      // Providers cannot update during build; defer the recents write past the frame.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Providers cannot update during build, and the write reorders the
+      // Browse page below: wait until this page has slid in.
+      runAfterAnimations(() {
         if (!context.mounted) return;
         ref.read(sourceRecentIdsProvider.notifier).recordOpened(sourceId);
       });
