@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show InternetAddress;
-import 'dart:typed_data' show BytesBuilder;
+import 'dart:isolate';
+import 'dart:typed_data' show BytesBuilder, Uint8List;
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -855,7 +856,9 @@ class MihonRuntimeClient {
     final body = bytes.takeBytes();
     if (body.isEmpty && response.statusCode == 204) return null;
     try {
-      return jsonDecode(utf8.decode(body));
+      return body.length < _offMainDecodeBytes
+          ? _decodeJson(body)
+          : await _decodeJsonOffMain(body);
     } on FormatException {
       throw const MihonRuntimeException('The extension returned invalid data.');
     }
@@ -1063,3 +1066,15 @@ class MihonRuntimeClient {
 }
 
 typedef _RuntimeEndpoint = ({Uri url, String? token});
+
+/// Replies at least this big are parsed off the UI isolate, as GraphQL ones
+/// are (`kOffMainDecodeBytes`).
+const _offMainDecodeBytes = 32 * 1024;
+
+Object? _decodeJson(Uint8List body) => jsonDecode(utf8.decode(body));
+
+/// A page of a source or a long chapter list parsed in a background isolate,
+/// so the reply landing does not drop frames. A top-level function, so the
+/// isolate gets only [body].
+Future<Object?> _decodeJsonOffMain(Uint8List body) =>
+    Isolate.run(() => _decodeJson(body));

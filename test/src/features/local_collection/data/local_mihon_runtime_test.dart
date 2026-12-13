@@ -261,6 +261,47 @@ void main() {
     expect(result.items, isEmpty);
   });
 
+  test('a big page is parsed in the background and reads the same', () async {
+    const channel = MethodChannel('m_extension_server');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {'port': 34879, 'token': 'local-bridge-token'},
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var invalid = false;
+    final page = jsonEncode({
+      'mangas': [
+        for (var i = 0; i < 400; i++)
+          {'url': '/series/$i', 'title': 'Series $i ${'x' * 80}'},
+      ],
+      'hasNextPage': true,
+    });
+    expect(page.length, greaterThan(32 * 1024));
+    final client = MockClient((request) async {
+      if (request.url.path == '/capabilities') {
+        return http.Response(_capabilities, 200);
+      }
+      return http.Response(invalid ? '[${'x' * 40000}' : page, 200);
+    });
+    final runtime = MihonRuntimeClient(client: client);
+    Future<({List<MihonRuntimeManga> items, bool hasMore})> browse() =>
+        runtime.browse(
+          Uint8List.fromList([1]),
+          _source,
+          query: '',
+          latest: false,
+          page: 1,
+        );
+    final result = await browse();
+    expect(result.items, hasLength(400));
+    expect(result.items.last.title, startsWith('Series 399 '));
+
+    invalid = true;
+    await expectLater(browse(), throwsA(isA<MihonRuntimeException>()));
+  });
+
   test('accepts empty URLs and blank names the way Mihon does', () async {
     final apk = Uint8List.fromList([4, 2]);
     final pageRequests = <Map<String, dynamic>>[];
