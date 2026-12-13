@@ -31,7 +31,7 @@ const double _kBookAspectRatio = 2 / 3;
 const double _kFreeformMinHeightFactor = 1.0;
 const double _kFreeformMaxHeightFactor = 10 / 3;
 
-const double _kTitleFontSize = 12;
+const double _kTitleFontSize = 11;
 const double _kTitleLineFactor = 1.5;
 const double _kTitlePadding = 4;
 
