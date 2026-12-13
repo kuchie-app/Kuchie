@@ -271,20 +271,11 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                       top: 0,
                       left: 0,
                       right: 0,
-                      height: bottom,
+                      height: bottom + _ScrollEdgeBlur.fadeHeight,
                       child: IgnorePointer(
-                        child: ClipRect(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: 6 * covered,
-                              sigmaY: 6 * covered,
-                            ),
-                            child: ColoredBox(
-                              color: OnImage.shadow.withValues(
-                                alpha: .12 * covered,
-                              ),
-                            ),
-                          ),
+                        child: _ScrollEdgeBlur(
+                          covered: covered,
+                          solidHeight: bottom,
                         ),
                       ),
                     );
@@ -343,6 +334,68 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
         ),
         null => child,
       };
+}
+
+/// The blur behind the bar and filters, fading out below them like iOS's
+/// scroll edge instead of ending on a hard line.
+///
+/// Full strength down to [solidHeight], then [bands] strips with less blur
+/// each over [fadeHeight]. The strips never overlap, so they share one
+/// backdrop read.
+class _ScrollEdgeBlur extends StatelessWidget {
+  const _ScrollEdgeBlur({required this.covered, required this.solidHeight});
+
+  static const fadeHeight = 24.0;
+  static const bands = 4;
+  static const _sigma = 6.0;
+  static const _tint = .12;
+
+  final double covered;
+  final double solidHeight;
+
+  Widget _band(double height, double strength, Color top, Color bottom) =>
+      SizedBox(
+        height: height,
+        child: ClipRect(
+          child: BackdropFilter.grouped(
+            filter: ImageFilter.blur(
+              sigmaX: _sigma * covered * strength,
+              sigmaY: _sigma * covered * strength,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [top, bottom],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    Color tint(double strength) =>
+        OnImage.shadow.withValues(alpha: _tint * covered * strength);
+    final full = tint(1);
+    return BackdropGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _band(solidHeight, 1, full, full),
+          for (var i = 0; i < bands; i++)
+            _band(
+              fadeHeight / bands,
+              1 - (i + .5) / bands,
+              tint(1 - i / bands),
+              tint(1 - (i + 1) / bands),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Reports its child's size after layout.
