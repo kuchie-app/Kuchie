@@ -12,6 +12,7 @@ import '../../../../constants/language_list.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
@@ -45,7 +46,8 @@ class SourceScreen extends HookConsumerWidget {
     useEffect(() {
       // Effect bodies run during build; invalidating a provider there throws.
       if (sourceMapData.isNotLoading) {
-        Future.microtask(() {
+        // The refetch and its rebuild wait for the page to settle.
+        runAfterAnimations(() {
           if (context.mounted) refresh();
         });
       }
