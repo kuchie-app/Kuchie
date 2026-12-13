@@ -612,15 +612,12 @@ class CategoryMangaList extends HookConsumerWidget {
                             'Combine sources',
                             'Gabungkan source',
                           ),
-                    // Local mode migrates from Browse → Migrate.
-                    onMigrate: local
-                        ? null
-                        : () {
-                            final ids = selection.value.toList();
-                            if (ids.isEmpty) return;
-                            clear();
-                            startMigration(context, mangaIds: ids);
-                          },
+                    onMigrate: () {
+                      final ids = selection.value.toList();
+                      if (ids.isEmpty) return;
+                      clear();
+                      startMigration(context, mangaIds: ids);
+                    },
                   ),
                 ),
             ],

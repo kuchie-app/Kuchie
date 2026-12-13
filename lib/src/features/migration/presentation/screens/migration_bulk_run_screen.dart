@@ -32,6 +32,7 @@ import '../../../auth/data/auth_credentials_store.dart';
 import '../../../browse_center/domain/source/source_model.dart';
 import '../../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
@@ -81,7 +82,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
     final retry = useState(0);
     final authState = ref.watch(authCredentialsStoreProvider);
     final authType = ref.watch(authTypeKeyProvider);
-    final serverIdentity = authType == AuthType.uiLogin
+    // Local mode has no server identity to wait for.
+    final serverIdentity =
+        authType == AuthType.uiLogin || ref.watch(localLibraryActiveProvider)
         ? null
         : ref.watch(serverInstanceIdProvider);
     final identityUnavailable =
