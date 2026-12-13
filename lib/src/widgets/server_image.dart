@@ -9,10 +9,10 @@ import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,6 +24,7 @@ import '../features/auth/data/auth_credentials_store.dart';
 import '../features/auth/data/custom_headers_store.dart';
 import '../features/local_collection/data/local_library_bridge.dart';
 import '../features/manga_book/presentation/reader/crop/cropped_image_provider.dart';
+import '../features/manga_book/presentation/reader/widgets/reader_page_loader.dart';
 import '../features/offline/data/offline_image_provider.dart';
 import '../features/settings/data/server_connection/basic_auth_credentials.dart';
 import '../features/settings/data/server_connection/server_port.dart';
@@ -36,7 +37,6 @@ import '../utils/motion/reduce_motion.dart';
 import '../utils/texture_limit.dart';
 import 'cover_cache/cover_cache.dart';
 import 'custom_circular_progress_indicator.dart';
-import 'kuchie_character_motion.dart';
 
 Future<bool> reloadServerImage({
   required Iterable<String> cacheKeys,
@@ -57,16 +57,35 @@ Future<bool> reloadServerImage({
   return isCurrentSession();
 }
 
-final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>(
-  (ref) => {},
-);
+/// How each reader page that failed loads again, Server and Local alike.
+/// Back online, every failed page tries again by itself.
+final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>((
+  ref,
+) {
+  final reloads = <Future<void> Function()>{};
+  var offline = false;
+  final subscription = Connectivity().onConnectivityChanged.listen(
+    (results) {
+      final online = results.any((r) => r != ConnectivityResult.none);
+      if (online && offline) unawaited(_reloadAll(reloads));
+      offline = !online;
+    },
+    // No connectivity plugin (tests, some hosts): Retry still works.
+    onError: (Object _) {},
+  );
+  ref.onDispose(subscription.cancel);
+  return reloads;
+});
 
-Future<void> retryFailedReaderPages(WidgetRef ref) async {
+Future<void> _reloadAll(Set<Future<void> Function()> reloads) async {
   await Future.wait([
-    for (final reload in {...ref.read(failedReaderPageReloadsProvider)})
-      reload(),
+    for (final reload in {...reloads}) reload().catchError((Object _) {}),
   ]);
 }
+
+/// Tries every failed reader page again, as the Retry under any of them does.
+Future<void> retryFailedReaderPages(WidgetRef ref) =>
+    _reloadAll(ref.read(failedReaderPageReloadsProvider));
 
 final _trailingSlashes = RegExp(r'/+$');
 final _leadingSlashes = RegExp(r'^/+');
@@ -615,24 +634,7 @@ class ServerImage extends HookConsumerWidget {
           wrapper,
           Padding(
             padding: KEdgeInsets.a8.size,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const KuchieCharacterMotion(
-                    phase: KuchieCharacterPhase.error,
-                    width: 88,
-                    play: false,
-                  ),
-                  const Gap(8),
-                  TextButton(
-                    onPressed: () => reload.value?.call(),
-                    child: Text(context.l10n.reload),
-                  ),
-                ],
-              ),
-            ),
+            child: Center(child: const ReaderPageError()),
           ),
         );
       } else {

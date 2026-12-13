@@ -1281,7 +1281,13 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       page = LocalPageGate(
         url: loc.imageUrl,
         loading: loadingPlaceholder(),
-        failed: (retry) => loadingPlaceholder(null, retry),
+        failed: (_) => placeholderBox(
+          child: Center(
+            child: ReaderPageError(
+              pageNumber: _pageNumberAt(index, loadedChapters.value),
+            ),
+          ),
+        ),
         child: page,
       );
       if (splitTallImages) {

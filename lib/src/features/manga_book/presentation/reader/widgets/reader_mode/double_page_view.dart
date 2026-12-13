@@ -153,9 +153,7 @@ class DoublePageView extends StatelessWidget {
       return LocalPageGate(
         url: url,
         loading: Center(child: ReaderPageLoader(pageNumber: unit.raw + 1)),
-        failed: (retry) => Center(
-          child: ReaderPageLoader(pageNumber: unit.raw + 1, onRetry: retry),
-        ),
+        failed: (_) => Center(child: ReaderPageError(pageNumber: unit.raw + 1)),
         child: child,
       );
     }

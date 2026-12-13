@@ -4563,6 +4563,10 @@
     }
   },
   "readerPageSlow": "Taking longer than usual",
+  "readerPageFailed": "Page didn't load",
+  "@readerPageFailed": {
+    "description": "Under a reader page that failed after its automatic retries; Retry tries every failed page again"
+  },
   "recommendationSources": "Recommendation sources",
   "@recommendationSources": {
     "description": "Heading over one switch per site recommendations come from"

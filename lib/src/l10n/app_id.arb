@@ -907,6 +907,7 @@
     "readerChapterCurrent": "Sekarang:",
     "readerPageLabel": "Halaman {number}",
     "readerPageSlow": "Lebih lama dari biasanya",
+    "readerPageFailed": "Halaman gagal dimuat",
     "recommendationSources": "Sumber rekomendasi",
     "recommendAfterLastChapter": "Saran setelah bab terakhir",
     "recommendAfterLastChapterSubtitle": "Menampilkan manga serupa saat tidak ada bab berikutnya.",
