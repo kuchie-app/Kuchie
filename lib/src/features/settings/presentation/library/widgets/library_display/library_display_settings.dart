@@ -11,15 +11,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
+import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/motion/motion_tier.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../../widgets/manga_cover/widgets/manga_badges.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
+import '../../../../../security/security_settings_screen.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import 'display_mode_page.dart';
@@ -271,13 +275,21 @@ class _BadgesTile extends ConsumerWidget {
             sources: sources,
           ),
           const SizedBox(width: 8),
-          const Icon(FluentIcons.chevron_right_24_regular),
+          if (IOSSettingsGroupScope.of(context))
+            const SettingsChevron()
+          else
+            const Icon(FluentIcons.chevron_right_24_regular),
         ],
       ),
-      onTap: () => showAppBottomSheet<void>(
-        context: context,
-        builder: (_) => const _BadgesSheet(),
-      ),
+      // iOS: its own page with a cover that shows the badges.
+      onTap: IOSSettingsGroupScope.of(context)
+          ? () => detailNavigator(
+              context,
+            ).push(MaterialPageRoute<void>(builder: (_) => const _BadgesPage()))
+          : () => showAppBottomSheet<void>(
+              context: context,
+              builder: (_) => const _BadgesSheet(),
+            ),
     );
   }
 }
@@ -351,6 +363,127 @@ class _BadgesSheet extends ConsumerWidget {
               ref.read(sourcesBadgeProvider.notifier).update(on ?? false),
         ),
         SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
+      ],
+    );
+  }
+}
+
+/// iOS: the badges as a page, with a cover that shows them; each badge
+/// springs in when it is turned on.
+class _BadgesPage extends ConsumerWidget {
+  const _BadgesPage();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unreadMode =
+        ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
+    final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
+    // Only with a server or sync: otherwise every saved title is on device.
+    final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
+    final onDevice =
+        onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
+    final sources = ref.watch(sourcesBadgeProvider).ifNull(true);
+    final colors = context.theme.colorScheme;
+    final key = '${unreadMode.isVisible}$downloaded$onDevice$sources';
+    return SettingsListPage(
+      title: context.l10n.badges,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: context.theme.cardTheme.color ?? colors.surfaceContainer,
+              borderRadius: BorderRadius.circular(26),
+            ),
+            child: SizedBox(
+              height: 190,
+              child: Center(
+                child: ExcludeSemantics(
+                  child: RepaintBoundary(
+                    child: Container(
+                      width: 112,
+                      height: 156,
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: AlignmentDirectional.topStart,
+                      padding: const EdgeInsets.all(6),
+                      child: AnimatedSwitcher(
+                        duration: context.motionDuration(
+                          const Duration(milliseconds: 420),
+                        ),
+                        switchInCurve: context.motionCurve(Curves.elasticOut),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(
+                              alignment: Alignment.topLeft,
+                              scale: animation,
+                              child: child,
+                            ),
+                        child: Transform.scale(
+                          key: ValueKey(key),
+                          alignment: AlignmentDirectional.topStart,
+                          scale: 1.3,
+                          child: MangaBadgePreview(
+                            unread: unreadMode.isVisible,
+                            unreadAsDot: unreadMode == UnreadBadgeMode.dot,
+                            downloaded: downloaded,
+                            onDevice: onDevice,
+                            sources: sources,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 26),
+        SettingsGroupCard(
+          children: [
+            CompactSwitchListTile(
+              title: Text(context.l10n.unread),
+              subtitle: Text(context.l10n.badgeUnreadSubtitle),
+              value: unreadMode.isVisible,
+              onChanged: (on) => ref
+                  .read(unreadBadgeStyleProvider.notifier)
+                  .update(
+                    on
+                        ? (unreadMode.isVisible
+                              ? unreadMode
+                              : UnreadBadgeMode.count)
+                        : UnreadBadgeMode.hidden,
+                  ),
+            ),
+            CompactSwitchListTile(
+              title: Text(context.l10n.downloaded),
+              subtitle: Text(context.l10n.badgeDownloadedSubtitle),
+              value: downloaded,
+              onChanged: ref.read(downloadedBadgeProvider.notifier).update,
+            ),
+            if (onDeviceShown)
+              CompactSwitchListTile(
+                title: Text(context.l10n.onDevice),
+                subtitle: Text(context.l10n.badgeOnDeviceSubtitle),
+                value: onDevice,
+                onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
+              ),
+            CompactSwitchListTile(
+              title: Text(LibraryBadge.sources.toLocale(context)),
+              subtitle: Text(
+                localText(
+                  context,
+                  'How many sources a combined series has',
+                  'Berapa source yang digabung dalam satu seri',
+                ),
+              ),
+              value: sources,
+              onChanged: ref.read(sourcesBadgeProvider.notifier).update,
+            ),
+          ],
+        ),
       ],
     );
   }
