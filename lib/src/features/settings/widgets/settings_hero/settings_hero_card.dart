@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/motion_tier.dart';
+import '../settings_group_card/settings_group_card.dart';
 
 /// The card at the top of a settings page that explains it, with a small
 /// drawing beside the text, as iOS Settings opens its own feature pages.
@@ -19,6 +20,7 @@ class SettingsHeroCard extends StatelessWidget {
     required this.description,
     this.art,
     this.below,
+    this.artFirst = false,
   });
 
   final String title;
@@ -29,6 +31,10 @@ class SettingsHeroCard extends StatelessWidget {
 
   /// Under the text, full width: a preview.
   final Widget? below;
+
+  /// The art on the left with a larger title, for pages whose art is the
+  /// point (a page, a phone).
+  final bool artFirst;
 
   @override
   Widget build(BuildContext context) {
@@ -47,15 +53,22 @@ class SettingsHeroCard extends StatelessWidget {
             children: [
               Row(
                 children: [
+                  if (artFirst)
+                    if (art case final art?) ...[
+                      ExcludeSemantics(child: RepaintBoundary(child: art)),
+                      const SizedBox(width: 16),
+                    ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           title,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
+                          style: TextStyle(
+                            fontSize: artFirst ? 20 : 17,
+                            fontWeight: artFirst
+                                ? FontWeight.w700
+                                : FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -70,10 +83,11 @@ class SettingsHeroCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (art case final art?) ...[
-                    const SizedBox(width: 16),
-                    ExcludeSemantics(child: RepaintBoundary(child: art)),
-                  ],
+                  if (!artFirst)
+                    if (art case final art?) ...[
+                      const SizedBox(width: 16),
+                      ExcludeSemantics(child: RepaintBoundary(child: art)),
+                    ],
                 ],
               ),
               if (below case final below?) ...[
@@ -201,4 +215,110 @@ class _BackupPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BackupPainter old) =>
       old.accent != accent || old.box != box || old.lid != lid;
+}
+
+/// A manga page with one speech bubble. With [translated] on, the bubble
+/// swaps between the original and the translation while animations loop,
+/// and holds the translation when they don't.
+class TranslationArt extends HookWidget {
+  const TranslationArt({
+    super.key,
+    required this.original,
+    required this.translation,
+    required this.translated,
+  });
+
+  final String original;
+  final String translation;
+  final bool translated;
+
+  @override
+  Widget build(BuildContext context) {
+    final loop = useSettingsLoop(
+      context,
+      period: const Duration(seconds: 10),
+      still: .7,
+    );
+    const text = TextStyle(
+      color: SettingsArt.ink,
+      fontWeight: FontWeight.w700,
+      fontSize: 15,
+      height: 1.2,
+    );
+    return Container(
+      width: 140,
+      height: 190,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: SettingsArt.paper,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 30,
+            bottom: 0,
+            width: 80,
+            height: 80,
+            child: const DecoratedBox(
+              decoration: BoxDecoration(
+                color: SettingsTint.gray,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(40)),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 14,
+            top: 16,
+            width: 112,
+            height: 74,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: SettingsArt.bubble,
+                borderRadius: const BorderRadius.all(Radius.elliptical(56, 37)),
+                border: Border.all(color: SettingsArt.ink, width: 2),
+              ),
+              child: AnimatedBuilder(
+                animation: loop,
+                builder: (context, _) {
+                  // Original for the first half, the translation for the
+                  // second, with a quick cross-fade at each swap.
+                  final phase = loop.value;
+                  final shown = !translated
+                      ? 0.0
+                      : phase < .45
+                      ? 0.0
+                      : phase < .5
+                      ? (phase - .45) / .05
+                      : phase < .95
+                      ? 1.0
+                      : 1 - (phase - .95) / .05;
+                  return Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Opacity(
+                        opacity: 1 - shown,
+                        child: Text(original, style: text),
+                      ),
+                      Opacity(
+                        opacity: shown,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            translation,
+                            style: text,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

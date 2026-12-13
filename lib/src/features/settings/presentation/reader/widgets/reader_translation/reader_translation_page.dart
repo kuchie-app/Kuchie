@@ -18,6 +18,7 @@ import '../../../../../manga_book/presentation/reader/translation/page_translati
 import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
+import '../../../../widgets/settings_hero/settings_hero_card.dart';
 
 /// Settings › Reader › Translation (also More › Translation).
 class ReaderTranslationPage extends ConsumerWidget {
@@ -38,6 +39,24 @@ class ReaderTranslationPage extends ConsumerWidget {
               style: TextStyle(color: context.theme.colorScheme.error),
             ),
           ),
+        // iOS: a page whose bubble swaps to the translation.
+        if (settingsUseIOSGroups(context)) ...[
+          SettingsHeroCard(
+            title: localText(context, 'Translate pages', 'Terjemahkan halaman'),
+            description: localText(
+              context,
+              'Text is written over the page in your language, in the same bubble.',
+              'Teks ditulis di atas halaman dalam bahasamu, di gelembung yang sama.',
+            ),
+            artFirst: true,
+            art: TranslationArt(
+              original: 'なにこれ？',
+              translation: localText(context, 'What is this?', 'Apa ini?'),
+              translated: ref.watch(pageTranslationEnabledProvider) ?? false,
+            ),
+          ),
+          const SizedBox(height: 26),
+        ],
         const SettingsGroupCard(
           children: [
             SettingsHighlightTarget(

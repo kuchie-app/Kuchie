@@ -57,6 +57,14 @@ abstract final class SettingsTint {
   static const teal = Color(0xFF30B0C7);
 }
 
+/// Fixed colours of the small drawings on settings pages (a printed page
+/// with a speech bubble), the same in light and dark like iOS' own art.
+abstract final class SettingsArt {
+  static const paper = Color(0xFFE5E5EA);
+  static const ink = Color(0xFF1C1C1E);
+  static const bubble = Color(0xFFFFFFFF);
+}
+
 /// The chevron of a row that opens a page: small and grey on iOS.
 class SettingsChevron extends StatelessWidget {
   const SettingsChevron({super.key});

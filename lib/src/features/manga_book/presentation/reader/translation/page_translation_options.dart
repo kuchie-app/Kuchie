@@ -15,8 +15,10 @@ import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/compact_switch.dart';
+import '../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
+import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
 import 'clean_model_screen.dart';
@@ -297,6 +299,36 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
       ref.watch(pageTranslationTargetChoiceProvider),
     );
     final targetName = translationTargets[target] ?? target;
+    final sourceLabel = source == null
+        ? _detectLabel(context)
+        : translationTargets[source] ?? source;
+    final targetLabel = followsApp
+        ? '$targetName · ${_appLanguageLabel(context)}'
+        : targetName;
+    // iOS Settings: plain rows with the language at the end.
+    if (IOSSettingsGroupScope.of(context)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            key: const ValueKey('translation-from'),
+            enabled: available,
+            title: Text(
+              localText(context, 'Translate from', 'Terjemahkan dari'),
+            ),
+            trailing: SettingsValue(sourceLabel),
+            onTap: () => _choose(context, ref, source: true),
+          ),
+          ListTile(
+            key: const ValueKey('translation-to'),
+            enabled: available,
+            title: Text(localText(context, 'Translate to', 'Terjemahkan ke')),
+            trailing: SettingsValue(targetLabel),
+            onTap: () => _choose(context, ref, source: false),
+          ),
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -305,11 +337,7 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
           enabled: available,
           leading: const Icon(FluentIcons.text_grammar_settings_24_regular),
           title: Text(localText(context, 'Translate from', 'Terjemahkan dari')),
-          subtitle: Text(
-            source == null
-                ? _detectLabel(context)
-                : translationTargets[source] ?? source,
-          ),
+          subtitle: Text(sourceLabel),
           trailing: const Icon(FluentIcons.chevron_right_24_regular),
           onTap: () => _choose(context, ref, source: true),
         ),
@@ -318,11 +346,7 @@ class PageTranslationLanguageTiles extends ConsumerWidget {
           enabled: available,
           leading: const Icon(FluentIcons.local_language_24_regular),
           title: Text(localText(context, 'Translate to', 'Terjemahkan ke')),
-          subtitle: Text(
-            followsApp
-                ? '$targetName · ${_appLanguageLabel(context)}'
-                : targetName,
-          ),
+          subtitle: Text(targetLabel),
           trailing: const Icon(FluentIcons.chevron_right_24_regular),
           onTap: () => _choose(context, ref, source: false),
         ),
