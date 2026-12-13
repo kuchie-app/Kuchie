@@ -22,6 +22,7 @@ import '../../../../../library/presentation/library/controller/library_controlle
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
+import 'display_mode_page.dart';
 
 /// How the library lays out its covers: the same choices as the library's
 /// own display sheet, reachable from Settings too. Columns only mean
@@ -68,7 +69,10 @@ class _DisplayModeTile extends ConsumerWidget {
       trailing: ios
           ? SettingsValue(mode.toLibraryLocale(context))
           : const Icon(FluentIcons.chevron_right_24_regular),
-      onTap: () => _chooseMode(context, ref, mode),
+      // iOS: its own page, with a preview of the library.
+      onTap: ios
+          ? () => openDisplayModePage(context)
+          : () => _chooseMode(context, ref, mode),
     );
   }
 

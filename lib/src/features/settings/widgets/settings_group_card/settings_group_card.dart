@@ -170,6 +170,37 @@ class SettingsActionRow extends StatelessWidget {
   }
 }
 
+/// One choice of several, ticked in the accent colour when picked, as iOS
+/// Settings lists them.
+class SettingsCheckRow extends StatelessWidget {
+  const SettingsCheckRow({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: selected
+        ? Icon(
+            FluentIcons.checkmark_20_filled,
+            color: context.theme.colorScheme.primary,
+          )
+        : null,
+    selected: false,
+    onTap: onTap,
+  );
+}
+
 /// Grey text under a group, where iOS Settings explains a switch.
 class SettingsGroupFooter extends StatelessWidget {
   const SettingsGroupFooter(this.text, {super.key});
