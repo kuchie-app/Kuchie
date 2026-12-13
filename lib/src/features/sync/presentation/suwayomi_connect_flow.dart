@@ -26,6 +26,7 @@ import '../controller/sync_disconnect.dart';
 import '../controller/sync_library_sizes.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
+import 'connect_stage.dart';
 import 'scarf_link.dart';
 import 'sync_step_list.dart';
 
@@ -201,6 +202,10 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
 
   Widget _serverStep(BuildContext context) => _StepPage(
     children: [
+      if (settingsUseIOSGroups(context)) ...[
+        const SizedBox(height: 16),
+        const ConnectStage(kind: ConnectStageKind.find),
+      ],
       ServerStep(
         host: syncServerStepHost,
         nextRequest: _nextRequest,
@@ -409,6 +414,7 @@ class _AnalysisStep extends ConsumerWidget {
           const SizedBox(height: 16),
           _ConnectHero(
             working: true,
+            stage: ConnectStageKind.compare,
             title: localText(
               context,
               'Looking at your server',
@@ -1316,6 +1322,7 @@ class ConnectProgress extends ConsumerWidget {
             const SizedBox(height: 16),
             _ConnectHero(
               working: working,
+              stage: working ? ConnectStageKind.copy : ConnectStageKind.done,
               title: working
                   ? localText(
                       context,
@@ -1471,16 +1478,28 @@ class _ConnectSteps extends StatelessWidget {
 
 /// The scarf between the iPhone and the server, with what it is doing.
 class _ConnectHero extends StatelessWidget {
-  const _ConnectHero({required this.working, required this.title});
+  const _ConnectHero({
+    required this.working,
+    required this.title,
+    required this.stage,
+  });
 
   final bool working;
   final String title;
 
+  /// On iOS, the small stage drawn instead of the scarf.
+  final ConnectStageKind stage;
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      ScarfLink(working: working),
-      const SizedBox(height: 4),
+      if (settingsUseIOSGroups(context)) ...[
+        ConnectStage(kind: stage),
+        const SizedBox(height: 12),
+      ] else ...[
+        ScarfLink(working: working),
+        const SizedBox(height: 4),
+      ],
       Text(
         title,
         textAlign: TextAlign.center,
