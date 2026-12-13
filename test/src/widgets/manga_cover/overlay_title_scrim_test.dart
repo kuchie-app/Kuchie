@@ -54,10 +54,10 @@ void main() {
     expect(overlayTitleScrim.stops, hasLength(alphas.length));
   });
 
-  test('title size follows the card width', () {
-    expect(overlayTitleFontSize(110), 12);
-    expect(overlayTitleFontSize(140), 13);
-    expect(overlayTitleFontSize(190), 14);
+  test('title size stays the same across column counts', () {
+    expect(overlayTitleFontSize(90), 12);
+    expect(overlayTitleFontSize(122), 16);
+    expect(overlayTitleFontSize(190), 16);
   });
 
   test('two columns on any iPhone, more on wider screens', () {
@@ -75,7 +75,7 @@ void main() {
     await tester.pump();
     final title = find.text('Aching');
     expect(title, findsOneWidget);
-    expect(tester.widget<Text>(title).style?.fontSize, 14);
+    expect(tester.widget<Text>(title).style?.fontSize, 16);
     final scrim = find.ancestor(
       of: title,
       matching: find.byWidgetPredicate(
@@ -91,7 +91,7 @@ void main() {
     expect(scrimRect.top, lessThan(textRect.top - 20));
     expect(scrimRect.bottom, greaterThan(textRect.bottom));
 
-    await _pumpTile(tester, 110);
+    await _pumpTile(tester, 90);
     await tester.pump();
     expect(tester.widget<Text>(find.text('Aching')).style?.fontSize, 12);
   });

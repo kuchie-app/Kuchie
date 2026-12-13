@@ -122,6 +122,7 @@ class SourceMangaGridView extends ConsumerWidget {
               borderRadius: glassGrid
                   ? const BorderRadius.all(Radius.circular(18))
                   : null,
+              cardMargin: glassGrid ? EdgeInsets.zero : null,
               selected: selectedIds.contains(item.id),
               showSelectedCheck: !context.usesDesktopShell,
               showDarkOverlay: item.user.inLibrary.ifNull(),
@@ -150,18 +151,30 @@ class SourceMangaGridView extends ConsumerWidget {
         ),
         padding: glassGrid || topPadding > 0
             ? EdgeInsets.fromLTRB(
-                glassGrid ? 8 : 0,
+                glassGrid ? kCoverGridEdge : 0,
                 topPadding,
-                glassGrid ? 8 : 0,
+                glassGrid ? kCoverGridEdge : 0,
                 MediaQuery.paddingOf(context).bottom,
               )
             : null,
         gridDelegate: useTwoColumns
             ? const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                crossAxisSpacing: 4,
-                mainAxisSpacing: 4,
-                childAspectRatio: .74,
+                crossAxisSpacing: kCoverGridGap,
+                mainAxisSpacing: kCoverGridGap,
+                childAspectRatio: kCoverGridAspectRatio,
+              )
+            : glassGrid
+            ? MangaCoverGridDelegate(
+                // Less the Card margin these covers drop, so a width setting
+                // keeps the column count it gave before.
+                minCrossAxisExtent:
+                    (gridWidth ?? DBKeys.gridMangaCoverMinWidth.initial) -
+                    kMangaCoverCardInset,
+                crossAxisSpacing: kCoverGridGap,
+                mainAxisSpacing: kCoverGridGap,
+                coverInset: 0,
+                aspectRatio: kCoverGridAspectRatio,
               )
             : mangaCoverGridDelegate(gridWidth),
       ),

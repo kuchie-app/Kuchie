@@ -34,13 +34,17 @@ const double _kTitleFontSize = 12;
 const double _kTitleLineFactor = 1.5;
 const double _kTitlePadding = 4;
 
-/// Title size on the cover for a card [width] wide: 12 on small cards, 13
-/// and 14 on the roomier ones (two columns on a phone are about 190 wide).
-double overlayTitleFontSize(double width) => width >= 170
-    ? 14
-    : width >= 130
-    ? 13
-    : 12;
+/// Title size on the cover: 16 on every grid, whatever the column count,
+/// as iOS library apps draw it; 12 only on tiny thumbnails.
+double overlayTitleFontSize(double width) =>
+    width >= kOverlayTitleMinCardWidth ? kOverlayTitleFontSize : 12;
+
+const kOverlayTitleFontSize = 16.0;
+const kOverlayTitleMinCardWidth = 100.0;
+
+/// SF Pro's own tracking at 16pt, which UIKit applies and Flutter does not;
+/// without it cover titles read wider than in native apps.
+const kOverlayTitleTracking = -0.4;
 
 /// Eased rather than linear, so the fade shows no band where it starts and
 /// the text rows sit on 65 to 88 % black: white text stays above 7:1 even
@@ -84,6 +88,7 @@ class MangaCoverGridTile extends StatefulWidget {
     this.gridStyle = LibraryGridStyle.uniform,
     this.outlineOnCovers = false,
     this.borderRadius,
+    this.cardMargin,
     this.limitTitleLines = true,
     this.highlighted = false,
     this.linkLocation,
@@ -134,6 +139,10 @@ class MangaCoverGridTile extends StatefulWidget {
   /// The selected border takes precedence over this cover outline.
   final bool outlineOnCovers;
   final BorderRadius? borderRadius;
+
+  /// Null keeps the Card's own 4 on each side; the iPhone grids pass zero
+  /// and space covers with [kCoverGridGap] instead.
+  final EdgeInsetsGeometry? cardMargin;
 
   /// False uses the whole available title slot instead of a two-line cap.
   final bool limitTitleLines;
@@ -285,6 +294,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
     required bool freeform,
   }) {
     return Card(
+      margin: widget.cardMargin,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: widget.borderRadius ?? KBorderRadius.r12.radius,
@@ -378,7 +388,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
           // The fade above the text.
           padding: EdgeInsets.only(top: fontSize * 2.5),
           child: ListTile(
-            contentPadding: const EdgeInsets.fromLTRB(10, 0, 8, 2),
+            contentPadding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
             dense: true,
             title: Text(
               _title,
@@ -388,7 +398,9 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
               style: TextStyle(
                 color: OnImage.text,
                 fontSize: fontSize,
-                fontWeight: FontWeight.w600,
+                letterSpacing: fontSize == kOverlayTitleFontSize
+                    ? kOverlayTitleTracking
+                    : 0,
                 height: 1.3,
                 shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
               ),

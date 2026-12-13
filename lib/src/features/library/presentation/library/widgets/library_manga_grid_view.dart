@@ -163,7 +163,7 @@ class LibraryMangaSliver extends ConsumerWidget {
               ? (context.width / 160).floor()
               : iosAutoColumns(context.width)
         : fixedCols;
-    final spacing = iosCoverGrid ? 4.0 : 2.0;
+    final spacing = iosCoverGrid ? kCoverGridGap : 2.0;
 
     final showContinueReading = ref
         .watch(showContinueReadingButtonProvider)
@@ -207,12 +207,16 @@ class LibraryMangaSliver extends ConsumerWidget {
               crossAxisSpacing: spacing,
               mainAxisSpacing: spacing,
               titleExtent: titleExtent,
+              coverInset: 0,
+              aspectRatio: kCoverGridAspectRatio,
             )
           : MangaCoverGridDelegate(
               minCrossAxisExtent: gridWidth,
               crossAxisSpacing: spacing,
               mainAxisSpacing: spacing,
               titleExtent: titleExtent,
+              coverInset: 0,
+              aspectRatio: kCoverGridAspectRatio,
             );
     }
 
@@ -254,10 +258,11 @@ class LibraryMangaSliver extends ConsumerWidget {
           borderRadius: iosCoverGrid
               ? const BorderRadius.all(Radius.circular(18))
               : null,
+          cardMargin: iosCoverGrid ? EdgeInsets.zero : null,
         );
       }
 
-      return switch (gridStyle) {
+      final Widget sliver = switch (gridStyle) {
         LibraryGridStyle.uniform => SliverGrid(
           gridDelegate: uniformDelegate(titleBelow: titleBelow),
           delegate: SliverChildBuilderDelegate(
@@ -281,6 +286,15 @@ class LibraryMangaSliver extends ConsumerWidget {
           crossAxisSpacing: spacing,
         ),
       };
+      // The page pads 8 on each side; covers sit kCoverGridEdge from it.
+      return iosCoverGrid && !context.usesDesktopShell
+          ? SliverPadding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: kCoverGridEdge - 8,
+              ),
+              sliver: sliver,
+            )
+          : sliver;
     }
 
     Widget scaled(Widget child) => MediaQuery(
