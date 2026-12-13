@@ -923,7 +923,7 @@ class _CoverEditor extends ConsumerWidget {
                 color: context.colorScheme.surfaceContainerHighest,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: .18),
+                    color: context.colorScheme.shadow.withValues(alpha: .18),
                     blurRadius: 16,
                     offset: const Offset(0, 6),
                   ),

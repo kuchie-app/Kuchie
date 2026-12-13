@@ -137,13 +137,15 @@ class _NotesPreviewState extends State<NotesPreview> {
       ),
     );
     if (_more) {
+      // dstIn keeps only the gradient's opacity, so any opaque colour works.
+      final solid = Theme.of(context).colorScheme.onSurface;
       preview = ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: (bounds) => const LinearGradient(
+        shaderCallback: (bounds) => LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.black, Colors.black, Colors.transparent],
-          stops: [0, 0.6, 1],
+          colors: [solid, solid, solid.withValues(alpha: 0)],
+          stops: const [0, 0.6, 1],
         ).createShader(bounds),
         child: preview,
       );
