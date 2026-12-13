@@ -324,6 +324,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
     final series = await _series(mangaId);
     if (series == null) return false;
     final services = await _services;
+    // From Files: there is no source to ask.
+    if (localSeriesReference(series) == null && _browsed(series.id) == null) {
+      return false;
+    }
     // Right after launch the extension runtime may still be starting.
     for (final wait in const [
       Duration.zero,

@@ -45,6 +45,7 @@ import '../../manga_thumbnail_viewer/cover_viewer.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/next_update_controller.dart';
 import '../controller/series_chapters.dart';
+import '../controller/series_details_loading.dart';
 import '../manga_edit_screen.dart';
 import '../manga_notes_screen.dart';
 import '../server_web_url.dart';
@@ -54,6 +55,7 @@ import 'chapter_download_presets_button.dart';
 import 'edit_manga_category_dialog.dart';
 import 'manga_action_button.dart';
 import 'manga_cover_hero.dart';
+import 'series_details_skeleton.dart';
 import 'series_header.dart';
 import 'series_info_column.dart';
 import 'series_personal_section.dart';
@@ -348,6 +350,8 @@ class MangaDescription extends HookConsumerWidget {
           );
 
     final notes = manga.webUiNotes;
+    final detailsLoading = ref.watch(seriesDetailsLoadingProvider(manga.id));
+    final tags = manga.genre.where((e) => e.isNotBlank).toList();
     Widget descriptionSection(bool expanded, bool showToggle) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -379,9 +383,12 @@ class MangaDescription extends HookConsumerWidget {
                   launchUrlInWeb(context, url, ref.read(toastProvider)),
             ),
           ),
+        if (detailsLoading && manga.description.isBlank)
+          const SeriesDescriptionSkeleton(),
+        if (detailsLoading && tags.isEmpty) const SeriesTagsSkeleton(),
         SeriesTagsSection(
           // The source's genres and the reader's tags, as one list.
-          tags: manga.genre.where((e) => e.isNotBlank).toList(),
+          tags: tags,
           expanded: expanded,
           onExpand: toggleExpanded,
           onTagTap: (chipContext, tag) => showTagActionsMenu(

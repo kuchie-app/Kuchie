@@ -37,6 +37,7 @@ import 'chapter_list_entry.dart';
 import 'scanlator_dedup.dart';
 import 'scanlator_propagation.dart';
 import 'series_chapters.dart';
+import 'series_details_loading.dart';
 
 part 'manga_details_controller.g.dart';
 
@@ -59,12 +60,20 @@ class MangaWithId extends _$MangaWithId {
       ref.keepAlive();
       // The source's details (author, status, description) follow.
       if (repository case final LocalMangaBookRepository local
-          when manga != null && !local.hasDetails(mangaId)) {
-        unawaited(
-          local.loadDetails(mangaId).then((loaded) {
-            if (loaded && ref.mounted) ref.invalidateSelf();
-          }),
-        );
+          when manga != null) {
+        final loading = ref.read(localDetailsLoadingProvider.notifier);
+        if (local.hasDetails(mangaId)) {
+          loading.finish(mangaId);
+        } else {
+          loading.start(mangaId);
+          unawaited(
+            local.loadDetails(mangaId).then((loaded) {
+              if (!loaded) return loading.finish(mangaId);
+              // Placeholders stay until the page is built with the answer.
+              if (ref.mounted) ref.invalidateSelf();
+            }),
+          );
+        }
       }
       return manga;
     }

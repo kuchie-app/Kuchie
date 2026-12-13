@@ -51,11 +51,13 @@ class SkeletonBar extends StatelessWidget {
     this.width = double.infinity,
     required this.height,
     this.circle = false,
+    this.radius = 6,
   });
 
   final double width;
   final double height;
   final bool circle;
+  final double radius;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -64,7 +66,7 @@ class SkeletonBar extends StatelessWidget {
     decoration: BoxDecoration(
       color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .1),
       shape: circle ? BoxShape.circle : BoxShape.rectangle,
-      borderRadius: circle ? null : const BorderRadius.all(Radius.circular(6)),
+      borderRadius: circle ? null : BorderRadius.circular(radius),
     ),
   );
 }
