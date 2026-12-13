@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -65,11 +66,10 @@ const _chevron = Icon(FluentIcons.chevron_right_24_regular);
 
 /// Settings confirmations use snack bars, like the rest of the Local
 /// collection.
-void _notify(BuildContext context, String message) =>
-    ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(toastProvider)?.show(message);
+void _notify(BuildContext context, String message) => ProviderScope.containerOf(
+  context,
+  listen: false,
+).read(toastProvider)?.show(message);
 
 // Pages open over the tab bar: it belongs to More's own screen only.
 void _push(BuildContext context, Widget page) => unawaited(
@@ -405,7 +405,154 @@ class _LocalDownloadSettings extends StatelessWidget {
             ],
           ),
         ),
+        SettingsGroupHeading(label: context.l10n.autoDownload),
+        _LocalAutoDownloadCard(preferences: preferences),
       ],
+    );
+  }
+}
+
+/// Saves new chapters an update check finds, with the same choices as a
+/// server's auto-download.
+class _LocalAutoDownloadCard extends ConsumerWidget {
+  const _LocalAutoDownloadCard({required this.preferences});
+
+  final LocalPreferences preferences;
+
+  static const _limits = [0, 1, 2, 3, 5, 10, 20];
+
+  String _limitText(BuildContext context, int value) => value == 0
+      ? localText(context, 'No limit', 'Tanpa batas')
+      : context.l10n.nChapters(value);
+
+  Future<void> _chooseLimit(BuildContext context) async {
+    final chosen = await showAppBottomSheet<int>(
+      context: context,
+      builder: (sheet) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSheetHeader(title: sheet.l10n.chapterDownloadLimit),
+          for (final value in _limits)
+            ListTile(
+              title: Text(_limitText(sheet, value)),
+              trailing: preferences.autoDownloadLimit.value == value
+                  ? const Icon(FluentIcons.checkmark_24_regular)
+                  : null,
+              onTap: () => Navigator.pop(sheet, value),
+            ),
+          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
+        ],
+      ),
+    );
+    if (chosen != null) await preferences.setAutoDownloadLimit(chosen);
+  }
+
+  void _chooseCategories(BuildContext context, Map<String, String> names) =>
+      showAppBottomSheet<void>(
+        context: context,
+        builder: (sheet) => ListenableBuilder(
+          listenable: preferences.autoDownload,
+          builder: (sheet, _) {
+            final current = preferences.autoDownloadCategories.value;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppSheetHeader(title: sheet.l10n.autoDownloadCategories),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final MapEntry(key: name, value: label)
+                          in names.entries)
+                        CheckboxListTile(
+                          title: Text(label),
+                          value: current.contains(name),
+                          onChanged: (on) =>
+                              preferences.setAutoDownloadCategories(
+                                on ?? false
+                                    ? {...current, name}
+                                    : ({...current}..remove(name)),
+                              ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: MediaQuery.paddingOf(sheet).bottom + 8),
+              ],
+            );
+          },
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    // Category name → label; Default is the empty name.
+    final categories =
+        ref.watch(categoryControllerProvider).value ?? const <CategoryDto>[];
+    final names = {
+      LocalPreferences.defaultCategoryKey:
+          categories.firstWhereOrNull((c) => c.id == 0)?.name ?? 'Default',
+      for (final category in categories)
+        if (category.id != 0) category.name: category.name,
+    };
+    return ListenableBuilder(
+      listenable: preferences.autoDownload,
+      builder: (context, _) {
+        final on = preferences.autoDownloadNew.value;
+        final wanted = [
+          for (final MapEntry(key: name, value: label) in names.entries)
+            if (preferences.autoDownloadCategories.value.contains(name)) label,
+        ];
+        return SettingsGroupCard(
+          children: [
+            SettingsGroupRow(
+              icon: FluentIcons.arrow_download_24_regular,
+              title: l10n.autoDownloadNewChapters,
+              subtitle: localText(
+                context,
+                'When checking for updates',
+                'Saat memeriksa pembaruan',
+              ),
+              trailing: CompactSwitch(
+                value: on,
+                onChanged: preferences.setAutoDownloadNew,
+              ),
+              onTap: () => preferences.setAutoDownloadNew(!on),
+            ),
+            if (on) ...[
+              SettingsGroupRow(
+                icon: FluentIcons.book_open_24_regular,
+                title: l10n.excludeEntryWithUnreadChapters,
+                trailing: CompactSwitch(
+                  value: preferences.autoDownloadSkipUnread.value,
+                  onChanged: preferences.setAutoDownloadSkipUnread,
+                ),
+                onTap: () => preferences.setAutoDownloadSkipUnread(
+                  !preferences.autoDownloadSkipUnread.value,
+                ),
+              ),
+              SettingsGroupRow(
+                icon: FluentIcons.tag_24_regular,
+                title: l10n.autoDownloadCategories,
+                subtitle: wanted.isEmpty ? l10n.all : wanted.join(', '),
+                trailing: _chevron,
+                onTap: () => _chooseCategories(context, names),
+              ),
+              SettingsGroupRow(
+                icon: FluentIcons.number_symbol_24_regular,
+                title: l10n.chapterDownloadLimit,
+                subtitle: _limitText(
+                  context,
+                  preferences.autoDownloadLimit.value,
+                ),
+                trailing: _chevron,
+                onTap: () => _chooseLimit(context),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

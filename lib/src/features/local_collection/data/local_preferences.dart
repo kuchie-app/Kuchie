@@ -18,6 +18,10 @@ class LocalPreferences {
   static const _skipUnreadKey = 'local.updates.skipUnread';
   static const _refreshMetadataKey = 'local.updates.refreshMetadata';
   static const _excludedCategoriesKey = 'local.updates.excludedCategories';
+  static const _autoDownloadKey = 'local.downloads.autoNew';
+  static const _autoDownloadSkipUnreadKey = 'local.downloads.autoNewSkipUnread';
+  static const _autoDownloadCategoriesKey = 'local.downloads.autoNewCategories';
+  static const _autoDownloadLimitKey = 'local.downloads.autoNewLimit';
   static const _categoryOrderKey = 'local.categories.order';
   static const _hiddenCategoriesKey = 'local.categories.hidden';
 
@@ -49,6 +53,28 @@ class LocalPreferences {
   /// category, or in none, is still checked.
   final updateExcludedCategories = ValueNotifier<Set<String>>(const {});
 
+  /// An update check that finds new chapters saves them on this iPhone.
+  final autoDownloadNew = ValueNotifier<bool>(false);
+
+  /// Auto-download leaves out titles that still have chapters to read.
+  final autoDownloadSkipUnread = ValueNotifier<bool>(false);
+
+  /// Categories whose titles auto-download; empty means every title.
+  /// [defaultCategoryKey] stands for Default.
+  final autoDownloadCategories = ValueNotifier<Set<String>>(const {});
+
+  /// At most this many new chapters of a title are saved per check; 0 saves
+  /// them all.
+  final autoDownloadLimit = ValueNotifier<int>(0);
+
+  /// Everything the auto-download settings read.
+  late final Listenable autoDownload = Listenable.merge([
+    autoDownloadNew,
+    autoDownloadSkipUnread,
+    autoDownloadCategories,
+    autoDownloadLimit,
+  ]);
+
   /// The order the user dragged categories into. Names not in it (new ones)
   /// follow in name order.
   final categoryOrder = ValueNotifier<List<String>>(const []);
@@ -79,6 +105,13 @@ class LocalPreferences {
     updateExcludedCategories.value = Set.unmodifiable(
       prefs.getStringList(_excludedCategoriesKey) ?? const <String>[],
     );
+    autoDownloadNew.value = prefs.getBool(_autoDownloadKey) ?? false;
+    autoDownloadSkipUnread.value =
+        prefs.getBool(_autoDownloadSkipUnreadKey) ?? false;
+    autoDownloadCategories.value = Set.unmodifiable(
+      prefs.getStringList(_autoDownloadCategoriesKey) ?? const <String>[],
+    );
+    autoDownloadLimit.value = prefs.getInt(_autoDownloadLimitKey) ?? 0;
     categoryOrder.value = List.unmodifiable(
       prefs.getStringList(_categoryOrderKey) ?? const <String>[],
     );
@@ -121,6 +154,11 @@ class LocalPreferences {
         updateExcludedCategories.value.map(swap).toSet(),
       );
     }
+    if (autoDownloadCategories.value.contains(from)) {
+      await setAutoDownloadCategories(
+        autoDownloadCategories.value.map(swap).toSet(),
+      );
+    }
   }
 
   /// Drops a deleted category from every list that names it.
@@ -134,6 +172,11 @@ class LocalPreferences {
     if (updateExcludedCategories.value.contains(name)) {
       await setUpdateExcludedCategories(
         updateExcludedCategories.value.difference({name}),
+      );
+    }
+    if (autoDownloadCategories.value.contains(name)) {
+      await setAutoDownloadCategories(
+        autoDownloadCategories.value.difference({name}),
       );
     }
   }
@@ -163,6 +206,30 @@ class LocalPreferences {
     await (await SharedPreferences.getInstance()).setStringList(
       _excludedCategoriesKey,
       (names.toList()..sort()),
+    );
+  }
+
+  Future<void> setAutoDownloadNew(bool value) =>
+      _setBool(_autoDownloadKey, autoDownloadNew, value);
+
+  Future<void> setAutoDownloadSkipUnread(bool value) =>
+      _setBool(_autoDownloadSkipUnreadKey, autoDownloadSkipUnread, value);
+
+  Future<void> setAutoDownloadCategories(Set<String> names) async {
+    await load();
+    autoDownloadCategories.value = Set.unmodifiable(names);
+    await (await SharedPreferences.getInstance()).setStringList(
+      _autoDownloadCategoriesKey,
+      (names.toList()..sort()),
+    );
+  }
+
+  Future<void> setAutoDownloadLimit(int value) async {
+    await load();
+    autoDownloadLimit.value = value;
+    await (await SharedPreferences.getInstance()).setInt(
+      _autoDownloadLimitKey,
+      value,
     );
   }
 

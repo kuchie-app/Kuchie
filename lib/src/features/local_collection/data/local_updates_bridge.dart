@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -141,13 +142,17 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       }
       final details = <LocalSeries, Future<void> Function()>{};
       final unanswered = <String>{};
+      // Chapters Updates showed before this check are not new to the user.
+      final listedBefore = {
+        for (final item in state.items) '${item.mangaId}:${item.url}',
+      };
       final result = await loadLocalUpdates(
         services.sources,
         [
           for (final book in library)
             if ((categoryId == null || _inCategory(book, categoryId)) &&
                 !recent(switch (_asked[book.id]) {
-              final int time => DateTime.fromMillisecondsSinceEpoch(time),
+                  final int time => DateTime.fromMillisecondsSinceEpoch(time),
                   null => null,
                 }))
               book,
@@ -158,8 +163,23 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         },
         onUpdate: (update) {
           if (discarded) return;
-          _show(rows(update));
+          final shown = rows(update);
+          _show(shown);
           _save(catalog, registry);
+          final book = library.firstWhereOrNull(
+            (book) => book.id == update.seriesId,
+          );
+          if (book != null) {
+            _autoSaving = _autoSaving.then(
+              (_) => _autoDownload(
+                update,
+                book,
+                shown,
+                readChapters,
+                listedBefore,
+              ),
+            );
+          }
         },
         readChapters: readChapters,
         stopped: () => stopped,
@@ -220,6 +240,62 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       if (!discarded) _set(running: false, failed: state.failed + 1);
     } finally {
       mode.close();
+    }
+  }
+
+  /// Auto-downloads run one title at a time, in the order checks find them.
+  Future<void> _autoSaving = Future.value();
+
+  /// Saves [update]'s chapters that came out since auto-download last looked
+  /// at the title, as the Download settings ask. Chapters it has seen once
+  /// never come back, so a download the user deletes stays deleted.
+  Future<void> _autoDownload(
+    LocalMangaUpdate update,
+    LocalSeries book,
+    List<ChapterWithMangaDto> rows,
+    Future<Set<String>> Function(String seriesId) readChapters,
+    Set<String> listedBefore,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = '$localAutoDownloadSeenPrefix${update.seriesId}';
+      // A title auto-download never looked at: everything it had at the
+      // first update check, and what Updates already listed, is old.
+      final mangaId = localLibraryId(update.seriesId);
+      final seen =
+          prefs.getStringList(key)?.toSet() ??
+          switch (await _baseline.read(update.seriesId)) {
+            final Set<String> known => {
+              ...known,
+              for (final id in update.chapterIds)
+                if (listedBefore.contains('$mangaId:$id')) id,
+            },
+            null => update.chapterIds.toSet(),
+          };
+      await prefs.setStringList(key, {...seen, ...update.chapterIds}.toList());
+      final preferences = LocalPreferences.instance;
+      if (!preferences.autoDownloadNew.value) return;
+      final picked = localAutoDownloadPick(
+        newestFirst: [for (final chapter in update.newChapters) chapter.id],
+        allIds: update.chapterIds,
+        seen: seen,
+        read: await readChapters(update.seriesId),
+        categories: book.categories.isEmpty
+            ? const {LocalPreferences.defaultCategoryKey}
+            : book.categories.toSet(),
+        wanted: preferences.autoDownloadCategories.value,
+        skipUnread: preferences.autoDownloadSkipUnread.value,
+        limit: preferences.autoDownloadLimit.value,
+      );
+      if (picked.isEmpty) return;
+      final ids = {for (final row in rows) row.url: row.id};
+      final save = ref.read(localLibraryActionsProvider).downloadChapters;
+      await save?.call([
+        for (final id in picked)
+          if (ids[id] case final int chapter) chapter,
+      ]);
+    } catch (_) {
+      // A failed auto-download leaves the chapters in Updates to save by hand.
     }
   }
 
@@ -520,4 +596,34 @@ String? localSeriesCoverUrl(
   if (book.customCover case final custom?) return custom.uri.toString();
   if (keptCover(book.id) case final kept?) return kept.uri.toString();
   return book.source?.cover?.toString();
+}
+
+/// Where auto-download keeps, per title, the chapters it has already seen.
+const localAutoDownloadSeenPrefix = 'local.downloads.autoNewSeen.';
+
+/// The chapters auto-download saves, oldest first: those in [newestFirst]
+/// it has not [seen], unless the title's [categories] are not [wanted]
+/// (empty wants all), or [skipUnread] and an older chapter is still unread.
+/// [limit] above 0 keeps only that many.
+List<String> localAutoDownloadPick({
+  required List<String> newestFirst,
+  required List<String> allIds,
+  required Set<String> seen,
+  required Set<String> read,
+  required Set<String> categories,
+  required Set<String> wanted,
+  required bool skipUnread,
+  required int limit,
+}) {
+  if (wanted.isNotEmpty && !categories.any(wanted.contains)) return const [];
+  final fresh = [
+    for (final id in newestFirst.reversed)
+      if (!seen.contains(id)) id,
+  ];
+  if (fresh.isEmpty) return const [];
+  if (skipUnread &&
+      allIds.any((id) => seen.contains(id) && !read.contains(id))) {
+    return const [];
+  }
+  return limit > 0 && fresh.length > limit ? fresh.sublist(0, limit) : fresh;
 }
