@@ -17,6 +17,7 @@ import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
+import '../../../utils/motion/motion_tier.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
@@ -993,6 +994,10 @@ class _ReadingInsights extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stats = LocalReadingStats.instance;
+    // iOS: a ring split per title beside the total, then growing bars.
+    if (settingsUseIOSGroups(context)) {
+      return _ReadingInsightsIOS(keptCover: keptCover);
+    }
     return Scaffold(
       appBar: detailNavigationAppBar(
         context,
@@ -1081,6 +1086,353 @@ class _ReadingInsights extends StatelessWidget {
   }
 }
 
+/// A title's cover: the Server path, else the cover kept for a Local title.
+Widget _readingCover(
+  BuildContext context,
+  LocalReadingTime entry,
+  File? Function(String seriesId)? keptCover,
+  double width,
+) {
+  final placeholder = ColoredBox(
+    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+    child: const Icon(Icons.book_outlined),
+  );
+  final kept = keptCover?.call(entry.seriesId);
+  final cacheWidth = (width * MediaQuery.devicePixelRatioOf(context)).round();
+  return switch (entry.cover) {
+    final path? when path.isNotEmpty => ServerImage(
+      imageUrl: path,
+      memCacheWidth: cacheWidth,
+      fit: BoxFit.cover,
+    ),
+    _ when kept != null => Image.file(
+      kept,
+      fit: BoxFit.cover,
+      cacheWidth: cacheWidth,
+      errorBuilder: (_, _, _) => placeholder,
+    ),
+    _ => placeholder,
+  };
+}
+
+/// iOS Reading Insights: the total counts up beside a ring split per title,
+/// then each title's bar grows, one after another. Only the data kept so
+/// far: per-title time and the date counting began.
+class _ReadingInsightsIOS extends StatelessWidget {
+  const _ReadingInsightsIOS({this.keptCover});
+
+  final File? Function(String seriesId)? keptCover;
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = LocalReadingStats.instance;
+    return FutureBuilder<void>(
+      future: stats.load(),
+      builder: (context, snapshot) => ListenableBuilder(
+        listenable: stats,
+        builder: (context, _) {
+          final loaded = snapshot.connectionState == ConnectionState.done;
+          final ranked = loaded ? stats.ranked : const <LocalReadingTime>[];
+          final theme = Theme.of(context);
+          final colors = theme.colorScheme;
+          final shades = [
+            colors.primary,
+            SettingsTint.orange,
+            SettingsTint.teal,
+            SettingsTint.pink,
+            SettingsTint.green,
+          ];
+          Color shade(int index) =>
+              index < shades.length ? shades[index] : SettingsTint.gray;
+          final total = stats.total.inSeconds;
+          final longest = ranked.firstOrNull?.time.inSeconds ?? 1;
+          final since = stats.since;
+          final date = since == null
+              ? null
+              : MaterialLocalizations.of(context).formatMediumDate(since);
+          final grow = context.motionDuration(
+            const Duration(milliseconds: 700),
+          );
+          // The ring: the four most read, then the rest as one part.
+          final parts = <(double, Color)>[
+            for (final (index, entry) in ranked.take(4).indexed)
+              (entry.time.inSeconds / (total == 0 ? 1 : total), shade(index)),
+            if (ranked.length > 4)
+              (
+                ranked
+                        .skip(4)
+                        .fold<int>(0, (sum, e) => sum + e.time.inSeconds) /
+                    (total == 0 ? 1 : total),
+                SettingsTint.darkGray,
+              ),
+          ];
+          return SettingsListPage(
+            title: localText(context, 'Reading Insights', 'Statistik Baca'),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.cardTheme.color ?? colors.surfaceContainer,
+                    borderRadius: BorderRadius.circular(26),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Row(
+                      children: [
+                        ExcludeSemantics(
+                          child: RepaintBoundary(
+                            child: TweenAnimationBuilder<double>(
+                              tween: Tween(begin: 0, end: 1),
+                              duration: grow,
+                              curve: Curves.easeOutCubic,
+                              builder: (context, t, _) => CustomPaint(
+                                size: const Size.square(112),
+                                painter: _InsightsRing(
+                                  parts: parts,
+                                  track: colors.surfaceContainerHighest,
+                                  progress: t,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                localText(
+                                  context,
+                                  'Reading time',
+                                  'Waktu baca',
+                                ),
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                              // Counts up only with full animations.
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(
+                                  begin: context.motionLoops ? 0 : total * 1.0,
+                                  end: total * 1.0,
+                                ),
+                                duration: grow,
+                                curve: Curves.easeOutCubic,
+                                builder: (context, seconds, _) => FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(
+                                    formatReadingTime(
+                                      Duration(seconds: seconds.round()),
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 40,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                date == null
+                                    ? localText(
+                                        context,
+                                        'Counted while the reader is open.',
+                                        'Dihitung selama reader terbuka.',
+                                      )
+                                    : localText(
+                                        context,
+                                        'Counted since $date.',
+                                        'Dihitung sejak $date.',
+                                      ),
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (ranked.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  child: Center(
+                    child: Text(
+                      localText(
+                        context,
+                        'Read a chapter to see your insights.',
+                        'Baca satu chapter untuk melihat statistik.',
+                      ),
+                    ),
+                  ),
+                )
+              else ...[
+                SettingsGroupHeading(
+                  label: localText(
+                    context,
+                    'Most read',
+                    'Paling banyak dibaca',
+                  ),
+                ),
+                SettingsGroupCard(
+                  children: [
+                    for (final (index, entry) in ranked.indexed)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: SizedBox(
+                                width: 34,
+                                height: 48,
+                                child: _readingCover(
+                                  context,
+                                  entry,
+                                  keptCover,
+                                  34,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          entry.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Text(
+                                        formatReadingTime(entry.time),
+                                        style: TextStyle(
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 7),
+                                  // Grows in a little after the one above.
+                                  TweenAnimationBuilder<double>(
+                                    tween: Tween(
+                                      begin: 0,
+                                      end: (entry.time.inSeconds / longest)
+                                          .clamp(.03, 1.0),
+                                    ),
+                                    duration:
+                                        grow +
+                                        context.motionDuration(
+                                          Duration(
+                                            milliseconds:
+                                                60 * index.clamp(0, 10),
+                                          ),
+                                        ),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, share, _) => ClipRRect(
+                                      borderRadius: BorderRadius.circular(3),
+                                      child: SizedBox(
+                                        height: 6,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            ColoredBox(
+                                              color: colors
+                                                  .surfaceContainerHighest,
+                                            ),
+                                            FractionallySizedBox(
+                                              alignment: AlignmentDirectional
+                                                  .centerStart,
+                                              widthFactor: share,
+                                              child: ColoredBox(
+                                                color: shade(index),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+                SettingsGroupFooter(
+                  localText(
+                    context,
+                    "Each bar is that title's time next to the most read one.",
+                    'Tiap bar adalah waktu judul itu dibanding yang paling banyak dibaca.',
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A ring split into [parts] (share, colour), drawn up to [progress].
+class _InsightsRing extends CustomPainter {
+  const _InsightsRing({
+    required this.parts,
+    required this.track,
+    required this.progress,
+  });
+
+  final List<(double, Color)> parts;
+  final Color track;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 14.0;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    canvas.drawArc(rect, 0, 6.283185, false, paint..color = track);
+    var start = -1.570796;
+    var left = progress;
+    for (final (share, color) in parts) {
+      final sweep = share.clamp(0.0, left);
+      if (sweep <= 0) break;
+      canvas.drawArc(
+        rect,
+        start,
+        sweep * 6.283185,
+        false,
+        paint..color = color,
+      );
+      start += share * 6.283185;
+      left -= share;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_InsightsRing old) =>
+      old.progress != progress || old.track != track || old.parts != parts;
+}
+
 class _ReadingTimeRow extends StatelessWidget {
   const _ReadingTimeRow({
     required this.entry,
@@ -1097,26 +1449,7 @@ class _ReadingTimeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final placeholder = ColoredBox(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: const Icon(Icons.book_outlined),
-    );
-    final kept = keptCover?.call(entry.seriesId);
-    final cacheWidth = (40 * MediaQuery.devicePixelRatioOf(context)).round();
-    final Widget cover = switch (entry.cover) {
-      final path? when path.isNotEmpty => ServerImage(
-        imageUrl: path,
-        memCacheWidth: cacheWidth,
-        fit: BoxFit.cover,
-      ),
-      _ when kept != null => Image.file(
-        kept,
-        fit: BoxFit.cover,
-        cacheWidth: cacheWidth,
-        errorBuilder: (_, _, _) => placeholder,
-      ),
-      _ => placeholder,
-    };
+    final cover = _readingCover(context, entry, keptCover, 40);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: SizedBox(
