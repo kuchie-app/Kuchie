@@ -15,6 +15,8 @@ import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
+import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../controller/manga_track_records_controller.dart';
 import '../../data/graphql/__generated__/query.graphql.dart';
 import '../../data/tracker_repository.dart';
@@ -47,10 +49,36 @@ Future<void> showTrackSheet(
     }
   }
   if (!context.mounted) return;
-  await showAppBottomSheet<void>(
-    context: context,
-    builder: (_) => TrackSheetContent(mangaId: mangaId, mangaTitle: mangaTitle),
-  );
+  // The series page's Tracking button follows what is bound or removed here
+  // right away, instead of after the page is opened again.
+  final page = mangaWithIdProvider(mangaId: mangaId);
+  final follow = container.listen(mangaTrackRecordsProvider(mangaId: mangaId), (
+    _,
+    next,
+  ) {
+    final records = next.value;
+    if (records == null || !container.read(page.exists)) return;
+    container.read(page.notifier).showTrackRecords([
+      for (final record in records)
+        Fragment$MangaDto$trackRecords$nodes(
+          id: record.id,
+          trackerId: record.trackerId,
+          remoteId: record.remoteId,
+          status: record.status,
+          score: record.score,
+          title: record.title,
+        ),
+    ]);
+  });
+  try {
+    await showAppBottomSheet<void>(
+      context: context,
+      builder: (_) =>
+          TrackSheetContent(mangaId: mangaId, mangaTitle: mangaTitle),
+    );
+  } finally {
+    follow.close();
+  }
 }
 
 class TrackSheetContent extends ConsumerWidget {
