@@ -120,7 +120,7 @@ class SourceMangaGridView extends ConsumerWidget {
             final tile = MangaCoverGridTile(
               manga: item,
               borderRadius: glassGrid
-                  ? const BorderRadius.all(Radius.circular(18))
+                  ? const BorderRadius.all(Radius.circular(kCoverGridRadius))
                   : null,
               cardMargin: glassGrid ? EdgeInsets.zero : null,
               selected: selectedIds.contains(item.id),

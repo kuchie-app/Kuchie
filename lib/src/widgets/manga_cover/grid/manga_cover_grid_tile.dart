@@ -46,19 +46,23 @@ const kOverlayTitleMinCardWidth = 100.0;
 /// without it cover titles read wider than in native apps.
 const kOverlayTitleTracking = -0.4;
 
-/// Eased rather than linear, so the fade shows no band where it starts and
-/// the text rows sit on 65 to 88 % black: white text stays above 7:1 even
-/// on a white cover.
+/// Share of the cover the title's scrim covers, from the bottom up.
+const kOverlayScrimShare = .5;
+
+/// The shade behind a cover title, as iOS library apps draw it: it starts
+/// at half the cover's height and deepens evenly to 90 % black at the bottom
+/// edge, so the art stays bright above the title.
 const overlayTitleScrim = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
-  stops: [0, .22, .45, .7, 1],
+  stops: [0, .2, .4, .6, .8, 1],
   colors: [
     Color(0x00000000),
-    Color(0x40000000),
-    Color(0xA6000000),
-    Color(0xCC000000),
-    Color(0xE0000000),
+    Color(0x2B000000),
+    Color(0x52000000),
+    Color(0x80000000),
+    Color(0xB0000000),
+    Color(0xE6000000),
   ],
 );
 
@@ -320,6 +324,19 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
                 )
               : _cover(context, freeform: freeform),
           if (_overlayTitle)
+            const Positioned.fill(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  widthFactor: 1,
+                  heightFactor: kOverlayScrimShare,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(gradient: overlayTitleScrim),
+                  ),
+                ),
+              ),
+            ),
+          if (_overlayTitle)
             Positioned(
               left: 0,
               right: 0,
@@ -329,8 +346,8 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
           if (widget.badgeCountOverride != null &&
               widget.badgeCountOverride! > 0)
             Positioned(
-              top: 8,
-              left: 8,
+              top: kCoverBadgeInsets.top,
+              left: kCoverBadgeInsets.left,
               child: _CountBadge(count: widget.badgeCountOverride!),
             )
           else if (widget.showBadges && widget.manga != null)
@@ -341,6 +358,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
               child: MangaBadgesRow(
                 manga: widget.manga!,
                 showCountBadges: widget.showCountBadges,
+                padding: kCoverBadgeInsets,
               ),
             ),
           if (widget.selected && widget.showSelectedCheck)
@@ -376,44 +394,35 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
     );
   }
 
-  /// The title sits on its own scrim, the same on every cover and height:
-  /// it fades in above the text and is darkest under it, so white text keeps
-  /// its contrast on light art too. Larger cards get larger text.
+  /// The title over the bottom of the cover, on [overlayTitleScrim].
   Widget _overlayTitleBar(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final fontSize = overlayTitleFontSize(constraints.maxWidth);
-      return DecoratedBox(
-        decoration: const BoxDecoration(gradient: overlayTitleScrim),
-        child: Padding(
-          // The fade above the text.
-          padding: EdgeInsets.only(top: fontSize * 2.5),
-          child: ListTile(
-            contentPadding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
-            dense: true,
-            title: Text(
-              _title,
-              overflow: TextOverflow.ellipsis,
-              maxLines: 2,
-              // Cover-art text stays white over a black scrim, independent of the theme.
-              style: TextStyle(
-                color: OnImage.text,
-                fontSize: fontSize,
-                letterSpacing: fontSize == kOverlayTitleFontSize
-                    ? kOverlayTitleTracking
-                    : 0,
-                height: 1.3,
-                shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
-              ),
-            ),
-            trailing: widget.onContinueReading != null
-                ? ContinueReadingButton(
-                    onPressed: widget.onContinueReading!,
-                    size: 28,
-                    iconSize: 16,
-                  )
-                : null,
+      return ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
+        dense: true,
+        title: Text(
+          _title,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
+          // Cover-art text stays white over a black scrim, independent of the theme.
+          style: TextStyle(
+            color: OnImage.text,
+            fontSize: fontSize,
+            letterSpacing: fontSize == kOverlayTitleFontSize
+                ? kOverlayTitleTracking
+                : 0,
+            height: 1.3,
+            shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
           ),
         ),
+        trailing: widget.onContinueReading != null
+            ? ContinueReadingButton(
+                onPressed: widget.onContinueReading!,
+                size: 28,
+                iconSize: 16,
+              )
+            : null,
       );
     },
   );
@@ -611,21 +620,17 @@ class _CountBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.theme.colorScheme;
     return Container(
-      constraints: const BoxConstraints(minWidth: 22, minHeight: 20),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      height: 20,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: kCoverBadgeTextInset),
       decoration: BoxDecoration(
         color: scheme.primary,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCoverBadgeRadius),
       ),
       child: Text(
         '$count',
         textAlign: TextAlign.center,
-        style: TextStyle(
-          color: scheme.onPrimary,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          height: 1,
-        ),
+        style: coverBadgeText(scheme.onPrimary),
       ),
     );
   }

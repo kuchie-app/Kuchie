@@ -81,6 +81,9 @@ const kCoverGridEdge = 10.0;
 /// The gap between two covers of those grids, across and down.
 const kCoverGridGap = 6.0;
 
+/// Corner radius of a cover in those grids.
+const kCoverGridRadius = 12.0;
+
 /// Width over height of a cover in those grids: a little shorter than 2:3,
 /// as iOS library apps show them.
 const kCoverGridAspectRatio = .74;

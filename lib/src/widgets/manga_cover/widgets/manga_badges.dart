@@ -23,7 +23,27 @@ import '../providers/manga_cover_providers.dart';
 
 const double _kBadgeSlant = 6;
 
-const double _kBadgeRadius = 8;
+const double _kBadgeRadius = kCoverBadgeRadius;
+
+/// Cover badges as iOS library apps draw them: 15pt digits in a 20pt
+/// pill with 5pt corners, 4pt each side of the text.
+const double kCoverBadgeFontSize = 15;
+const double kCoverBadgeRadius = 5;
+const double kCoverBadgeTextInset = 4;
+
+/// SF Pro's own tracking at 15pt (see kOverlayTitleTracking).
+const double kCoverBadgeTracking = -0.23;
+
+/// Where cover badges sit on a grid cover.
+const EdgeInsets kCoverBadgeInsets = EdgeInsets.fromLTRB(8, 10, 8, 0);
+
+/// Text style of a cover badge's count.
+TextStyle coverBadgeText(Color color) => TextStyle(
+  color: color,
+  fontSize: kCoverBadgeFontSize,
+  letterSpacing: kCoverBadgeTracking,
+  height: 1,
+);
 
 /// Inverse line-height multiplier keeps the emoji line box exactly one strip tall.
 const double _kFlagFontRatio = .7;
@@ -248,7 +268,7 @@ _Segment _textSegment(String text, Color background, Color foreground) => (
   child: Text(
     text,
     textAlign: TextAlign.center,
-    style: TextStyle(color: foreground, fontSize: 12, height: 1),
+    style: coverBadgeText(foreground),
   ),
   fill: false,
 );
@@ -264,14 +284,7 @@ _Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
         size: height * .6,
       ),
       const SizedBox(width: 3),
-      Text(
-        '$count',
-        style: TextStyle(
-          color: scheme.onInverseSurface,
-          fontSize: 12,
-          height: 1,
-        ),
-      ),
+      Text('$count', style: coverBadgeText(scheme.onInverseSurface)),
     ],
   ),
   fill: false,
@@ -362,17 +375,17 @@ class _BadgeStrip extends StatelessWidget {
     required bool isFirst,
     required bool isLast,
   }) {
-    final content = segment.fill ? 0.0 : 4.0;
+    final content = segment.fill ? 0.0 : kCoverBadgeTextInset;
     return DecoratedBox(
       decoration: segment.decoration,
       child: Padding(
         padding: EdgeInsets.only(
           left:
               (isFirst || segment.fill ? 0.0 : _kBadgeSlant) +
-              (segment.fill ? 0.0 : content + (isFirst ? 2 : 0)),
+              (segment.fill ? 0.0 : content),
           right:
               (isLast || segment.fill ? 0.0 : _kBadgeSlant) +
-              (segment.fill ? 0.0 : content + (isLast ? 2 : 0)),
+              (segment.fill ? 0.0 : content),
         ),
         child: Center(widthFactor: 1, child: segment.child),
       ),

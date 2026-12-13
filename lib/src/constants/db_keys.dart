@@ -61,7 +61,7 @@ enum DBKeys<T> {
   sourceBadge(false),
   sourcesBadge(true),
   libraryGridStyle(LibraryGridStyle.uniform),
-  outlineOnCovers(true),
+  outlineOnCovers(false),
   // Persist LibraryBadge ids; badgeRightSide assigns physical top-right placement.
   badgeOrder(<String>[]),
   badgeRightSide(<String>['onDevice', 'language', 'source']),

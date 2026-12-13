@@ -1820,7 +1820,8 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
   Widget build(BuildContext context) {
     // The Scaffold pads the body by the bar it extends under.
     final bar = MediaQuery.paddingOf(context).top;
-    final gap = widget.header == null ? 0.0 : 8.0;
+    // Covers start 12pt below the category tabs (the tabs pad 2 themselves).
+    final gap = widget.header == null ? 0.0 : 10.0;
     return Stack(
       fit: StackFit.expand,
       children: [

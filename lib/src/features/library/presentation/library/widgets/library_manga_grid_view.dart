@@ -137,7 +137,7 @@ class LibraryMangaSliver extends ConsumerWidget {
         local?.fallbackOf(manga.id);
     final gridStyle =
         ref.watch(libraryGridStyleKeyProvider) ?? LibraryGridStyle.uniform;
-    final outlineOnCovers = ref.watch(outlineOnCoversProvider).ifNull(true);
+    final outlineOnCovers = ref.watch(outlineOnCoversProvider).ifNull(false);
     final limitTitleLines = ref.watch(limitTitleLinesProvider).ifNull(true);
     final listScale =
         ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial;
@@ -256,7 +256,7 @@ class LibraryMangaSliver extends ConsumerWidget {
           outlineOnCovers: outlineOnCovers,
           limitTitleLines: limitTitleLines,
           borderRadius: iosCoverGrid
-              ? const BorderRadius.all(Radius.circular(18))
+              ? const BorderRadius.all(Radius.circular(kCoverGridRadius))
               : null,
           cardMargin: iosCoverGrid ? EdgeInsets.zero : null,
         );

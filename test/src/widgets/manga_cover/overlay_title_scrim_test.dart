@@ -43,13 +43,12 @@ Future<void> _pumpTile(WidgetTester tester, double width) => tester.pumpWidget(
 );
 
 void main() {
-  test('the scrim is darkest under the text and eases in', () {
+  test('the scrim deepens from clear to 90 % black', () {
     final alphas = [for (final c in overlayTitleScrim.colors) c.a];
     expect(alphas.first, 0);
     for (var i = 1; i < alphas.length; i++) {
       expect(alphas[i], greaterThan(alphas[i - 1]));
     }
-    // The text rows sit on at least 55 % black.
     expect(alphas.last, greaterThanOrEqualTo(.85));
     expect(overlayTitleScrim.stops, hasLength(alphas.length));
   });
@@ -76,20 +75,22 @@ void main() {
     final title = find.text('Aching');
     expect(title, findsOneWidget);
     expect(tester.widget<Text>(title).style?.fontSize, 16);
-    final scrim = find.ancestor(
-      of: title,
-      matching: find.byWidgetPredicate(
-        (w) =>
-            w is DecoratedBox &&
-            (w.decoration as BoxDecoration?)?.gradient == overlayTitleScrim,
-      ),
+    final scrim = find.byWidgetPredicate(
+      (w) =>
+          w is DecoratedBox &&
+          (w.decoration as BoxDecoration?)?.gradient == overlayTitleScrim,
     );
     expect(scrim, findsOneWidget);
-    // The scrim reaches the bottom of the cover and starts above the text.
+    // The scrim covers the bottom half of the cover, above and under the text.
     final scrimRect = tester.getRect(scrim);
+    final coverRect = tester.getRect(find.byType(MangaCoverGridTile));
     final textRect = tester.getRect(title);
     expect(scrimRect.top, lessThan(textRect.top - 20));
-    expect(scrimRect.bottom, greaterThan(textRect.bottom));
+    expect(scrimRect.bottom, greaterThanOrEqualTo(textRect.bottom));
+    expect(
+      scrimRect.height,
+      closeTo(coverRect.height / 2, coverRect.height * .05),
+    );
 
     await _pumpTile(tester, 90);
     await tester.pump();
