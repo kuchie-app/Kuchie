@@ -14,6 +14,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -284,8 +285,9 @@ class ReaderScreen extends HookConsumerWidget {
             for (final id in sources) {
               unawaited(reconcileMangaContainer(providerContainer, id));
             }
-            // Defer post-write invalidation past the pop build phase.
-            WidgetsBinding.instance.addPostFrameCallback((_) {
+            // Refetch once the pop has finished: invalidating in the next
+            // frame rebuilt the series page while it slid back in.
+            runAfterAnimations(() {
               providerContainer.invalidate(chapterProviderWithIndex);
               for (final id in sources) {
                 providerContainer.invalidate(
