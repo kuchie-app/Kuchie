@@ -649,6 +649,16 @@ class ConnectReport extends StatelessWidget {
         },
       ),
       children: [
+        // iOS: how the libraries differ at a glance, as in the design.
+        if (settingsUseIOSGroups(context) &&
+            a.branch == ConnectBranch.differs) ...[
+          const SizedBox(height: 16),
+          ConnectBars(
+            onlyHere: a.onlyLocal,
+            both: a.matched,
+            onlyServer: a.onlyRemote,
+          ),
+        ],
         _StepTitle(title: title, body: body),
         _Numbers(analysis: a),
         // Kept apart, the two libraries are never put together.

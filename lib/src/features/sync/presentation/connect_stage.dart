@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/device_name.dart';
 import '../../../utils/motion/motion_tier.dart';
+import '../../local_collection/presentation/local_ui.dart';
 
 /// What the stage shows while connecting to a server.
 enum ConnectStageKind {
@@ -44,7 +45,8 @@ class ConnectStage extends HookWidget {
       } else if (loops) {
         controller.repeat();
       } else {
-        controller.value = .5;
+        // Held still: the scan line in the middle, pieces spread out.
+        controller.value = kind == ConnectStageKind.compare ? .25 : .5;
       }
       return null;
     }, [kind, loops]);
@@ -68,6 +70,85 @@ class ConnectStage extends HookWidget {
                   faint: scheme.outlineVariant,
                   tablet: kuchieOnTablet,
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How the two libraries differ, as three bars on the same dark stage:
+/// only on this device, on both, only on the server. They grow in once.
+class ConnectBars extends StatelessWidget {
+  const ConnectBars({
+    super.key,
+    required this.onlyHere,
+    required this.both,
+    required this.onlyServer,
+  });
+
+  final int onlyHere;
+  final int both;
+  final int onlyServer;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final most = [onlyHere, both, onlyServer].reduce(math.max);
+    Widget bar(String label, int count, double alpha) => Expanded(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Text(
+            '$count',
+            style: text.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 4),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: most == 0 ? 0 : count / most),
+            duration: context.motionDuration(const Duration(milliseconds: 700)),
+            curve: Curves.easeOutCubic,
+            builder: (context, value, _) => Container(
+              width: 34,
+              height: 4 + 56 * value,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: alpha),
+                borderRadius: BorderRadius.circular(7),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+    return MergeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: ColoredBox(
+          color: scheme.surfaceContainerLowest,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+            child: SizedBox(
+              height: 112,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  bar(kuchieDeviceName, onlyHere, .55),
+                  bar(localText(context, 'Both', 'Keduanya'), both, 1),
+                  bar('Server', onlyServer, .55),
+                ],
               ),
             ),
           ),
