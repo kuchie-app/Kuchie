@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
@@ -32,6 +34,7 @@ import '../library/controller/library_controller.dart';
 import '../library/controller/library_manga_list.dart';
 import '../library/controller/source_groups.dart';
 import '../library/widgets/sources_sheet.dart';
+import 'auto_combine_sheet.dart';
 import 'controller/library_duplicates_controller.dart';
 
 class LibraryDuplicatesScreen extends HookConsumerWidget {
@@ -59,6 +62,21 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
     final selection = useState<Set<int>>(const {});
     final removedIds = useState<Set<int>>(const {});
     final selecting = selection.value.isNotEmpty;
+
+    final hidden = {
+      ...removedIds.value,
+      // Combined ones are one entry already.
+      for (final group in combined.values) ...group.mangaIds.skip(1),
+    };
+    // Matches by description are left to the reader.
+    final certain = checkDescriptions
+        ? ref.watch(libraryDuplicatesProvider(checkDescriptions: false))
+        : scan;
+    final combinable = combinableDuplicates(
+      visibleDuplicateGroups(certain.value ?? const [], hidden),
+      libraryAsync.value ?? const [],
+      combined,
+    );
 
     void clearSelection() => selection.value = const {};
 
@@ -131,14 +149,21 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
                     .read(libraryDuplicatesCheckDescriptionProvider.notifier)
                     .update(value),
         ),
+        if (combinable.isNotEmpty && !selecting)
+          ListTile(
+            enabled: !offline,
+            leading: const Icon(FluentIcons.layer_24_regular),
+            title: Text(localText(context, 'Combine all', 'Gabungkan semua')),
+            trailing: Text(
+              '${combinable.length}',
+              style: context.textTheme.titleMedium,
+            ),
+            onTap: () => unawaited(autoCombine(context, combinable)),
+          ),
         Expanded(
           child: scan.when(
             data: (groups) => _GroupList(
-              groups: visibleDuplicateGroups(groups, {
-                ...removedIds.value,
-                // Combined ones are one entry already.
-                for (final group in combined.values) ...group.mangaIds.skip(1),
-              }),
+              groups: visibleDuplicateGroups(groups, hidden),
               library: libraryAsync.asData?.value ?? const [],
               trackerNameOf: (id) => trackerNames[id],
               selectedIds: selection.value,
