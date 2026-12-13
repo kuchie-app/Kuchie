@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../constants/db_keys.dart';
-import '../../../../../global_providers/global_providers.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
@@ -22,6 +21,7 @@ import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/inline_retry_row.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/kuchie_character_motion.dart';
+import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/paging_footer.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
@@ -65,11 +65,8 @@ class SourceMangaGridView extends ConsumerWidget {
         supportsAppleGlass(context) &&
         MediaQuery.orientationOf(context) == Orientation.portrait;
     final gridWidth = ref.watch(gridMinWidthProvider);
-    final useTwoColumns =
-        glassGrid &&
-        !ref
-            .watch(sharedPreferencesProvider)
-            .containsKey(DBKeys.gridMangaCoverMinWidth.name);
+    // The Library's Items per row, so a source's page matches the Library.
+    final columns = coverGridColumns(context, ref);
     final view = PagingListener(
       controller: controller,
       builder: (context, state, fetchNextPage) => PagedGridView(
@@ -157,26 +154,24 @@ class SourceMangaGridView extends ConsumerWidget {
                 MediaQuery.paddingOf(context).bottom,
               )
             : null,
-        gridDelegate: useTwoColumns
-            ? const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: kCoverGridGap,
-                mainAxisSpacing: kCoverGridGap,
-                childAspectRatio: kCoverGridAspectRatio,
-              )
-            : glassGrid
-            ? MangaCoverGridDelegate(
-                // Less the Card margin these covers drop, so a width setting
-                // keeps the column count it gave before.
-                minCrossAxisExtent:
-                    (gridWidth ?? DBKeys.gridMangaCoverMinWidth.initial) -
-                    kMangaCoverCardInset,
+        gridDelegate: !glassGrid
+            ? mangaCoverUniformGridDelegate(gridWidth, columns)
+            : columns > 0
+            ? MangaCoverFixedCountGridDelegate(
+                crossAxisCount: columns,
                 crossAxisSpacing: kCoverGridGap,
                 mainAxisSpacing: kCoverGridGap,
                 coverInset: 0,
                 aspectRatio: kCoverGridAspectRatio,
               )
-            : mangaCoverGridDelegate(gridWidth),
+            : MangaCoverGridDelegate(
+                minCrossAxisExtent:
+                    gridWidth ?? DBKeys.gridMangaCoverMinWidth.initial,
+                crossAxisSpacing: kCoverGridGap,
+                mainAxisSpacing: kCoverGridGap,
+                coverInset: 0,
+                aspectRatio: kCoverGridAspectRatio,
+              ),
       ),
     );
     final scroller = FastScroller(

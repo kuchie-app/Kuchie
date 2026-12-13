@@ -14,6 +14,7 @@ import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../tracking/data/tracker_repository.dart';
 import '../../../domain/library_group.dart';
@@ -586,8 +587,8 @@ class _GroupColumn extends ConsumerWidget {
         (ref.watch(libraryDisplayModeProvider) ??
                 DBKeys.libraryDisplayMode.initial)
             .isGrid;
-    final portraitCols = ref.watch(libraryPortraitColumnsProvider) ?? 0;
-    final landscapeCols = ref.watch(libraryLandscapeColumnsProvider) ?? 0;
+    final portraitCols = coverGridColumnsFor(context, ref, landscape: false);
+    final landscapeCols = coverGridColumnsFor(context, ref, landscape: true);
     final listScale =
         ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial;
 
@@ -746,17 +747,14 @@ class _ColumnsSlider extends StatelessWidget {
         Expanded(
           child: Slider(
             value: value.toDouble(),
-            min: 0,
-            max: 10,
-            divisions: 10,
-            label: value == 0 ? 'Auto' : '$value',
+            min: 1,
+            max: kMaxCoverGridColumns.toDouble(),
+            divisions: kMaxCoverGridColumns - 1,
+            label: '$value',
             onChanged: (next) => onChanged(next.round()),
           ),
         ),
-        SizedBox(
-          width: 40,
-          child: Text(value == 0 ? 'Auto' : '$value', textAlign: TextAlign.end),
-        ),
+        SizedBox(width: 40, child: Text('$value', textAlign: TextAlign.end)),
       ],
     );
   }

@@ -31,10 +31,10 @@ import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/kuchie_face.dart';
+import '../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../widgets/paging_footer.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
-import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -753,13 +753,8 @@ class UpdatesScreen extends HookConsumerWidget {
     final gridWidth =
         ref.watch(gridMinWidthProvider) ??
         DBKeys.gridMangaCoverMinWidth.initial;
-    final isLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
-    final fixedColumns =
-        (isLandscape
-            ? ref.watch(libraryLandscapeColumnsProvider)
-            : ref.watch(libraryPortraitColumnsProvider)) ??
-        0;
+    // The Library's Items per row, so both grids match.
+    final fixedColumns = coverGridColumns(context, ref);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();

@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -14,12 +13,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
-import '../../../../../global_providers/global_providers.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
@@ -30,6 +29,9 @@ import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../manga_book/presentation/manga_details/controller/resume_chapter.dart';
 import '../../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../controller/library_controller.dart';
+
+export '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart'
+    show iosAutoColumns;
 
 /// Leave a gap below the category track at rest and let covers scroll behind
 /// it; [inset] also clears a see-through title bar above the track.
@@ -46,10 +48,6 @@ class LibraryCoverInset extends InheritedWidget {
   bool updateShouldNotify(LibraryCoverInset oldWidget) =>
       oldWidget.inset != inset;
 }
-
-/// Columns when the reader picked none: cards about 190 wide, so two on any
-/// iPhone and more on wider screens, with titles that stay easy to read.
-int iosAutoColumns(double width) => max(2, (width / 190).floor());
 
 class LibraryMangaGridView extends StatelessWidget {
   const LibraryMangaGridView({
@@ -144,25 +142,8 @@ class LibraryMangaSliver extends ConsumerWidget {
     final gridWidth =
         ref.watch(gridMinWidthProvider) ??
         DBKeys.gridMangaCoverMinWidth.initial;
-    final isLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
     final iosCoverGrid = supportsAppleGlass(context);
-    final fixedCols =
-        (isLandscape
-            ? ref.watch(libraryLandscapeColumnsProvider)
-            : ref.watch(libraryPortraitColumnsProvider)) ??
-        0;
-    final columns =
-        iosCoverGrid &&
-            fixedCols == 0 &&
-            !ref
-                .watch(sharedPreferencesProvider)
-                .containsKey(DBKeys.gridMangaCoverMinWidth.name)
-        ? context.isLandscapePhone
-              // Smaller covers, so a whole row fits the short screen.
-              ? (context.width / 160).floor()
-              : iosAutoColumns(context.width)
-        : fixedCols;
+    final columns = coverGridColumns(context, ref);
     final spacing = iosCoverGrid ? kCoverGridGap : 2.0;
 
     final showContinueReading = ref

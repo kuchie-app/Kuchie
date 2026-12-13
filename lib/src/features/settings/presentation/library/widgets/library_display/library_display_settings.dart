@@ -14,6 +14,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../../widgets/manga_cover/widgets/manga_badges.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
@@ -94,73 +95,83 @@ class _DisplayModeTile extends ConsumerWidget {
   }
 }
 
-/// Portrait columns up front; landscape folds out under the arrow, since
-/// most people only ever change the one they hold the phone in.
+/// Items per row for the way the phone is held now, with − and +; the arrow
+/// opens Portrait and Landscape, each with its own − and +.
 class _ItemsPerRowTile extends HookConsumerWidget {
   const _ItemsPerRowTile({this.icon});
 
   final IconData? icon;
 
-  static const _max = 10;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final expanded = useState(false);
-    final portrait = ref.watch(libraryPortraitColumnsProvider) ?? 0;
-    final landscape = ref.watch(libraryLandscapeColumnsProvider) ?? 0;
+    final landscapeNow =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final portrait = coverGridColumnsFor(context, ref, landscape: false);
+    final landscape = coverGridColumnsFor(context, ref, landscape: true);
+    final setPortrait = ref
+        .read(libraryPortraitColumnsProvider.notifier)
+        .update;
+    final setLandscape = ref
+        .read(libraryLandscapeColumnsProvider.notifier)
+        .update;
+    final duration = context.reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
+    final arrow = AnimatedRotation(
+      turns: expanded.value ? .5 : 0,
+      duration: duration,
+      child: const Icon(FluentIcons.chevron_down_24_regular),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
           leading: _leading(context, icon),
-          title: Text(context.l10n.itemsPerRow),
-          subtitle: Text(context.l10n.portrait),
+          title: Text(
+            context.l10n.itemsPerRow,
+            style: expanded.value
+                ? TextStyle(color: context.theme.colorScheme.primary)
+                : null,
+          ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _Stepper(
-                value: portrait,
-                max: _max,
-                onChanged: ref
-                    .read(libraryPortraitColumnsProvider.notifier)
-                    .update,
-              ),
-              IconButton(
-                tooltip: context.l10n.landscape,
-                onPressed: () => expanded.value = !expanded.value,
-                icon: AnimatedRotation(
-                  turns: expanded.value ? .5 : 0,
-                  duration: context.reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 200),
-                  child: const Icon(FluentIcons.chevron_down_24_regular),
+              if (!expanded.value)
+                _Stepper(
+                  value: landscapeNow ? landscape : portrait,
+                  onChanged: landscapeNow ? setLandscape : setPortrait,
                 ),
+              IconButton(
+                tooltip: context.l10n.itemsPerRow,
+                onPressed: () => expanded.value = !expanded.value,
+                icon: arrow,
               ),
             ],
           ),
+          onTap: () => expanded.value = !expanded.value,
         ),
         AnimatedSize(
-          duration: context.reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 200),
+          duration: duration,
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           child: expanded.value
-              ? ListTile(
-                  // Keeps the title under the portrait row's title.
-                  leading: icon == null ? null : const SizedBox(width: 24),
-                  title: Text(context.l10n.landscape),
-                  // Lines the stepper up with the portrait one above.
-                  trailing: Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 48),
-                    child: _Stepper(
-                      value: landscape,
-                      max: _max,
-                      onChanged: ref
-                          .read(libraryLandscapeColumnsProvider.notifier)
-                          .update,
-                    ),
-                  ),
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (title, value, onChanged) in [
+                      (context.l10n.portrait, portrait, setPortrait),
+                      (context.l10n.landscape, landscape, setLandscape),
+                    ])
+                      ListTile(
+                        // Keeps the title under the row's title.
+                        leading: icon == null
+                            ? null
+                            : const SizedBox(width: 24),
+                        title: Text(title),
+                        trailing: _Stepper(value: value, onChanged: onChanged),
+                      ),
+                  ],
                 )
               : const SizedBox(width: double.infinity),
         ),
@@ -169,29 +180,22 @@ class _ItemsPerRowTile extends HookConsumerWidget {
   }
 }
 
-/// − value +, where 0 reads "Auto": the grid then fits covers to the
-/// screen at the cover size chosen in Appearance.
+/// − value +, from 1 to [kMaxCoverGridColumns].
 class _Stepper extends StatelessWidget {
-  const _Stepper({
-    required this.value,
-    required this.max,
-    required this.onChanged,
-  });
+  const _Stepper({required this.value, required this.onChanged});
 
   final int value;
-  final int max;
   final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final label = value == 0 ? context.l10n.itemsPerRowAuto : '$value';
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton.filledTonal(
           visualDensity: VisualDensity.compact,
           tooltip: context.l10n.decrease,
-          onPressed: value > 0 ? () => onChanged(value - 1) : null,
+          onPressed: value > 1 ? () => onChanged(value - 1) : null,
           icon: const Icon(FluentIcons.subtract_24_regular, size: 18),
         ),
         SizedBox(
@@ -199,7 +203,7 @@ class _Stepper extends StatelessWidget {
           child: Semantics(
             liveRegion: true,
             child: Text(
-              label,
+              '$value',
               textAlign: TextAlign.center,
               style: context.theme.textTheme.titleMedium,
             ),
@@ -208,7 +212,9 @@ class _Stepper extends StatelessWidget {
         IconButton.filledTonal(
           visualDensity: VisualDensity.compact,
           tooltip: context.l10n.increase,
-          onPressed: value < max ? () => onChanged(value + 1) : null,
+          onPressed: value < kMaxCoverGridColumns
+              ? () => onChanged(value + 1)
+              : null,
           icon: const Icon(FluentIcons.add_24_regular, size: 18),
         ),
       ],
