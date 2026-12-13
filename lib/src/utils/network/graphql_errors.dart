@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:graphql/client.dart';
 import 'package:http/http.dart' as http;
@@ -83,8 +84,26 @@ class ServerNotJsonException implements Exception {
   String toString() => 'Server returned a non-JSON response (HTTP $statusCode)';
 }
 
-Map<String, dynamic>? kuchieHttpResponseDecoder(http.Response response) {
-  final body = utf8.decode(response.bodyBytes, allowMalformed: true);
+/// Bodies at least this big are decoded off the UI isolate. A large library
+/// or chapter list takes tens of milliseconds to parse on a phone, which
+/// would drop frames while a screen opens.
+const kOffMainDecodeBytes = 32 * 1024;
+
+/// Decodes a GraphQL response; a big one in a background isolate, whose
+/// result comes back without a copy.
+FutureOr<Map<String, dynamic>?> kuchieHttpResponseDecoder(
+  http.Response response,
+) {
+  final bytes = response.bodyBytes;
+  final status = response.statusCode;
+  if (bytes.length < kOffMainDecodeBytes) {
+    return decodeGraphQLBody(bytes, status);
+  }
+  return Isolate.run(() => decodeGraphQLBody(bytes, status));
+}
+
+Map<String, dynamic> decodeGraphQLBody(List<int> bytes, int statusCode) {
+  final body = utf8.decode(bytes, allowMalformed: true);
   try {
     final decoded = json.decode(body);
     if (decoded is Map<String, dynamic>) return decoded;
@@ -92,7 +111,7 @@ Map<String, dynamic>? kuchieHttpResponseDecoder(http.Response response) {
   } on FormatException {
     final oneLine = body.trim().replaceAll(RegExp(r'\s+'), ' ');
     throw ServerNotJsonException(
-      response.statusCode,
+      statusCode,
       oneLine.length > 200 ? '${oneLine.substring(0, 200)}…' : oneLine,
     );
   }
