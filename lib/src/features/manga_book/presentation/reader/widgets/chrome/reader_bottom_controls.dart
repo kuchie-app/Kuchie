@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -852,60 +853,76 @@ Future<T?> showFloatingReaderChapterPicker<T>({
   required WidgetBuilder builder,
 }) {
   final glass = appleGlassEnabled(context);
-  final dim = context.reduceMotion
-      ? Duration.zero
-      : const Duration(milliseconds: 180);
+  final still = context.reduceMotion;
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.transparent,
-    transitionDuration: dim,
-    transitionBuilder: (context, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-      child: child,
-    ),
-    pageBuilder: (context, _, _) => SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 5, left: 20, right: 20),
-          child: LayoutBuilder(
-            builder: (context, constraints) => ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: 286,
-                maxWidth: 286,
-                maxHeight: constraints.maxHeight * .67,
+    // Long enough for the glass to grow out of the chapter button and
+    // settle, as a Liquid Glass menu does; Reduce Motion only fades.
+    transitionDuration: still
+        ? const Duration(milliseconds: 150)
+        : const Duration(milliseconds: 380),
+    transitionBuilder: (context, animation, _, child) =>
+        still ? FadeTransition(opacity: animation, child: child) : child,
+    pageBuilder: (context, animation, _) {
+      // The list shows once the glass has room for it, and leaves first.
+      final content = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(.3, 1, curve: Curves.easeOut),
+        reverseCurve: const Interval(.5, 1, curve: Curves.easeIn),
+      );
+      Widget list(BuildContext context) => still
+          ? builder(context)
+          : _ChapterListReveal(closing: content, child: builder(context));
+      final panel = Theme(
+        data: ThemeData.dark(useMaterial3: true),
+        child: glass
+            ? AppleGlassSurface(
+                materialize: !still,
+                child: Material(
+                  color: ReaderOverlayColors.chapterPickerGlassTint,
+                  borderRadius: BorderRadius.circular(AppleGlassSurface.radius),
+                  clipBehavior: Clip.antiAlias,
+                  child: Builder(builder: list),
+                ),
+              )
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(30),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Material(
+                    color: ReaderOverlayColors.chapterPickerSurface,
+                    child: Builder(builder: list),
+                  ),
+                ),
               ),
-              child: Theme(
-                data: ThemeData.dark(useMaterial3: true),
-                child: glass
-                    ? AppleGlassSurface(
-                        child: Material(
-                          color: ReaderOverlayColors.chapterPickerGlassTint,
-                          borderRadius: BorderRadius.circular(
-                            AppleGlassSurface.radius,
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: builder(context),
-                        ),
-                      )
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(30),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                          child: Material(
-                            color: ReaderOverlayColors.chapterPickerSurface,
-                            child: builder(context),
-                          ),
-                        ),
+      );
+      return SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 5, left: 20, right: 20),
+            child: LayoutBuilder(
+              builder: (context, constraints) => ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: 286,
+                  maxWidth: 286,
+                  maxHeight: constraints.maxHeight * .67,
+                ),
+                child: still
+                    ? panel
+                    : _GrowFromChapterButton(
+                        animation: animation,
+                        child: panel,
                       ),
               ),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -1201,4 +1218,127 @@ class ReaderChapterPickerList extends StatelessWidget {
       itemBuilder: itemBuilder,
     );
   }
+}
+
+/// Grows the chapter list out of the chapter button under it, with the
+/// slight overshoot of a Liquid Glass menu, and folds it back on close.
+///
+/// The first frame of the panel builds the native glass and the list, which
+/// can take longer than the route's own animation, so the opening runs on its
+/// own clock from the frame after the panel first shows. Closing follows the
+/// route.
+class _GrowFromChapterButton extends StatefulWidget {
+  const _GrowFromChapterButton({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_GrowFromChapterButton> createState() => _GrowFromChapterButtonState();
+}
+
+class _GrowFromChapterButtonState extends State<_GrowFromChapterButton>
+    with SingleTickerProviderStateMixin {
+  late final _open = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_open.forward());
+    });
+  }
+
+  @override
+  void dispose() {
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final route = widget.animation;
+    return AnimatedBuilder(
+      animation: Listenable.merge([_open, route]),
+      // The chapter button is about 174 by 48 points.
+      builder: (context, child) {
+        final closing =
+            route.status == AnimationStatus.reverse ||
+            route.status == AnimationStatus.dismissed;
+        final grow = closing
+            ? Curves.easeInCubic.transform(route.value)
+            : const Cubic(.2, 1.25, .4, 1).transform(_open.value);
+        final shown = closing
+            ? Curves.easeIn.transform(((route.value - .4) / .6).clamp(0.0, 1.0))
+            : Curves.easeOut.transform((_open.value / .25).clamp(0.0, 1.0));
+        return Opacity(
+          opacity: shown,
+          child: Transform(
+            alignment: Alignment.topCenter,
+            transform: Matrix4.diagonal3Values(
+              lerpDouble(.6, 1, grow)!,
+              lerpDouble(.12, 1, grow)!,
+              1,
+            ),
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// Fades the chapter names in once the glass has grown, and out first when
+/// it folds away.
+class _ChapterListReveal extends StatefulWidget {
+  const _ChapterListReveal({required this.closing, required this.child});
+
+  /// The route's animation, used while the panel closes.
+  final Animation<double> closing;
+  final Widget child;
+
+  @override
+  State<_ChapterListReveal> createState() => _ChapterListRevealState();
+}
+
+class _ChapterListRevealState extends State<_ChapterListReveal>
+    with SingleTickerProviderStateMixin {
+  late final _show = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      if (mounted) unawaited(_show.forward());
+    });
+  }
+
+  @override
+  void dispose() {
+    _show.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([_show, widget.closing]),
+    builder: (context, child) {
+      final closing = widget.closing.status == AnimationStatus.reverse;
+      return Opacity(
+        opacity: closing
+            ? widget.closing.value
+            : Curves.easeOut.transform(_show.value),
+        child: child,
+      );
+    },
+    child: widget.child,
+  );
 }

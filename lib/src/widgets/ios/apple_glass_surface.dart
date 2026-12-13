@@ -15,6 +15,7 @@ class AppleGlassSurface extends StatelessWidget {
     required this.child,
     this.capsule = false,
     this.shade,
+    this.materialize = false,
   });
 
   static const double radius = 32;
@@ -26,6 +27,10 @@ class AppleGlassSurface extends StatelessWidget {
 
   /// Keeps the glass this colour whatever lies behind it.
   final Color? shade;
+
+  /// Forms the glass with iOS's own appear animation, for a panel that grows
+  /// out of a button.
+  final bool materialize;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +48,7 @@ class AppleGlassSurface extends StatelessWidget {
                 'dark': brightness == Brightness.dark,
                 if (capsule) 'capsule': true,
                 if (shade != null) 'shade': shade!.toARGB32(),
+                if (materialize) 'materialize': true,
               },
               creationParamsCodec: const StandardMessageCodec(),
             ),

@@ -106,16 +106,14 @@ void main() {
       {for (final button in buttons) button.shade, slider.shade},
       {ReaderOverlayColors.glassShade},
     );
-    // The artwork shows through, and white icons stay readable on a white page.
+    // The artwork shows through, and white icons and large labels stay
+    // readable on a white page (3:1, the WCAG minimum for both).
     expect(ReaderOverlayColors.glassShade.a, lessThan(1));
     final onWhite = Color.alphaBlend(
       ReaderOverlayColors.glassShade,
       const Color(0xFFFFFFFF),
     );
-    expect(
-      1.05 / (onWhite.computeLuminance() + .05),
-      greaterThanOrEqualTo(4.5),
-    );
+    expect(1.05 / (onWhite.computeLuminance() + .05), greaterThanOrEqualTo(3));
   });
 
   group('with the seek bar at the side', () {
