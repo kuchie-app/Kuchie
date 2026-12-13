@@ -31,21 +31,21 @@ const double _kBookAspectRatio = 2 / 3;
 const double _kFreeformMinHeightFactor = 1.0;
 const double _kFreeformMaxHeightFactor = 10 / 3;
 
-const double _kTitleFontSize = 11;
+const double _kTitleFontSize = 12;
 const double _kTitleLineFactor = 1.5;
 const double _kTitlePadding = 4;
 
-/// Title size on the cover: 16 on every grid, whatever the column count,
+/// Title size on the cover: 15 on every grid, whatever the column count,
 /// as iOS library apps draw it; 12 only on tiny thumbnails.
 double overlayTitleFontSize(double width) =>
     width >= kOverlayTitleMinCardWidth ? kOverlayTitleFontSize : 12;
 
-const kOverlayTitleFontSize = 16.0;
+const kOverlayTitleFontSize = 15.0;
 const kOverlayTitleMinCardWidth = 100.0;
 
-/// SF Pro's own tracking at 16pt, which UIKit applies and Flutter does not;
+/// SF Pro's own tracking at 15pt, which UIKit applies and Flutter does not;
 /// without it cover titles read wider than in native apps.
-const kOverlayTitleTracking = -0.4;
+const kOverlayTitleTracking = -0.23;
 
 /// Share of the cover the title's scrim covers, from the bottom up.
 const kOverlayScrimShare = .5;

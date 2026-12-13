@@ -55,8 +55,8 @@ void main() {
 
   test('title size stays the same across column counts', () {
     expect(overlayTitleFontSize(90), 12);
-    expect(overlayTitleFontSize(122), 16);
-    expect(overlayTitleFontSize(190), 16);
+    expect(overlayTitleFontSize(122), 15);
+    expect(overlayTitleFontSize(190), 15);
   });
 
   test('two columns on any iPhone, more on wider screens', () {
@@ -74,7 +74,7 @@ void main() {
     await tester.pump();
     final title = find.text('Aching');
     expect(title, findsOneWidget);
-    expect(tester.widget<Text>(title).style?.fontSize, 16);
+    expect(tester.widget<Text>(title).style?.fontSize, 15);
     final scrim = find.byWidgetPredicate(
       (w) =>
           w is DecoratedBox &&
