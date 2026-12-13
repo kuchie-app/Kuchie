@@ -22,6 +22,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
@@ -793,7 +794,12 @@ class UpdatesScreen extends HookConsumerWidget {
     final shownLocal = useRef(local);
     useEffect(() {
       if (local) {
-        Future.microtask(() => ref.read(localUpdatesProvider.notifier).check());
+        // The check's first rebuilds wait for the tab or page to settle.
+        runAfterAnimations(() {
+          if (context.mounted) {
+            unawaited(ref.read(localUpdatesProvider.notifier).check());
+          }
+        });
       }
       // A server connected, or went out of reach: this screen stays open
       // through the switch, still listing the other mode's chapters.
