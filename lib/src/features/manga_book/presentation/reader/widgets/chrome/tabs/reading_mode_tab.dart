@@ -62,7 +62,8 @@ ReaderMode sessionReaderMode(
       localFormat: localFormat,
     ) ??
     (settings.readerMode == ReaderMode.defaultReader
-        ? (ref.watch(readerModeKeyProvider) ?? ReaderMode.singleHorizontalRTL)
+        ? (ref.watch(readerModeKeyProvider)?.appWide ??
+              ReaderMode.singleHorizontalRTL)
         : settings.readerMode);
 
 class ReadingModeTab extends ConsumerWidget {

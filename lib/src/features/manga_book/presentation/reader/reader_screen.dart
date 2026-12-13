@@ -90,7 +90,7 @@ class ReaderScreen extends HookConsumerWidget {
       return main == null ? own : own?.copyWith(title: main.title);
     });
     final chapter = ref.watch(chapterProviderWithIndex);
-    final defaultReaderMode = ref.watch(readerModeKeyProvider);
+    final defaultReaderMode = ref.watch(readerModeKeyProvider)?.appWide;
     final ignoreSafeArea = ref.watch(readerIgnoreSafeAreaProvider).ifNull();
     final providerContainer = ProviderScope.containerOf(context, listen: false);
     final incognitoMode = ref.watch(incognitoModeProvider);

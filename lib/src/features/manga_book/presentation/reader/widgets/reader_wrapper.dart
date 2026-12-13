@@ -310,7 +310,7 @@ class ReaderWrapper extends HookConsumerWidget {
         ReaderNavigationLayout.defaultNavigation;
     const TapInvert? mangaTapInvert = null;
 
-    final defaultReaderMode = ref.watch(readerModeKeyProvider);
+    final defaultReaderMode = ref.watch(readerModeKeyProvider)?.appWide;
 
     final settingsResolvedReaderMode = useMemoized(
       () => LastPageSwipeUtils.resolveActualReaderMode(

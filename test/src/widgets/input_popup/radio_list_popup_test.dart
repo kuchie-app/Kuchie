@@ -67,7 +67,7 @@ void main() {
     final choices = tester.widgetList<RadioListTile<ReaderMode>>(
       find.byType(RadioListTile<ReaderMode>),
     );
-    expect(choices.map((tile) => tile.value), ReaderMode.displayOrder.skip(1));
+    expect(choices.map((tile) => tile.value), ReaderMode.displayOrder);
     expect(
       choices.singleWhere((tile) => tile.selected).value,
       ReaderMode.continuousHorizontalRTL,

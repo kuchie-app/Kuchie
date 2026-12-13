@@ -59,8 +59,9 @@ ReaderNavigationLayout effectiveNavigationLayout(
             : ref.watch(longStripNavigationLayoutKeyProvider)) ??
         ReaderNavigationLayout.defaultNavigation;
   }
+  // Settings' "Default" is Disabled: no zones, a tap shows the menu.
   return layout == ReaderNavigationLayout.defaultNavigation
-      ? defaultNavigationFor(mode)
+      ? ReaderNavigationLayout.disabled
       : layout;
 }
 

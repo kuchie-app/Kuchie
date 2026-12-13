@@ -81,7 +81,7 @@ class _ReaderQuickSettings extends ConsumerWidget {
     final autoScroll = ref.watch(autoScrollActiveProvider);
     final l10n = context.l10n;
     final globalMode =
-        ref.watch(readerModeKeyProvider) ?? DBKeys.readerMode.initial;
+        (ref.watch(readerModeKeyProvider) ?? DBKeys.readerMode.initial).appWide;
     final autoApplies =
         sessionAutoMode(
           ref,

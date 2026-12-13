@@ -6,7 +6,6 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
-import '../../../../../manga_book/presentation/reader/utils/reader_mode_kind.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../../../../widgets/settings_hero/settings_hero_card.dart';
 import '../reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
@@ -22,9 +21,9 @@ class ReaderTapZonesIOS extends ConsumerWidget {
 
   final bool longStrip;
 
-  /// The mockup's order. "Default" is left out, as in the other editor: it
-  /// only stands for one of these.
+  /// The mockup's order, under "Default", which is Disabled.
   static const _layouts = [
+    ReaderNavigationLayout.defaultNavigation,
     ReaderNavigationLayout.lShaped,
     ReaderNavigationLayout.kindlish,
     ReaderNavigationLayout.edge,
@@ -39,10 +38,9 @@ class ReaderTapZonesIOS extends ConsumerWidget {
             ? ref.watch(longStripNavigationLayoutKeyProvider)
             : ref.watch(pagedNavigationLayoutKeyProvider)) ??
         ReaderNavigationLayout.disabled;
+    // Default is Disabled in the reader, so it shows as Disabled here.
     final layoutNow = saved == ReaderNavigationLayout.defaultNavigation
-        ? defaultNavigationFor(
-            longStrip ? ReaderMode.webtoon : ReaderMode.singleHorizontalLTR,
-          )
+        ? ReaderNavigationLayout.disabled
         : saved;
     final invertNow =
         (longStrip
@@ -104,7 +102,7 @@ class ReaderTapZonesIOS extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          layoutNow.toLocale(context),
+                          saved.toLocale(context),
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -135,7 +133,7 @@ class ReaderTapZonesIOS extends ConsumerWidget {
             for (final layout in _layouts)
               SettingsCheckRow(
                 title: layout.toLocale(context),
-                selected: layout == layoutNow,
+                selected: layout == saved,
                 onTap: () => setLayout(layout),
               ),
           ],

@@ -4,10 +4,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/compact_switch.dart';
+import '../../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../security/security_settings_screen.dart';
+import '../../../widgets/settings_group_card/settings_group_card.dart';
 
 class ReaderBoolTile extends StatelessWidget {
   const ReaderBoolTile({
@@ -58,6 +62,36 @@ class ReaderChoiceChips<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // iOS Settings: a row with the choice at its end, which opens a list
+    // of the choices with a check, as Reading mode does.
+    if (IOSSettingsGroupScope.of(context)) {
+      return SettingsChoiceTile(
+        title: label,
+        value: labelOf(selected),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (page) => SettingsListPage(
+              title: label,
+              children: [
+                SettingsGroupCard(
+                  children: [
+                    for (final v in values)
+                      SettingsCheckRow(
+                        title: labelOf(v),
+                        selected: v == selected,
+                        onTap: () {
+                          onSelected(v);
+                          Navigator.of(page).pop();
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -154,18 +188,46 @@ class ReaderSettingSegments<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+    padding: settingsUseIOSGroups(context)
+        ? const EdgeInsets.fromLTRB(16, 4, 16, 16)
+        : const EdgeInsets.fromLTRB(12, 0, 12, 16),
     child: SizedBox(
       width: double.infinity,
-      child: SegmentedButton<T>(
-        showSelectedIcon: false,
-        segments: [
-          for (final value in values)
-            ButtonSegment(value: value, label: Text(labelOf(value))),
-        ],
-        selected: {selected},
-        onSelectionChanged: (picked) => onSelected(picked.single),
-      ),
+      // iOS: the system's own segmented control, as in iOS Settings.
+      child: settingsUseIOSGroups(context)
+          ? CupertinoSlidingSegmentedControl<int>(
+              groupValue: values.indexOf(selected),
+              backgroundColor: context.colorScheme.surfaceContainerHigh,
+              // As iOS: a white thumb in light mode, a lighter grey in dark.
+              thumbColor: context.theme.brightness == Brightness.light
+                  ? context.colorScheme.surface
+                  : Color.alphaBlend(
+                      context.colorScheme.onSurface.withValues(alpha: .24),
+                      context.colorScheme.surfaceContainerHigh,
+                    ),
+              children: {
+                for (var i = 0; i < values.length; i++)
+                  i: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      labelOf(values[i]),
+                      style: TextStyle(color: context.colorScheme.onSurface),
+                    ),
+                  ),
+              },
+              onValueChanged: (i) {
+                if (i != null) onSelected(values[i]);
+              },
+            )
+          : SegmentedButton<T>(
+              showSelectedIcon: false,
+              segments: [
+                for (final value in values)
+                  ButtonSegment(value: value, label: Text(labelOf(value))),
+              ],
+              selected: {selected},
+              onSelectionChanged: (picked) => onSelected(picked.single),
+            ),
     ),
   );
 }

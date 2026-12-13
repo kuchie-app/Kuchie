@@ -44,7 +44,7 @@ class ReaderModeTile extends ConsumerWidget {
               context: context,
               builder: (context) => RadioListPopup<ReaderMode>(
                 title: context.l10n.readerMode,
-                optionList: ReaderMode.displayOrder.sublist(1),
+                optionList: ReaderMode.displayOrder,
                 separatorBefore: ReaderMode.continuousHorizontalLTR,
                 getOptionTitle: (value) => value.toLocale(context),
                 value: readerMode ?? ReaderMode.singleHorizontalRTL,

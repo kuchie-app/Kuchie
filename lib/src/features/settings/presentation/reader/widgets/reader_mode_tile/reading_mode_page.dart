@@ -31,6 +31,8 @@ class ReadingModePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final current =
         ref.watch(readerModeKeyProvider) ?? ReaderMode.singleHorizontalRTL;
+    // Default moves as Webtoon does, which it is.
+    final shownMode = current.appWide;
     final theme = context.theme;
     return SettingsListPage(
       title: context.l10n.readerMode,
@@ -50,8 +52,8 @@ class ReadingModePage extends ConsumerWidget {
                   ExcludeSemantics(
                     child: RepaintBoundary(
                       child: _PhonePreview(
-                        key: ValueKey(current),
-                        mode: current,
+                        key: ValueKey(shownMode),
+                        mode: shownMode,
                       ),
                     ),
                   ),
@@ -84,7 +86,7 @@ class ReadingModePage extends ConsumerWidget {
         const SizedBox(height: 26),
         SettingsGroupCard(
           children: [
-            for (final mode in ReaderMode.displayOrder.sublist(1))
+            for (final mode in ReaderMode.displayOrder)
               SettingsCheckRow(
                 title: mode.toLocale(context),
                 selected: mode == current,
@@ -108,8 +110,8 @@ class ReadingModePage extends ConsumerWidget {
 String _how(BuildContext context, ReaderMode mode) => switch (mode) {
   ReaderMode.defaultReader => localText(
     context,
-    'Uses the reader’s default mode.',
-    'Memakai mode bawaan reader.',
+    'Webtoon: one long strip, no gaps between pages.',
+    'Webtoon: satu strip panjang, tanpa jarak antarhalaman.',
   ),
   ReaderMode.singleHorizontalLTR => localText(
     context,

@@ -62,6 +62,10 @@ enum ReaderMode {
     ReaderMode.singleVertical => context.l10n.readerModeSingleVertical,
     ReaderMode.webtoon => context.l10n.readerModeWebtoon,
   };
+
+  /// The app-wide mode as the reader uses it: Settings' "Default" is
+  /// Webtoon, the app's own default.
+  ReaderMode get appWide => this == defaultReader ? webtoon : this;
 }
 
 enum ReaderNavigationLayout {
