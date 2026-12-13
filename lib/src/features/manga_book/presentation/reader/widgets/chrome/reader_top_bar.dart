@@ -108,6 +108,18 @@ class ReaderTopBarView extends ConsumerWidget {
     final menu = [
       if (web != null) ...[
         AppleGlassToolbarMenuItem(
+          id: 'share',
+          title: context.l10n.share,
+          symbol: 'square.and.arrow.up',
+          fallbackIcon: FluentIcons.share_24_regular,
+          onSelected: () => shareReaderChapterLink(
+            context,
+            ref,
+            link: web,
+            title: chapterTitle,
+          ),
+        ),
+        AppleGlassToolbarMenuItem(
           id: 'web',
           title: context.l10n.openChapterInWebView,
           symbol: 'globe',
@@ -117,18 +129,6 @@ class ReaderTopBarView extends ConsumerWidget {
             web,
             serverWebViewUrl: link == null ? null : serverWebViewUrl,
             toast: ref.read(toastProvider),
-          ),
-        ),
-        AppleGlassToolbarMenuItem(
-          id: 'share',
-          title: context.l10n.shareChapterLink,
-          symbol: 'square.and.arrow.up',
-          fallbackIcon: FluentIcons.share_24_regular,
-          onSelected: () => shareReaderChapterLink(
-            context,
-            ref,
-            link: web,
-            title: chapterTitle,
           ),
         ),
       ],

@@ -33,6 +33,7 @@ Future<void> showReaderQuickSettings({
   String? localSeriesId,
   ReaderFormatMetadata? localFormat,
   required ValueNotifier<bool> visibility,
+  ValueChanged<bool>? onKoReaderSync,
 }) => showAppBottomSheet<void>(
   context: context,
   builder: (sheet) => _ReaderQuickSettings(
@@ -49,6 +50,7 @@ Future<void> showReaderQuickSettings({
           localSeriesId: localSeriesId,
           localFormat: localFormat,
           visibility: visibility,
+          onKoReaderSync: onKoReaderSync,
         ),
       );
     },

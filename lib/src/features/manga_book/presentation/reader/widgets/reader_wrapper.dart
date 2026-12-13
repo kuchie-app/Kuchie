@@ -460,12 +460,8 @@ class ReaderWrapper extends HookConsumerWidget {
       bool visualTransitionShown = false,
     }) {
       if (gapConfirmationPending.value) return;
-      final (higher, lower) = forward
-          ? (target, chapter)
-          : (chapter, target);
-      final count = visualTransitionShown
-          ? 0
-          : chaptersBetween(lower, higher);
+      final (higher, lower) = forward ? (target, chapter) : (chapter, target);
+      final count = visualTransitionShown ? 0 : chaptersBetween(lower, higher);
       if (count == 0) {
         navigate();
         return;
@@ -872,6 +868,17 @@ class ReaderWrapper extends HookConsumerWidget {
                     ref: ref,
                     mangaId: manga.id,
                     visibility: visibility,
+                    onKoReaderSync: (push) => unawaited(
+                      syncKoReaderChapter(
+                        context: context,
+                        ref: ref,
+                        chapter: chapter,
+                        push: push,
+                        pageCount: chapterPages.pages.length,
+                        currentPage: currentIndex,
+                        onJump: onChanged,
+                      ),
+                    ),
                   );
                   // The reader may have been closed while the sheet was open —
                   // the focus node is disposed by then, so guard before using it.

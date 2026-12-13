@@ -80,6 +80,7 @@ Future<void> showReaderSettingsSheet({
   String? localSeriesId,
   ReaderFormatMetadata? localFormat,
   required ValueNotifier<bool> visibility,
+  ValueChanged<bool>? onKoReaderSync,
 }) {
   final navigator = Navigator.of(context);
   final route = _ReaderSettingsSheetRoute<void>(
@@ -93,6 +94,7 @@ Future<void> showReaderSettingsSheet({
       mangaId: mangaId,
       localSeriesId: localSeriesId,
       localFormat: localFormat,
+      onKoReaderSync: onKoReaderSync,
     ),
   );
 
@@ -141,11 +143,13 @@ class ReaderSettingsDialog extends HookConsumerWidget {
     required this.mangaId,
     this.localSeriesId,
     this.localFormat,
+    this.onKoReaderSync,
   });
 
   final int mangaId;
   final String? localSeriesId;
   final ReaderFormatMetadata? localFormat;
+  final ValueChanged<bool>? onKoReaderSync;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -196,7 +200,11 @@ class ReaderSettingsDialog extends HookConsumerWidget {
                     localSeriesId: localSeriesId,
                     localFormat: localFormat,
                   ),
-                  GeneralTab(mangaId: mangaId, localSeriesId: localSeriesId),
+                  GeneralTab(
+                    mangaId: mangaId,
+                    localSeriesId: localSeriesId,
+                    onKoReaderSync: onKoReaderSync,
+                  ),
                   CustomFilterTab(
                     mangaId: mangaId,
                     localSeriesId: localSeriesId,
