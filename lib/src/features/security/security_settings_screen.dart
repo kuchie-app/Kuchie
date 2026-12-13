@@ -16,7 +16,7 @@ import '../settings/presentation/incognito/incognito_mode.dart';
 import '../settings/widgets/settings_group_card/settings_group_card.dart';
 import 'app_security.dart';
 
-const _chevron = Icon(FluentIcons.chevron_right_24_regular);
+const _chevron = SettingsChevron();
 
 void openSecuritySettings(BuildContext context) => unawaited(
   detailNavigator(context).push(
@@ -126,63 +126,104 @@ class SecuritySettingsScreen extends ConsumerWidget {
             security.secureScreen,
             security.disableSharing,
           ]),
-          builder: (context, _) => SettingsGroupCard(
-            children: [
-              SettingsGroupRow(
-                icon: FluentIcons.lock_closed_24_regular,
-                title: context.l10n.appLock,
-                subtitle: context.l10n.appLockSubtitle,
-                trailing: CompactSwitch(
-                  value: security.appLock.value,
-                  onChanged: (value) => _toggleLock(context, value),
-                ),
-                onTap: () => _toggleLock(context, !security.appLock.value),
+          builder: (context, _) {
+            final ios = settingsUseIOSGroups(context);
+            // Each switch with the line that explains it. iOS Settings puts
+            // every switch in its own group and the line under the group.
+            Widget toggle({
+              required IconData icon,
+              required String title,
+              required String explanation,
+              required bool value,
+              required ValueChanged<bool> onChanged,
+            }) => SettingsGroupRow(
+              icon: icon,
+              title: title,
+              subtitle: ios ? null : explanation,
+              trailing: CompactSwitch(value: value, onChanged: onChanged),
+              onTap: () => onChanged(!value),
+            );
+            final groups = <(List<Widget>, String)>[
+              (
+                [
+                  toggle(
+                    icon: FluentIcons.lock_closed_24_regular,
+                    title: context.l10n.appLock,
+                    explanation: context.l10n.appLockSubtitle,
+                    value: security.appLock.value,
+                    onChanged: (value) => _toggleLock(context, value),
+                  ),
+                  if (security.appLock.value)
+                    SettingsGroupRow(
+                      icon: FluentIcons.timer_24_regular,
+                      title: context.l10n.appLockDelay,
+                      subtitle: ios
+                          ? null
+                          : _delayLabel(context, security.lockDelay.value),
+                      value: ios
+                          ? _delayLabel(context, security.lockDelay.value)
+                          : null,
+                      trailing: _chevron,
+                      onTap: () => _chooseDelay(context),
+                    ),
+                ],
+                context.l10n.appLockSubtitle,
               ),
-              if (security.appLock.value)
-                SettingsGroupRow(
-                  icon: FluentIcons.timer_24_regular,
-                  title: context.l10n.appLockDelay,
-                  subtitle: _delayLabel(context, security.lockDelay.value),
-                  trailing: _chevron,
-                  onTap: () => _chooseDelay(context),
-                ),
-              SettingsGroupRow(
-                icon: FluentIcons.eye_off_24_regular,
-                title: context.l10n.secureScreen,
-                subtitle: context.l10n.secureScreenSubtitle,
-                trailing: CompactSwitch(
-                  value: security.secureScreen.value,
-                  onChanged: security.setSecureScreen,
-                ),
-                onTap: () =>
-                    security.setSecureScreen(!security.secureScreen.value),
+              (
+                [
+                  toggle(
+                    icon: FluentIcons.eye_off_24_regular,
+                    title: context.l10n.secureScreen,
+                    explanation: context.l10n.secureScreenSubtitle,
+                    value: security.secureScreen.value,
+                    onChanged: security.setSecureScreen,
+                  ),
+                ],
+                context.l10n.secureScreenSubtitle,
               ),
-              SettingsGroupRow(
-                icon: FluentIcons.share_ios_24_regular,
-                title: context.l10n.disableContentSharing,
-                subtitle: context.l10n.disableContentSharingSubtitle,
-                trailing: CompactSwitch(
-                  value: security.disableSharing.value,
-                  onChanged: security.setDisableSharing,
-                ),
-                onTap: () =>
-                    security.setDisableSharing(!security.disableSharing.value),
+              (
+                [
+                  toggle(
+                    icon: FluentIcons.share_ios_24_regular,
+                    title: context.l10n.disableContentSharing,
+                    explanation: context.l10n.disableContentSharingSubtitle,
+                    value: security.disableSharing.value,
+                    onChanged: security.setDisableSharing,
+                  ),
+                ],
+                context.l10n.disableContentSharingSubtitle,
               ),
               if (showIncognito)
-                SettingsGroupRow(
-                  icon: FluentIcons.incognito_24_regular,
-                  title: context.l10n.incognitoMode,
-                  subtitle: context.l10n.incognitoModeDescription,
-                  trailing: CompactSwitch(
-                    value: incognito,
-                    onChanged: (value) =>
-                        ref.read(incognitoModeProvider.notifier).set(value),
-                  ),
-                  onTap: () =>
-                      ref.read(incognitoModeProvider.notifier).set(!incognito),
+                (
+                  [
+                    toggle(
+                      icon: FluentIcons.incognito_24_regular,
+                      title: context.l10n.incognitoMode,
+                      explanation: context.l10n.incognitoModeDescription,
+                      value: incognito,
+                      onChanged: (value) =>
+                          ref.read(incognitoModeProvider.notifier).set(value),
+                    ),
+                  ],
+                  context.l10n.incognitoModeDescription,
                 ),
-            ],
-          ),
+            ];
+            if (!ios) {
+              return SettingsGroupCard(
+                children: [for (final (rows, _) in groups) ...rows],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, (rows, explanation)) in groups.indexed) ...[
+                  if (index > 0) const SizedBox(height: 26),
+                  SettingsGroupCard(children: rows),
+                  SettingsGroupFooter(explanation),
+                ],
+              ],
+            );
+          },
         ),
       ],
     );

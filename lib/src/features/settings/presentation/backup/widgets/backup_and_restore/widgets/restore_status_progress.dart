@@ -45,7 +45,7 @@ class RestoreStatusProgress extends HookConsumerWidget {
         CircularProgressIndicator(
           value: restoreStatus != null
               ? ((restoreStatus.mangaProgress).ifNull() /
-                  (restoreStatus.totalManga).ifNullOrZero(1))
+                    (restoreStatus.totalManga).ifNullOrZero(1))
               : null,
         ),
         if ((restoreStatus?.mangaProgress).ifNull().compact() != null)

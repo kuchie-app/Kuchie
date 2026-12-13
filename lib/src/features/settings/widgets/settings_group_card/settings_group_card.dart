@@ -143,6 +143,33 @@ class SettingsChoiceTile extends StatelessWidget {
   }
 }
 
+/// A row that does something at once, in the accent colour and without a
+/// chevron, as iOS Settings draws "Sign Out" or "Back Up Now".
+class SettingsActionRow extends StatelessWidget {
+  const SettingsActionRow({
+    super.key,
+    required this.title,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final String title;
+  final VoidCallback? onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    return ListTile(
+      title: Text(
+        title,
+        style: TextStyle(color: destructive ? colors.error : colors.primary),
+      ),
+      onTap: onTap,
+    );
+  }
+}
+
 /// Grey text under a group, where iOS Settings explains a switch.
 class SettingsGroupFooter extends StatelessWidget {
   const SettingsGroupFooter(this.text, {super.key});

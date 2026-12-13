@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../widgets/faq_card.dart';
+import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
@@ -246,8 +247,11 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // iOS Settings: no icon at rest; the ring still shows while it works.
+    final ios = IOSSettingsGroupScope.of(context);
     return ListTile(
       leading: switch (progress) {
+        null when ios => null,
         null => Icon(
           icon,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -267,7 +271,10 @@ class _Row extends StatelessWidget {
       subtitle: Text(subtitle),
       trailing: progress != null
           ? busyTrailing
-          : trailing ?? const Icon(FluentIcons.chevron_right_24_regular),
+          : trailing ??
+                (ios
+                    ? const SettingsChevron()
+                    : const Icon(FluentIcons.chevron_right_24_regular)),
       onTap: onTap,
     );
   }

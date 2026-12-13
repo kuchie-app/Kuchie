@@ -44,6 +44,7 @@ import '../../settings/presentation/library/widgets/refresh_chapters_from_source
 import '../../settings/presentation/library/widgets/refresh_library_covers_tile.dart';
 import '../../settings/presentation/library/widgets/series_page/series_page_settings.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../settings/widgets/settings_hero/settings_hero_card.dart';
 import '../../settings/widgets/webui_switch_tile.dart';
 import '../../storage/data/app_storage.dart';
 import '../../sync/controller/sync_engine_provider.dart';
@@ -1563,37 +1564,71 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
   @override
   Widget build(BuildContext context) {
     final localizations = MaterialLocalizations.of(context);
+    final ios = settingsUseIOSGroups(context);
+    final saves = localText(
+      context,
+      'Saves titles, categories, bookmarks and reading progress. '
+          'Chapter files are not included.',
+      'Menyimpan judul, kategori, penanda, dan progres baca. File '
+          'chapter tidak termasuk.',
+    );
+    final restore = localText(
+      context,
+      'Restore the library from a backup file',
+      'Pulihkan perpustakaan dari file cadangan',
+    );
     return SettingsListPage(
       title: localText(context, 'Backup & Restore', 'Backup & Pulihkan'),
       children: [
-        SettingsGroupCard(
-          children: [
-            SettingsGroupRow(
-              icon: FluentIcons.add_24_regular,
-              title: localText(context, 'Create backup', 'Buat cadangan'),
-              subtitle: localText(
-                context,
-                'Saves titles, categories, bookmarks and reading progress. '
-                    'Chapter files are not included.',
-                'Menyimpan judul, kategori, penanda, dan progres baca. File '
-                    'chapter tidak termasuk.',
+        if (ios) ...[
+          // iOS Settings: what the page is for, with a drawing, then the two
+          // actions as accent rows.
+          SettingsHeroCard(
+            title: localText(context, 'Backup & Restore', 'Backup & Pulihkan'),
+            description: saves,
+            art: const BackupArt(),
+          ),
+          const SizedBox(height: 26),
+          SettingsGroupCard(
+            children: [
+              SettingsActionRow(
+                title: localText(context, 'Create backup', 'Buat cadangan'),
+                onTap: _create,
               ),
-              trailing: _chevron,
-              onTap: _create,
-            ),
-            SettingsGroupRow(
-              icon: FluentIcons.history_24_regular,
-              title: localText(context, 'Restore backup', 'Pulihkan cadangan'),
-              subtitle: localText(
-                context,
-                'Restore the library from a backup file',
-                'Pulihkan perpustakaan dari file cadangan',
+              SettingsActionRow(
+                title: localText(
+                  context,
+                  'Restore backup',
+                  'Pulihkan cadangan',
+                ),
+                onTap: _restoreFromFiles,
               ),
-              trailing: _chevron,
-              onTap: _restoreFromFiles,
-            ),
-          ],
-        ),
+            ],
+          ),
+          SettingsGroupFooter(restore),
+        ] else
+          SettingsGroupCard(
+            children: [
+              SettingsGroupRow(
+                icon: FluentIcons.add_24_regular,
+                title: localText(context, 'Create backup', 'Buat cadangan'),
+                subtitle: saves,
+                trailing: _chevron,
+                onTap: _create,
+              ),
+              SettingsGroupRow(
+                icon: FluentIcons.history_24_regular,
+                title: localText(
+                  context,
+                  'Restore backup',
+                  'Pulihkan cadangan',
+                ),
+                subtitle: restore,
+                trailing: _chevron,
+                onTap: _restoreFromFiles,
+              ),
+            ],
+          ),
         const SettingsGroupHeading(label: 'Mihon'),
         MihonBackupSection(onCreate: _createMihon, onImport: _importMihon),
         SettingsGroupHeading(
@@ -1616,8 +1651,7 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
                     'Backup frequency',
                     'Frekuensi cadangan',
                   ),
-                  subtitle: _frequencyLabel(context, _backups.frequency.value),
-                  trailing: _chevron,
+                  value: _frequencyLabel(context, _backups.frequency.value),
                   onTap: _chooseFrequency,
                 ),
                 SettingsGroupRow(
@@ -1627,8 +1661,7 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
                     'Maximum backups',
                     'Cadangan maksimum',
                   ),
-                  subtitle: '${_backups.maxBackups.value}',
-                  trailing: _chevron,
+                  value: '${_backups.maxBackups.value}',
                   onTap: _chooseMax,
                 ),
                 if (last != null)
