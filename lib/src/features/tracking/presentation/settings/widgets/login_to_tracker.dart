@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,6 +21,8 @@ import '../../../data/local/web_sign_in.dart';
 import '../../../data/tracker_oauth.dart';
 import '../../../data/tracker_repository.dart';
 import '../../login/tracker_credentials_sheet.dart';
+
+bool get _signInSheet => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 /// OAuth completes asynchronously through the callback listener; credentials invalidate trackers on success.
 Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
@@ -43,24 +47,51 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
   }
 
   if (tracker.authUrl != null) {
-    final outcome = await ref
-        .read(trackerOAuthProvider)
-        .begin(
-          authUrl: tracker.authUrl!,
-          trackerId: tracker.id,
-          trackerName: tracker.name,
-          launch: (url) async {
-            if (!context.mounted) {
-              throw StateError('Tracker sign-in cancelled');
-            }
-            await launchUrlExternally(
-              context,
-              url,
-              toast,
-              context.l10n.trackerOAuthBrowserFallback,
-            );
-          },
+    final oauth = ref.read(trackerOAuthProvider);
+    // On iOS the sign-in opens in the app's own sign-in sheet, as in Local
+    // mode; the kuchie:// address it ends on closes the sheet and comes
+    // back here instead of through the system.
+    Uri? back;
+    final outcome = await oauth.begin(
+      authUrl: tracker.authUrl!,
+      trackerId: tracker.id,
+      trackerName: tracker.name,
+      launch: (url) async {
+        if (!context.mounted) {
+          throw StateError('Tracker sign-in cancelled');
+        }
+        if (_signInSheet) {
+          try {
+            back = await openWebSignIn(Uri.parse(url));
+            return;
+          } on PlatformException {
+            // The sheet could not open: the browser still works.
+          }
+          if (!context.mounted) {
+            throw StateError('Tracker sign-in cancelled');
+          }
+        }
+        await launchUrlExternally(
+          context,
+          url,
+          toast,
+          context.l10n.trackerOAuthBrowserFallback,
         );
+      },
+    );
+    if (outcome == TrackerOAuthBeginOutcome.started && back != null) {
+      final result = await oauth.handleCallback(back!);
+      if (!context.mounted) return;
+      switch (result) {
+        case TrackerOAuthOutcome.rejected || TrackerOAuthOutcome.ignored:
+          toast?.showError(context.l10n.trackerOAuthLinkInvalid);
+        case TrackerOAuthOutcome.failed:
+          toast?.showError(context.l10n.errorSomethingWentWrong);
+        case TrackerOAuthOutcome.succeeded:
+          toast?.show(context.l10n.trackerLoginSuccess(tracker.name));
+      }
+      return;
+    }
     if (!context.mounted ||
         outcome == TrackerOAuthBeginOutcome.started ||
         outcome == TrackerOAuthBeginOutcome.superseded) {
