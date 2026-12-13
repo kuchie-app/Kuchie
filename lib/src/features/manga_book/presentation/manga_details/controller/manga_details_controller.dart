@@ -55,6 +55,15 @@ class MangaWithId extends _$MangaWithId {
           when !local.hasDetails(mangaId)) {
         local.wantDetails(mangaId);
       }
+      // Opened from the Library: its copy fills the page at once.
+      if ((repository, _knownManga()) case (
+        final LocalMangaBookRepository local,
+        final known?,
+      )) {
+        state = AsyncData(
+          known.copyWith(thumbnailUrl: local.listedCoverUrl(mangaId)),
+        );
+      }
       final manga = await repository.getManga(mangaId: mangaId);
       if (!ref.mounted) return manga;
       ref.keepAlive();
@@ -82,7 +91,7 @@ class MangaWithId extends _$MangaWithId {
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
     // Opened from the Library: its copy fills the page while the server
-    // answers, like Local mode.
+    // answers.
     if (_knownManga() case final known?) state = AsyncData(known);
     // Capture before await; the provider may be disposed while fetching.
     final sync = ref.read(offlineSyncProvider);

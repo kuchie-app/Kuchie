@@ -2,6 +2,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/data/local_manga_book_repository.dart';
+import '../../../data/manga_book/manga_book_repository.dart';
 import 'manga_details_controller.dart';
 
 /// Series an extension here is being asked the details of; false once it
@@ -31,9 +32,17 @@ final seriesDetailsLoadingProvider = Provider.autoDispose.family<bool, int>((
   mangaId,
 ) {
   if (ref.watch(localLibraryActiveProvider)) {
-    return ref.watch(
-          localDetailsLoadingProvider.select((all) => all[mangaId] ?? false),
-        ) &&
+    final asking = ref.watch(
+      localDetailsLoadingProvider.select((all) => all[mangaId]),
+    );
+    // Null while the page still shows the Library's copy, without them.
+    return (asking ??
+            switch (ref.watch(mangaBookRepositoryProvider)) {
+              final LocalMangaBookRepository local => local.wantsDetails(
+                mangaId,
+              ),
+              _ => false,
+            }) &&
         // Nothing here can ask for them; the chapter list says so.
         ref.watch(missingExtensionProvider(mangaId)).value == null;
   }

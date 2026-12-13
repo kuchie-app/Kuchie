@@ -58,6 +58,16 @@ class LocalMangaBookRepository extends MangaBookRepository {
   /// Whether the last check of [mangaId] for new chapters failed.
   bool chapterCheckFailed(int mangaId) => _failedChecks.contains(mangaId);
 
+  /// The cover of a series the Library already lists, without waiting: the
+  /// list draws its covers itself and leaves the link out of its rows.
+  String? listedCoverUrl(int mangaId) {
+    final series = _ref.read(localLibraryIndexProvider).value?.series[mangaId];
+    final catalog = _ref.read(localCollectionServicesProvider).value?.catalog;
+    return series == null || catalog == null
+        ? null
+        : localSeriesCoverUrl(series, catalog.keptCover);
+  }
+
   /// The source's full details (author, status, description), per series.
   final _details = <String, LocalSourceManga>{};
 
@@ -85,7 +95,16 @@ class LocalMangaBookRepository extends MangaBookRepository {
   final _detailsFirst = <int>{};
 
   /// Marks the page of [mangaId] as open and still without details.
-  void wantDetails(int mangaId) => _detailsFirst.add(mangaId);
+  void wantDetails(int mangaId) {
+    _detailsFirst.add(mangaId);
+    _detailsWanted.add(mangaId);
+  }
+
+  final _detailsWanted = <int>{};
+
+  /// Whether a page asked for the details of [mangaId] and none came yet.
+  bool wantsDetails(int mangaId) =>
+      _detailsWanted.contains(mangaId) && !hasDetails(mangaId);
 
   Future<LocalSourceManga?> _askDetails(
     LocalCollectionServices services,
