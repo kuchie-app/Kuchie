@@ -278,6 +278,14 @@ class MihonRuntimeClient {
   static const _startTimeout = Duration(minutes: 3);
   static const _maxResponseBytes = 12 * 1024 * 1024;
   static const _maxApkBytes = 16 * 1024 * 1024;
+
+  /// What an open series page or chapter waits for. The runtime answers these
+  /// beside a chapter check or Browse, which can take half a minute.
+  static const _readingMethods = {
+    'getDetailsManga',
+    'getMangaUrl',
+    'getPageList',
+  };
   static final _sourceId = RegExp(r'^-?\d{1,19}$');
   static final _portSuffix = RegExp(r'\bport (\d+)$');
   static final _headerName = RegExp(r'^[A-Za-z0-9!#$%&\x27*+.^_`|~\-]+$');
@@ -424,11 +432,15 @@ class MihonRuntimeClient {
     MihonRuntimeSource source,
     MihonRuntimeManga manga,
   ) async {
-    final response = await _invoke(
-      apk,
-      'getDetailsManga',
-      source: source,
-      arguments: {'mangaData': _mangaPayload(manga)},
+    final response = await _oneAtATime(
+      source,
+      manga,
+      () => _invoke(
+        apk,
+        'getDetailsManga',
+        source: source,
+        arguments: {'mangaData': _mangaPayload(manga)},
+      ),
     );
     // Like Mihon, details refine the entry the reader opened: an extension
     // that leaves the URL or title empty keeps the ones from the listing.
@@ -503,16 +515,46 @@ class MihonRuntimeClient {
       ?MihonPreference.tryParse(entry),
   ];
 
+  /// The last details or chapters request for each manga still running.
+  static final _mangaRequests = <String, Future<void>>{};
+
+  /// Extensions may refuse the details and chapters of one manga at once
+  /// ("getMangaUpdate must not be called concurrently for same manga"), so
+  /// [request] waits for the one before it.
+  static Future<T> _oneAtATime<T>(
+    MihonRuntimeSource source,
+    MihonRuntimeManga manga,
+    Future<T> Function() request,
+  ) async {
+    final key = '${source.id}/${manga.stableLocator}';
+    final before = _mangaRequests[key];
+    final done = Completer<void>();
+    _mangaRequests[key] = done.future;
+    try {
+      await before;
+      return await request();
+    } finally {
+      if (_mangaRequests[key] == done.future) {
+        unawaited(_mangaRequests.remove(key));
+      }
+      done.complete();
+    }
+  }
+
   Future<List<MihonRuntimeChapter>> chapters(
     Uint8List apk,
     MihonRuntimeSource source,
     MihonRuntimeManga manga,
   ) async {
-    final response = await _invoke(
-      apk,
-      'getChapterList',
-      source: source,
-      arguments: {'mangaData': _mangaPayload(manga)},
+    final response = await _oneAtATime(
+      source,
+      manga,
+      () => _invoke(
+        apk,
+        'getChapterList',
+        source: source,
+        arguments: {'mangaData': _mangaPayload(manga)},
+      ),
     );
     return [
       for (final value in _list(response.result, limit: 10000))
@@ -700,6 +742,7 @@ class MihonRuntimeClient {
       final cookies = site == null ? null : await _siteCookies?.call(site);
       final extraHeaders = {
         ...await _webViewHeaders?.call() ?? const {},
+        if (_readingMethods.contains(method)) 'Kuchie-Lane': 'reading',
         if (site != null && cookies != null && cookies.isNotEmpty) ...{
           'Cookie': cookies,
           'Source-Base-Url': site.origin,

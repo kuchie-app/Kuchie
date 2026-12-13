@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -410,6 +411,62 @@ void main() {
       expect(requests.last['preferences'], [changed.single.toJson()]);
     },
   );
+
+  test('reads a chapter while its series is being checked, but asks one '
+      'series for one thing at a time', () async {
+    final apk = Uint8List.fromList([4, 2]);
+    final listing = Completer<void>();
+    final asked = <(String, String?)>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/capabilities') {
+        return http.Response(_capabilities, 200);
+      }
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final method = body['method'] as String;
+      asked.add((method, request.headers['Kuchie-Lane']));
+      switch (method) {
+        case 'getChapterList':
+          await listing.future;
+          return http.Response('{"error":"The site is down","code":500}', 500);
+        case 'getDetailsManga':
+          return http.Response('{"url":"/work","title":"Example"}', 200);
+        default:
+          return http.Response(
+            '[{"index":0,"imageUrl":"https://cdn.example/1.png"}]',
+            200,
+          );
+      }
+    });
+    addTearDown(client.close);
+    final runtime = MihonRuntimeClient(
+      client: client,
+      resolveEndpoint: () async => _endpoint,
+    );
+
+    final chapters = expectLater(
+      runtime.chapters(apk, _source, _manga),
+      throwsA(isA<MihonRuntimeException>()),
+    );
+    await pumpEventQueue();
+    final details = runtime.details(apk, _source, _manga);
+    await runtime.pages(apk, _source, _chapter);
+    await runtime.details(
+      apk,
+      _source,
+      const MihonRuntimeManga(locator: '/other', title: 'Other'),
+    );
+    expect(asked, [
+      ('getChapterList', null),
+      ('getPageList', 'reading'),
+      ('getDetailsManga', 'reading'),
+    ]);
+
+    // The details of the series being checked follow, even after it failed.
+    listing.complete();
+    await chapters;
+    await details;
+    expect(asked, hasLength(4));
+  });
 
   test(
     'sends UTF-8 JSON so non-Latin manga URLs reach the extension intact',

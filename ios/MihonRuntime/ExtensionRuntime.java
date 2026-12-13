@@ -110,7 +110,12 @@ public final class ExtensionRuntime extends NanoHTTPD {
             // user agent Kuchie chose.
             applyUserAgent(request.getHeaders().get("user-agent"));
             applyDns(request.getHeaders().get("kuchie-dns"));
-            return new DalvikHandler().serve(request);
+            InvocationLanes.enter(request.getHeaders().get(InvocationLanes.HEADER));
+            try {
+                return new DalvikHandler().serve(request);
+            } finally {
+                InvocationLanes.leave();
+            }
         }
         if (path.equals("/cookies") && method == Method.DELETE) {
             // Extensions share one in-memory cookie jar, which also holds
