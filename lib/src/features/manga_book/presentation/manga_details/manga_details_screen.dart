@@ -343,16 +343,8 @@ class MangaDetailsScreen extends HookConsumerWidget {
             builder: (_) =>
                 MangaChapterOrganizer(mangaId: mangaId, inSheet: true),
           );
+          // The bar below selects all.
           final selectionActions = [
-            IconButton(
-              onPressed: () {
-                final chapterList = [...?filteredChapterList.value];
-                selectedChapters.value = ({
-                  for (ChapterDto i in chapterList) i.id: i,
-                });
-              },
-              icon: const Icon(FluentIcons.select_all_on_24_regular),
-            ),
             IconButton(
               onPressed: () {
                 final chapterList = [...?filteredChapterList.value];

@@ -113,14 +113,6 @@
     "@filterOptionBookmarked": {
         "description": "Bookmarks filter chip: only entries with a bookmarked chapter"
     },
-    "filterOptionFinished": "Acabat",
-    "@filterOptionFinished": {
-        "description": "Series filter chip: only series with every chapter read"
-    },
-    "filterHeaderLibrary": "Biblioteca",
-    "@filterHeaderLibrary": {
-        "description": "Section label for the library-membership filter chip row"
-    },
     "filterShortDownloaded": "Baixat",
     "@filterShortDownloaded": {
         "description": "Short filter segment heading for the downloaded tri-state"
@@ -1446,22 +1438,6 @@
     "filterOptionNotBookmarked": "Sense marcador",
     "@filterOptionNotBookmarked": {
         "description": "Bookmarks filter chip: only entries with no bookmarked chapter"
-    },
-    "filterHeaderSeries": "Sèrie",
-    "@filterHeaderSeries": {
-        "description": "Section label for the series-progress filter chip row"
-    },
-    "filterOptionUnfinished": "Sense acabar",
-    "@filterOptionUnfinished": {
-        "description": "Series filter chip: only series with chapters left to read"
-    },
-    "filterOptionInLibrary": "A la biblioteca",
-    "@filterOptionInLibrary": {
-        "description": "Library filter chip: only entries saved to the library"
-    },
-    "filterOptionNotInLibrary": "Fora de la biblioteca",
-    "@filterOptionNotInLibrary": {
-        "description": "Library filter chip: only entries not saved to the library"
     },
     "filterShortLewd": "Explícit",
     "@filterShortLewd": {

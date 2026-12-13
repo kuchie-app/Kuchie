@@ -86,7 +86,8 @@ bool chapterStarted(ChapterDto chapter) =>
 /// The chapter with the latest read time (not the highest number) while it is
 /// unfinished, else the first unread chapter after it, else that same chapter.
 /// [fallback] is for a series not read yet, or started over: its read times
-/// stay in History.
+/// stay in History. Taken off the history no time is left, so the furthest
+/// chapter with a page kept is the one.
 ChapterDto? resumeChapter(List<ChapterDto>? chapters, {ChapterDto? fallback}) {
   if (chapters == null || !chapters.any(chapterStarted)) return fallback;
   ChapterDto? latest;
@@ -98,7 +99,16 @@ ChapterDto? resumeChapter(List<ChapterDto>? chapters, {ChapterDto? fallback}) {
       latest = chapter;
     }
   }
-  if (latest == null) return fallback;
+  if (latest == null) {
+    for (final chapter in chapters) {
+      if (!chapter.user.isRead &&
+          chapter.user.lastPageRead > 0 &&
+          (latest == null || chapter.sourceOrder > latest.sourceOrder)) {
+        latest = chapter;
+      }
+    }
+    return latest ?? fallback;
+  }
   if (!latest.user.isRead) return latest;
   ChapterDto? next;
   for (final chapter in chapters) {

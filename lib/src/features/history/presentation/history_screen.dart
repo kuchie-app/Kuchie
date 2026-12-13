@@ -16,7 +16,6 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/app_utils.dart';
 import '../../../utils/misc/toast/toast.dart';
-import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/emoticons.dart';
@@ -30,8 +29,6 @@ import '../../../widgets/search_field.dart';
 import '../../../widgets/selection_action_bar.dart';
 import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
-import '../../library/presentation/library/widgets/desktop_library_panels.dart';
-import '../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../offline/data/server_reachability.dart';
@@ -42,8 +39,6 @@ import '../../settings/presentation/incognito/incognito_mode.dart';
 import '../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../domain/history_item.dart';
 import 'history_controller.dart';
-import 'widgets/history_filter.dart';
-import 'widgets/history_filter_panel.dart';
 import 'widgets/history_group_widget.dart';
 import 'widgets/history_item_tile.dart';
 import 'widgets/history_row_menu.dart';
@@ -57,7 +52,6 @@ class HistoryScreen extends HookConsumerWidget {
     final historyGroups = ref.watch(filteredHistoryGroupsProvider);
     final historyState = ref.watch(readingHistoryProvider);
     final searchQuery = ref.watch(historySearchQueryProvider);
-    final hasActiveFilters = ref.watch(historyHasActiveFiltersProvider);
     final desktop = context.usesDesktopShell;
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final compactGlass = supportsAppleGlass(context);
@@ -98,9 +92,6 @@ class HistoryScreen extends HookConsumerWidget {
               return true;
             },
     );
-    final filterButtonKey = useMemoized(GlobalKey.new);
-    final filterFocus = useMemoized(FocusNode.new);
-    useEffect(() => filterFocus.dispose, [filterFocus]);
     final scheme = context.theme.colorScheme;
     final picking = useState(false);
     final picked = useState(const <int>{});
@@ -214,46 +205,6 @@ class HistoryScreen extends HookConsumerWidget {
         const PhoneSearchClearFilter(origin: PhoneSearchOrigin.history),
         const PhoneSearchEntry(origin: PhoneSearchOrigin.history),
       ],
-      if (desktop)
-        DesktopToolbarBox(
-          key: filterButtonKey,
-          borderColor: hasActiveFilters ? scheme.primary : null,
-          child: InkWell(
-            focusNode: filterFocus,
-            onTap: () => showAnchoredPanel(
-              context: context,
-              buttonKey: filterButtonKey,
-              focusNode: filterFocus,
-              panelWidth: 400,
-              child: const HistoryFilterPanel(),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 12, right: 6),
-              child: Row(
-                spacing: 8,
-                children: [
-                  const Icon(FluentIcons.filter_24_regular, size: 20),
-                  Text(l10n.filter),
-                  const Icon(FluentIcons.caret_down_24_filled, size: 20),
-                ],
-              ),
-            ),
-          ),
-        )
-      // The trash took the filter's place; a filter set before still shows,
-      // so it can be turned off.
-      else if (hasActiveFilters)
-        AppleGlassToolbarButton(
-          id: 'history-filter',
-          symbol: 'line.3.horizontal.decrease',
-          fallbackIcon: FluentIcons.filter_24_regular,
-          label: l10n.filter,
-          color: hasActiveFilters ? scheme.primary : null,
-          onPressed: () => showAppBottomSheet<void>(
-            context: context,
-            builder: (_) => const HistoryFilterSheet(),
-          ),
-        ),
       trash,
       if (!compactGlass)
         IconButton(
@@ -323,8 +274,7 @@ class HistoryScreen extends HookConsumerWidget {
                         return const HistoryEmptyState();
                       }
 
-                      if (historyGroups.isEmpty &&
-                          (searchQuery.isNotBlank || hasActiveFilters)) {
+                      if (historyGroups.isEmpty && searchQuery.isNotBlank) {
                         return const HistoryNoSearchResults();
                       }
 

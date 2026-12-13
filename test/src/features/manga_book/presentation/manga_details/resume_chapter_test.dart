@@ -103,6 +103,12 @@ void main() {
     expect(resumeChapter([first, _chapter(2)], fallback: first)?.id, 1);
   });
 
+  test('off the history, the page kept still resumes', () {
+    final first = _chapter(1);
+    final chapters = [first, _chapter(2, page: 3), _chapter(3, page: 1)];
+    expect(resumeChapter(chapters, fallback: first)?.id, 3);
+  });
+
   test('the newest chapter finished stays the one to resume', () {
     final first = _chapter(1);
     final chapters = [

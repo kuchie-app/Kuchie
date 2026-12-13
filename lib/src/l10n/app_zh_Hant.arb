@@ -1612,30 +1612,6 @@
     "@filterOptionNotBookmarked": {
         "description": "Bookmarks filter chip: only entries with no bookmarked chapter"
     },
-    "filterHeaderSeries": "作品",
-    "@filterHeaderSeries": {
-        "description": "Section label for the series-progress filter chip row"
-    },
-    "filterOptionUnfinished": "未完結",
-    "@filterOptionUnfinished": {
-        "description": "Series filter chip: only series with chapters left to read"
-    },
-    "filterOptionFinished": "已完結",
-    "@filterOptionFinished": {
-        "description": "Series filter chip: only series with every chapter read"
-    },
-    "filterHeaderLibrary": "書架",
-    "@filterHeaderLibrary": {
-        "description": "Section label for the library-membership filter chip row"
-    },
-    "filterOptionInLibrary": "在書架中",
-    "@filterOptionInLibrary": {
-        "description": "Library filter chip: only entries saved to the library"
-    },
-    "filterOptionNotInLibrary": "不在書架中",
-    "@filterOptionNotInLibrary": {
-        "description": "Library filter chip: only entries not saved to the library"
-    },
     "limitTitleLines": "標題最多顯示 2 行",
     "@limitTitleLines": {
         "description": "Library Display checkbox to cap titles at two ellipsized lines"

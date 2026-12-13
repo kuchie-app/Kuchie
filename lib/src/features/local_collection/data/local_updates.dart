@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -128,10 +129,17 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
       manga = catalog.where((item) => item.id == identity.mangaId).firstOrNull;
     }
     if (manga == null) return null;
+    var unreachable = false;
     final chapters = savedOnly
         ? await sources.savedChapters(source.id, manga)
-        : await sources.chapters(source.id, manga);
+        : await sources.chapters(
+            source.id,
+            manga,
+            onFreshness: (fromCache) => unreachable = fromCache,
+          );
     if (chapters == null) return null;
+    // A kept list is no answer: the title is asked again next time.
+    if (unreachable) throw const SocketException('The source did not answer.');
     onAnswered?.call(book, source, manga);
     final saved = book.chapters.map((chapter) => chapter.id).toSet();
     final ids = [for (final chapter in chapters) chapter.id];

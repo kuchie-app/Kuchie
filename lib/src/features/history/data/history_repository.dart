@@ -32,13 +32,8 @@ class HistoryRepository {
     String? searchQuery,
     DateTime? fromDate,
     DateTime? toDate,
-    bool? inLibrary,
   }) async {
-    // Filter membership server-side so discarded rows do not consume the bounded history window.
     final filter = Input$ChapterFilterInput(
-      inLibrary: inLibrary == null
-          ? null
-          : Input$BooleanFilterInput(equalTo: inLibrary),
       lastReadAt: Input$LongFilterInput(
         isNull: false,
         greaterThan:

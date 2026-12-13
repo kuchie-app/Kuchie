@@ -258,6 +258,7 @@ AsyncValue<bool?> updateRunningSocket(Ref ref) =>
 @riverpod
 Future<List<MangaDto>> failedUpdates(Ref ref) async {
   if (!ref.watch(localLibraryActiveProvider)) {
+    _askAgainAfterRun(ref);
     return ref.watch(updatesRepositoryProvider).failedUpdates();
   }
   final failed = {
@@ -274,7 +275,20 @@ Future<List<MangaDto>> failedUpdates(Ref ref) async {
 }
 
 @riverpod
-Future<int> failedUpdateCount(Ref ref) async =>
-    ref.watch(localLibraryActiveProvider)
-    ? ref.watch(localUpdatesProvider.select((state) => state.unanswered.length))
-    : await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;
+Future<int> failedUpdateCount(Ref ref) async {
+  if (ref.watch(localLibraryActiveProvider)) {
+    return ref.watch(
+      localUpdatesProvider.select((state) => state.unanswered.length),
+    );
+  }
+  _askAgainAfterRun(ref);
+  return await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;
+}
+
+/// A server update leaves new failures behind when it ends.
+void _askAgainAfterRun(Ref ref) =>
+    ref.listen(updateRunningSocketProvider, (previous, next) {
+      if ((previous?.value ?? false) && next.value == false) {
+        ref.invalidateSelf();
+      }
+    });

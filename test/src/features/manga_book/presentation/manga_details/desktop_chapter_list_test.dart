@@ -371,10 +371,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(find.text('Chapter 2'));
     await tester.pumpAndSettle();
-    final selectAll = find.descendant(
-      of: topBar,
-      matching: find.byIcon(FluentIcons.select_all_on_24_regular),
-    );
+    // The bar below the chapters has it; the top bar counts and closes.
+    final selectAll = find.byIcon(FluentIcons.select_all_on_24_regular);
     expect(selectAll, findsOneWidget);
     await tester.tap(selectAll);
     await tester.pumpAndSettle();

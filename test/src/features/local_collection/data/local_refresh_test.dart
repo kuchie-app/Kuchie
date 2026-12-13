@@ -35,7 +35,16 @@ void main() {
 
   tearDown(() async {
     await catalog.close();
-    await root.delete(recursive: true);
+    // A list saved behind the check may still be landing in the folder.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await root.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (attempt == 10) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
   });
 
   test(

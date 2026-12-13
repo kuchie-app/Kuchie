@@ -162,6 +162,16 @@ void main() {
       requests.map((request) => request.url.path),
       isNot(contains('/catalog.json')),
     );
+
+    // Unreachable, the list kept from before is no answer.
+    online = false;
+    final unanswered = <String>[];
+    final offline = await loadLocalUpdates(sources, [
+      books.first,
+    ], onFailed: (book) => unanswered.add(book.id));
+    expect(offline.items, isEmpty);
+    expect(offline.failed, 1);
+    expect(unanswered, [books.first.id]);
   });
 
   test(

@@ -892,9 +892,6 @@
     "filterOptionUnread": "Non lus",
     "filterOptionRead": "Lus",
     "filterOptionBookmarked": "Favori",
-    "filterOptionFinished": "Terminé",
-    "filterHeaderLibrary": "Bibliothèque",
-    "filterOptionInLibrary": "Dans la bibliothèque",
     "unreadBadgeModeHidden": "Cacher",
     "groupStyleTabs": "Onglets",
     "downloadAllChapters": "Tout",
@@ -1522,18 +1519,6 @@
     "filterOptionNotBookmarked": "Pas mis en marque-page",
     "@filterOptionNotBookmarked": {
         "description": "Bookmarks filter chip: only entries with no bookmarked chapter"
-    },
-    "filterHeaderSeries": "Série",
-    "@filterHeaderSeries": {
-        "description": "Section label for the series-progress filter chip row"
-    },
-    "filterOptionUnfinished": "Pas terminé",
-    "@filterOptionUnfinished": {
-        "description": "Series filter chip: only series with chapters left to read"
-    },
-    "filterOptionNotInLibrary": "Pas dans la bibliothèque",
-    "@filterOptionNotInLibrary": {
-        "description": "Library filter chip: only entries not saved to the library"
     },
     "filterShortDownloaded": "Téléchargé",
     "@filterShortDownloaded": {

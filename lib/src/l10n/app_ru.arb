@@ -895,9 +895,6 @@
     "filterOptionUnread": "Не прочитано",
     "filterOptionRead": "Прочитано",
     "filterOptionBookmarked": "В закладках",
-    "filterOptionFinished": "Законченно",
-    "filterHeaderLibrary": "Библиотека",
-    "filterOptionInLibrary": "Добавлено",
     "unreadBadgeModeHidden": "Скрыть",
     "groupStyleTabs": "Вкладки",
     "downloadAllChapters": "Все",
@@ -1522,18 +1519,6 @@
     "filterOptionNotBookmarked": "Без закладок",
     "@filterOptionNotBookmarked": {
         "description": "Bookmarks filter chip: only entries with no bookmarked chapter"
-    },
-    "filterHeaderSeries": "Серия",
-    "@filterHeaderSeries": {
-        "description": "Section label for the series-progress filter chip row"
-    },
-    "filterOptionUnfinished": "Не завершено",
-    "@filterOptionUnfinished": {
-        "description": "Series filter chip: only series with chapters left to read"
-    },
-    "filterOptionNotInLibrary": "Не в библиотеке",
-    "@filterOptionNotInLibrary": {
-        "description": "Library filter chip: only entries not saved to the library"
     },
     "filterShortDownloaded": "Скачано",
     "@filterShortDownloaded": {

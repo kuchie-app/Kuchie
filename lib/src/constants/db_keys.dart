@@ -90,9 +90,6 @@ enum DBKeys<T> {
   updatesDisplayMode(null),
   upcomingView(null),
   upcomingShowPastReleases(true),
-  historyFilterUnfinishedSeries(null),
-  historyFilterUnread(null),
-  historyFilterInLibrary(null),
   mangaSort(MangaSort.lastRead),
   // asc=true, dsc=false.
   mangaSortDirection(false),

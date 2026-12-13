@@ -27,20 +27,11 @@ part 'history_controller.g.dart';
 class ReadingHistory extends _$ReadingHistory {
   @override
   Future<List<HistoryItemDto>?> build() async {
-    final inLibrary = ref.watch(historyFilterInLibraryProvider);
     // Local mode: this iPhone's history, in the same shape.
     if (ref.watch(localLibraryActiveProvider)) {
-      final items = (await ref.watch(localHistoryIndexProvider.future)).items;
-      return inLibrary == null
-          ? items
-          : [
-              for (final item in items)
-                if (item.manga.user.inLibrary == inLibrary) item,
-            ];
+      return (await ref.watch(localHistoryIndexProvider.future)).items;
     }
-    final items = await ref
-        .watch(historyRepositoryProvider)
-        .getReadingHistory(inLibrary: inLibrary);
+    final items = await ref.watch(historyRepositoryProvider).getReadingHistory();
     // The provider may be disposed during fetch; keepAlive requires a mounted ref.
     if (ref.mounted) ref.keepAlive();
     return items;
@@ -62,11 +53,8 @@ class ReadingHistory extends _$ReadingHistory {
       return;
     }
     // Retain current items while the pull-to-refresh indicator shows progress.
-    final inLibrary = ref.read(historyFilterInLibraryProvider);
     final result = await AsyncValue.guard(
-      () => ref
-          .read(historyRepositoryProvider)
-          .getReadingHistory(inLibrary: inLibrary),
+      ref.read(historyRepositoryProvider).getReadingHistory,
     );
     if (!ref.mounted) return;
     final items = result.asData?.value;
@@ -91,64 +79,6 @@ class MangaReadingHistory extends _$MangaReadingHistory {
     );
     if (ref.mounted) state = result;
   }
-}
-
-typedef HistoryFilter = ({
-  bool? unfinishedSeries,
-  bool? unread,
-  bool? inLibrary,
-});
-
-const HistoryFilter kNoHistoryFilter = (
-  unfinishedSeries: null,
-  unread: null,
-  inLibrary: null,
-);
-
-@riverpod
-class HistoryFilterUnfinishedSeries extends _$HistoryFilterUnfinishedSeries
-    with SharedPreferenceClientMixin<bool> {
-  @override
-  bool? build() => initialize(DBKeys.historyFilterUnfinishedSeries);
-}
-
-@riverpod
-class HistoryFilterUnread extends _$HistoryFilterUnread
-    with SharedPreferenceClientMixin<bool> {
-  @override
-  bool? build() => initialize(DBKeys.historyFilterUnread);
-}
-
-@riverpod
-class HistoryFilterInLibrary extends _$HistoryFilterInLibrary
-    with SharedPreferenceClientMixin<bool> {
-  @override
-  bool? build() => initialize(DBKeys.historyFilterInLibrary);
-}
-
-@riverpod
-HistoryFilter historyFilter(Ref ref) => (
-  unfinishedSeries: ref.watch(historyFilterUnfinishedSeriesProvider),
-  unread: ref.watch(historyFilterUnreadProvider),
-  inLibrary: ref.watch(historyFilterInLibraryProvider),
-);
-
-@riverpod
-bool historyHasActiveFilters(Ref ref) =>
-    ref.watch(historyFilterProvider) != kNoHistoryFilter;
-
-/// null passes all rows, true keeps matches, false keeps non-matches.
-bool historyItemMatchesFilter(HistoryItemDto item, HistoryFilter filter) {
-  final unfinishedSeries = filter.unfinishedSeries;
-  if (unfinishedSeries != null &&
-      unfinishedSeries != (item.manga.user.unreadCount > 0)) {
-    return false;
-  }
-  final unread = filter.unread;
-  if (unread != null && unread != !item.user.isRead) return false;
-  final inLibrary = filter.inLibrary;
-  if (inLibrary != null && inLibrary != item.manga.user.inLibrary) return false;
-  return true;
 }
 
 /// A combined series once, as its first source, with the chapter read last in
@@ -196,18 +126,12 @@ List<HistoryItemDto> _asEntries(
 
 @riverpod
 List<HistoryGroup> historyGroupedByDate(Ref ref) {
-  final allItems = _asEntries(
+  final historyItems = _asEntries(
     ref.watch(readingHistoryProvider).value ?? [],
     ref.watch(sourceGroupsProvider),
     ref.watch(libraryMangaListProvider).value ?? const [],
     ref.watch(combinedSeriesProvider),
   );
-  final filter = ref.watch(historyFilterProvider);
-  final historyItems = filter == kNoHistoryFilter
-      ? allItems
-      : allItems
-            .where((item) => historyItemMatchesFilter(item, filter))
-            .toList();
 
   if (historyItems.isEmpty) return [];
 
