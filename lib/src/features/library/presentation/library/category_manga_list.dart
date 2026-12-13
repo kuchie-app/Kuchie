@@ -801,6 +801,7 @@ Future<void> _downloadLocal(
   DownloadPreset preset,
 ) async {
   final nothing = context.l10n.nothingToDownload;
+  final indonesian = Localizations.localeOf(context).languageCode == 'id';
   final save = ref.read(localLibraryActionsProvider).downloadChapters;
   if (save == null) return;
   final repo = ref.read(mangaBookRepositoryProvider);
@@ -831,9 +832,14 @@ Future<void> _downloadLocal(
     showAppNotice(nothing);
     return;
   }
+  final saving = indonesian
+      ? 'Menyimpan $queued bab'
+      : 'Saving $queued ${queued == 1 ? 'chapter' : 'chapters'}';
   showAppNotice(
     failed == 0
-        ? 'Saving $queued chapters'
-        : 'Saving $queued chapters; $failed series could not be reached',
+        ? saving
+        : indonesian
+        ? '$saving; $failed seri tidak dapat dihubungi'
+        : '$saving; $failed series could not be reached',
   );
 }
