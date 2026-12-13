@@ -17,10 +17,6 @@ import 'reader_toolbar_prefs.dart';
 
 const kReaderToolbarSeekBarIcon = FluentIcons.options_24_regular;
 
-/// On the badges that make the seek bar longer or shorter.
-const kReaderToolbarResizeIcon =
-    FluentIcons.arrow_bidirectional_left_right_20_regular;
-
 /// The toolbar as the reader draws it over a page: Liquid Glass where the app
 /// uses that, the full-width bar elsewhere. With [onChanged] its buttons can be
 /// dragged anywhere on it and removed, and its empty slots filled.
@@ -305,17 +301,17 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
     final span = layout.seekBar == null ? null : layout.seekBarSpan(_width);
     final seekSlot = layout.seekBar?.start ?? 0;
 
-    // A round badge at each lower corner of the seek bar, like the remove
-    // badge above it: drag it sideways to make the bar longer or shorter.
+    // A grip on each end of the seek bar, halfway up: drag it sideways to
+    // make the bar longer or shorter.
     Widget resizer(({double left, double width}) span, {required bool start}) =>
         AnimatedPositioned(
           key: ValueKey(('resize', start)),
           duration: slide,
           curve: Curves.easeOutCubic,
-          left: _edge + span.left + (start ? -10 : span.width - 22),
-          top: _topOf(seekSlot) + _size - 22,
+          left: _edge + span.left + (start ? -16 : span.width - 16),
+          top: _topOf(seekSlot) + _edge,
           width: 32,
-          height: 32,
+          height: _size - _edge,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
@@ -325,7 +321,7 @@ class _ReaderToolbarPreviewState extends State<ReaderToolbarPreview> {
                 _resize(details.globalPosition, fromStart: start),
             onHorizontalDragEnd: (_) => _drop(),
             onHorizontalDragCancel: _drop,
-            child: const _Badge(icon: kReaderToolbarResizeIcon, size: 16),
+            child: const Align(alignment: Alignment(0, -.4), child: _Grip()),
           ),
         );
 
@@ -526,7 +522,7 @@ class _DashedCircle extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..color = ReaderOverlayColors.glassShade;
-    final circle = (Offset.zero & size).deflate(4);
+    final circle = (Offset.zero & size).deflate(1);
     for (var i = 0; i < dashes; i++) {
       canvas.drawArc(circle, i * turn, turn * .55, false, paint);
     }
@@ -560,6 +556,22 @@ class _Face extends StatelessWidget {
         );
 }
 
+/// The handle on an end of the seek bar.
+class _Grip extends StatelessWidget {
+  const _Grip();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: ShapeDecoration(
+      color: OnImage.text,
+      shape: StadiumBorder(
+        side: BorderSide(color: ReaderOverlayColors.toolbarPreviewBadge),
+      ),
+    ),
+    child: SizedBox(width: 10, height: 22),
+  );
+}
+
 /// Left out of semantics: the list below removes buttons by name.
 class _RemoveBadge extends StatelessWidget {
   const _RemoveBadge({required this.onTap});
@@ -578,10 +590,9 @@ class _RemoveBadge extends StatelessWidget {
 
 /// A small dark circle on a corner of the board's items.
 class _Badge extends StatelessWidget {
-  const _Badge({required this.icon, this.size = 20});
+  const _Badge({required this.icon});
 
   final IconData icon;
-  final double size;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -590,10 +601,7 @@ class _Badge extends StatelessWidget {
         color: ReaderOverlayColors.toolbarPreviewBadge,
         shape: CircleBorder(),
       ),
-      child: Padding(
-        padding: EdgeInsets.all((20 - size) / 2),
-        child: Icon(icon, size: size, color: OnImage.text),
-      ),
+      child: Icon(icon, size: 20, color: OnImage.text),
     ),
   );
 }

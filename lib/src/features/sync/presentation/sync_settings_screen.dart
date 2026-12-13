@@ -122,7 +122,10 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
       ],
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          // On iOS the hero lays out its own groups at the page's margins.
+          padding: settingsUseIOSGroups(context)
+              ? const EdgeInsets.only(top: 4)
+              : const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: SyncHeroCard(
             scene: scene,
             explainer: _explainer,

@@ -476,27 +476,45 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
 
   Widget _downloadsPage(LocalCollectionServices services) {
     final queue = services.downloads;
+    final queueActions = ListenableBuilder(
+      listenable: Listenable.merge([
+        queue,
+        LocalPreferences.instance.downloadConcurrency,
+      ]),
+      builder: (context, _) {
+        final jobs = queue.value;
+        // The chapter downloading now, else the next one.
+        final now =
+            jobs
+                .where((job) => job.state == LocalDownloadState.downloading)
+                .firstOrNull ??
+            jobs.firstOrNull;
+        return DownloadsQueueActions(
+          running: queue.running,
+          onToggle: jobs.isEmpty
+              ? null
+              : () =>
+                    _runQueue(queue.running ? queue.pauseAll : queue.resumeAll),
+          concurrency: LocalPreferences.instance.downloadConcurrency.value,
+          onConcurrency: _chooseConcurrency,
+          left: jobs.length,
+          progress: now == null || now.pageCount == 0
+              ? null
+              : now.done / now.pageCount,
+          current: now == null
+              ? null
+              : '${now.request.title}, ${now.request.chapterTitle}',
+        );
+      },
+    );
+    final iosHeader = settingsUseIOSGroups(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (iosHeader) queueActions,
         RecentlyDownloadedRow(onTap: () => _openRecentlyDownloaded(services)),
         const ServerDownloadsSection(),
-        ListenableBuilder(
-          listenable: Listenable.merge([
-            queue,
-            LocalPreferences.instance.downloadConcurrency,
-          ]),
-          builder: (context, _) => DownloadsQueueActions(
-            running: queue.running,
-            onToggle: queue.value.isEmpty
-                ? null
-                : () => _runQueue(
-                    queue.running ? queue.pauseAll : queue.resumeAll,
-                  ),
-            concurrency: LocalPreferences.instance.downloadConcurrency.value,
-            onConcurrency: _chooseConcurrency,
-          ),
-        ),
+        if (!iosHeader) queueActions,
         Expanded(
           child: ValueListenableBuilder(
             valueListenable: queue,

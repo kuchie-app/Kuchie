@@ -1,13 +1,18 @@
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/motion/motion_tier.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
+import '../../../widgets/settings_group_card/settings_group_card.dart';
 
 /// A title in the Recently Downloaded list, from either collection.
 typedef DownloadedItem = ({
@@ -33,25 +38,35 @@ class RecentlyDownloadedRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-        leading: settingsLeading(
-          context,
-          Icon(FluentIcons.arrow_download_24_regular),
-        ),
-        title: Text(_recentlyDownloaded(context)),
-        trailing: Icon(
-          FluentIcons.chevron_right_24_regular,
-          color: context.theme.colorScheme.onSurfaceVariant,
-        ),
-        onTap: onTap,
-      ),
-      const Divider(height: 1),
-    ],
-  );
+  Widget build(BuildContext context) => settingsUseIOSGroups(context)
+      ? SettingsGroupCard(
+          children: [
+            ListTile(
+              title: Text(_recentlyDownloaded(context)),
+              trailing: const SettingsChevron(),
+              onTap: onTap,
+            ),
+          ],
+        )
+      : Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              leading: settingsLeading(
+                context,
+                Icon(FluentIcons.arrow_download_24_regular),
+              ),
+              title: Text(_recentlyDownloaded(context)),
+              trailing: Icon(
+                FluentIcons.chevron_right_24_regular,
+                color: context.theme.colorScheme.onSurfaceVariant,
+              ),
+              onTap: onTap,
+            ),
+            const Divider(height: 1),
+          ],
+        );
 }
 
 /// Resume or pause the queue, and how many chapters download at once.
@@ -62,9 +77,21 @@ class DownloadsQueueActions extends StatelessWidget {
     required this.onToggle,
     required this.concurrency,
     required this.onConcurrency,
+    this.left = 0,
+    this.progress,
+    this.current,
   });
 
   final bool running;
+
+  /// Chapters still in the queue.
+  final int left;
+
+  /// How far the chapter now downloading is, 0 to 1.
+  final double? progress;
+
+  /// That chapter, as "Series, Chapter".
+  final String? current;
 
   /// Null disables the button, such as with an empty queue.
   final VoidCallback? onToggle;
@@ -73,6 +100,17 @@ class DownloadsQueueActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (settingsUseIOSGroups(context)) {
+      return _DownloadsHero(
+        running: running,
+        onToggle: onToggle,
+        concurrency: concurrency,
+        onConcurrency: onConcurrency,
+        left: left,
+        progress: progress,
+        current: current,
+      );
+    }
     final style = FilledButton.styleFrom(
       minimumSize: const Size.fromHeight(48),
       shape: const StadiumBorder(),
@@ -116,6 +154,220 @@ class DownloadsQueueActions extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The queue at a glance on iOS: a ring with the chapter's progress, an
+/// arrow that keeps dropping while it downloads, and the same two buttons.
+class _DownloadsHero extends HookWidget {
+  const _DownloadsHero({
+    required this.running,
+    required this.onToggle,
+    required this.concurrency,
+    required this.onConcurrency,
+    required this.left,
+    required this.progress,
+    required this.current,
+  });
+
+  final bool running;
+  final VoidCallback? onToggle;
+  final int concurrency;
+  final VoidCallback? onConcurrency;
+  final int left;
+  final double? progress;
+  final String? current;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    final text = context.theme.textTheme;
+    final busy = left > 0;
+    final moving = busy && running && context.motionLoops;
+    final drop = useAnimationController(
+      duration: const Duration(milliseconds: 1600),
+    );
+    useEffect(() {
+      if (moving) {
+        drop.repeat();
+      } else {
+        drop.value = .45;
+      }
+      return null;
+    }, [moving]);
+    final accent = busy && !running ? colors.outline : colors.primary;
+    final title = !busy
+        ? localText(context, 'All done', 'Semua selesai')
+        : running
+        ? localText(context, 'Downloading', 'Mengunduh')
+        : localText(context, 'Paused', 'Dijeda');
+    final count = localText(
+      context,
+      left == 1 ? '1 chapter left' : '$left chapters left',
+      '$left chapter tersisa',
+    );
+    final line = !busy
+        ? localText(context, 'No downloads waiting.', 'Tidak ada antrean.')
+        : current == null
+        ? count
+        : '$count · $current';
+
+    Widget pill(String label, VoidCallback? onTap, {Color? color}) =>
+        TextButton(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 34),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            backgroundColor: colors.surfaceContainerHighest,
+            foregroundColor: color ?? colors.onSurface,
+            shape: const StadiumBorder(),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.theme.cardTheme.color ?? colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(26),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: 96,
+                child: CustomPaint(
+                  painter: _RingPainter(
+                    value: busy ? (progress ?? 0).clamp(0, 1) : 1,
+                    track: colors.surfaceContainerHighest,
+                    color: busy ? accent : colors.surfaceContainerHighest,
+                  ),
+                  child: ClipOval(
+                    child: Center(
+                      child: busy
+                          ? AnimatedBuilder(
+                              animation: drop,
+                              builder: (context, child) {
+                                final t = drop.value;
+                                final fade = t < .3
+                                    ? t / .3
+                                    : t > .7
+                                    ? (1 - t) / .3
+                                    : 1.0;
+                                return Opacity(
+                                  opacity: running ? fade : .5,
+                                  child: Transform.translate(
+                                    offset: Offset(0, -12 + 26 * t),
+                                    child: child,
+                                  ),
+                                );
+                              },
+                              child: Icon(
+                                FluentIcons.arrow_down_24_filled,
+                                size: 30,
+                                color: accent,
+                              ),
+                            )
+                          : Icon(
+                              FluentIcons.checkmark_24_filled,
+                              size: 32,
+                              color: colors.primary,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: text.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      line,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (busy)
+                          pill(
+                            running ? context.l10n.pause : context.l10n.resume,
+                            onToggle,
+                            color: colors.primary,
+                          ),
+                        pill(
+                          localText(
+                            context,
+                            'Concurrent: $concurrency',
+                            'Bersamaan: $concurrency',
+                          ),
+                          onConcurrency,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  const _RingPainter({
+    required this.value,
+    required this.track,
+    required this.color,
+  });
+
+  final double value;
+  final Color track;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 9.0;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = track;
+    canvas.drawArc(rect, 0, 2 * math.pi, false, paint);
+    if (value <= 0) return;
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      2 * math.pi * value,
+      false,
+      paint
+        ..color = color
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      oldDelegate.value != value ||
+      oldDelegate.track != track ||
+      oldDelegate.color != color;
 }
 
 /// Titles with saved chapters, newest download first, grouped by day.

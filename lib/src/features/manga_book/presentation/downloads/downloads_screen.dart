@@ -30,6 +30,7 @@ import '../../../settings/controller/server_controller.dart';
 import '../../../settings/presentation/downloads/downloads_settings_screen.dart';
 import '../../../settings/presentation/downloads/widgets/downloads_overview.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
+import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/downloads/downloads_repository.dart';
 import '../../data/downloads/server_downloaded_titles.dart';
 import '../../domain/downloads/downloads_model.dart';
@@ -235,6 +236,30 @@ class DownloadsScreen extends HookConsumerWidget {
       ),
     ];
     final actions = buildActions();
+    // The chapter downloading now, else the next one, for the iOS header.
+    final queued = ref.watch(downloadsMapProvider);
+    DownloadDto? now;
+    for (final id in visibleIds) {
+      final download = queued[id];
+      if (download == null) continue;
+      now ??= download;
+      if (download.state == DownloadState.DOWNLOADING) {
+        now = download;
+        break;
+      }
+    }
+    final queueActions = DownloadsQueueActions(
+      running: running,
+      onToggle: canDownload && visibleIds.isNotEmpty ? toggleDownloads : null,
+      concurrency: concurrency,
+      onConcurrency: canManageSettings
+          ? () => chooseServerDownloadConcurrency(context, ref)
+          : null,
+      left: visibleIds.length,
+      progress: now?.progress,
+      current: now == null ? null : '${now.manga.title}, ${now.chapter.name}',
+    );
+    final iosHeader = settingsUseIOSGroups(context);
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -244,6 +269,7 @@ class DownloadsScreen extends HookConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (iosHeader) queueActions,
               RecentlyDownloadedRow(
                 onTap: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(
@@ -274,16 +300,7 @@ class DownloadsScreen extends HookConsumerWidget {
                   ),
                 ),
               ),
-              DownloadsQueueActions(
-                running: running,
-                onToggle: canDownload && visibleIds.isNotEmpty
-                    ? toggleDownloads
-                    : null,
-                concurrency: concurrency,
-                onConcurrency: canManageSettings
-                    ? () => chooseServerDownloadConcurrency(context, ref)
-                    : null,
-              ),
+              if (!iosHeader) queueActions,
             ],
           ),
         ),
