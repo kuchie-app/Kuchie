@@ -60,6 +60,19 @@ final _localChapterPageProvider = FutureProvider.autoDispose
   );
 }
 
+/// The Local chapter's own page, waiting for its extension when the reader
+/// asks before it answered; null when it has none (the series page is used).
+Future<String?> readLocalChapterPage(WidgetRef ref, ChapterDto chapter) async {
+  if (chapter.realUrl.isNotBlank) return null;
+  try {
+    return await ref
+        .read(_localChapterPageProvider(chapter.id).future)
+        .timeout(const Duration(seconds: 10));
+  } on Object {
+    return null;
+  }
+}
+
 Future<void> shareReaderChapterLink(
   BuildContext context,
   WidgetRef ref, {

@@ -284,6 +284,7 @@ class MihonRuntimeClient {
   static const _readingMethods = {
     'getDetailsManga',
     'getMangaUrl',
+    'getChapterUrl',
     'getPageList',
   };
   static final _sourceId = RegExp(r'^-?\d{1,19}$');

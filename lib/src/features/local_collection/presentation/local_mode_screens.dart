@@ -128,7 +128,8 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       ),
       Consumer(
         builder: (context, ref, _) => SettingsGroupRow(
-          icon: FluentIcons.arrow_sync_24_regular,
+          // Cloud, as in Server mode: the arrows belong to Tracking below.
+          icon: FluentIcons.cloud_sync_24_regular,
           title: localText(context, 'Sync', 'Sinkronisasi'),
           subtitle: syncSummary(context, ref.watch(syncControllerProvider)),
           trailing: const Icon(FluentIcons.chevron_right_24_regular),

@@ -53,6 +53,7 @@ class ReaderTopBar extends HookConsumerWidget {
       sourceUrl: chapter.realUrl.isNotBlank ? chapter.realUrl : null,
       webLink: link,
       serverWebViewUrl: serverWebView,
+      resolveWebLink: () => readLocalChapterPage(ref, chapter),
       onBack: onBack,
       floating: floating,
       onOpenChapters: onOpenChapters,
@@ -77,6 +78,7 @@ class ReaderTopBarView extends ConsumerWidget {
     this.sourceUrl,
     this.webLink,
     this.serverWebViewUrl,
+    this.resolveWebLink,
     this.bookmark,
     this.floating = false,
     this.onOpenChapters,
@@ -93,6 +95,10 @@ class ReaderTopBarView extends ConsumerWidget {
   final String? webLink;
   final String? serverWebViewUrl;
 
+  /// The chapter's own page when it is still being looked up; a tap waits
+  /// for it rather than opening the series page.
+  final Future<String?> Function()? resolveWebLink;
+
   /// Shown in the Material bar; the floating dock carries its own.
   final Widget? bookmark;
 
@@ -105,6 +111,9 @@ class ReaderTopBarView extends ConsumerWidget {
     final link = webLink;
     // The chapter's own page: the web view opens it, Share sends it.
     final web = link ?? source;
+    // A Local chapter's page comes from its extension: a tap before it
+    // answered waits for it instead of opening the series page.
+    Future<String?> chapterPage() async => await resolveWebLink?.call();
     final menu = [
       if (web != null) ...[
         AppleGlassToolbarMenuItem(
@@ -112,24 +121,34 @@ class ReaderTopBarView extends ConsumerWidget {
           title: context.l10n.share,
           symbol: 'square.and.arrow.up',
           fallbackIcon: FluentIcons.share_24_regular,
-          onSelected: () => shareReaderChapterLink(
-            context,
-            ref,
-            link: web,
-            title: chapterTitle,
-          ),
+          onSelected: () async {
+            final page = await chapterPage();
+            if (!context.mounted) return;
+            await shareReaderChapterLink(
+              context,
+              ref,
+              link: page ?? web,
+              title: chapterTitle,
+            );
+          },
         ),
         AppleGlassToolbarMenuItem(
           id: 'web',
           title: context.l10n.openChapterInWebView,
           symbol: 'globe',
           fallbackIcon: FluentIcons.globe_24_regular,
-          onSelected: () => openInAppWebView(
-            context,
-            web,
-            serverWebViewUrl: link == null ? null : serverWebViewUrl,
-            toast: ref.read(toastProvider),
-          ),
+          onSelected: () async {
+            final page = await chapterPage();
+            if (!context.mounted) return;
+            await openInAppWebView(
+              context,
+              page ?? web,
+              serverWebViewUrl: page == null && link != null
+                  ? serverWebViewUrl
+                  : null,
+              toast: ref.read(toastProvider),
+            );
+          },
         ),
       ],
     ];
