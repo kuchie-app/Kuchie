@@ -266,10 +266,12 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     let image = (item["symbol"] as? String).flatMap { UIImage(systemName: $0) }
     let destructive = item["destructive"] as? Bool == true
     if let definitions = item["children"] as? [[String: Any]], !definitions.isEmpty {
+      var options: UIMenu.Options = destructive ? .destructive : []
+      if item["inline"] as? Bool == true { options.insert(.displayInline) }
       return UIMenu(
         title: title,
         image: image,
-        options: destructive ? .destructive : [],
+        options: options,
         children: definitions.compactMap { menuElement($0, actionID: actionID) }
       )
     }
@@ -277,6 +279,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     if item["enabled"] as? Bool != true { attributes.insert(.disabled) }
     return UIAction(
       title: title,
+      subtitle: item["subtitle"] as? String,
       image: image,
       attributes: attributes,
       state: item["selected"] as? Bool == true ? .on : .off

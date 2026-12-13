@@ -29,6 +29,8 @@ class AppleGlassToolbarMenuItem {
     this.selected = false,
     this.destructive = false,
     this.children = const [],
+    this.subtitle,
+    this.inline = false,
   }) : assert(onSelected == null || children.length == 0);
 
   final String id;
@@ -40,6 +42,12 @@ class AppleGlassToolbarMenuItem {
   final bool destructive;
   final List<AppleGlassToolbarMenuItem> children;
 
+  /// A second, smaller line under the title.
+  final String? subtitle;
+
+  /// Shows [children] in place as a section, not as a submenu.
+  final bool inline;
+
   bool get enabled => onSelected != null || children.isNotEmpty;
 
   Map<String, Object> toNative() => {
@@ -50,6 +58,8 @@ class AppleGlassToolbarMenuItem {
     'selected': selected,
     'destructive': destructive,
     'children': [for (final item in children) item.toNative()],
+    'subtitle': ?subtitle,
+    if (inline) 'inline': true,
   };
 
   bool _matches(AppleGlassToolbarMenuItem other) =>
@@ -59,6 +69,8 @@ class AppleGlassToolbarMenuItem {
       enabled == other.enabled &&
       selected == other.selected &&
       destructive == other.destructive &&
+      subtitle == other.subtitle &&
+      inline == other.inline &&
       _sameMenu(children, other.children);
 
   static bool _sameMenu(

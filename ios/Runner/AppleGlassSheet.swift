@@ -24,8 +24,7 @@ final class AppleGlassSheetFactory: NSObject, FlutterPlatformViewFactory {
     return AppleGlassSheet(
       frame: frame, dark: configuration?["dark"] as? Bool == true,
       capsule: configuration?["capsule"] as? Bool == true,
-      shade: UIColor.kuchieARGB(configuration?["shade"]),
-      materialize: configuration?["materialize"] as? Bool == true)
+      shade: UIColor.kuchieARGB(configuration?["shade"]))
   }
 }
 
@@ -33,21 +32,12 @@ final class AppleGlassSheetFactory: NSObject, FlutterPlatformViewFactory {
 private final class AppleGlassSheet: NSObject, FlutterPlatformView {
   private let surface = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
 
-  init(frame: CGRect, dark: Bool, capsule: Bool, shade: UIColor?, materialize: Bool) {
+  init(frame: CGRect, dark: Bool, capsule: Bool, shade: UIColor?) {
     super.init()
     if let shade {
       let glass = UIGlassEffect(style: .clear)
       glass.tintColor = shade
       surface.effect = glass
-    }
-    if materialize {
-      // Setting the glass inside an animation plays iOS's own materialize
-      // effect, as a Liquid Glass menu does when it opens.
-      let glass = surface.effect
-      surface.effect = nil
-      DispatchQueue.main.async { [surface] in
-        UIView.animate(withDuration: 0.35) { surface.effect = glass }
-      }
     }
     surface.frame = frame
     surface.cornerConfiguration =

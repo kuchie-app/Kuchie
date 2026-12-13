@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -848,6 +849,84 @@ Future<void> showReaderChapterPicker({
   );
 }
 
+/// The reader's chapter list as the chapter button's own iOS menu, so the
+/// glass grows out of the button and folds back into it as system menus do.
+/// Empty until the chapters load; the button then opens the Flutter list.
+List<AppleGlassToolbarMenuItem> readerChapterMenu({
+  required BuildContext context,
+  required WidgetRef ref,
+  required int mangaId,
+  required int currentChapterId,
+  required String readerScanlatorGroup,
+  required bool transVertical,
+}) {
+  final chapters = ref
+      .watch(
+        mangaChapterListWithFilterProvider(
+          mangaId: mangaId,
+          keepChapterId: currentChapterId,
+          readerScanlatorGroup: readerScanlatorGroup,
+        ),
+      )
+      .value;
+  if (chapters == null || chapters.isEmpty) return const [];
+  AppleGlassToolbarMenuItem item(ChapterDto chapter) {
+    final current = chapter.id == currentChapterId;
+    final read = chapter.user.isRead.ifNull();
+    final lastPageRead = chapter.user.lastPageRead.getValueOnNullOrNegative();
+    final details = [
+      ?chapterSourceLabel(context, ref, mangaId, chapter),
+      if (lastPageRead > 0) context.l10n.page(lastPageRead + 1),
+    ];
+    return AppleGlassToolbarMenuItem(
+      id: 'chapter-${chapter.id}',
+      title: chapter.name,
+      subtitle: details.isEmpty ? null : details.join(' • '),
+      symbol: read ? 'checkmark.circle' : 'circle',
+      fallbackIcon: read
+          ? FluentIcons.checkmark_circle_24_regular
+          : FluentIcons.circle_24_regular,
+      selected: current,
+      onSelected: () {
+        if (current || !context.mounted) return;
+        ReaderRoute(
+          mangaId: chapter.mangaId,
+          chapterId: chapter.id,
+          readerScanlatorGroup: scanlatorGroupOf(chapter),
+          showReaderLayoutAnimation: true,
+          transVertical: transVertical,
+        ).pushReplacement(context);
+      },
+    );
+  }
+
+  final items = [for (final chapter in chapters) item(chapter)];
+  final currentIndex = chapters.indexWhere(
+    (chapter) => chapter.id == currentChapterId,
+  );
+  // A menu always opens at its top: a chapter far down the list also shows
+  // with its neighbours in a section above the full list.
+  if (currentIndex < 8) return items;
+  AppleGlassToolbarMenuItem section(
+    String id,
+    List<AppleGlassToolbarMenuItem> children,
+  ) => AppleGlassToolbarMenuItem(
+    id: id,
+    title: '',
+    symbol: '',
+    fallbackIcon: FluentIcons.list_24_regular,
+    inline: true,
+    children: children,
+  );
+  return [
+    section(
+      'chapters-near',
+      items.sublist(currentIndex - 2, min(items.length, currentIndex + 3)),
+    ),
+    section('chapters-all', items),
+  ];
+}
+
 Future<T?> showFloatingReaderChapterPicker<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -880,7 +959,6 @@ Future<T?> showFloatingReaderChapterPicker<T>({
         data: ThemeData.dark(useMaterial3: true),
         child: glass
             ? AppleGlassSurface(
-                materialize: !still,
                 child: Material(
                   color: ReaderOverlayColors.chapterPickerGlassTint,
                   borderRadius: BorderRadius.circular(AppleGlassSurface.radius),

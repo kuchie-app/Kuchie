@@ -121,6 +121,8 @@ class ReaderChrome extends HookConsumerWidget {
         chapter: chapter,
         onBack: () => context.pop(),
         floating: floating,
+        readerScanlatorGroup: readerScanlatorGroup,
+        transVertical: scrollDirection == Axis.vertical,
         onOpenChapters: floating
             ? () => showReaderChapterPicker(
                 context: context,

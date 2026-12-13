@@ -13,11 +13,13 @@ import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
+import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/widgets/chapter_context_menu.dart';
 import 'reader_bookmark_button.dart';
+import 'reader_bottom_controls.dart';
 import 'reader_chapter_link.dart';
 import 'reader_side_seekbar.dart';
 
@@ -32,6 +34,8 @@ class ReaderTopBar extends HookConsumerWidget {
     required this.onBack,
     this.floating = false,
     this.onOpenChapters,
+    this.readerScanlatorGroup = '',
+    this.transVertical = false,
   });
 
   final MangaDto manga;
@@ -39,6 +43,10 @@ class ReaderTopBar extends HookConsumerWidget {
   final VoidCallback onBack;
   final bool floating;
   final VoidCallback? onOpenChapters;
+
+  /// For the chapter menu: the reader's scanlator filter and page axis.
+  final String readerScanlatorGroup;
+  final bool transVertical;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,6 +65,16 @@ class ReaderTopBar extends HookConsumerWidget {
       onBack: onBack,
       floating: floating,
       onOpenChapters: onOpenChapters,
+      chapterMenu: floating && appleGlassEnabled(context)
+          ? readerChapterMenu(
+              context: context,
+              ref: ref,
+              mangaId: chapter.mangaId,
+              currentChapterId: chapter.id,
+              readerScanlatorGroup: readerScanlatorGroup,
+              transVertical: transVertical,
+            )
+          : const [],
       bookmark: ReaderBookmarkButton(
         chapterId: chapter.id,
         fallbackIsBookmarked: chapter.user.isBookmarked,
@@ -82,6 +100,7 @@ class ReaderTopBarView extends ConsumerWidget {
     this.bookmark,
     this.floating = false,
     this.onOpenChapters,
+    this.chapterMenu = const [],
   });
 
   final String seriesTitle;
@@ -104,6 +123,9 @@ class ReaderTopBarView extends ConsumerWidget {
 
   final bool floating;
   final VoidCallback? onOpenChapters;
+
+  /// The chapters as the chapter button's own menu, when it has one.
+  final List<AppleGlassToolbarMenuItem> chapterMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -158,6 +180,7 @@ class ReaderTopBarView extends ConsumerWidget {
         chapterTitle: chapterTitle.isNotBlank ? chapterTitle : seriesTitle,
         onBack: onBack,
         onOpenChapters: onOpenChapters,
+        chapterMenu: chapterMenu,
         menu: menu,
         address: address,
         onOpenAddress: address == null
@@ -222,6 +245,7 @@ class FloatingReaderTopBar extends StatelessWidget {
     required this.onBack,
     required this.onOpenChapters,
     required this.menu,
+    this.chapterMenu = const [],
     this.address,
     this.onOpenAddress,
   });
@@ -229,6 +253,7 @@ class FloatingReaderTopBar extends StatelessWidget {
   final String chapterTitle;
   final VoidCallback onBack;
   final VoidCallback? onOpenChapters;
+  final List<AppleGlassToolbarMenuItem> chapterMenu;
   final List<AppleGlassToolbarMenuItem> menu;
 
   /// The chapter's page at its source, under the title; a tap opens it.
@@ -270,7 +295,8 @@ class FloatingReaderTopBar extends StatelessWidget {
                   width: pillWidth,
                   dark: true,
                   shade: ReaderOverlayColors.glassShade,
-                  onPressed: onOpenChapters,
+                  onPressed: chapterMenu.isEmpty ? onOpenChapters : null,
+                  menu: chapterMenu,
                   fallback: SizedBox(
                     width: pillWidth,
                     height: 48,
