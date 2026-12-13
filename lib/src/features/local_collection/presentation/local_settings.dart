@@ -1086,6 +1086,20 @@ class _ReadingInsights extends StatelessWidget {
   }
 }
 
+/// A Local cover saved as a file. iOS moves the app's folder on every
+/// install or update, so the path is found again under today's folder.
+@visibleForTesting
+File? readingCoverFile(String? cover, {String? home}) {
+  if (cover == null || !cover.startsWith('file://')) return null;
+  final path = Uri.parse(cover).toFilePath();
+  final inApp = RegExp(
+    r'/Containers/Data/Application/[^/]+/(.+)$',
+  ).firstMatch(path);
+  // The app's folder: iOS gives Dart no HOME, but tmp sits inside it.
+  home ??= Directory.systemTemp.parent.path;
+  return File(inApp != null ? '$home/${inApp.group(1)}' : path);
+}
+
 /// A title's cover: the Server path, else the cover kept for a Local title.
 Widget _readingCover(
   BuildContext context,
@@ -1099,7 +1113,14 @@ Widget _readingCover(
   );
   final kept = keptCover?.call(entry.seriesId);
   final cacheWidth = (width * MediaQuery.devicePixelRatioOf(context)).round();
+  final keptFile = readingCoverFile(entry.cover);
   return switch (entry.cover) {
+    _ when keptFile != null => Image.file(
+      keptFile,
+      fit: BoxFit.cover,
+      cacheWidth: cacheWidth,
+      errorBuilder: (_, _, _) => placeholder,
+    ),
     final path? when path.isNotEmpty => ServerImage(
       imageUrl: path,
       memCacheWidth: cacheWidth,
