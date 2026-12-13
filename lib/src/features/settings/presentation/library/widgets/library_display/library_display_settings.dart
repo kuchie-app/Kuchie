@@ -14,12 +14,14 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../../widgets/manga_cover/widgets/manga_badges.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../search/settings_search_registry.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
 /// How the library lays out its covers: the same choices as the library's
 /// own display sheet, reachable from Settings too. Columns only mean
@@ -43,7 +45,8 @@ List<Widget> libraryDisplayTiles(DisplayMode mode, {bool icons = false}) => [
   ),
 ];
 
-Widget? _leading(BuildContext context, IconData? icon) => icon == null
+Widget? _leading(BuildContext context, IconData? icon) =>
+    icon == null || IOSSettingsGroupScope.of(context)
     ? null
     : Icon(icon, color: context.theme.colorScheme.onSurfaceVariant);
 
@@ -57,11 +60,14 @@ class _DisplayModeTile extends ConsumerWidget {
     final mode =
         ref.watch(libraryDisplayModeProvider) ??
         DBKeys.libraryDisplayMode.initial;
+    final ios = IOSSettingsGroupScope.of(context);
     return ListTile(
       leading: _leading(context, icon),
       title: Text(context.l10n.displayMode),
-      subtitle: Text(mode.toLibraryLocale(context)),
-      trailing: const Icon(FluentIcons.chevron_right_24_regular),
+      subtitle: ios ? null : Text(mode.toLibraryLocale(context)),
+      trailing: ios
+          ? SettingsValue(mode.toLibraryLocale(context))
+          : const Icon(FluentIcons.chevron_right_24_regular),
       onTap: () => _chooseMode(context, ref, mode),
     );
   }
@@ -165,7 +171,8 @@ class _ItemsPerRowTile extends HookConsumerWidget {
                     ])
                       ListTile(
                         // Keeps the title under the row's title.
-                        leading: icon == null
+                        leading:
+                            icon == null || IOSSettingsGroupScope.of(context)
                             ? null
                             : const SizedBox(width: 24),
                         title: Text(title),

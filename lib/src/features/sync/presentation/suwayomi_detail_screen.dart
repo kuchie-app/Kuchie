@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
+import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/data/server_connection/server_url.dart';
@@ -100,9 +101,12 @@ class SuwayomiDetailScreen extends ConsumerWidget {
           SettingsGroupCard(
             children: [
               ListTile(
-                leading: Icon(
-                  Icons.link_off_rounded,
-                  color: Theme.of(context).colorScheme.error,
+                leading: settingsLeading(
+                  context,
+                  Icon(
+                    Icons.link_off_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                 ),
                 title: Text(
                   localText(context, 'Disconnect', 'Putuskan koneksi'),

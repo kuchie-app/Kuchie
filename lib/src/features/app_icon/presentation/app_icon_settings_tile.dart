@@ -17,7 +17,7 @@ class AppIconSettingsTile extends StatelessWidget {
       child: SettingsGroupRow(
         icon: Icons.apps_rounded,
         title: context.l10n.appIconTitle,
-        trailing: const Icon(Icons.chevron_right_rounded),
+        trailing: const SettingsChevron(),
         onTap: () => showAppBottomSheet<void>(
           context: context,
           constraints: const BoxConstraints(maxWidth: 520),

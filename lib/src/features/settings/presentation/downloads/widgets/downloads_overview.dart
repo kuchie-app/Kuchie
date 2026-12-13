@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
@@ -37,7 +38,10 @@ class RecentlyDownloadedRow extends StatelessWidget {
     children: [
       ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-        leading: const Icon(FluentIcons.arrow_download_24_regular),
+        leading: settingsLeading(
+          context,
+          Icon(FluentIcons.arrow_download_24_regular),
+        ),
         title: Text(_recentlyDownloaded(context)),
         trailing: Icon(
           FluentIcons.chevron_right_24_regular,
@@ -393,7 +397,10 @@ Future<void> showDownloadSettingsHelp(
   builder: (sheet) {
     Widget entry(IconData icon, String title, String body) => ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-      leading: Icon(icon, color: sheet.theme.colorScheme.primary),
+      leading: settingsLeading(
+        context,
+        Icon(icon, color: sheet.theme.colorScheme.primary),
+      ),
       title: Text(title),
       subtitle: Text(body),
     );

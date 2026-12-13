@@ -8,6 +8,7 @@ import '../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../utils/webui_meta/webui_settings.dart';
 import '../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../search/settings_search_registry.dart';
 
 class WebUiSwitchTile extends ConsumerWidget {
@@ -28,7 +29,7 @@ class WebUiSwitchTile extends ConsumerWidget {
     id: setting,
     child: SettingsPropTile(
       title: title,
-      leading: icon == null
+      leading: icon == null || IOSSettingsGroupScope.of(context)
           ? null
           : Icon(icon, color: context.theme.colorScheme.onSurfaceVariant),
       type: SettingsPropType.switchTile(

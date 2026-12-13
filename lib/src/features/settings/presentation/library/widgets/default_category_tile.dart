@@ -11,11 +11,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../library/data/default_category.dart';
 import '../../../../library/domain/category/category_model.dart';
 import '../../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../../library/presentation/library/controller/library_controller.dart';
+import '../../../widgets/settings_group_card/settings_group_card.dart';
 
 /// Where a title lands when it is added to the library: a category, the
 /// Default one, or a question each time. Local and Server alike.
@@ -39,13 +41,17 @@ class DefaultCategoryTile extends ConsumerWidget {
     final assignable = categories.where(
       (c) => c.id != specialCategoryId && c.id != 0,
     );
+    // iOS Settings: the choice sits grey at the row's end.
+    final ios = IOSSettingsGroupScope.of(context);
     return ListTile(
-      leading: icon == null
+      leading: icon == null || ios
           ? null
           : Icon(icon, color: context.theme.colorScheme.onSurfaceVariant),
       title: Text(context.l10n.defaultCategoryOnAdd),
-      subtitle: Text(nameOf(defaultCategory)),
-      trailing: icon == null
+      subtitle: ios ? null : Text(nameOf(defaultCategory)),
+      trailing: ios
+          ? SettingsValue(nameOf(defaultCategory))
+          : icon == null
           ? null
           : const Icon(FluentIcons.chevron_right_24_regular),
       onTap: specialCategoryId == null

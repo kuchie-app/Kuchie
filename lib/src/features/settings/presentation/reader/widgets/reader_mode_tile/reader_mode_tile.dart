@@ -14,6 +14,7 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
 part 'reader_mode_tile.g.dart';
 
@@ -31,9 +32,9 @@ class ReaderModeTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final readerMode = ref.watch(readerModeKeyProvider);
-    return ListTile(
-      subtitle: readerMode != null ? Text(readerMode.toLocale(context)) : null,
-      title: Text(context.l10n.readerMode),
+    return SettingsChoiceTile(
+      value: readerMode?.toLocale(context),
+      title: context.l10n.readerMode,
       onTap: () => showAppDialog<void>(
         context: context,
         builder: (context) => RadioListPopup<ReaderMode>(

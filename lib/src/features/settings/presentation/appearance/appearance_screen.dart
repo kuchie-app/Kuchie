@@ -51,13 +51,15 @@ class AppearanceScreen extends ConsumerWidget {
                 ),
                 SettingsGroupCard(
                   children: [
-                    const SettingsHighlightTarget(
-                      id: 'appThemeMode',
-                      child: AppThemeModeTile(),
-                    ),
+                    // The themes first, as the mockup and iOS show a picker
+                    // above the rows that set it up.
                     const SettingsHighlightTarget(
                       id: 'theme',
                       child: ThemeSelector(),
+                    ),
+                    const SettingsHighlightTarget(
+                      id: 'appThemeMode',
+                      child: AppThemeModeTile(),
                     ),
                     if (theme == AppTheme.custom)
                       const SettingsHighlightTarget(

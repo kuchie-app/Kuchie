@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../search/settings_highlight_target.dart';
 
 /// Settings lists draw as iOS's own Settings app does on iPhone and iPad:
 /// rounded groups without a border, hairlines that start at the text, and
@@ -104,6 +106,43 @@ class SettingsValue extends StatelessWidget {
   }
 }
 
+/// A row that shows its current choice: under the title, or on iOS grey at
+/// the row's end with a chevron.
+class SettingsChoiceTile extends StatelessWidget {
+  const SettingsChoiceTile({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onTap,
+    this.leading,
+  });
+
+  final String title;
+  final String? value;
+  final VoidCallback? onTap;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = this.value;
+    if (IOSSettingsGroupScope.of(context)) {
+      return ListTile(
+        title: Text(title),
+        trailing: value == null
+            ? const SettingsChevron()
+            : SettingsValue(value),
+        onTap: onTap,
+      );
+    }
+    return ListTile(
+      leading: leading,
+      title: Text(title),
+      subtitle: value == null ? null : Text(value),
+      onTap: onTap,
+    );
+  }
+}
+
 /// Grey text under a group, where iOS Settings explains a switch.
 class SettingsGroupFooter extends StatelessWidget {
   const SettingsGroupFooter(this.text, {super.key});
@@ -124,7 +163,13 @@ class SettingsGroupFooter extends StatelessWidget {
   );
 }
 
-class SettingsGroupRow extends StatelessWidget {
+/// A row widget that may draw iOS Settings' coloured tile, so the line under
+/// it starts where its text does.
+abstract interface class SettingsTintedRow {
+  Color? get tint;
+}
+
+class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
   const SettingsGroupRow({
     super.key,
     this.icon,
@@ -148,13 +193,18 @@ class SettingsGroupRow extends StatelessWidget {
   final bool menu;
 
   /// Draws [icon] white on a square of this colour, as iOS Settings does.
+  @override
   final Color? tint;
   final VoidCallback onTap;
 
   /// Where the text starts, so the line above the next row starts there too.
   static double textStart(BuildContext context, Widget row) => switch (row) {
+    SettingsHighlightTarget(:final child) => textStart(context, child),
+    SettingsTintedRow(tint: _?) when settingsUseIOSGroups(context) =>
+      16 + SettingsIconTile.size + 14,
     SettingsGroupRow(tint: _?) => 16 + SettingsIconTile.size + 14,
     SettingsGroupRow(icon: null) => 16,
+    SettingsGroupRow() when settingsUseIOSGroups(context) => 16,
     SettingsGroupRow() => 72,
     _ => 16,
   };
@@ -166,7 +216,9 @@ class SettingsGroupRow extends StatelessWidget {
     final colors = context.theme.colorScheme;
     final value = this.value;
     return ListTile(
-      leading: icon == null
+      // iOS inner pages: only a coloured tile is drawn.
+      leading:
+          icon == null || (tint == null && IOSSettingsGroupScope.of(context))
           ? null
           : tint != null
           ? SettingsIconTile(icon: icon, color: tint)
@@ -182,8 +234,8 @@ class SettingsGroupRow extends StatelessWidget {
                   ? TextStyle(color: colors.onSurfaceVariant)
                   : null,
             ),
-      trailing:
-          trailing ?? (value == null ? null : SettingsValue(value, menu: menu)),
+      // A value brings its own chevron (or ⌃⌄) after it.
+      trailing: value == null ? trailing : SettingsValue(value, menu: menu),
       onTap: onTap,
     );
   }
@@ -241,7 +293,7 @@ class SettingsGroupCard extends StatelessWidget {
                     alpha: .1,
                   ),
                 ),
-                child: Column(children: rows),
+                child: IOSSettingsGroupScope(child: Column(children: rows)),
               )
             : Column(children: rows),
       ),

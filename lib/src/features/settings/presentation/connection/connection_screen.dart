@@ -20,6 +20,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/network/cleartext_address.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/in_app_web_view.dart';
+import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_actions.dart';
 import '../../../account/data/account_providers.dart';
@@ -140,9 +141,12 @@ class ConnectionScreen extends HookConsumerWidget {
                         ),
                       if (cleartext)
                         ListTile(
-                          leading: Icon(
-                            FluentIcons.lock_open_24_regular,
-                            color: context.theme.colorScheme.error,
+                          leading: settingsLeading(
+                            context,
+                            Icon(
+                              FluentIcons.lock_open_24_regular,
+                              color: context.theme.colorScheme.error,
+                            ),
                           ),
                           subtitle: Text(
                             context.l10n.cleartextAddressWarning,

@@ -21,6 +21,7 @@ import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
+import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../widgets/kuchie_logo.dart';
 import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -62,7 +63,7 @@ import '../data/local_sources.dart';
 import '../data/local_updates_bridge.dart';
 import 'local_ui.dart';
 
-const _chevron = Icon(FluentIcons.chevron_right_24_regular);
+const _chevron = SettingsChevron();
 
 /// Settings confirmations use snack bars, like the rest of the Local
 /// collection.
@@ -179,9 +180,12 @@ class _LocalLibrarySettings extends ConsumerWidget {
               ),
               CompactSwitchListTile(
                 controlAffinity: ListTileControlAffinity.trailing,
-                secondary: Icon(
-                  FluentIcons.document_search_24_regular,
-                  color: context.theme.colorScheme.onSurfaceVariant,
+                secondary: settingsLeading(
+                  context,
+                  Icon(
+                    FluentIcons.document_search_24_regular,
+                    color: context.theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 title: Text(context.l10n.automaticallyRefreshMetadata),
                 subtitle: Text(
@@ -220,8 +224,7 @@ class _LocalSkipUpdatingRow extends StatelessWidget {
     return SettingsGroupRow(
       icon: FluentIcons.filter_24_regular,
       title: context.l10n.skipUpdatingEntries,
-      subtitle: skipped.isEmpty ? context.l10n.none : skipped.join(', '),
-      trailing: _chevron,
+      value: skipped.isEmpty ? context.l10n.none : skipped.join(', '),
       onTap: () => showAppBottomSheet<void>(
         context: context,
         builder: (sheet) => ListenableBuilder(
@@ -272,8 +275,7 @@ class _LocalExcludedCategoriesRow extends ConsumerWidget {
     return SettingsGroupRow(
       icon: FluentIcons.prohibited_24_regular,
       title: context.l10n.excludedCategories,
-      subtitle: excluded.isEmpty ? context.l10n.none : excluded.join(', '),
-      trailing: _chevron,
+      value: excluded.isEmpty ? context.l10n.none : excluded.join(', '),
       onTap: () => showAppBottomSheet<void>(
         context: context,
         builder: (sheet) => ListenableBuilder(
@@ -1452,17 +1454,26 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
             ).formatMediumDate(backup.createdAt),
           ),
           ListTile(
-            leading: const Icon(FluentIcons.arrow_counterclockwise_24_regular),
+            leading: settingsLeading(
+              context,
+              Icon(FluentIcons.arrow_counterclockwise_24_regular),
+            ),
             title: Text(localText(sheet, 'Restore', 'Pulihkan')),
             onTap: () => Navigator.pop(sheet, 'restore'),
           ),
           ListTile(
-            leading: const Icon(FluentIcons.save_24_regular),
+            leading: settingsLeading(
+              context,
+              Icon(FluentIcons.save_24_regular),
+            ),
             title: Text(localText(sheet, 'Save to Files', 'Simpan ke File')),
             onTap: () => Navigator.pop(sheet, 'save'),
           ),
           ListTile(
-            leading: const Icon(FluentIcons.delete_24_regular),
+            leading: settingsLeading(
+              context,
+              Icon(FluentIcons.delete_24_regular),
+            ),
             title: Text(localText(sheet, 'Delete', 'Hapus')),
             onTap: () => Navigator.pop(sheet, 'delete'),
           ),
@@ -1803,9 +1814,9 @@ class LocalDeleteDataRow extends StatelessWidget {
     final color = Theme.of(context).colorScheme.error;
     return ListTile(
       enabled: !syncOn,
-      leading: Icon(
-        FluentIcons.delete_24_regular,
-        color: syncOn ? null : color,
+      leading: settingsLeading(
+        context,
+        Icon(FluentIcons.delete_24_regular, color: syncOn ? null : color),
       ),
       title: Text(
         localText(context, 'Delete data', 'Hapus data'),
@@ -1926,7 +1937,7 @@ class _DeleteDataPageState extends State<_DeleteDataPage> {
     required bool value,
     required ValueChanged<bool> onChanged,
   }) => CheckboxListTile(
-    secondary: Icon(icon),
+    secondary: settingsLeading(context, Icon(icon)),
     title: Text(title),
     subtitle: Text(subtitle),
     value: value,

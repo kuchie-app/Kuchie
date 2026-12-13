@@ -68,6 +68,27 @@ enum ReaderSettingsSection {
 
   final IconData icon;
 
+  /// iOS Settings' tile: a filled glyph on a colour.
+  IconData get filledIcon => switch (this) {
+    tapZones => FluentIcons.tap_single_24_filled,
+    toolbar => FluentIcons.options_24_filled,
+    sidePadding => FluentIcons.auto_fit_width_24_filled,
+    paged => FluentIcons.book_open_24_filled,
+    webtoon => FluentIcons.phone_24_filled,
+    translation => FluentIcons.translate_24_filled,
+    advanced => FluentIcons.settings_24_filled,
+  };
+
+  Color get tint => switch (this) {
+    tapZones => SettingsTint.pink,
+    toolbar => SettingsTint.blue,
+    sidePadding => SettingsTint.green,
+    paged => SettingsTint.orange,
+    webtoon => SettingsTint.purple,
+    translation => SettingsTint.mint,
+    advanced => SettingsTint.darkGray,
+  };
+
   String title(BuildContext context) => switch (this) {
     tapZones => context.l10n.readerSectionTapZones,
     toolbar => context.l10n.readerToolbar,
@@ -104,6 +125,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
     void Function(T?) setEnum<T>(Refreshable<dynamic> notifier) =>
         (v) => (ref.read(notifier) as dynamic).update(v);
 
+    final ios = settingsUseIOSGroups(context);
     List<Widget> mainPage() => [
       SettingsGroupCard(
         children: [
@@ -133,23 +155,49 @@ class ReaderSettingsScreen extends ConsumerWidget {
             // Page translation runs on Apple's on-device frameworks.
             if (page != ReaderSettingsSection.translation ||
                 translationOnThisPlatform)
-              SettingsGroupRow(
-                icon: page.icon,
-                title: page.title(context),
-                subtitle: page == ReaderSettingsSection.advanced
-                    ? context.l10n.readerGesturesAndDisplay
-                    : page == ReaderSettingsSection.translation
-                    ? translationRowSubtitle(context, ref)
-                    : page == ReaderSettingsSection.toolbar
-                    ? (enumOf(readerToolbarStyleKeyProvider) ??
+              if (ios)
+                // iOS Settings: a coloured tile, the state at the row's end.
+                SettingsGroupRow(
+                  icon: page.filledIcon,
+                  tint: page.tint,
+                  title: page.title(context),
+                  value: switch (page) {
+                    ReaderSettingsSection.translation
+                        when ref.watch(pageTranslationPossibleProvider) !=
+                            false =>
+                      translationRowSubtitle(context, ref),
+                    ReaderSettingsSection.toolbar =>
+                      (enumOf(readerToolbarStyleKeyProvider) ??
                               ReaderToolbarStyle.classic)
-                          .toLocale(context)
-                    : null,
-                trailing: page == ReaderSettingsSection.translation
-                    ? const TranslationRowTrailing()
-                    : const Icon(FluentIcons.chevron_right_24_regular),
-                onTap: () => ReaderSettingsRoute(section: page).push(context),
-              ),
+                          .toLocale(context),
+                    _ => null,
+                  },
+                  subtitle:
+                      page == ReaderSettingsSection.translation &&
+                          ref.watch(pageTranslationPossibleProvider) == false
+                      ? translationRowSubtitle(context, ref)
+                      : null,
+                  trailing: const SettingsChevron(),
+                  onTap: () => ReaderSettingsRoute(section: page).push(context),
+                )
+              else
+                SettingsGroupRow(
+                  icon: page.icon,
+                  title: page.title(context),
+                  subtitle: page == ReaderSettingsSection.advanced
+                      ? context.l10n.readerGesturesAndDisplay
+                      : page == ReaderSettingsSection.translation
+                      ? translationRowSubtitle(context, ref)
+                      : page == ReaderSettingsSection.toolbar
+                      ? (enumOf(readerToolbarStyleKeyProvider) ??
+                                ReaderToolbarStyle.classic)
+                            .toLocale(context)
+                      : null,
+                  trailing: page == ReaderSettingsSection.translation
+                      ? const TranslationRowTrailing()
+                      : const Icon(FluentIcons.chevron_right_24_regular),
+                  onTap: () => ReaderSettingsRoute(section: page).push(context),
+                ),
         ],
       ),
       SettingsGroupHeading(label: context.l10n.readerGroupDisplay),

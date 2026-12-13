@@ -18,7 +18,7 @@ class DownloadIslandSettingsTile extends StatelessWidget {
     child: SettingsGroupRow(
       icon: Icons.download_for_offline_outlined,
       title: context.l10n.downloadIslandTitle,
-      trailing: const Icon(Icons.chevron_right_rounded),
+      trailing: const SettingsChevron(),
       onTap: () => showAppBottomSheet<void>(
         context: context,
         constraints: const BoxConstraints(maxWidth: 520),
