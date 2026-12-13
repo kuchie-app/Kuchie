@@ -7,6 +7,8 @@ import '../../../../../../constants/app_theme.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/theme/app_color_scheme.dart';
 import '../../../../../../utils/theme/theme_tokens.dart';
+import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../is_true_black/is_true_black_tile.dart';
 import 'app_theme_providers.dart';
 
 /// A row of theme cards the reader swipes through; the last visible card is
@@ -50,8 +52,22 @@ class ThemeSelector extends ConsumerWidget {
                   theme: theme,
                   width: cardWidth,
                   selected: theme == selected,
-                  onTap: () =>
-                      ref.read(appThemeKeyProvider.notifier).update(theme),
+                  onTap: () {
+                    // Pure black stands on its own: an untouched switch keeps
+                    // what it shows now instead of following the theme.
+                    if (ref.read(isTrueBlackProvider) == null) {
+                      ref
+                          .read(isTrueBlackProvider.notifier)
+                          .update(
+                            effectiveTrueBlack(
+                              saved: null,
+                              theme: selected,
+                              appleGlass: appleGlassEnabled(context),
+                            ),
+                          );
+                    }
+                    ref.read(appThemeKeyProvider.notifier).update(theme);
+                  },
                 ),
             ],
           );
