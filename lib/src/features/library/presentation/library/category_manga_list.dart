@@ -336,23 +336,28 @@ class CategoryMangaList extends HookConsumerWidget {
                     onClear: clear,
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
-                    onKeepOffline: local
-                        ? () async {
+                    onDownloadHere: !local
+                        ? null
+                        : (preset) async {
                             final ids = selection.value.toList();
                             if (ids.length > 1 &&
                                 !await confirmBulkDownload(
                                   context,
                                   summary: '${ids.length} series',
                                   toDevice: true,
+                                  downloadDescription:
+                                      '${downloadPresetLabel(context, preset)}'
+                                      ' of each series downloads to this '
+                                      'device.',
                                 )) {
                               return;
                             }
                             clear();
                             if (context.mounted) {
-                              await _downloadLocal(context, ref, ids);
+                              await _downloadLocal(context, ref, ids, preset);
                             }
-                          }
-                        : !canDownload
+                          },
+                    onKeepOffline: local || !canDownload
                         ? null
                         : () async {
                             final current = ref
@@ -634,6 +639,7 @@ class _SelectionBar extends StatelessWidget {
     required this.onClear,
     required this.onMarkRead,
     required this.onMarkUnread,
+    required this.onDownloadHere,
     required this.onKeepOffline,
     required this.onDownloadToServer,
     required this.onEditCategories,
@@ -647,6 +653,7 @@ class _SelectionBar extends StatelessWidget {
   final VoidCallback onClear;
   final VoidCallback onMarkRead;
   final VoidCallback onMarkUnread;
+  final ValueChanged<DownloadPreset>? onDownloadHere;
   final VoidCallback? onKeepOffline;
   final ValueChanged<DownloadPreset>? onDownloadToServer;
   final VoidCallback onEditCategories;
@@ -692,6 +699,12 @@ class _SelectionBar extends StatelessWidget {
           icon: const Icon(Icons.remove_done_rounded),
           onPressed: none ? null : onMarkUnread,
         ),
+        if (onDownloadHere != null && !none)
+          DownloadPresetsMenu(
+            onSelected: onDownloadHere,
+            onDevice: true,
+            tooltip: localText(context, 'Download', 'Unduh'),
+          ),
         if (onDownloadToServer != null && !none)
           DownloadPresetsMenu(onSelected: onDownloadToServer),
         AppleGlassPopupButton<VoidCallback>(
@@ -709,7 +722,11 @@ class _SelectionBar extends StatelessWidget {
             if (onKeepOffline != null && !none)
               _moreItem(
                 FluentIcons.arrow_circle_down_24_regular,
-                'Keep on device',
+                localText(
+                  context,
+                  'Download to this device',
+                  'Unduh ke perangkat ini',
+                ),
                 onKeepOffline,
               ),
             if (onMigrate != null && !none)
@@ -775,41 +792,44 @@ Future<void> _markLocal(
   );
 }
 
-/// Saves every chapter of the Local series [ids] on this iPhone.
+/// Saves the chapters [preset] picks of each Local series [ids] on this
+/// iPhone.
 Future<void> _downloadLocal(
   BuildContext context,
   WidgetRef ref,
   List<int> ids,
+  DownloadPreset preset,
 ) async {
-  final index = await ref.read(localLibraryIndexProvider.future);
-  final download = ref.read(localLibraryActionsProvider).downloadSeries;
-  if (download == null) return;
+  final nothing = context.l10n.nothingToDownload;
+  final save = ref.read(localLibraryActionsProvider).downloadChapters;
+  if (save == null) return;
+  final repo = ref.read(mangaBookRepositoryProvider);
   final combined = await _combinedChapters(ref, ids);
   var queued = 0;
   var failed = 0;
   for (final id in ids) {
-    if (combined[id] case final list?) {
-      final missing = [
-        for (final chapter in list.chapters)
-          if (!chapter.user.isDownloaded) chapter.id,
-      ];
-      final lost =
-          await ref
-              .read(localLibraryActionsProvider)
-              .downloadChapters
-              ?.call(missing) ??
-          missing.length;
-      queued += missing.length - lost;
-      if (lost > 0) failed++;
-      continue;
-    }
-    final series = index.series[id];
-    if (series == null) continue;
     try {
-      queued += await download(series);
+      final chapters =
+          combined[id]?.chapters ?? await repo.getChapterList(id) ?? const [];
+      final picked = chaptersToQueueForPreset([
+        for (final chapter in chapters)
+          ChapterDownloadCandidate(
+            id: chapter.id,
+            chapterNumber: chapter.chapterNumber,
+            isRead: chapter.user.isRead,
+            isDownloaded: chapter.user.isDownloaded,
+          ),
+      ], preset);
+      final lost = await save(picked);
+      queued += picked.length - lost;
+      if (lost > 0) failed++;
     } on Object {
       failed++;
     }
+  }
+  if (queued == 0 && failed == 0) {
+    showAppNotice(nothing);
+    return;
   }
   showAppNotice(
     failed == 0

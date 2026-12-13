@@ -209,21 +209,26 @@ class CombinePickerScreen extends HookConsumerWidget {
       ),
     );
     return Scaffold(
-      appBar: detailNavigationAppBar(
-        context,
-        // In the title's place, as on the Library and Browse.
-        title: search ?? pageTitle,
-        actions: [
-          if (search == null)
-            AppleGlassToolbarButton(
-              id: 'combine-search',
-              symbol: 'magnifyingglass',
-              label: searchLabel,
-              fallbackIcon: FluentIcons.search_24_regular,
-              onPressed: openSearch,
+      // An open search takes the whole bar, as on a source's page.
+      appBar: search != null
+          ? AppBar(
+              automaticallyImplyLeading: false,
+              titleSpacing: 16,
+              title: search,
+            )
+          : detailNavigationAppBar(
+              context,
+              title: pageTitle,
+              actions: [
+                AppleGlassToolbarButton(
+                  id: 'combine-search',
+                  symbol: 'magnifyingglass',
+                  label: searchLabel,
+                  fallbackIcon: FluentIcons.search_24_regular,
+                  onPressed: openSearch,
+                ),
+              ],
             ),
-        ],
-      ),
       body: rows == null
           ? const Center(child: CircularProgressIndicator())
           : CustomScrollView(

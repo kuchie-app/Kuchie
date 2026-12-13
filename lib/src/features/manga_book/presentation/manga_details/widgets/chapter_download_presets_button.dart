@@ -10,15 +10,16 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/download_presets_menu.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../sync/controller/save_to_iphone.dart';
 import '../../../../sync/data/sync_state_store.dart';
 import '../../../../sync/presentation/save_to_iphone_actions.dart';
@@ -119,49 +120,27 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
         symbol: 'arrow.down.circle',
         label: label,
         fallbackIcon: FluentIcons.cloud_arrow_down_24_regular,
-        onPressed: !canDownload
-            ? null
-            : () async {
-                final preset = await showAppBottomSheet<DownloadPreset>(
-                  context: context,
-                  builder: (context) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AppSheetHeader(title: label),
-                      Flexible(
-                        child: ListView(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.only(bottom: 8),
-                          children: [
-                            for (final preset in DownloadPreset.values) ...[
-                              if (preset == DownloadPreset.unread)
-                                const Divider(
-                                  indent: 20,
-                                  endIndent: 20,
-                                  height: 16,
-                                ),
-                              ListTile(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                ),
-                                leading: Icon(_presetIcon(preset), size: 22),
-                                title: Text(
-                                  downloadPresetLabel(context, preset),
-                                ),
-                                onTap: () => Navigator.pop(context, preset),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-                if (preset != null && context.mounted) {
-                  await _handlePreset(context, ref, preset);
-                }
-              },
+        onPressed: null,
+        // A menu like the page's More menu, not a sheet from below.
+        menu: [
+          for (final preset in shownDownloadPresets)
+            AppleGlassToolbarMenuItem(
+              id: 'download-${preset.name}',
+              title: downloadPresetLabel(context, preset),
+              symbol: _presetSymbol(preset),
+              fallbackIcon: _presetIcon(preset),
+              onSelected: canDownload
+                  ? () => _handlePreset(context, ref, preset)
+                  : null,
+            ),
+          AppleGlassToolbarMenuItem(
+            id: 'download-queue',
+            title: localText(context, 'Download queue', 'Antrean unduhan'),
+            symbol: 'list.bullet',
+            fallbackIcon: FluentIcons.text_bullet_list_ltr_24_regular,
+            onSelected: () => const MoreDownloadsRoute().push<void>(context),
+          ),
+        ],
       );
       return AppleGlassToolbar(
         joined: joinedWith.isNotEmpty,
@@ -178,7 +157,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
         tooltip: label,
         onSelected: (preset) => _handlePreset(context, ref, preset),
         itemBuilder: (context) => [
-          for (final preset in DownloadPreset.values)
+          for (final preset in shownDownloadPresets)
             PopupMenuItem(
               value: preset,
               child: Text(downloadPresetLabel(context, preset)),
@@ -206,6 +185,15 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
     );
   }
 }
+
+String _presetSymbol(DownloadPreset preset) => switch (preset) {
+  DownloadPreset.nextChapter => 'arrow.down.circle',
+  DownloadPreset.next5 ||
+  DownloadPreset.next10 ||
+  DownloadPreset.next25 => 'arrow.down.circle.dotted',
+  DownloadPreset.unread => 'book',
+  DownloadPreset.all => 'books.vertical',
+};
 
 IconData _presetIcon(DownloadPreset preset) => switch (preset) {
   DownloadPreset.nextChapter ||

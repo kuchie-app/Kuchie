@@ -149,7 +149,7 @@ class HistoryScreen extends HookConsumerWidget {
           )
         : HistoryItemTile(item: item);
     final today = DateUtils.dateOnly(DateTime.now());
-    final trash = AppleGlassToolbarButton(
+    final trash = AppleGlassToolbarAction(
       id: 'history-trash',
       symbol: 'trash',
       fallbackIcon: FluentIcons.delete_24_regular,
@@ -201,11 +201,15 @@ class HistoryScreen extends HookConsumerWidget {
           onPressed: () =>
               ref.read(incognitoModeProvider.notifier).set(!incognito),
         ),
+      // Search and delete share one glass capsule.
       if (phone && !persistentBox) ...[
         const PhoneSearchClearFilter(origin: PhoneSearchOrigin.history),
-        const PhoneSearchEntry(origin: PhoneSearchOrigin.history),
-      ],
-      trash,
+        PhoneSearchEntry(
+          origin: PhoneSearchOrigin.history,
+          joinedWith: [trash],
+        ),
+      ] else
+        AppleGlassToolbar(actions: [trash]),
       if (!compactGlass)
         IconButton(
           onPressed: () => ref.read(readingHistoryProvider.notifier).refresh(),

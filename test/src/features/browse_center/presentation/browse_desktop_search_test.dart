@@ -197,7 +197,8 @@ void main() {
 
   testWidgets('a swipe changes the bar buttons before it ends', (tester) async {
     await _pumpBrowse(tester, size: const Size(400, 850));
-    final stores = find.byTooltip('Extension stores');
+    // The add-extension button, whose menu holds the stores.
+    final stores = find.byTooltip('Extensions');
     expect(stores, findsNothing);
 
     final swipe = await tester.startGesture(const Offset(380, 500));

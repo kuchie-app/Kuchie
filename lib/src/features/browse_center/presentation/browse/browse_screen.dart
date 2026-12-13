@@ -104,26 +104,24 @@ class BrowseScreen extends HookConsumerWidget {
     }
 
     final phoneSearch = phone && searching.value;
+    // One glass capsule on phones and tablets, like the other tabs' pages.
     final actions = <Widget>[
-      if (phone && !persistentBox)
-        AppleGlassToolbarButton(
-          id: 'search-browse',
-          symbol: 'magnifyingglass',
-          label: context.l10n.search,
-          onPressed: () => searching.value = true,
-          fallbackIcon: FluentIcons.search_24_regular,
-        ),
-      if (tabIndex == 0) ...[
-        if (desktop) BrowseFilterButton(tabIndex: tabIndex),
-      ],
-      if (tabIndex == 1) ...[
-        if (desktop) BrowseFilterButton(tabIndex: tabIndex),
-        const InstallExtensionFile(),
-      ],
-      if (tabIndex != 2 && !desktop)
+      if (desktop) ...[
+        if (tabIndex != 2) BrowseFilterButton(tabIndex: tabIndex),
+        if (tabIndex == 1) const InstallExtensionFile(),
+      ] else
         AppleGlassToolbar(
           joined: true,
           actions: [
+            if (phone && !persistentBox)
+              AppleGlassToolbarAction(
+                id: 'search-browse',
+                symbol: 'magnifyingglass',
+                label: context.l10n.search,
+                onPressed: () => searching.value = true,
+                fallbackIcon: FluentIcons.search_24_regular,
+              ),
+            if (tabIndex == 1) installExtensionAction(context, ref),
             if (tabIndex == 0)
               AppleGlassToolbarAction(
                 id: 'filter-sources',
@@ -132,19 +130,20 @@ class BrowseScreen extends HookConsumerWidget {
                 onPressed: () => const SourceFilterRoute().push(context),
                 fallbackIcon: FluentIcons.filter_24_regular,
               ),
-            AppleGlassToolbarAction(
-              id: 'languages',
-              symbol: 'translate',
-              label: context.l10n.languages,
-              onPressed: () => showDialog(
-                context: context,
-                builder: (context) => tabIndex == 0
-                    ? const SourceLanguageFilter()
-                    : const ExtensionLanguageFilterDialog(),
-                animationStyle: context.motionStyle,
+            if (tabIndex != 2)
+              AppleGlassToolbarAction(
+                id: 'languages',
+                symbol: 'translate',
+                label: context.l10n.languages,
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (context) => tabIndex == 0
+                      ? const SourceLanguageFilter()
+                      : const ExtensionLanguageFilterDialog(),
+                  animationStyle: context.motionStyle,
+                ),
+                fallbackIcon: FluentIcons.translate_24_regular,
               ),
-              fallbackIcon: FluentIcons.translate_24_regular,
-            ),
           ],
         ),
     ];
