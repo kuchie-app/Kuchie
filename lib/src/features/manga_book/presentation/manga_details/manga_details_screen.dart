@@ -20,6 +20,7 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../utils/source_page_url.dart';
@@ -204,9 +205,10 @@ class MangaDetailsScreen extends HookConsumerWidget {
     }, [context, mangaRefresh, chapterListRefresh]);
 
     useEffect(() {
-      // Effect bodies run during build; invalidating a provider there throws.
+      // Cached data shows at once; the refetch waits for the push to finish
+      // so its parsing and rebuild never land mid-animation.
       if (filteredChapterList.isNotLoading && manga.isNotLoading) {
-        Future.microtask(() {
+        runAfterAnimations(() {
           if (context.mounted) refresh();
         });
       }
@@ -320,8 +322,9 @@ class MangaDetailsScreen extends HookConsumerWidget {
       final current = latestManga.value;
       // Every action re-fetches the series; mid-refetch, assume it changed.
       final fresh = current.isLoading ? null : current.value;
-      // Defer off the pop's build phase (Riverpod-3 modify-during-build).
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Wait for the pop to finish: a library reload re-sorts and rebuilds
+      // the whole grid, which stutters the swipe-back.
+      runAfterAnimations(() {
         if (!providerContainer.read(libraryMangaListProvider.exists)) return;
         final listed = providerContainer
             .read(libraryMangaListProvider)
