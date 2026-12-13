@@ -27,6 +27,7 @@ import '../../../../offline/data/offline_types.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
+import '../../../../tracking/data/local/local_track_changes.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -48,6 +49,13 @@ class MangaWithId extends _$MangaWithId {
 
   @override
   Future<MangaDto?> build({required int mangaId}) async {
+    // A Local track record change shows here at once.
+    final trackChanges = ref
+        .read(localTrackChangesProvider)
+        .stream
+        .where((change) => change.mangaId == mangaId)
+        .listen((change) => showTrackRecords(change.records));
+    ref.onDispose(trackChanges.cancel);
     // Local mode: this iPhone's catalog, no server mirror to fall back on.
     if (ref.watch(localLibraryActiveProvider)) {
       final repository = ref.watch(mangaBookRepositoryProvider);

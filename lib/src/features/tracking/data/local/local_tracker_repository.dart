@@ -13,9 +13,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
-import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../graphql/__generated__/query.graphql.dart';
 import '../tracker_repository.dart';
+import 'local_track_changes.dart';
 import 'local_track_store.dart';
 import 'my_anime_list.dart';
 
@@ -483,13 +483,13 @@ class LocalTrackerRepository implements TrackerRepository {
     // mangaTrackRecordsProvider is not invalidated here: it reads this
     // repository, so Riverpod refuses it as a circular dependency. The
     // Tracking sheet asks for the records again when it opens or refreshes.
-    final page = mangaWithIdProvider(mangaId: mangaId);
-    if (_ref.read(page.exists)) {
-      _ref.read(page.notifier).showTrackRecords([
+    _ref.read(localTrackChangesProvider).add((
+      mangaId: mangaId,
+      records: [
         for (final record in _store.recordsFor(mangaId))
           Fragment$MangaDto$trackRecords$nodes.fromJson(record.toMangaNode()),
-      ]);
-    }
+      ],
+    ));
     if (membership) {
       _ref.read(localLibraryActionsProvider).changed?.call();
       _ref.invalidate(localLibraryIndexProvider);
