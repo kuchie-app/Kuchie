@@ -42,6 +42,8 @@ class TrackerSearch extends HookConsumerWidget {
     // Debounce to avoid AniList/MAL rate limits (429).
     final query = useSettled(rawInput.value, const Duration(milliseconds: 400));
     final selected = useState<Fragment$TrackSearchDto?>(null);
+    // The tracker answers in a few seconds: the button shows it is working.
+    final binding = useState(false);
     // Block binding until results match the typed query.
     final searchPending = rawInput.value != query;
 
@@ -57,7 +59,8 @@ class TrackerSearch extends HookConsumerWidget {
 
     Future<void> bind({required bool private}) async {
       final entry = selected.value;
-      if (entry == null) return;
+      if (entry == null || binding.value) return;
+      binding.value = true;
       final result = await AsyncValue.guard(
         () => ref
             .read(trackerRepositoryProvider)
@@ -70,19 +73,25 @@ class TrackerSearch extends HookConsumerWidget {
       );
       // Both branches use ref; the sheet may have been dismissed during binding.
       if (!context.mounted) return;
+      binding.value = false;
       if (result.hasError) {
         result.showToastOnError(ref.read(toastProvider));
         return;
       }
       ref.invalidate(mangaTrackRecordsProvider(mangaId: mangaId));
-      ref.read(toastProvider)?.show(context.l10n.trackBindSuccess(tracker.name));
+      ref
+          .read(toastProvider)
+          ?.show(context.l10n.trackBindSuccess(tracker.name));
       onBound();
+      // Done: back to the Tracking sheet, which now shows the new record.
+      Navigator.of(context).pop();
     }
 
+    // Full height, like a page sliding up: room for the results under the
+    // keyboard and the same height whatever the results are.
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
           AppSheetHeader(title: title),
 
@@ -110,19 +119,28 @@ class TrackerSearch extends HookConsumerWidget {
                 overflowSpacing: 4,
                 children: [
                   FilledButton(
-                    onPressed: () => bind(private: false),
-                    child: Text(context.l10n.track),
+                    onPressed: binding.value
+                        ? null
+                        : () => bind(private: false),
+                    child: binding.value
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(context.l10n.track),
                   ),
                   if (tracker.supportsPrivateTracking)
                     OutlinedButton(
-                      onPressed: () => bind(private: true),
+                      onPressed: binding.value
+                          ? null
+                          : () => bind(private: true),
                       child: Text(context.l10n.trackPrivately),
                     ),
                 ],
               ),
             ),
 
-          Flexible(
+          Expanded(
             child: query.isEmpty
                 ? const SizedBox.shrink()
                 : searchPending
@@ -142,7 +160,6 @@ class TrackerSearch extends HookConsumerWidget {
                       );
                     }
                     return ListView.builder(
-                      shrinkWrap: true,
                       itemCount: results.length,
                       itemBuilder: (context, index) {
                         final result = results[index];
