@@ -85,6 +85,11 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
   private var observations: [NSKeyValueObservation] = []
   private var lastAttemptedURL: URL?
   private var failed = false
+  /// The page that failed never took the place of the one before it.
+  private var failedBeforeShown = false
+  private var goingThroughHistory = false
+  /// Why, for the message; empty when iOS names no cause Kuchie explains.
+  private var failure = ""
   /// Hosts switched from the menu, until this page closes; the site's settings decide else.
   private var desktopNow: [String: Bool] = [:]
   private var translating = false
@@ -127,7 +132,7 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
       guard let self else { result(nil); return }
       switch call.method {
       case "state": result(self.state())
-      case "back": self.webView.goBack(); result(nil)
+      case "back": self.goBack(); result(nil)
       case "forward": self.webView.goForward(); result(nil)
       case "reload": self.reload(); result(nil)
       case "configure":
@@ -191,7 +196,7 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
         if self.webView.isLoading { self.webView.stopLoading() } else { self.reload() }
       }, for: .primaryActionTriggered)
     browser.backButton.addAction(
-      UIAction { [weak self] _ in self?.webView.goBack() }, for: .primaryActionTriggered)
+      UIAction { [weak self] _ in self?.goBack() }, for: .primaryActionTriggered)
     browser.zoomOutButton.addAction(
       UIAction { [weak self] _ in self?.stepZoom(-1) }, for: .primaryActionTriggered)
     browser.zoomInButton.addAction(
@@ -459,8 +464,23 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     }
   }
 
+  /// A link that failed left its page in place behind the message: back is that page.
+  private var returnsToShownPage: Bool {
+    failed && failedBeforeShown && !goingThroughHistory && webView.backForwardList.currentItem != nil
+  }
+
+  private var canGoBack: Bool { returnsToShownPage || webView.canGoBack }
+
+  private func goBack() {
+    guard returnsToShownPage else { webView.goBack(); return }
+    failed = false
+    lastAttemptedURL = webView.url
+    publishState()
+  }
+
   private func reload() {
-    if failed, let url = lastAttemptedURL {
+    // Stopped before its first page, there is nothing to reload yet.
+    if failed || webView.backForwardList.currentItem == nil, let url = lastAttemptedURL {
       webView.load(URLRequest(url: url))
     } else {
       webView.reload()
@@ -502,11 +522,12 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     [
       "url": (failed ? lastAttemptedURL : webView.url)?.absoluteString ?? "",
       "title": webView.title ?? "",
-      "canGoBack": webView.canGoBack,
+      "canGoBack": canGoBack,
       "canGoForward": webView.canGoForward,
       "loading": webView.isLoading,
       "progress": webView.estimatedProgress,
       "failed": failed,
+      "failure": failed ? failure : "",
     ]
   }
 
@@ -524,7 +545,7 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
     let loading = webView.isLoading && !failed
     browser.show(
       host: host, loading: loading, progress: CGFloat(webView.estimatedProgress),
-      canGoBack: webView.canGoBack, failed: failed
+      canGoBack: canGoBack, failed: failed
     )
     browser.reloadButton.accessibilityLabel = loading ? labels["stop"] : labels["reload"]
   }
@@ -545,7 +566,10 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
       return
     }
     guard Self.isWebURL(url) else { decisionHandler(.cancel, preferences); return }
-    if action.targetFrame?.isMainFrame == true { lastAttemptedURL = url }
+    if action.targetFrame?.isMainFrame == true {
+      lastAttemptedURL = url
+      goingThroughHistory = action.navigationType == .backForward
+    }
     if !hasCustomUserAgent {
       let site = action.targetFrame?.isMainFrame == true ? url.host ?? "" : host
       preferences.preferredContentMode =
@@ -572,6 +596,8 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
   }
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    // Moved from there by iOS when the page has a place to return to.
+    browser.startAtTop()
     applyZoom()
   }
 
@@ -581,25 +607,48 @@ private final class InAppWebView: NSObject, FlutterPlatformView, WKNavigationDel
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
                withError error: Error) {
-    navigationFailed(error)
+    navigationFailed(error, beforeShown: true)
   }
 
   func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-    navigationFailed(error)
+    navigationFailed(error, beforeShown: false)
   }
 
   func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
     failed = true
+    failure = ""
+    failedBeforeShown = false
+    lastAttemptedURL = webView.url ?? lastAttemptedURL
     publishState()
   }
 
-  private func navigationFailed(_ error: Error) {
+  private static func cause(of error: NSError) -> String {
+    guard error.domain == NSURLErrorDomain else { return "" }
+    switch error.code {
+    case NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff:
+      return "offline"
+    case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed:
+      return "notFound"
+    case NSURLErrorTimedOut, NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost:
+      return "noAnswer"
+    case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateHasBadDate,
+      NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasUnknownRoot,
+      NSURLErrorServerCertificateNotYetValid:
+      return "notSecure"
+    default:
+      return ""
+    }
+  }
+
+  private func navigationFailed(_ error: Error, beforeShown: Bool) {
     let error = error as NSError
     guard error.domain != NSURLErrorDomain || error.code != NSURLErrorCancelled else {
       publishState()
       return
     }
     failed = true
+    failedBeforeShown = beforeShown
+    failure = Self.cause(of: error)
     publishState()
   }
 }
@@ -732,6 +781,8 @@ private final class BrowserChrome: UIView {
     let wasLoading = self.loading
     self.loading = loading
     self.failed = failed
+    // Flutter's message shows through in its place.
+    webView.isHidden = failed
     if failed { setCollapsed(false, animated: true) }
     let icon = loading ? "xmark" : "arrow.clockwise"
     reloadButton.configuration?.image = UIImage(systemName: icon)
@@ -787,11 +838,25 @@ private final class BrowserChrome: UIView {
     }
   }
 
+  /// By a finger, not by the page.
+  private static func isMoved(_ scrollView: UIScrollView) -> Bool {
+    scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
+      || scrollView.isZooming
+  }
+
   private func scrolled(_ scrollView: UIScrollView) {
+    if scrollView.contentOffset.y == 0, !Self.isMoved(scrollView) {
+      // Back and reload put a page that was never scrolled here, with its top under
+      // the bar. Corrected once iOS is done placing it.
+      DispatchQueue.main.async { [weak self] in
+        if scrollView.contentOffset.y == 0, !Self.isMoved(scrollView) { self?.startAtTop() }
+      }
+      return
+    }
     let top = -scrollView.adjustedContentInset.top
     let offset = scrollView.contentOffset.y
     defer { lastOffset = offset }
-    guard scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating else { return }
+    guard Self.isMoved(scrollView) else { return }
     if offset <= top + 1 {
       setCollapsed(false, animated: true)
       return
@@ -895,6 +960,10 @@ private final class BrowserChrome: UIView {
     progressTrack.alpha = showProgress ? 1 : 0
     progressFill.frame = CGRect(
       x: rtl ? trackWidth * (1 - progress) : 0, y: 0, width: trackWidth * progress, height: 4)
+  }
+
+  func startAtTop() {
+    webView.scrollView.contentOffset.y = -(topPadding + Self.barHeight)
   }
 
   private func updateInsets() {

@@ -25,7 +25,9 @@ import '../routes/router_config.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/launch_url_in_web.dart';
 import '../utils/misc/toast/toast.dart';
+import 'emoticons.dart';
 import 'ios/route_glass_view.dart';
+import 'kuchie_character_motion.dart';
 
 const _viewType = 'kuchie/in_app_web_view';
 
@@ -126,6 +128,7 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
   Map<String, Object?>? _chrome;
   Uri? _url;
   var _failed = false;
+  String? _failure;
 
   /// Apple Translation (iOS 18) works here.
   var _canTranslate = false;
@@ -271,10 +274,12 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
     if (!mounted || state is! Map) return;
     final url = _pageUri(state['url'] as String?);
     final failed = state['failed'] == true;
-    if (url == _url && failed == _failed) return;
+    final failure = state['failure'] as String?;
+    if (url == _url && failed == _failed && failure == _failure) return;
     setState(() {
       _url = url;
       _failed = failed;
+      _failure = failure;
     });
   }
 
@@ -355,6 +360,31 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
     }
   }
 
+  /// Why the page failed, as far as iOS tells.
+  String? _failureReason(BuildContext context) => switch (_failure) {
+    'offline' => localText(
+      context,
+      'No internet connection.',
+      'Tidak ada koneksi internet.',
+    ),
+    'notFound' => localText(
+      context,
+      "${_current.host} wasn't found. It may be gone, or blocked by your internet provider.",
+      '${_current.host} tidak ditemukan. Mungkin sudah tutup, atau diblokir provider internet Anda.',
+    ),
+    'noAnswer' => localText(
+      context,
+      "${_current.host} isn't answering. Try again later.",
+      '${_current.host} tidak menjawab. Coba lagi nanti.',
+    ),
+    'notSecure' => localText(
+      context,
+      "${_current.host} has no secure connection, or your internet provider blocks it.",
+      'Koneksi ke ${_current.host} tidak aman, atau diblokir provider internet Anda.',
+    ),
+    _ => null,
+  };
+
   void _openInBrowser() =>
       launchUrlExternally(context, _current.toString(), widget.toast);
 
@@ -421,39 +451,26 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
                         ? math.max(padding.bottom - 6, 8.0)
                         : 16.0) +
                     56,
-                child: ColoredBox(
-                  color: theme.colorScheme.surface,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        runSpacing: 12,
-                        spacing: 8,
-                        children: [
-                          SizedBox(
-                            width: double.infinity,
-                            child: Text(
-                              l10n.webPageLoadFailed,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          FilledButton(
-                            onPressed: _channel == null
-                                ? null
-                                : () => unawaited(
-                                    _channel?.invokeMethod<void>('reload'),
-                                  ),
-                            child: Text(l10n.retry),
-                          ),
-                          TextButton(
-                            onPressed: _openInBrowser,
-                            child: Text(l10n.openInBrowser),
-                          ),
-                        ],
+                child: Emoticons(
+                  illustration: _failure == 'offline'
+                      ? KuchieCharacterPhase.offline
+                      : KuchieCharacterPhase.fetchFailed,
+                  title: l10n.webPageLoadFailed,
+                  subTitle: _failureReason(context),
+                  button: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 8,
+                    children: [
+                      FilledButton.tonal(
+                        onPressed: () =>
+                            unawaited(_channel?.invokeMethod<void>('reload')),
+                        child: Text(l10n.retry),
                       ),
-                    ),
+                      TextButton(
+                        onPressed: _openInBrowser,
+                        child: Text(l10n.openInBrowser),
+                      ),
+                    ],
                   ),
                 ),
               ),

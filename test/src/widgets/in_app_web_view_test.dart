@@ -113,6 +113,29 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // A page that fails says why; a page shown again takes the message away.
+    Future<void> nativeState(Map<String, Object?> state) async {
+      await messenger.handlePlatformMessage(
+        viewChannel!,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('stateChanged', state),
+        ),
+        (_) {},
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await nativeState({
+      'url': 'https://gone.example/',
+      'failed': true,
+      'failure': 'notFound',
+    });
+    expect(find.text("Couldn't load this page"), findsOneWidget);
+    expect(find.textContaining("gone.example wasn't found"), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    await nativeState({'url': landedPage, 'failed': false, 'failure': ''});
+    expect(find.text("Couldn't load this page"), findsNothing);
+
     await nativeAction('openInBrowser');
     expect(launches, [landedPage]);
 
