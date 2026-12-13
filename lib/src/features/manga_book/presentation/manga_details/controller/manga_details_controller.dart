@@ -170,6 +170,15 @@ class MangaWithId extends _$MangaWithId {
     state = AsyncData(manga.withMeta(values));
   }
 
+  /// Shows the series' tracker records after a Local-mode change.
+  void showTrackRecords(List<Fragment$MangaDto$trackRecords$nodes> nodes) {
+    final manga = state.value;
+    if (manga == null) return;
+    state = AsyncData(
+      manga.copyWith(trackRecords: manga.trackRecords.copyWith(nodes: nodes)),
+    );
+  }
+
   /// Shows a library change before the server confirms it; the next refetch
   /// replaces it with the server's answer.
   void showInLibrary(bool inLibrary) {

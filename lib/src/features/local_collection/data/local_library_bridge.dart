@@ -12,6 +12,7 @@ import '../../../utils/device_name.dart';
 import '../../../utils/versioned_file_image.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
+import '../../tracking/data/local/local_track_store.dart';
 import 'local_catalog.dart';
 import 'local_collection_platform.dart';
 import 'local_collection_providers.dart';
@@ -117,6 +118,7 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   final details = await catalog.libraryDetails();
   final preferences = LocalPreferences.instance;
   await preferences.load();
+  await LocalTrackStore.instance.load();
   final onlineReads = <String, DateTime>{};
   for (final read in await catalog.remoteHistory()) {
     final known = onlineReads[read.seriesId];
@@ -482,7 +484,10 @@ Map<String, dynamic> localMangaJson(
     },
     'trackRecords': {
       '__typename': 'TrackRecordNodeList',
-      'nodes': const <Object>[],
+      'nodes': [
+        for (final record in LocalTrackStore.instance.recordsFor(id))
+          record.toMangaNode(),
+      ],
     },
     'updateStrategy': 'ALWAYS_UPDATE',
     'url': source?.locator ?? '',

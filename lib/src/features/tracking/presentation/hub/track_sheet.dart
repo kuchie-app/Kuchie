@@ -26,12 +26,27 @@ Future<void> showTrackSheet(
   int mangaId, {
   String mangaTitle = '',
 }) async {
+  // Signed in to no tracker and nothing bound: the Tracking settings, where
+  // the trackers sign in, instead of an empty sheet.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final trackers = await AsyncValue.guard(
+    () => container.read(trackersProvider.future),
+  );
+  // Records are asked for only then, so a signed-in sheet opens at once.
+  if (trackers.value?.any((t) => t.isLoggedIn) == false) {
+    final records = await AsyncValue.guard(
+      () => container.read(mangaTrackRecordsProvider(mangaId: mangaId).future),
+    );
+    if (!context.mounted) return;
+    if (records.value?.isEmpty ?? false) {
+      await const TrackingSettingsRoute().push<void>(context);
+      return;
+    }
+  }
+  if (!context.mounted) return;
   await showAppBottomSheet<void>(
     context: context,
-    builder: (_) => TrackSheetContent(
-      mangaId: mangaId,
-      mangaTitle: mangaTitle,
-    ),
+    builder: (_) => TrackSheetContent(mangaId: mangaId, mangaTitle: mangaTitle),
   );
 }
 
@@ -59,8 +74,7 @@ class TrackSheetContent extends ConsumerWidget {
 
   Widget _buildBody(BuildContext context, WidgetRef ref) {
     final trackersAsync = ref.watch(trackersProvider);
-    final recordsAsync =
-        ref.watch(mangaTrackRecordsProvider(mangaId: mangaId));
+    final recordsAsync = ref.watch(mangaTrackRecordsProvider(mangaId: mangaId));
 
     if (trackersAsync.hasError || recordsAsync.hasError) {
       return _ErrorState(
@@ -83,9 +97,10 @@ class TrackSheetContent extends ConsumerWidget {
     final trackers = trackersAsync.value ?? [];
     final records = recordsAsync.value ?? [];
     final loggedIn = trackers.where((t) => t.isLoggedIn).toList();
-    final loggedOutBound = trackers.where((t) => !t.isLoggedIn).where(
-      (t) => records.any((r) => r.trackerId == t.id),
-    ).toList();
+    final loggedOutBound = trackers
+        .where((t) => !t.isLoggedIn)
+        .where((t) => records.any((r) => r.trackerId == t.id))
+        .toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 16),
@@ -106,8 +121,9 @@ class TrackSheetContent extends ConsumerWidget {
             ),
             const Divider(height: 1),
             ...loggedIn.map((tracker) {
-              final record = records
-                  .firstWhereOrNull((r) => r.trackerId == tracker.id);
+              final record = records.firstWhereOrNull(
+                (r) => r.trackerId == tracker.id,
+              );
               return _TrackerCard(
                 tracker: tracker,
                 record: record,
@@ -117,12 +133,10 @@ class TrackSheetContent extends ConsumerWidget {
             }),
 
             ...loggedOutBound.map((tracker) {
-              final record =
-                  records.firstWhereOrNull((r) => r.trackerId == tracker.id);
-              return _LoggedOutBoundCard(
-                tracker: tracker,
-                record: record!,
+              final record = records.firstWhereOrNull(
+                (r) => r.trackerId == tracker.id,
               );
+              return _LoggedOutBoundCard(tracker: tracker, record: record!);
             }),
           ],
         ],
@@ -130,7 +144,6 @@ class TrackSheetContent extends ConsumerWidget {
     );
   }
 }
-
 
 class _EmptyLoginState extends StatelessWidget {
   const _EmptyLoginState();
@@ -216,7 +229,10 @@ class _TrackerCard extends ConsumerWidget {
                 ),
                 if (rec != null)
                   IconButton(
-                    icon: const Icon(FluentIcons.arrow_clockwise_24_regular, size: 20),
+                    icon: const Icon(
+                      FluentIcons.arrow_clockwise_24_regular,
+                      size: 20,
+                    ),
                     tooltip: context.l10n.refresh,
                     onPressed: () => _refresh(context, ref),
                   ),
@@ -261,10 +277,7 @@ class _TrackerCard extends ConsumerWidget {
 }
 
 class _LoggedOutBoundCard extends StatelessWidget {
-  const _LoggedOutBoundCard({
-    required this.tracker,
-    required this.record,
-  });
+  const _LoggedOutBoundCard({required this.tracker, required this.record});
 
   final Fragment$TrackerDto tracker;
   final Fragment$TrackRecordDto record;
@@ -302,10 +315,7 @@ class _LoggedOutBoundCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  record.title,
-                  style: context.textTheme.bodyMedium,
-                ),
+                Text(record.title, style: context.textTheme.bodyMedium),
                 const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: () {
@@ -338,10 +348,7 @@ class _ErrorState extends StatelessWidget {
         children: [
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          TextButton(
-            onPressed: onRetry,
-            child: Text(context.l10n.refresh),
-          ),
+          TextButton(onPressed: onRetry, child: Text(context.l10n.refresh)),
         ],
       ),
     );

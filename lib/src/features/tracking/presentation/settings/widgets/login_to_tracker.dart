@@ -14,6 +14,8 @@ import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../settings/presentation/settings/settings_pane_scope.dart';
 import '../../../data/graphql/__generated__/query.graphql.dart';
+import '../../../data/local/local_tracker_repository.dart';
+import '../../../data/local/web_sign_in.dart';
 import '../../../data/tracker_oauth.dart';
 import '../../../data/tracker_repository.dart';
 import '../../login/tracker_credentials_sheet.dart';
@@ -25,6 +27,20 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
 
   final toast = ref.read(toastProvider);
   final repo = ref.read(trackerRepositoryProvider);
+
+  // Local mode: the tracker's own sign-in sheet, the token kept here.
+  if (repo is LocalTrackerRepository) {
+    try {
+      if (!await repo.signIn(tracker.id, openWebSignIn)) return;
+      ref.invalidate(trackersProvider);
+      if (context.mounted) {
+        toast?.show(context.l10n.trackerLoginSuccess(tracker.name));
+      }
+    } catch (e) {
+      toast?.showError(e.toString());
+    }
+    return;
+  }
 
   if (tracker.authUrl != null) {
     final outcome = await ref

@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, you can obtain one at http://mozilla.org/MPL/2.0/.
 
+import AuthenticationServices
 import Flutter
 import NaturalLanguage
 import SafariServices
@@ -21,6 +22,7 @@ final class InAppWebViewFactory: NSObject, FlutterPlatformViewFactory {
   static func register(with registrar: FlutterPluginRegistrar) {
     registrar.register(InAppWebViewFactory(messenger: registrar.messenger()), withId: viewType)
     SafariPage.register(with: registrar.messenger())
+    WebSignIn.register(with: registrar.messenger())
   }
 
   func createArgsCodec() -> FlutterMessageCodec & NSObjectProtocol {
@@ -38,6 +40,53 @@ final class InAppWebViewFactory: NSObject, FlutterPlatformViewFactory {
       userAgent: parameters["userAgent"] as? String,
       chrome: parameters
     )
+  }
+}
+
+/// iOS's sign-in sheet, for a tracker's own login page: Safari's cookies, and the
+/// kuchie:// address the site sends back to closes it.
+private enum WebSignIn {
+  private static var session: ASWebAuthenticationSession?
+  private static let presenter = Presenter()
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "kuchie/web_sign_in", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        guard call.method == "start" else { result(FlutterMethodNotImplemented); return }
+        let arguments = call.arguments as? [String: Any]
+        guard let url = URL(string: (arguments?["url"] as? String) ?? ""),
+              let scheme = arguments?["scheme"] as? String
+        else { result(FlutterError(code: "bad_url", message: nil, details: nil)); return }
+        start(url, scheme: scheme, result: result)
+      }
+  }
+
+  private static func start(_ url: URL, scheme: String, result: @escaping FlutterResult) {
+    session?.cancel()
+    let sheet = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { back, error in
+      session = nil
+      if let back { result(back.absoluteString); return }
+      if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+        result(nil)
+        return
+      }
+      result(FlutterError(code: "sign_in_failed", message: error?.localizedDescription, details: nil))
+    }
+    sheet.presentationContextProvider = presenter
+    sheet.prefersEphemeralWebBrowserSession = false
+    session = sheet
+    if !sheet.start() {
+      session = nil
+      result(FlutterError(code: "sign_in_failed", message: "Could not open the sign-in sheet", details: nil))
+    }
+  }
+
+  private final class Presenter: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+      UIApplication.shared.connectedScenes
+        .compactMap({ $0 as? UIWindowScene }).flatMap(\.windows)
+        .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+    }
   }
 }
 

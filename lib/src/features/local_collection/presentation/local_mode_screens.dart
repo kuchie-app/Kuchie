@@ -135,6 +135,12 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
           onTap: () => openSyncSettings(context),
         ),
       ),
+      // Same page as Server mode; Local signs in to the trackers itself.
+      _moreRow(
+        FluentIcons.arrow_sync_24_regular,
+        context.l10n.tracking,
+        () => const TrackingSettingsRoute().push<void>(context),
+      ),
       _moreRow(
         FluentIcons.shield_lock_24_regular,
         context.l10n.securityAndPrivacy,

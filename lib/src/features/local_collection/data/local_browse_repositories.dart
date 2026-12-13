@@ -28,6 +28,8 @@ import '../../migration/domain/chapter_matcher.dart';
 import '../../migration/domain/migration_models.dart';
 import '../../sync/controller/extension_sync.dart';
 import '../../sync/controller/placeholder_adopter.dart';
+import '../../tracking/data/local/local_track_store.dart';
+import '../../tracking/data/local/local_tracker_repository.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
@@ -750,6 +752,38 @@ class LocalMigrationRepository implements MigrationRepository {
         hardFailure = true;
       }
     }
+    // Tracker records copy on this iPhone; MAL is not asked. The target's
+    // own record stays unless overwriting was chosen.
+    var tracking = 0;
+    final copiedRecords = <int>[];
+    if (options.migrateTracking) {
+      final trackers = _ref.read(localTrackerRepositoryProvider);
+      final store = LocalTrackStore.instance;
+      await store.load();
+      final kept = {
+        for (final record in store.recordsFor(toMangaId)) record.trackerId,
+      };
+      for (final record in store.recordsFor(fromMangaId)) {
+        if (kept.contains(record.trackerId) &&
+            !options.overwriteExistingTracking) {
+          warnings.add(
+            "Kept the target's existing tracking for tracker ${record.trackerId}.",
+          );
+          continue;
+        }
+        try {
+          await trackers.bindRecord(
+            mangaId: toMangaId,
+            trackRecordId: record.id,
+          );
+          copiedRecords.add(record.id);
+          tracking++;
+        } on Object catch (error) {
+          warnings.add('Tracking migration failed: $error');
+          hardFailure = true;
+        }
+      }
+    }
     for (final meta in from.meta) {
       final carry =
           _alwaysMeta.contains(meta.key) ||
@@ -771,6 +805,8 @@ class LocalMigrationRepository implements MigrationRepository {
       warnings: warnings,
       migratedChapters: chapters,
       migratedCategories: categories,
+      migratedTracking: tracking,
+      copiedSourceRecordIds: copiedRecords,
       targetTitle: to.title,
       targetSourceId: to.sourceId,
     );
@@ -783,6 +819,10 @@ class LocalMigrationRepository implements MigrationRepository {
   }) async {
     try {
       await _books.removeMangaFromLibrary(fromMangaId);
+      // Only this iPhone's copy of the record; the entry on MAL stays.
+      for (final recordId in copiedSourceRecordIds) {
+        await LocalTrackStore.instance.remove(recordId);
+      }
       return (success: true, warnings: const <String>[]);
     } on Object catch (error) {
       return (success: false, warnings: ['$error']);

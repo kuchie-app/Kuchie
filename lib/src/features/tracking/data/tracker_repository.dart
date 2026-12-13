@@ -12,6 +12,7 @@ import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import 'graphql/__generated__/query.graphql.dart';
+import 'local/local_tracker_repository.dart';
 
 part 'tracker_repository.g.dart';
 
@@ -258,20 +259,19 @@ class TrackerRepository {
 
 @riverpod
 TrackerRepository trackerRepository(Ref ref) =>
-    TrackerRepository(ref.watch(graphQlClientProvider));
+    // Local mode talks to the trackers itself and keeps records here.
+    ref.watch(localLibraryActiveProvider)
+    ? ref.watch(localTrackerRepositoryProvider)
+    : TrackerRepository(ref.watch(graphQlClientProvider));
 
 @riverpod
 Future<List<Fragment$TrackerDto>> trackers(Ref ref) async {
-  // Trackers live on the server; Local mode has no server to ask.
-  if (ref.watch(localLibraryActiveProvider)) return const [];
   final repo = ref.watch(trackerRepositoryProvider);
   return await repo.getTrackers() ?? [];
 }
 
 @riverpod
 Future<List<Fragment$TrackerDto>> loggedInTrackers(Ref ref) async {
-  // Trackers sign in on the server; Local mode has none.
-  if (ref.watch(localLibraryActiveProvider)) return const [];
   final all = await ref.watch(trackersProvider.future);
   return all.where((t) => t.isLoggedIn).toList();
 }
