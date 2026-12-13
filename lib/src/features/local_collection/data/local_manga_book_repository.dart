@@ -74,6 +74,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
         source.extension.id,
         source.manga,
       );
+      unawaited(services.sources.saveDetails(series.id, details));
       // The Library and History show the kept copy; keep one if there's
       // none yet.
       unawaited(
@@ -226,10 +227,13 @@ class LocalMangaBookRepository extends MangaBookRepository {
     if (series == null) return null;
     final services = await _services;
     final details = (await services.catalog.libraryDetails())[series.id];
-    // The page shows what this iPhone knows at once; the source's details
-    // (author, status, description) fill in when the source answers.
+    // The page shows what this iPhone knows at once, the details saved on an
+    // earlier visit too; the source's own follow when it answers.
     final source = _sources[series.id] ?? _browsed(series.id);
     final full = _details[series.id];
+    final saved = full == null
+        ? await services.sources.savedDetails(series.id)
+        : null;
     final json = localMangaJson(
       series,
       id: mangaId,
@@ -242,11 +246,15 @@ class LocalMangaBookRepository extends MangaBookRepository {
     final manga = full ?? source?.manga;
     json
       ..['realUrl'] ??= _pages[series.id]?.toString()
-      ..['author'] = manga?.author
-      ..['artist'] = manga?.artist
-      ..['description'] = manga?.description
-      ..['genre'] = manga?.genres ?? series.source?.genres ?? const <String>[]
-      ..['status'] = switch (manga?.status) {
+      ..['author'] = saved?.author ?? manga?.author
+      ..['artist'] = saved?.artist ?? manga?.artist
+      ..['description'] = saved?.description ?? manga?.description
+      ..['genre'] =
+          saved?.genres ??
+          manga?.genres ??
+          series.source?.genres ??
+          const <String>[]
+      ..['status'] = switch (saved?.status ?? manga?.status) {
         1 => 'ONGOING',
         2 => 'COMPLETED',
         3 => 'LICENSED',

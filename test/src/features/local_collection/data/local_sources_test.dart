@@ -422,6 +422,28 @@ void main() {
     expect(await restored.savedChapters('qa.sample', manga), isNull);
   });
 
+  test('keeps the details of a series for the next visit', () async {
+    final repo = await sources.addRepository(index);
+    await sources.install(repo.packages.single);
+    final manga = (await sources.browse('qa.sample', query: 'lantern')).single;
+    expect(await sources.savedDetails('series-1'), isNull);
+    await sources.saveDetails('series-1', manga);
+    // Neither the extension nor the site is needed to read them.
+    final restored = LocalSources(root, client: client);
+    await restored.setEnabled('qa.sample', false);
+    final before = requests.length;
+    final saved = await restored.savedDetails('series-1');
+    expect(saved?.description, manga.description);
+    expect(saved?.author, manga.author);
+    expect(saved?.artist, manga.artist);
+    expect(saved?.genres, manga.genres);
+    expect(saved?.status, manga.status);
+    expect(requests.length, before);
+    expect(await restored.savedDetails('series-2'), isNull);
+    await restored.clearCache();
+    expect(await restored.savedDetails('series-1'), isNull);
+  });
+
   test(
     'update preserves enablement and bad downloads preserve the old package',
     () async {

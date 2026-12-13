@@ -177,6 +177,15 @@ class LocalSourceManga {
       _runtimeManga?.coverHeaders ?? const {};
 }
 
+/// What a series' page shows of it, as its source last gave it.
+typedef LocalSeriesDetails = ({
+  String author,
+  String artist,
+  String description,
+  int status,
+  List<String> genres,
+});
+
 class LocalSourceChapter {
   const LocalSourceChapter._({
     required this.id,
@@ -238,6 +247,9 @@ class LocalSources {
   static const _maxCacheEntries = 24;
   // Chapter lists kept for opening a series at once; the oldest go first.
   static const _maxSavedChapterLists = 200;
+
+  /// Around 2 KB each, so a large library fits.
+  static const _maxSavedDetails = 2000;
   static const _extensionFormats = {'kuchie.extension.v1', 'kuchie.mihon.v1'};
   static final _digestPattern = RegExp(r'^[a-f0-9]{64}$');
   static final _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$');
@@ -1092,6 +1104,58 @@ class LocalSources {
       source._runtimeSource!,
       original,
     );
+  }
+
+  File _savedDetailsFile(String seriesId) {
+    final key = _sha256(Uint8List.fromList(utf8.encode(seriesId)));
+    return File('${_directory.path}/cache/details/$key.json');
+  }
+
+  /// The details last saved for series [seriesId], so its page opens with them
+  /// at once, before its extension runs or without it; null when there are
+  /// none.
+  Future<LocalSeriesDetails?> savedDetails(String seriesId) async {
+    try {
+      final file = _savedDetailsFile(seriesId);
+      if (!await file.exists() || await file.length() > _maxFeedBytes) {
+        return null;
+      }
+      final data = jsonDecode(await file.readAsString()) as Map;
+      if (data['v'] != 1 || data['series'] != seriesId) return null;
+      return (
+        author: data['author'] as String,
+        artist: data['artist'] as String,
+        description: data['description'] as String,
+        status: data['status'] as int,
+        genres: List<String>.from(data['genres'] as List),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> saveDetails(String seriesId, LocalSourceManga manga) async {
+    try {
+      final bytes = utf8.encode(
+        jsonEncode({
+          'v': 1,
+          'series': seriesId,
+          'author': manga.author,
+          'artist': manga.artist,
+          'description': manga.description,
+          'status': manga.status,
+          'genres': manga.genres,
+        }),
+      );
+      if (bytes.length > _maxFeedBytes) return;
+      await _writeCache(
+        _savedDetailsFile(seriesId),
+        Uint8List.fromList(bytes),
+        maxEntries: _maxSavedDetails,
+      );
+    } on Object {
+      // Only a head start for the next visit.
+    }
   }
 
   File _savedChaptersFile(LocalExtension source, LocalSourceManga manga) {
