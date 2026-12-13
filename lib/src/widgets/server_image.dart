@@ -264,6 +264,9 @@ class ServerImage extends HookConsumerWidget {
     final shownUrl = useRef<String?>(null);
     final failed = useRef(false);
     final reload = useRef<Future<void> Function()?>(null);
+    // Reader pages that fail (a busy source, a dropped connection) usually
+    // load the next time: they try again by themselves before asking.
+    final autoRetries = useState(0);
     final reloads =
         showReloadButton &&
             imageUrl.isNotEmpty &&
@@ -595,6 +598,18 @@ class ServerImage extends HookConsumerWidget {
           ),
         );
       }
+      if (showReloadButton && autoRetries.value < _autoPageRetries) {
+        return AppUtils.wrapOn(
+          wrapper,
+          _AutoRetry(
+            attempt: autoRetries.value,
+            onRetry: () {
+              autoRetries.value++;
+              unawaited(reload.value?.call());
+            },
+          ),
+        );
+      }
       if (showReloadButton) {
         return AppUtils.wrapOn(
           wrapper,
@@ -915,4 +930,25 @@ Future<String> serverPageFilePath(WidgetRef ref, String imageUrl) async {
         headers: request.headers,
       );
   return file.path;
+}
+
+/// How many times a reader page tries again by itself before it shows Reload.
+const _autoPageRetries = 3;
+
+/// The loading look while a failed reader page waits to try again: 1, 2 and
+/// 4 seconds, so a source that is briefly busy gets room to recover.
+class _AutoRetry extends HookWidget {
+  const _AutoRetry({required this.attempt, required this.onRetry});
+
+  final int attempt;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    useEffect(() {
+      final timer = Timer(Duration(seconds: 1 << attempt), onRetry);
+      return timer.cancel;
+    }, [attempt]);
+    return const CenterKuchieShimmerIndicator();
+  }
 }

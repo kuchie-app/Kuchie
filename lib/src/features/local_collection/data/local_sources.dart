@@ -1106,6 +1106,22 @@ class LocalSources {
     );
   }
 
+  /// The page of [chapter] on the source's own site; null when it has none
+  /// or the chapter comes from a feed rather than an extension.
+  Future<Uri?> chapterPage(String id, LocalSourceChapter chapter) async {
+    final locator = chapter.runtimeLocator;
+    if (locator == null || locator.length > 32768) return null;
+    final source = await _enabled(id);
+    _checkSelection(source, chapter._sourceId, chapter._sourceVersion);
+    final runtimeSource = source._runtimeSource;
+    if (runtimeSource == null) return null;
+    return _runtime.chapterPage(
+      await _installedApk(source),
+      runtimeSource,
+      MihonRuntimeChapter(locator: locator, title: chapter.title),
+    );
+  }
+
   File _savedDetailsFile(String seriesId) {
     final key = _sha256(Uint8List.fromList(utf8.encode(seriesId)));
     return File('${_directory.path}/cache/details/$key.json');

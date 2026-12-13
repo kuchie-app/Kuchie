@@ -441,6 +441,7 @@
     "showHiddenCategories": "Tampilkan kategori tersembunyi",
     "smallerTapZones": "Zona keran yang lebih kecil",
     "autoScroll": "Gulir otomatis",
+    "autoScrollInterval": "Jeda gulir otomatis",
     "continueReadingButton": "Tombol lanjutkan membaca",
     "languageBadge": "Bahasa",
     "sourceBadge": "Sumber ikon",

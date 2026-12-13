@@ -116,30 +116,22 @@ class ReaderChrome extends HookConsumerWidget {
       onChanged: onChanged,
       onOpenSettings: onOpenSettings,
       onOpenReaderMode: onOpenReaderMode,
-      topBar: (floating, onToggleAutoScrollControls, autoScrollLabel) =>
-          ReaderTopBar(
-            onJump: onChanged,
-            pageCount: chapterPages.pages.length,
-            currentPage: currentIndex,
-            manga: manga,
-            chapter: chapter,
-            onBack: () => context.pop(),
-            floating: floating,
-            onOpenReaderMode: floating ? onOpenReaderMode : null,
-            onOpenSettings: onOpenSettings,
-            onOpenChapters: floating
-                ? () => showReaderChapterPicker(
-                    context: context,
-                    mangaId: chapter.mangaId,
-                    currentChapterId: chapter.id,
-                    readerScanlatorGroup: readerScanlatorGroup,
-                    transVertical: scrollDirection == Axis.vertical,
-                    floating: true,
-                  )
-                : null,
-            onToggleAutoScrollControls: onToggleAutoScrollControls,
-            autoScrollLabel: autoScrollLabel,
-          ),
+      topBar: (floating) => ReaderTopBar(
+        manga: manga,
+        chapter: chapter,
+        onBack: () => context.pop(),
+        floating: floating,
+        onOpenChapters: floating
+            ? () => showReaderChapterPicker(
+                context: context,
+                mangaId: chapter.mangaId,
+                currentChapterId: chapter.id,
+                readerScanlatorGroup: readerScanlatorGroup,
+                transVertical: scrollDirection == Axis.vertical,
+                floating: true,
+              )
+            : null,
+      ),
       bottomBar: (floating) => ReaderBottomControls(
         manga: manga,
         onHideChrome: () => visibility.value = false,
@@ -163,14 +155,8 @@ class ReaderChrome extends HookConsumerWidget {
   }
 }
 
-/// Builds the top bar for [ReaderChromeView]. The auto-scroll toggle and its
-/// label are null when the bar should not offer them.
-typedef ReaderTopBarBuilder =
-    Widget Function(
-      bool floating,
-      VoidCallback? onToggleAutoScrollControls,
-      String? autoScrollLabel,
-    );
+/// Builds the top bar for [ReaderChromeView].
+typedef ReaderTopBarBuilder = Widget Function(bool floating);
 
 /// The reader chrome shared by the server and Local readers: top bar,
 /// auto-scroll utils bar, side seek bar and bottom dock, with one visibility
@@ -217,11 +203,6 @@ class ReaderChromeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final autoScrollLabel =
-        resolvedReaderMode == ReaderMode.webtoon ||
-            resolvedReaderMode == ReaderMode.continuousVertical
-        ? context.l10n.autoScroll
-        : context.l10n.autoAdvance;
     return ReaderChromeLayout(
       currentIndex: currentIndex,
       pageCount: pageCount,
@@ -230,13 +211,7 @@ class ReaderChromeView extends StatelessWidget {
       onChanged: onChanged,
       onPreviousChapter: onPreviousChapter,
       onNextChapter: onNextChapter,
-      topBar: (floating) => topBar(
-        floating,
-        floating && autoScrollSupported
-            ? () => utilsBarExpanded.value = !utilsBarExpanded.value
-            : null,
-        autoScrollLabel,
-      ),
+      topBar: topBar,
       utilsBar: autoScrollSupported
           ? (floating) => ReaderUtilsBar(
               expanded: utilsBarExpanded,

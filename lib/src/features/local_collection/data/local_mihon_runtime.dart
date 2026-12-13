@@ -464,7 +464,34 @@ class MihonRuntimeClient {
       source: source,
       arguments: {'mangaData': _mangaPayload(manga)},
     );
-    final page = Uri.tryParse(switch (response.result) {
+    return _webPage(response.result);
+  }
+
+  /// The page of [chapter] on the source's own site, as the extension builds
+  /// it; null for a source without one.
+  Future<Uri?> chapterPage(
+    Uint8List apk,
+    MihonRuntimeSource source,
+    MihonRuntimeChapter chapter,
+  ) async {
+    final locator = _splitChapterLocator(chapter.locator);
+    final response = await _invoke(
+      apk,
+      'getChapterUrl',
+      source: source,
+      arguments: {
+        'chapterData': {
+          'name': chapter.title,
+          ...locator.fields,
+          'url': locator.url,
+        },
+      },
+    );
+    return _webPage(response.result);
+  }
+
+  static Uri? _webPage(Object? result) {
+    final page = Uri.tryParse(switch (result) {
       final String address => address.trim(),
       _ => '',
     });

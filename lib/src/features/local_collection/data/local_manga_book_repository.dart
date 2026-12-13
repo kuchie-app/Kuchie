@@ -154,6 +154,26 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
   }
 
+  /// Each chapter's page on its source's site, as its extension gives it.
+  final _chapterPages = <int, Uri?>{};
+
+  /// The page of chapter [chapterId] on its source's site, asked once; null
+  /// when its extension isn't here or has none.
+  Future<Uri?> chapterWebPage(int chapterId) async {
+    if (_chapterPages.containsKey(chapterId)) return _chapterPages[chapterId];
+    final ref = _registry[chapterId];
+    final extension = ref?.extension;
+    final chapter = ref?.chapter;
+    if (extension == null || chapter == null) return null;
+    try {
+      final services = await _services;
+      final page = await services.sources.chapterPage(extension.id, chapter);
+      return _chapterPages[chapterId] = page;
+    } on Object {
+      return null;
+    }
+  }
+
   Future<LocalCollectionServices> get _services =>
       _ref.read(localCollectionServicesProvider.future);
   LocalChapterRegistry get _registry => _ref.read(localChapterRegistryProvider);

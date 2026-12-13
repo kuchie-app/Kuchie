@@ -187,6 +187,35 @@ void main() {
   );
 
   test(
+    'asks the extension for a chapter\'s own page, web links only',
+    () async {
+      var answer = '"  https://manga.example.com/work/chapter-1  "';
+      final client = MockClient((request) async {
+        if (request.url.path == '/capabilities') {
+          return http.Response(_capabilities, 200);
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['method'], 'getChapterUrl');
+        expect(body['chapterData']['url'], _chapter.locator);
+        expect(body['chapterData']['name'], _chapter.title);
+        return http.Response(answer, 200);
+      });
+      final runtime = MihonRuntimeClient(
+        client: client,
+        resolveEndpoint: () async => _endpoint,
+      );
+      final apk = Uint8List.fromList([1, 3, 7, 9]);
+      final page = await runtime.chapterPage(apk, _source, _chapter);
+      expect(page.toString(), 'https://manga.example.com/work/chapter-1');
+
+      answer = '"javascript:alert(1)"';
+      expect(await runtime.chapterPage(apk, _source, _chapter), isNull);
+      answer = '""';
+      expect(await runtime.chapterPage(apk, _source, _chapter), isNull);
+    },
+  );
+
+  test(
     'rejects runtime endpoints off loopback before sending APK data',
     () async {
       final client = MockClient((request) async {

@@ -14,69 +14,38 @@ import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
-import '../../../../../../widgets/server_image.dart';
-import '../../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/widgets/chapter_context_menu.dart';
-import '../../utils/koreader_progress_actions.dart';
 import 'reader_bookmark_button.dart';
 import 'reader_chapter_link.dart';
 import 'reader_side_seekbar.dart';
 
 /// Measure this bar together with ReaderUtilsBar so expanded controls are included in the top inset.
-/// Server adapter: derives titles, links, bookmark and KOReader actions from
-/// the server DTOs and renders the shared [ReaderTopBarView].
+/// Server adapter: derives titles, links and bookmark from the server DTOs
+/// and renders the shared [ReaderTopBarView].
 class ReaderTopBar extends HookConsumerWidget {
   const ReaderTopBar({
     super.key,
     required this.manga,
     required this.chapter,
     required this.onBack,
-    required this.onJump,
-    required this.pageCount,
-    required this.currentPage,
     this.floating = false,
     this.onOpenChapters,
-    this.onOpenReaderMode,
-    this.onOpenSettings,
-    this.onToggleAutoScrollControls,
-    this.autoScrollLabel,
   });
 
   final MangaDto manga;
   final ChapterDto chapter;
   final VoidCallback onBack;
-  final ValueChanged<int> onJump;
-  final int pageCount;
-  final int currentPage;
   final bool floating;
   final VoidCallback? onOpenChapters;
-  final VoidCallback? onOpenReaderMode;
-
-  /// The toolbar need not have a button for it.
-  final VoidCallback? onOpenSettings;
-  final VoidCallback? onToggleAutoScrollControls;
-  final String? autoScrollLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final connected =
-        koSyncOnline(ref) &&
-        ref.watch(koSyncStatusProvider).value?.isLoggedIn == true;
     final (:link, :serverWebView) = watchReaderChapterLink(
       ref,
       manga: manga,
       chapter: chapter,
-    );
-    Future<void> sync({required bool push}) => syncKoReaderChapter(
-      context: context,
-      ref: ref,
-      chapter: chapter,
-      push: push,
-      pageCount: pageCount,
-      currentPage: currentPage,
-      onJump: onJump,
     );
     return ReaderTopBarView(
       seriesTitle: manga.title,
@@ -87,40 +56,10 @@ class ReaderTopBar extends HookConsumerWidget {
       onBack: onBack,
       floating: floating,
       onOpenChapters: onOpenChapters,
-      onOpenReaderMode: onOpenReaderMode,
-      onToggleAutoScrollControls: onToggleAutoScrollControls,
-      autoScrollLabel: autoScrollLabel,
-      onRetry: () => retryFailedReaderPages(ref),
       bookmark: ReaderBookmarkButton(
         chapterId: chapter.id,
         fallbackIsBookmarked: chapter.user.isBookmarked,
       ),
-      extraMenu: [
-        if (onOpenSettings case final open?)
-          AppleGlassToolbarMenuItem(
-            id: 'settings',
-            title: context.l10n.settings,
-            symbol: 'gearshape',
-            fallbackIcon: FluentIcons.settings_24_regular,
-            onSelected: open,
-          ),
-        if (connected) ...[
-          AppleGlassToolbarMenuItem(
-            id: 'push',
-            title: context.l10n.pushKoReaderProgress,
-            symbol: 'icloud.and.arrow.up',
-            fallbackIcon: FluentIcons.cloud_arrow_up_24_regular,
-            onSelected: () => sync(push: true),
-          ),
-          AppleGlassToolbarMenuItem(
-            id: 'pull',
-            title: context.l10n.pullKoReaderProgress,
-            symbol: 'icloud.and.arrow.down',
-            fallbackIcon: FluentIcons.cloud_arrow_down_24_regular,
-            onSelected: () => sync(push: false),
-          ),
-        ],
-      ],
     );
   }
 }
@@ -135,23 +74,17 @@ class ReaderTopBarView extends ConsumerWidget {
     required this.seriesTitle,
     required this.chapterTitle,
     required this.onBack,
-    required this.onRetry,
     this.sourceUrl,
     this.webLink,
     this.serverWebViewUrl,
     this.bookmark,
-    this.extraMenu = const [],
     this.floating = false,
     this.onOpenChapters,
-    this.onOpenReaderMode,
-    this.onToggleAutoScrollControls,
-    this.autoScrollLabel,
   });
 
   final String seriesTitle;
   final String chapterTitle;
   final VoidCallback onBack;
-  final VoidCallback onRetry;
 
   /// The chapter on the source's own site; adds "Open in browser".
   final String? sourceUrl;
@@ -163,53 +96,17 @@ class ReaderTopBarView extends ConsumerWidget {
   /// Shown in the Material bar; the floating dock carries its own.
   final Widget? bookmark;
 
-  /// Collection-specific entries appended to the overflow menu.
-  final List<AppleGlassToolbarMenuItem> extraMenu;
   final bool floating;
   final VoidCallback? onOpenChapters;
-  final VoidCallback? onOpenReaderMode;
-  final VoidCallback? onToggleAutoScrollControls;
-  final String? autoScrollLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final source = sourceUrl;
     final link = webLink;
+    // The chapter's own page: the web view opens it, Share sends it.
+    final web = link ?? source;
     final menu = [
-      if (onOpenReaderMode case final open?)
-        AppleGlassToolbarMenuItem(
-          id: 'readingMode',
-          title: context.l10n.readerMode,
-          symbol: 'book',
-          fallbackIcon: FluentIcons.book_open_24_regular,
-          onSelected: open,
-        ),
-      // The same page as "Open chapter in WebView" below.
-      if (floating && source != null && link == null)
-        AppleGlassToolbarMenuItem(
-          id: 'source',
-          title: context.l10n.openSourceInBrowser,
-          symbol: 'safari',
-          fallbackIcon: FluentIcons.globe_24_regular,
-          onSelected: () =>
-              openInAppWebView(context, source, toast: ref.read(toastProvider)),
-        ),
-      if (onToggleAutoScrollControls case final toggle?)
-        AppleGlassToolbarMenuItem(
-          id: 'autoScrollControls',
-          title: autoScrollLabel!,
-          symbol: 'timer',
-          fallbackIcon: FluentIcons.timer_24_regular,
-          onSelected: toggle,
-        ),
-      AppleGlassToolbarMenuItem(
-        id: 'retry',
-        title: context.l10n.retryErroredPages,
-        symbol: 'arrow.clockwise',
-        fallbackIcon: FluentIcons.replay_24_regular,
-        onSelected: onRetry,
-      ),
-      if (link != null) ...[
+      if (web != null) ...[
         AppleGlassToolbarMenuItem(
           id: 'web',
           title: context.l10n.openChapterInWebView,
@@ -217,8 +114,8 @@ class ReaderTopBarView extends ConsumerWidget {
           fallbackIcon: FluentIcons.globe_24_regular,
           onSelected: () => openInAppWebView(
             context,
-            link,
-            serverWebViewUrl: serverWebViewUrl,
+            web,
+            serverWebViewUrl: link == null ? null : serverWebViewUrl,
             toast: ref.read(toastProvider),
           ),
         ),
@@ -230,12 +127,11 @@ class ReaderTopBarView extends ConsumerWidget {
           onSelected: () => shareReaderChapterLink(
             context,
             ref,
-            link: link,
+            link: web,
             title: chapterTitle,
           ),
         ),
       ],
-      ...extraMenu,
     ];
     if (floating) {
       final address = link ?? source;
@@ -292,7 +188,7 @@ class ReaderTopBarView extends ConsumerWidget {
                 fallbackIcon: FluentIcons.globe_24_regular,
               ),
             ?bookmark,
-            ReaderToolbarMore(floating: false, menu: menu),
+            if (menu.isNotEmpty) ReaderToolbarMore(floating: false, menu: menu),
           ],
         ),
       ),
@@ -386,7 +282,8 @@ class FloatingReaderTopBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                ReaderToolbarMore(floating: true, menu: menu),
+                if (menu.isNotEmpty)
+                  ReaderToolbarMore(floating: true, menu: menu),
               ],
             );
             final shown = address;
