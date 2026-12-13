@@ -110,7 +110,9 @@ class MigrationBulkRunBody extends HookConsumerWidget {
 
     useEffect(() {
       return () {
-        runner.value?.cancel();
+        runner.value
+          ?..cancel()
+          ..release();
       };
     }, const []);
 

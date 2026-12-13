@@ -978,5 +978,20 @@
     "mangaEditFaqTagsQ": "Ke mana tag buatanku?",
     "mangaEditFaqTagsA": "Tag buatanmu dan genre dari sumber sekarang satu daftar. Hapus genre untuk menyembunyikannya; munculkan lagi di bagian Dihapus dari sumber.",
     "mangaEditDiscardMessage": "Perubahan pada seri ini belum disimpan.",
-    "mangaEditTags": "Edit tag"
+    "mangaEditTags": "Edit tag",
+    "seriesMigrateTitle": "Pindahkan seri?",
+    "seriesMigrateShowEntry": "Lihat seri",
+    "seriesMigrateChapters": "Bab",
+    "seriesMigrateChaptersSubtitle": "Progres baca dan bookmark",
+    "seriesMigrateOriginalHeader": "Seri lama",
+    "seriesMigrateKeepOriginal": "Tetap simpan di Library",
+    "seriesMigrateDeleteDownloads": "Hapus unduhannya",
+    "seriesMigrateDownloadedCount": "{count} bab terunduh",
+    "seriesMigrateChecking": "Memeriksa bab…",
+    "seriesMigrateChapterCount": "{count} bab",
+    "seriesMigrateSummaryMove": "Seri lama keluar dari Library.",
+    "seriesMigrateSummaryCopy": "Seri lama tetap di Library.",
+    "seriesMigrateSummaryDownloads": "{count} bab unduhannya dihapus.",
+    "seriesMigrateDownloadsNotDeleted": "Sudah dipindah, tapi unduhan lama gagal dihapus",
+    "onlyPinnedSources": "Hanya sumber yang disematkan"
 }

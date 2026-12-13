@@ -4,12 +4,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -25,6 +27,7 @@ import '../../../../utils/theme/brand.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
@@ -39,7 +42,8 @@ import '../../../library/presentation/library/controller/library_manga_list.dart
 import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/presentation/local_ui.dart';
-import '../../../migration/presentation/screens/migration_window.dart';
+import '../../../migration/domain/migration_models.dart';
+import '../../../migration/presentation/screens/migration_global_search_screen.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../offline/presentation/server_unreachable_banner.dart';
 import '../../../security/app_security.dart';
@@ -218,15 +222,38 @@ class MangaDetailsScreen extends HookConsumerWidget {
       );
     });
 
+    // Search every source for this series; a picked result migrates here
+    // and this page becomes the new series' page.
     Future<void> startSeriesMigration(
       BuildContext context,
       int mangaId,
       dynamic manga,
     ) async {
-      if (manga == null) return;
-      await startMigration(context, mangaIds: [mangaId]);
+      if (manga is! MangaDto) return;
+      final router = GoRouter.of(context);
+      final Object? movedTo = context.usesDesktopShell
+          ? await showGeneralDialog<int>(
+              context: context,
+              barrierColor: Colors.transparent,
+              pageBuilder: (window, _, _) => DesktopWindow(
+                onClose: () => Navigator.of(window).pop(),
+                child: MigrationGlobalSearchScreen(
+                  sourceManga: manga,
+                  migrateHere: true,
+                  onClose: () => Navigator.of(window).pop(),
+                ),
+              ),
+            )
+          : await MigrationGlobalSearchRoute(
+              $extra: MigrationRouteData(sourceManga: manga, migrateHere: true),
+            ).push<Object?>(context);
       providerContainer.invalidate(mangaWithIdProvider(mangaId: mangaId));
       providerContainer.invalidate(mangaChapterListProvider(mangaId: mangaId));
+      if (movedTo is int && movedTo != mangaId) {
+        unawaited(
+          router.pushReplacement(MangaRoute(mangaId: movedTo).location),
+        );
+      }
     }
 
     void openInBrowser(String url) =>

@@ -43,6 +43,7 @@ class BulkMigrationRunner extends ChangeNotifier {
     this.loadTargetChapters,
     this.loadSourceChapters,
     this.migrateLocalState,
+    this.onDispose,
     Semaphore? semaphore,
     RateLimiter? rateLimiter,
     this.autoApplyThreshold = 0.7,
@@ -87,6 +88,23 @@ class BulkMigrationRunner extends ChangeNotifier {
 
   final Semaphore semaphore;
   final RateLimiter rateLimiter;
+
+  /// Lets go of what the runner held on to, such as its repository.
+  final void Function()? onDispose;
+  bool _released = false;
+
+  /// Once the screen running it is gone; the runner is not used again.
+  void release() {
+    if (_released) return;
+    _released = true;
+    onDispose?.call();
+  }
+
+  @override
+  void dispose() {
+    release();
+    super.dispose();
+  }
 
   /// Scores at this threshold auto-select; [reviewFloor] to here requires review.
   final double autoApplyThreshold;
@@ -222,8 +240,9 @@ class BulkMigrationRunner extends ChangeNotifier {
     if (_token.isCancelled || isSessionCurrent?.call() == false) return;
     if (e.toMangaId != toId) return;
     e.toChapterCount = target?.length ?? 0;
-    e.toLatestChapter =
-        latestChapterNumber(target?.map((c) => c.chapterNumber));
+    e.toLatestChapter = latestChapterNumber(
+      target?.map((c) => c.chapterNumber),
+    );
     e.toChaptersLoaded = target != null;
     e.toChaptersError = target == null ? 'chapters unavailable' : null;
     List<ChapterState>? source;
@@ -326,8 +345,7 @@ class BulkMigrationRunner extends ChangeNotifier {
       !e.isSelfTarget &&
       !_inFlight.contains(e.fromMangaId);
 
-  bool isMigratable(BulkMigrationEntry e) =>
-      isCopyable(e) && !e.blocksMigrate;
+  bool isMigratable(BulkMigrationEntry e) => isCopyable(e) && !e.blocksMigrate;
 
   Future<void> commitOne(int fromMangaId, {required bool deleteSource}) async {
     final e = _byId(fromMangaId);
@@ -665,7 +683,11 @@ Future<void> recoverMigrationJournal({
   bool Function()? isSessionCurrent,
   DirtyGate? dirtyGate,
   CancelToken? cancelToken,
-  Future<void> Function(int fromMangaId, int toMangaId, MigrationOption options)?
+  Future<void> Function(
+    int fromMangaId,
+    int toMangaId,
+    MigrationOption options,
+  )?
   migrateLocalState,
 }) async {
   bool current() => isSessionCurrent?.call() ?? true;

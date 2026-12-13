@@ -4654,5 +4654,41 @@
   "mangaEditFaqTagsQ": "Where did my own tags go?",
   "mangaEditFaqTagsA": "Your tags and the source's genres are one list now. Remove a genre to hide it; bring it back under Removed from source.",
   "mangaEditDiscardMessage": "Your edits to this series aren't saved yet.",
-  "mangaEditTags": "Edit tags"
+  "mangaEditTags": "Edit tags",
+  "seriesMigrateTitle": "Migrate series?",
+  "seriesMigrateShowEntry": "Show entry",
+  "seriesMigrateChapters": "Chapters",
+  "seriesMigrateChaptersSubtitle": "Read progress and bookmarks",
+  "seriesMigrateOriginalHeader": "Original series",
+  "seriesMigrateKeepOriginal": "Keep it in the Library",
+  "seriesMigrateDeleteDownloads": "Delete its downloads",
+  "seriesMigrateDownloadedCount": "{count, plural, =1{1 chapter downloaded} other{{count} chapters downloaded}}",
+  "@seriesMigrateDownloadedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesMigrateChecking": "Checking chapters…",
+  "seriesMigrateChapterCount": "{count, plural, =1{1 chapter} other{{count} chapters}}",
+  "@seriesMigrateChapterCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesMigrateSummaryMove": "The original leaves the Library.",
+  "seriesMigrateSummaryCopy": "The original stays in the Library.",
+  "seriesMigrateSummaryDownloads": "{count, plural, =1{Its 1 downloaded chapter is deleted.} other{Its {count} downloaded chapters are deleted.}}",
+  "@seriesMigrateSummaryDownloads": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesMigrateDownloadsNotDeleted": "Migrated, but the old downloads could not be deleted",
+  "onlyPinnedSources": "Only pinned sources"
 }
