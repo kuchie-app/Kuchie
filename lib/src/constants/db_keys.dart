@@ -30,6 +30,7 @@ enum DBKeys<T> {
   // Fresh installs are seeded dark by seedFirstRunPreferences.
   themeMode(ThemeMode.system),
   isTrueBlack(null),
+  animationsMode(AnimationsMode.automatic),
   // Null follows the device: on when it renders glass smoothly.
   liquidGlass(null),
   authType(AuthType.none),

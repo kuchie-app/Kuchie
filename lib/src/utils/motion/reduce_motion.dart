@@ -8,6 +8,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../constants/enum.dart';
+import 'motion_tier.dart';
+
 part 'reduce_motion.g.dart';
 
 /// App-requested reduced motion, in addition to the OS "Remove animations" flag.
@@ -43,13 +46,23 @@ class ReduceMotionScope extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final reduce =
-        MediaQuery.disableAnimationsOf(context) ||
-        ref.watch(appReduceMotionProvider);
+    final mode =
+        ref.watch(animationsModeKeyProvider) ?? AnimationsMode.automatic;
+    final tier = resolveMotionTier(
+      mode: mode,
+      systemReduceMotion:
+          MediaQuery.disableAnimationsOf(context) ||
+          ref.watch(appReduceMotionProvider),
+      deviceIsLight: ref.watch(deviceMotionHintProvider),
+    );
+    final reduce = tier == MotionTier.off;
     final theme = Theme.of(context);
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
-      child: Theme(data: reduce ? _reducedTheme(theme) : theme, child: child),
+      child: Theme(
+        data: reduce ? _reducedTheme(theme) : theme,
+        child: MotionTierScope(tier: tier, child: child),
+      ),
     );
   }
 }

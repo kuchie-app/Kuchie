@@ -681,3 +681,13 @@ enum UpdatesGroupingMode {
     UpdatesGroupingMode.expanded => context.l10n.updatesGroupingModeExpanded,
   };
 }
+
+/// How much the app moves. Automatic is lighter on low-memory iPhones and in
+/// Low Power Mode; every feature and flow stays the same at each level.
+enum AnimationsMode {
+  // Persisted by index: append only.
+  automatic,
+  full,
+  light,
+  off,
+}

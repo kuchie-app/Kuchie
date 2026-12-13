@@ -69,122 +69,191 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
     },
   );
 
-  Widget _more(LocalCollectionServices services) => ListView(
-    padding: EdgeInsets.fromLTRB(0, 8, 0, scrollBottomInset(context)),
-    children: [
-      Consumer(
-        builder: (context, ref, _) {
-          final incognito = ref.watch(incognitoModeProvider);
-          return SettingsGroupRow(
-            icon: FluentIcons.incognito_24_regular,
-            title: context.l10n.incognitoMode,
-            subtitle: context.l10n.incognitoModeDescription,
-            trailing: CompactSwitch(
-              value: incognito,
-              onChanged: (value) =>
-                  ref.read(incognitoModeProvider.notifier).set(value),
+  Widget _more(LocalCollectionServices services) {
+    // iOS Settings' rounded groups and coloured icons, in the same order as
+    // before.
+    final ios = settingsUseIOSGroups(context);
+    Widget row(
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+      required IconData filled,
+      required Color tint,
+      String? subtitle,
+    }) => SettingsGroupRow(
+      icon: ios ? filled : icon,
+      tint: ios ? tint : null,
+      title: title,
+      // iOS: the state sits at the row's end, grey, before the chevron.
+      subtitle: ios ? null : subtitle,
+      value: ios ? subtitle : null,
+      trailing: ios && subtitle != null ? null : const SettingsChevron(),
+      onTap: onTap,
+    );
+    return ListView(
+      padding: EdgeInsets.fromLTRB(0, 8, 0, scrollBottomInset(context)),
+      children: [
+        SettingsGroupCard(
+          children: [
+            Consumer(
+              builder: (context, ref, _) {
+                final incognito = ref.watch(incognitoModeProvider);
+                return SettingsGroupRow(
+                  icon: ios
+                      ? FluentIcons.incognito_24_filled
+                      : FluentIcons.incognito_24_regular,
+                  tint: ios ? SettingsTint.darkGray : null,
+                  title: context.l10n.incognitoMode,
+                  subtitle: context.l10n.incognitoModeDescription,
+                  trailing: CompactSwitch(
+                    value: incognito,
+                    onChanged: (value) =>
+                        ref.read(incognitoModeProvider.notifier).set(value),
+                  ),
+                  onTap: () =>
+                      ref.read(incognitoModeProvider.notifier).set(!incognito),
+                );
+              },
             ),
-            onTap: () =>
-                ref.read(incognitoModeProvider.notifier).set(!incognito),
-          );
-        },
-      ),
-      // The same flat list as Tachimanga's More tab.
-      _moreRow(
-        FluentIcons.options_24_regular,
-        context.l10n.general,
-        () => openGeneralSettings(context),
-      ),
-      _moreRow(
-        FluentIcons.color_24_regular,
-        context.l10n.appearance,
-        () => context.push<void>(localAppearanceLocation),
-      ),
-      _moreRow(
-        FluentIcons.library_24_regular,
-        context.l10n.library,
-        () => openLocalLibrarySettings(
-          context,
-          // The category list, where categories are added, renamed and
-          // deleted, as in Server mode.
-          onEditCategories: () => const EditCategoriesRoute().push(context),
+          ],
         ),
-      ),
-      _moreRow(
-        FluentIcons.book_open_24_regular,
-        context.l10n.reader,
-        () => context.push<void>(localReaderSettingsLocation),
-      ),
-      if (translationOnThisPlatform) const TranslationSettingsRow(),
-      _moreRow(
-        FluentIcons.puzzle_piece_24_regular,
-        context.l10n.extensions,
-        () => openLocalBrowseSettings(context, services),
-      ),
-      _moreRow(
-        FluentIcons.arrow_counterclockwise_24_regular,
-        localText(context, 'Backup & Restore', 'Backup & Pulihkan'),
-        () => openLocalBackups(context, services, onRestored: _refresh),
-      ),
-      Consumer(
-        builder: (context, ref, _) => SettingsGroupRow(
-          // Cloud, as in Server mode: the arrows belong to Tracking below.
-          icon: FluentIcons.cloud_sync_24_regular,
-          title: localText(context, 'Sync', 'Sinkronisasi'),
-          subtitle: syncSummary(context, ref.watch(syncControllerProvider)),
-          trailing: const Icon(FluentIcons.chevron_right_24_regular),
-          onTap: () => openSyncSettings(context),
+        const SizedBox(height: 16),
+        SettingsGroupCard(
+          children: [
+            row(
+              FluentIcons.options_24_regular,
+              context.l10n.general,
+              () => openGeneralSettings(context),
+              filled: FluentIcons.options_24_filled,
+              tint: SettingsTint.gray,
+            ),
+            row(
+              FluentIcons.color_24_regular,
+              context.l10n.appearance,
+              () => context.push<void>(localAppearanceLocation),
+              filled: FluentIcons.color_24_filled,
+              tint: SettingsTint.blue,
+            ),
+            row(
+              FluentIcons.library_24_regular,
+              context.l10n.library,
+              () => openLocalLibrarySettings(
+                context,
+                // The category list, where categories are added, renamed and
+                // deleted, as in Server mode.
+                onEditCategories: () =>
+                    const EditCategoriesRoute().push(context),
+              ),
+              filled: FluentIcons.library_24_filled,
+              tint: SettingsTint.red,
+            ),
+            row(
+              FluentIcons.book_open_24_regular,
+              context.l10n.reader,
+              () => context.push<void>(localReaderSettingsLocation),
+              filled: FluentIcons.book_open_24_filled,
+              tint: SettingsTint.green,
+            ),
+            if (translationOnThisPlatform) TranslationSettingsRow(tinted: ios),
+            row(
+              FluentIcons.puzzle_piece_24_regular,
+              context.l10n.extensions,
+              () => openLocalBrowseSettings(context, services),
+              filled: FluentIcons.puzzle_piece_24_filled,
+              tint: SettingsTint.purple,
+            ),
+            row(
+              FluentIcons.arrow_counterclockwise_24_regular,
+              localText(context, 'Backup & Restore', 'Backup & Pulihkan'),
+              () => openLocalBackups(context, services, onRestored: _refresh),
+              filled: FluentIcons.arrow_counterclockwise_24_filled,
+              tint: SettingsTint.indigo,
+            ),
+            Consumer(
+              builder: (context, ref, _) => row(
+                // Cloud, as in Server mode: the arrows belong to Tracking.
+                FluentIcons.cloud_sync_24_regular,
+                localText(context, 'Sync', 'Sinkronisasi'),
+                () => openSyncSettings(context),
+                subtitle: syncSummary(
+                  context,
+                  ref.watch(syncControllerProvider),
+                ),
+                filled: FluentIcons.cloud_sync_24_filled,
+                tint: SettingsTint.cyan,
+              ),
+            ),
+            // Same page as Server mode; Local signs in to the trackers itself.
+            row(
+              FluentIcons.arrow_sync_24_regular,
+              context.l10n.tracking,
+              () => const TrackingSettingsRoute().push<void>(context),
+              filled: FluentIcons.arrow_sync_24_filled,
+              tint: SettingsTint.orange,
+            ),
+            row(
+              FluentIcons.shield_lock_24_regular,
+              context.l10n.securityAndPrivacy,
+              () => openSecuritySettings(context),
+              filled: FluentIcons.shield_lock_24_filled,
+              tint: SettingsTint.blue,
+            ),
+          ],
         ),
-      ),
-      // Same page as Server mode; Local signs in to the trackers itself.
-      _moreRow(
-        FluentIcons.arrow_sync_24_regular,
-        context.l10n.tracking,
-        () => const TrackingSettingsRoute().push<void>(context),
-      ),
-      _moreRow(
-        FluentIcons.shield_lock_24_regular,
-        context.l10n.securityAndPrivacy,
-        () => openSecuritySettings(context),
-      ),
-      _moreRow(
-        FluentIcons.data_trending_24_regular,
-        context.l10n.readingInsights,
-        () => openLocalReadingInsights(context, services),
-      ),
-      _moreRow(
-        FluentIcons.arrow_download_24_regular,
-        context.l10n.downloads,
-        () => const MoreDownloadsRoute().push<void>(context),
-      ),
-      const SizedBox(height: 16),
-      _moreRow(
-        FluentIcons.share_ios_24_regular,
-        localText(context, 'Share', 'Bagikan'),
-        () => SharePlus.instance.share(
-          ShareParams(uri: Uri.parse(KuchieLinks.project), title: 'Kuchie'),
+        const SizedBox(height: 16),
+        SettingsGroupCard(
+          children: [
+            row(
+              FluentIcons.data_trending_24_regular,
+              context.l10n.readingInsights,
+              () => openLocalReadingInsights(context, services),
+              filled: FluentIcons.data_trending_24_filled,
+              tint: SettingsTint.pink,
+            ),
+            row(
+              FluentIcons.arrow_download_24_regular,
+              context.l10n.downloads,
+              () => const MoreDownloadsRoute().push<void>(context),
+              filled: FluentIcons.arrow_download_24_filled,
+              tint: SettingsTint.teal,
+            ),
+          ],
         ),
-      ),
-      _moreRow(
-        FluentIcons.question_circle_24_regular,
-        context.l10n.help,
-        () => launchUrlInWeb(context, '${KuchieLinks.project}#readme'),
-      ),
-      _moreRow(
-        FluentIcons.info_24_regular,
-        context.l10n.about,
-        () => openLocalAbout(context),
-      ),
-    ],
-  );
-
-  Widget _moreRow(IconData icon, String title, VoidCallback onTap) =>
-      SettingsGroupRow(
-        icon: icon,
-        title: title,
-        trailing: const Icon(FluentIcons.chevron_right_24_regular),
-        onTap: onTap,
-      );
+        const SizedBox(height: 16),
+        SettingsGroupCard(
+          children: [
+            row(
+              FluentIcons.share_ios_24_regular,
+              localText(context, 'Share', 'Bagikan'),
+              () => SharePlus.instance.share(
+                ShareParams(
+                  uri: Uri.parse(KuchieLinks.project),
+                  title: 'Kuchie',
+                ),
+              ),
+              filled: FluentIcons.share_ios_24_filled,
+              tint: SettingsTint.blue,
+            ),
+            row(
+              FluentIcons.question_circle_24_regular,
+              context.l10n.help,
+              () => launchUrlInWeb(context, '${KuchieLinks.project}#readme'),
+              filled: FluentIcons.question_circle_24_filled,
+              tint: SettingsTint.orange,
+            ),
+            row(
+              FluentIcons.info_24_regular,
+              context.l10n.about,
+              () => openLocalAbout(context),
+              filled: FluentIcons.info_24_filled,
+              tint: SettingsTint.gray,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
 }
 
 /// Downloads in Local mode: the chapters being saved on this iPhone.

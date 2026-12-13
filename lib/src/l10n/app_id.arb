@@ -995,5 +995,11 @@
     "seriesMigrateSummaryCopy": "Seri lama tetap di Library.",
     "seriesMigrateSummaryDownloads": "{count} bab unduhannya dihapus.",
     "seriesMigrateDownloadsNotDeleted": "Sudah dipindah, tapi unduhan lama gagal dihapus",
-    "onlyPinnedSources": "Hanya sumber yang disematkan"
+    "onlyPinnedSources": "Hanya sumber yang disematkan",
+    "animations": "Animasi",
+    "animationsAutomatic": "Otomatis",
+    "animationsFull": "Penuh",
+    "animationsLight": "Ringan",
+    "animationsOff": "Mati",
+    "animationsFooter": "Otomatis lebih ringan di iPhone lama dan saat Mode Daya Rendah. Semua fitur tetap ada."
 }

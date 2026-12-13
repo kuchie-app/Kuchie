@@ -4694,5 +4694,11 @@
     }
   },
   "seriesMigrateDownloadsNotDeleted": "Migrated, but the old downloads could not be deleted",
-  "onlyPinnedSources": "Only pinned sources"
+  "onlyPinnedSources": "Only pinned sources",
+  "animations": "Animations",
+  "animationsAutomatic": "Automatic",
+  "animationsFull": "Full",
+  "animationsLight": "Light",
+  "animationsOff": "Off",
+  "animationsFooter": "Automatic is lighter on older iPhones and in Low Power Mode. Every feature stays."
 }

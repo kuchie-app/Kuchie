@@ -17,6 +17,7 @@ import '../../search/settings_search_registry.dart';
 import '../../widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../general/widgets/force_portrait_tile.dart';
+import 'widgets/animations/animations_tile.dart';
 import 'widgets/app_theme_selector/app_theme_providers.dart';
 import 'widgets/app_theme_selector/app_theme_selector.dart';
 import 'widgets/date_format/date_format_tiles.dart';
@@ -99,6 +100,16 @@ class AppearanceScreen extends ConsumerWidget {
                       ),
                   ],
                 ),
+                SettingsGroupHeading(label: context.l10n.animations),
+                const SettingsGroupCard(
+                  children: [
+                    SettingsHighlightTarget(
+                      id: 'animations',
+                      child: AnimationsTile(),
+                    ),
+                  ],
+                ),
+                SettingsGroupFooter(context.l10n.animationsFooter),
                 SettingsGroupHeading(label: context.l10n.coverGrid),
                 const SettingsGroupCard(
                   children: [

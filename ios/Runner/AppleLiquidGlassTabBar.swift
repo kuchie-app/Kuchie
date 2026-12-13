@@ -44,6 +44,9 @@ final class AppleLiquidGlassTabBarFactory: NSObject, FlutterPlatformViewFactory 
       case "physicalMemory":
         // Dart decides whether the glass effects suit this device.
         result(NSNumber(value: ProcessInfo.processInfo.physicalMemory))
+      case "lowPowerMode":
+        // Animations go light while the battery saver is on.
+        result(ProcessInfo.processInfo.isLowPowerModeEnabled)
       default:
         result(FlutterMethodNotImplemented)
       }

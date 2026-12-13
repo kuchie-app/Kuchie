@@ -105,6 +105,14 @@ List<SettingsSearchEntry> get advancedSettingsSearchEntries => [
 
 List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
   SettingsSearchEntry(
+    id: 'animations',
+    title: (l) => l.animations,
+    subtitle: (l) => l.animationsFooter,
+    breadcrumb: (l) => l.appearance,
+    open: (c) => const AppearanceSettingsRoute(highlight: 'animations').push(c),
+    visible: (_, _) => true,
+  ),
+  SettingsSearchEntry(
     id: 'appIcon',
     title: (l) => l.appIconTitle,
     breadcrumb: (l) => '${l.appearance} › ${l.display}',

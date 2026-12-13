@@ -1,9 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart';
+import 'package:kuchie/src/constants/enum.dart';
+import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/routes/router_config.dart';
+import 'package:kuchie/src/utils/motion/motion_tier.dart';
 import 'package:kuchie/src/utils/motion/reduce_motion.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _nextKey = ValueKey('next');
 
@@ -12,7 +16,10 @@ class _ReduceMotionOn extends AppReduceMotion {
   bool build() => true;
 }
 
+late SharedPreferences _prefs;
+
 class _Probe {
+  MotionTier? tier;
   bool? reduceMotion;
   ThemeData? theme;
   BuildContext? context;
@@ -20,12 +27,16 @@ class _Probe {
 
 Widget _app(_Probe probe, {List<Override> overrides = const []}) {
   return ProviderScope(
-    overrides: overrides,
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(_prefs),
+      ...overrides,
+    ],
     child: MaterialApp(
       builder: (context, child) => ReduceMotionScope(child: child!),
       home: Builder(
         builder: (context) {
           probe
+            ..tier = context.motionTier
             ..reduceMotion = context.reduceMotion
             ..theme = Theme.of(context)
             ..context = context;
@@ -91,6 +102,50 @@ Future<void> _expectPageAppearsInstantly(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    _prefs = await SharedPreferences.getInstance();
+  });
+
+  test('the device and the choice settle the tier', () {
+    MotionTier tier(
+      AnimationsMode mode, {
+      bool os = false,
+      bool light = false,
+    }) => resolveMotionTier(
+      mode: mode,
+      systemReduceMotion: os,
+      deviceIsLight: light,
+    );
+
+    expect(tier(AnimationsMode.automatic), MotionTier.full);
+    expect(tier(AnimationsMode.automatic, light: true), MotionTier.light);
+    expect(tier(AnimationsMode.full, light: true), MotionTier.full);
+    expect(tier(AnimationsMode.light), MotionTier.light);
+    expect(tier(AnimationsMode.off), MotionTier.off);
+    // iOS Reduce Motion wins over any choice.
+    expect(tier(AnimationsMode.full, os: true), MotionTier.off);
+  });
+
+  testWidgets('Animations: Off is the same as reduced motion', (tester) async {
+    final probe = _Probe();
+    await tester.pumpWidget(_app(probe));
+    expect(probe.tier, MotionTier.full);
+    ProviderScope.containerOf(
+      probe.context!,
+    ).read(animationsModeKeyProvider.notifier).update(AnimationsMode.light);
+    await tester.pump();
+    expect(probe.tier, MotionTier.light);
+    expect(probe.reduceMotion, isFalse);
+    ProviderScope.containerOf(
+      probe.context!,
+    ).read(animationsModeKeyProvider.notifier).update(AnimationsMode.off);
+    await tester.pump();
+    expect(probe.tier, MotionTier.off);
+    _expectReduced(probe);
+    await _expectPageAppearsInstantly(tester);
+  });
+
   testWidgets('OS and app flags turn motion off, at runtime and on routes', (
     tester,
   ) async {

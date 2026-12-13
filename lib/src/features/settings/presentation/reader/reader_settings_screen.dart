@@ -783,19 +783,32 @@ bool get translationOnThisPlatform => !kIsWeb && Platform.isIOS;
 /// More › Translation, right under Reader in Server and Local mode alike:
 /// an important setting, not one to dig for.
 class TranslationSettingsRow extends ConsumerWidget {
-  const TranslationSettingsRow({super.key});
+  const TranslationSettingsRow({super.key, this.tinted = false});
+
+  /// iOS Settings' coloured icon, as on the More tab.
+  final bool tinted;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SettingsGroupRow(
-    key: const ValueKey('more-translation'),
-    icon: ReaderSettingsSection.translation.icon,
-    title: ReaderSettingsSection.translation.title(context),
-    subtitle: translationRowSubtitle(context, ref),
-    trailing: const TranslationRowTrailing(),
-    onTap: () => const ReaderSettingsRoute(
-      section: ReaderSettingsSection.translation,
-    ).push(context),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = translationRowSubtitle(context, ref);
+    // iOS Settings shows a short state (Off, a language) at the row's end;
+    // the longer "needs" line stays under the title.
+    final atEnd = tinted && ref.watch(pageTranslationPossibleProvider) != false;
+    return SettingsGroupRow(
+      key: const ValueKey('more-translation'),
+      icon: tinted
+          ? FluentIcons.translate_24_filled
+          : ReaderSettingsSection.translation.icon,
+      tint: tinted ? SettingsTint.mint : null,
+      title: ReaderSettingsSection.translation.title(context),
+      subtitle: atEnd ? null : status,
+      value: atEnd ? status : null,
+      trailing: atEnd ? null : const TranslationRowTrailing(),
+      onTap: () => const ReaderSettingsRoute(
+        section: ReaderSettingsSection.translation,
+      ).push(context),
+    );
+  }
 }
 
 /// The chevron on a row that opens Translation.
@@ -803,8 +816,7 @@ class TranslationRowTrailing extends StatelessWidget {
   const TranslationRowTrailing({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const Icon(FluentIcons.chevron_right_24_regular);
+  Widget build(BuildContext context) => const SettingsChevron();
 }
 
 String translationRowSubtitle(BuildContext context, WidgetRef ref) {
