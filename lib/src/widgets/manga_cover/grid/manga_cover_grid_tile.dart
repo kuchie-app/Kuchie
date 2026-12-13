@@ -7,6 +7,7 @@
 import 'dart:math';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -166,6 +167,19 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   var _pointerFocused = false;
   late final _focusNode = FocusNode(onKeyEvent: _onKeyEvent);
 
+  /// The card is the costly part (cover image, badges). A library reload
+  /// hands every tile a fresh but equal series, so the card is kept while
+  /// nothing it draws has changed and only changed tiles rebuild.
+  Widget? _cachedCard;
+  Object? _cardInputs;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Theme or media changes reach the card through this context.
+    _cachedCard = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -205,11 +219,50 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   @override
   Widget build(BuildContext context) {
     final freeform = widget.gridStyle.isFreeform;
-    final card = _card(
-      context,
-      outline: widget.outlineOnCovers,
-      freeform: freeform,
-    );
+    // Every input but the tap callbacks: an extra key only costs a rebuild,
+    // a missing one would leave a stale card.
+    final inputs = [
+      widget.manga,
+      widget.coverImage,
+      widget.fallbackCoverImage,
+      widget.coverUrlOverride,
+      widget.coverVersionOverride,
+      widget.fallbackImageUrlOverride,
+      widget.fallbackCoverVersionOverride,
+      widget.titleOverride,
+      widget.badgeCountOverride,
+      widget.subtitle,
+      widget.subtitleSuffix,
+      widget.dimmed,
+      widget.onContinueReading != null,
+      widget.showCountBadges,
+      widget.showTitle,
+      widget.titleBelow,
+      widget.showBadges,
+      widget.showDarkOverlay,
+      widget.selected,
+      widget.showSelectedCheck,
+      widget.gridStyle,
+      widget.outlineOnCovers,
+      widget.borderRadius,
+      widget.cardMargin,
+      widget.limitTitleLines,
+      widget.highlighted,
+      _hovered,
+      _keyboardFocused,
+    ];
+    final cardInputs = _cardInputs;
+    if (_cachedCard == null ||
+        cardInputs is! List<Object?> ||
+        !listEquals(cardInputs, inputs)) {
+      _cardInputs = inputs;
+      _cachedCard = _card(
+        context,
+        outline: widget.outlineOnCovers,
+        freeform: freeform,
+      );
+    }
+    final card = _cachedCard!;
     return WebRouteLink(
       location: widget.linkLocation,
       builder: (context, openInNewTab) => InkResponse(
@@ -291,6 +344,9 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
       ),
     );
   }
+
+  /// Always the latest callback, so a kept card never calls a stale one.
+  void _continueReading() => widget.onContinueReading?.call();
 
   Widget _card(
     BuildContext context, {
@@ -378,9 +434,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
             Positioned(
               right: 6,
               bottom: 6,
-              child: ContinueReadingButton(
-                onPressed: widget.onContinueReading!,
-              ),
+              child: ContinueReadingButton(onPressed: _continueReading),
             ),
           if (widget.showBadges && widget.manga != null)
             Positioned(
@@ -418,7 +472,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
         ),
         trailing: widget.onContinueReading != null
             ? ContinueReadingButton(
-                onPressed: widget.onContinueReading!,
+                onPressed: _continueReading,
                 size: 28,
                 iconSize: 16,
               )
