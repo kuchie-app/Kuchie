@@ -1,15 +1,17 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
+import 'dart:ui' show FragmentProgram, ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../utils/theme/brand.dart';
 
-/// The blur behind a bar that content scrolls under: full strength at the top, thinning
-/// out in steps over [fadeHeight] and gone at the bottom of [height], like
-/// iOS's scroll edge instead of ending on a hard line.
+/// The blur behind a bar that content scrolls under: full strength at the
+/// top, thinning out smoothly over [fade] and gone at the bottom of
+/// [height], like iOS's scroll edge instead of ending on a hard line.
 ///
-/// The strips never overlap, so they share one backdrop read.
+/// One shader blur whose strength changes per pixel row, so it shows no
+/// seams. Without shader filters (no Impeller) it falls back to strips of
+/// falling strength that share one backdrop read.
 class ScrollEdgeBlur extends StatelessWidget {
   const ScrollEdgeBlur({
     super.key,
@@ -32,7 +34,7 @@ class ScrollEdgeBlur extends StatelessWidget {
 
   static const fadeHeight = 56.0;
   static const bands = 16;
-  static const _sigma = 6.0;
+  static const _sigma = 8.0;
   static const _tint = .12;
 
   final double covered;
@@ -60,8 +62,73 @@ class ScrollEdgeBlur extends StatelessWidget {
         ),
       );
 
+  /// The progressive blur, loaded once where shader filters work.
+  static FragmentProgram? _program;
+  static final Future<void>? _loading = ImageFilter.isShaderFilterSupported
+      ? FragmentProgram.fromAsset(
+          'shaders/progressive_blur.frag',
+        ).then<void>((program) => _program = program, onError: (Object _) {})
+      : null;
+
   @override
   Widget build(BuildContext context) {
+    _loading; // Starts the load on first use.
+    final program = _program;
+    if (program == null) return _strips();
+    final fade = math.min(this.fade, height);
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    // Sits at the top of the screen: rows count from there.
+    ImageFilter pass(double dx, double dy) {
+      final shader = program.fragmentShader()
+        ..setFloat(2, (height - fade) * ratio)
+        ..setFloat(3, height * ratio)
+        ..setFloat(4, _sigma * covered * ratio)
+        ..setFloat(5, dx)
+        ..setFloat(6, dy);
+      return ImageFilter.shader(shader);
+    }
+
+    final base = tint ?? OnImage.shadow;
+    final start = height <= 0 ? 0.0 : (height - fade) / height;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.compose(outer: pass(0, 1), inner: pass(1, 0)),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            // The shade follows the blur's strength.
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                for (var i = 0; i <= _steps; i++)
+                  base.withValues(
+                    alpha:
+                        tintStrength *
+                        covered *
+                        (i == 0
+                            ? 1
+                            : Curves.easeInOut.transform(
+                                1 - (i - 1) / (_steps - 1),
+                              )),
+                  ),
+              ],
+              stops: [
+                0,
+                for (var i = 1; i <= _steps; i++)
+                  start + (1 - start) * (i - 1) / (_steps - 1),
+              ],
+            ),
+          ),
+          child: SizedBox(height: height),
+        ),
+      ),
+    );
+  }
+
+  /// Steps of the shade's gradient; smooth between them.
+  static const _steps = 12;
+
+  Widget _strips() {
     final base = this.tint ?? OnImage.shadow;
     Color tint(double strength) =>
         base.withValues(alpha: tintStrength * covered * strength);

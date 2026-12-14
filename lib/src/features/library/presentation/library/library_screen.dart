@@ -1796,14 +1796,15 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
     super.dispose();
   }
 
-  /// Down to the middle of the category tabs (or of the title, without
-  /// them), plus half the thinning edge.
-  double _blurHeight(double bar) {
+  /// Full over the status bar, thinning out down to the middle of the
+  /// category tabs (or just below the title's buttons, without them).
+  ({double height, double fade}) _blur(double bar) {
     final tabs = _overlay - _banners;
-    final middle = tabs > 0
-        ? bar + _banners + tabs / 2
-        : bar - (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight) / 2;
-    return middle + ScrollUnderScaffold.edgeFade / 2;
+    final toolbar = AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight;
+    return ScrollUnderScaffold.blurOf(
+      statusBar: MediaQuery.paddingOf(context).top,
+      end: tabs > 0 ? bar + _banners + tabs / 2 : bar - toolbar / 2 + 32,
+    );
   }
 
   @override
@@ -1834,7 +1835,7 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
           top: 0,
           left: 0,
           right: 0,
-          height: _blurHeight(bar),
+          height: _blur(bar).height,
           child: IgnorePointer(
             child: ValueListenableBuilder<double>(
               valueListenable: _covered,
@@ -1842,7 +1843,7 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
                   ? const SizedBox.shrink()
                   : ScrollEdgeBlur(
                       covered: covered,
-                      height: _blurHeight(bar),
+                      height: _blur(bar).height,
                       fade: ScrollUnderScaffold.edgeFade,
                       tint: context.theme.scaffoldBackgroundColor,
                       tintStrength: .55,

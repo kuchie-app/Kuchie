@@ -53,9 +53,16 @@ class ScrollUnderScaffold extends StatefulWidget {
       MediaQuery.paddingOf(context).top +
       (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight);
 
-  /// How tall the blur's thinning edge is: it starts below the title, or
-  /// is centred on the middle of the tabs, long enough to show no seam.
-  static const edgeFade = 72.0;
+  /// Without glass, how tall the solid fill's thinning edge is.
+  static const edgeFade = 24.0;
+
+  /// The glass blur: full over the status bar, then thinning out evenly
+  /// down to [end] (just below the title's buttons, or the middle of the
+  /// tabs), so the title's middle sits at about half strength.
+  static ({double height, double fade}) blurOf({
+    required double statusBar,
+    required double end,
+  }) => (height: end, fade: end - statusBar * .75);
 
   @override
   State<ScrollUnderScaffold> createState() => _ScrollUnderScaffoldState();
@@ -65,8 +72,7 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
   /// 0 while nothing is under the bar, 1 once a little has gone under it.
   final _covered = ValueNotifier<double>(0);
 
-  /// From the middle of the title row to the bottom of its buttons (and
-  /// under its text): the blur is full that far, then thins out.
+  /// From the middle of the title row to the bottom of its buttons.
   static const _titleHalfHeight = 24.0;
 
   /// Scrolled this far, the blur is at full strength: it comes in
@@ -112,15 +118,16 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
     final middle = header == null
         ? statusBar + toolbar / 2
         : barBottom + header.preferredSize.height / 2;
-    const fade = ScrollUnderScaffold.edgeFade;
-    // Without glass a solid fill can't sit behind half the title: it
-    // reaches the bar's (or the tabs') bottom.
-    final blurHeight = header == null
-        // Full down to the bottom of the bar's buttons, thinning out under.
-        ? middle + _titleHalfHeight + fade
-        : glass
-        ? middle + fade / 2
-        : middle * 2 - barBottom + fade / 2;
+    // Glass: a long, even fade. Without glass a solid fill can't sit
+    // behind half the title: it reaches the bar's (or the tabs') bottom.
+    final edge = ScrollUnderScaffold.blurOf(
+      statusBar: statusBar,
+      end: header == null ? middle + _titleHalfHeight + 8 : middle,
+    );
+    final fade = glass ? edge.fade : ScrollUnderScaffold.edgeFade;
+    final blurHeight = glass
+        ? edge.height
+        : (header == null ? barBottom : middle * 2 - barBottom) + fade;
     // The bar draws nothing of its own: the blur, or the fill without
     // glass, is behind it.
     final clearBar = Theme(

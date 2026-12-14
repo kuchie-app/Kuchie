@@ -66,6 +66,7 @@ void main() {
     scroll.jumpTo(600);
     await tester.pump();
 
+    // Without shader filters (as in tests), strips of falling strength.
     final filters = find.byType(BackdropFilter);
     expect(filters, findsNWidgets(ScrollEdgeBlur.bands + 1));
     double sigma(Element e) => double.parse(
@@ -83,7 +84,6 @@ void main() {
       pinned.center.dy,
       reason: 'gone by the middle of the filters',
     );
-    expect(tester.getRect(filters.first).bottom, pinned.center.dy - 56);
   });
 
   test('a kept search travels with popular and latest', () {
