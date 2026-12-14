@@ -132,10 +132,20 @@ class _ItemsPerRowTile extends HookConsumerWidget {
     final duration = context.reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 200);
+    final ios = IOSSettingsGroupScope.of(context);
     final arrow = AnimatedRotation(
       turns: expanded.value ? .5 : 0,
       duration: duration,
-      child: const Icon(FluentIcons.chevron_down_24_regular),
+      // iOS: the size, colour and place of the other rows' chevrons.
+      child: ios
+          ? Icon(
+              FluentIcons.chevron_down_16_regular,
+              size: 18,
+              color: context.theme.colorScheme.onSurfaceVariant.withValues(
+                alpha: .6,
+              ),
+            )
+          : const Icon(FluentIcons.chevron_down_24_regular),
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -156,11 +166,22 @@ class _ItemsPerRowTile extends HookConsumerWidget {
                   value: landscapeNow ? landscape : portrait,
                   onChanged: landscapeNow ? setLandscape : setPortrait,
                 ),
-              IconButton(
-                tooltip: context.l10n.itemsPerRow,
-                onPressed: () => expanded.value = !expanded.value,
-                icon: arrow,
-              ),
+              // iOS: no button box around it, so it lines up with the
+              // chevrons above and below; the whole row opens it.
+              if (ios) ...[
+                const SizedBox(width: 12),
+                Semantics(
+                  button: true,
+                  label: context.l10n.itemsPerRow,
+                  expanded: expanded.value,
+                  child: arrow,
+                ),
+              ] else
+                IconButton(
+                  tooltip: context.l10n.itemsPerRow,
+                  onPressed: () => expanded.value = !expanded.value,
+                  icon: arrow,
+                ),
             ],
           ),
           onTap: () => expanded.value = !expanded.value,
@@ -204,6 +225,9 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (IOSSettingsGroupScope.of(context)) {
+      return _IOSStepper(value: value, onChanged: onChanged);
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -231,6 +255,113 @@ class _Stepper extends StatelessWidget {
               ? () => onChanged(value + 1)
               : null,
           icon: const Icon(FluentIcons.add_24_regular, size: 18),
+        ),
+      ],
+    );
+  }
+}
+
+/// iOS Settings' stepper: the value in grey, then one rounded − | + control.
+class _IOSStepper extends HookWidget {
+  const _IOSStepper({required this.value, required this.onChanged});
+
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    final canLess = value > 1;
+    final canMore = value < kMaxCoverGridColumns;
+    final previous = usePrevious(value);
+    final rising = previous == null || value >= previous;
+    Widget half({
+      required IconData icon,
+      required String tooltip,
+      required bool enabled,
+      required int to,
+    }) => Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: enabled ? () => onChanged(to) : null,
+        child: SizedBox(
+          width: 46,
+          height: 32,
+          child: Icon(
+            icon,
+            size: 18,
+            color: enabled
+                ? colors.onSurface
+                : colors.onSurface.withValues(alpha: .3),
+          ),
+        ),
+      ),
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // The number slides the way it moves.
+        SizedBox(
+          width: 28,
+          child: Semantics(
+            liveRegion: true,
+            child: AnimatedSwitcher(
+              duration: context.motionDuration(
+                const Duration(milliseconds: 180),
+              ),
+              transitionBuilder: (child, animation) {
+                // More comes up from below, less down from above; the old
+                // number leaves the other way.
+                final incoming = (child.key as ValueKey<int>?)?.value == value;
+                final below = incoming == rising;
+                return ClipRect(
+                  child: SlideTransition(
+                    position: Tween(
+                      begin: Offset(0, below ? .6 : -.6),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: FadeTransition(opacity: animation, child: child),
+                  ),
+                );
+              },
+              child: Text(
+                '$value',
+                key: ValueKey(value),
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 17),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Material(
+          color: colors.onSurface.withValues(alpha: .1),
+          borderRadius: BorderRadius.circular(9),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              half(
+                icon: FluentIcons.subtract_16_regular,
+                tooltip: context.l10n.decrease,
+                enabled: canLess,
+                to: value - 1,
+              ),
+              SizedBox(
+                width: 1,
+                height: 18,
+                child: ColoredBox(
+                  color: colors.onSurface.withValues(alpha: .2),
+                ),
+              ),
+              half(
+                icon: FluentIcons.add_16_regular,
+                tooltip: context.l10n.increase,
+                enabled: canMore,
+                to: value + 1,
+              ),
+            ],
+          ),
         ),
       ],
     );
