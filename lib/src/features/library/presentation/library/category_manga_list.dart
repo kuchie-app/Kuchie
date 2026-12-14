@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -300,7 +301,10 @@ class CategoryMangaList extends HookConsumerWidget {
           onRefresh: () async {
             if (local) {
               ref.invalidate(localLibraryIndexProvider);
-              await ref.read(localLibraryIndexProvider.future);
+              // The rebuilt Library lays out while the spinner still
+              // shows, not during the slide back, which it made stutter.
+              await ref.read(libraryMangaListProvider.future);
+              await SchedulerBinding.instance.endOfFrame;
               return;
             }
             // Only a user gesture may clear the offline pin, never the mount effect.

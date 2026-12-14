@@ -298,6 +298,9 @@ class HistoryScreen extends HookConsumerWidget {
                   ),
                 Expanded(
                   child: historyState.when(
+                    // A refresh keeps the list in place: it re-reads the
+                    // same history, so it never blinks to a loading state.
+                    skipLoadingOnReload: true,
                     data: (data) {
                       if (data == null || data.isEmpty) {
                         return const HistoryEmptyState();

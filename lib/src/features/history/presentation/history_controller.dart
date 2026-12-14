@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:collection/collection.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../constants/db_keys.dart';
@@ -31,7 +32,9 @@ class ReadingHistory extends _$ReadingHistory {
     if (ref.watch(localLibraryActiveProvider)) {
       return (await ref.watch(localHistoryIndexProvider.future)).items;
     }
-    final items = await ref.watch(historyRepositoryProvider).getReadingHistory();
+    final items = await ref
+        .watch(historyRepositoryProvider)
+        .getReadingHistory();
     // The provider may be disposed during fetch; keepAlive requires a mounted ref.
     if (ref.mounted) ref.keepAlive();
     return items;
@@ -49,7 +52,11 @@ class ReadingHistory extends _$ReadingHistory {
 
   Future<void> refresh() async {
     if (ref.read(localLibraryActiveProvider)) {
+      // The spinner stays until the new history is in and laid out, so the
+      // list does not rebuild during the slide back.
       ref.invalidate(localHistoryIndexProvider);
+      await future;
+      await SchedulerBinding.instance.endOfFrame;
       return;
     }
     // Retain current items while the pull-to-refresh indicator shows progress.
