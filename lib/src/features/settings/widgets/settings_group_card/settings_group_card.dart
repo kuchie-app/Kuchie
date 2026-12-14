@@ -291,10 +291,18 @@ class SettingsPillButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.destructive = false,
+    this.child,
   });
 
   final String label;
   final VoidCallback? onPressed;
+
+  /// Red, for an action that removes something for good.
+  final bool destructive;
+
+  /// Shown instead of [label], such as a spinner while it works.
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -310,9 +318,11 @@ class SettingsPillButton extends StatelessWidget {
         shape: const StadiumBorder(),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         elevation: 0,
+        backgroundColor: destructive ? context.theme.colorScheme.error : null,
+        foregroundColor: destructive ? context.theme.colorScheme.onError : null,
       ),
       onPressed: onPressed,
-      child: Text(label),
+      child: child ?? Text(label),
     ),
   );
 }

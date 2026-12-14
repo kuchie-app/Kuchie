@@ -183,8 +183,9 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
               filled: FluentIcons.arrow_counterclockwise_24_filled,
               tint: SettingsTint.indigo,
             ),
-            Consumer(
-              builder: (context, ref, _) => row(
+            _TintedConsumer(
+              tint: SettingsTint.cyan,
+              builder: (context, ref) => row(
                 // Cloud, as in Server mode: the arrows belong to Tracking.
                 FluentIcons.cloud_sync_24_regular,
                 localText(context, 'Sync', 'Sinkronisasi'),
@@ -774,4 +775,17 @@ class _QueueRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A row that watches a provider, telling its group where the text starts so
+/// the line above it lines up with the other rows.
+class _TintedConsumer extends ConsumerWidget implements SettingsTintedRow {
+  const _TintedConsumer({required this.tint, required this.builder});
+
+  @override
+  final Color? tint;
+  final Widget Function(BuildContext context, WidgetRef ref) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => builder(context, ref);
 }

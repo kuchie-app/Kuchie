@@ -831,11 +831,15 @@ bool get translationOnThisPlatform => !kIsWeb && Platform.isIOS;
 
 /// More › Translation, right under Reader in Server and Local mode alike:
 /// an important setting, not one to dig for.
-class TranslationSettingsRow extends ConsumerWidget {
+class TranslationSettingsRow extends ConsumerWidget
+    implements SettingsTintedRow {
   const TranslationSettingsRow({super.key, this.tinted = false});
 
   /// iOS Settings' coloured icon, as on the More tab.
   final bool tinted;
+
+  @override
+  Color? get tint => tinted ? SettingsTint.mint : null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -848,7 +852,7 @@ class TranslationSettingsRow extends ConsumerWidget {
       icon: tinted
           ? FluentIcons.translate_24_filled
           : ReaderSettingsSection.translation.icon,
-      tint: tinted ? SettingsTint.mint : null,
+      tint: tint,
       title: ReaderSettingsSection.translation.title(context),
       subtitle: atEnd ? null : status,
       value: atEnd ? status : null,

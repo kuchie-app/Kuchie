@@ -22,6 +22,7 @@ import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/emoticons.dart';
+import '../../../widgets/faq_card.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../widgets/kuchie_logo.dart';
@@ -2209,6 +2210,27 @@ class LocalDeleteDataRow extends StatelessWidget {
       listen: false,
     ).read(syncEngineProvider).enabled;
     final color = Theme.of(context).colorScheme.error;
+    if (settingsUseIOSGroups(context)) {
+      // iPhone Storage's "Delete App": red text, nothing before it.
+      return ListTile(
+        enabled: !syncOn,
+        title: Text(
+          localText(context, 'Delete data', 'Hapus data'),
+          style: syncOn ? null : TextStyle(color: color),
+        ),
+        subtitle: syncOn
+            ? Text(
+                localText(
+                  context,
+                  'Turn sync off first',
+                  'Matikan sinkronisasi dulu',
+                ),
+              )
+            : null,
+        trailing: const SettingsChevron(),
+        onTap: () => _open(context),
+      );
+    }
     return ListTile(
       enabled: !syncOn,
       leading: settingsLeading(
@@ -2232,15 +2254,15 @@ class LocalDeleteDataRow extends StatelessWidget {
                 'Mulai dari awal: pilih apa yang dihapus dari iPhone ini.',
               ),
       ),
-      onTap: () async {
-        final deleted = await Navigator.of(context).push<bool>(
-          MaterialPageRoute(
-            builder: (_) => _DeleteDataPage(services: services),
-          ),
-        );
-        if (deleted ?? false) onDeleted();
-      },
+      onTap: () => _open(context),
     );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    final deleted = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => _DeleteDataPage(services: services)),
+    );
+    if (deleted ?? false) onDeleted();
   }
 }
 
@@ -2329,98 +2351,222 @@ class _DeleteDataPageState extends State<_DeleteDataPage> {
 
   Widget _option({
     required IconData icon,
+    required Color tint,
     required String title,
     required String subtitle,
+    required String short,
     required bool value,
     required ValueChanged<bool> onChanged,
-  }) => CheckboxListTile(
-    secondary: settingsLeading(context, Icon(icon)),
-    title: Text(title),
-    subtitle: Text(subtitle),
-    value: value,
-    onChanged: _deleting ? null : (value) => onChanged(value ?? false),
+  }) {
+    if (!settingsUseIOSGroups(context)) {
+      return CheckboxListTile(
+        secondary: settingsLeading(context, Icon(icon)),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        value: value,
+        onChanged: _deleting ? null : (value) => onChanged(value ?? false),
+      );
+    }
+    final colors = Theme.of(context).colorScheme;
+    // A pick of several, as in Customize tabs: the circle fills when chosen.
+    return ListTile(
+      leading: SettingsIconTile(icon: icon, color: tint),
+      minLeadingWidth: 0,
+      horizontalTitleGap: 14,
+      title: Text(title),
+      subtitle: Text(short),
+      trailing: Icon(
+        value
+            ? FluentIcons.checkmark_circle_24_filled
+            : FluentIcons.circle_24_regular,
+        color: value ? colors.primary : colors.onSurfaceVariant,
+      ),
+      enabled: !_deleting,
+      onTap: () => onChanged(!value),
+    );
+  }
+
+  static const _tints = (
+    library: SettingsTint.red,
+    downloads: SettingsTint.blue,
+    extensions: SettingsTint.purple,
+    covers: SettingsTint.teal,
   );
 
   @override
-  Widget build(BuildContext context) => SettingsListPage(
-    title: localText(context, 'Delete data', 'Hapus data'),
-    children: [
-      SettingsGroupCard(
-        children: [
-          _option(
-            icon: FluentIcons.library_24_regular,
-            title: localText(
-              context,
-              'Library and history',
-              'Library dan riwayat',
+  Widget build(BuildContext context) {
+    final ios = settingsUseIOSGroups(context);
+    final spinner = const SizedBox.square(
+      dimension: 18,
+      child: CircularProgressIndicator(strokeWidth: 2),
+    );
+    return SettingsListPage(
+      title: localText(context, 'Delete data', 'Hapus data'),
+      children: [
+        SettingsGroupCard(
+          children: [
+            _option(
+              icon: ios
+                  ? FluentIcons.library_24_filled
+                  : FluentIcons.library_24_regular,
+              tint: _tints.library,
+              short: localText(
+                context,
+                'Titles, progress, history and notes',
+                'Judul, progres, riwayat dan catatan',
+              ),
+              title: localText(
+                context,
+                'Library and history',
+                'Library dan riwayat',
+              ),
+              subtitle: localText(
+                context,
+                'Titles, categories, reading progress, History, bookmarks, ratings, tags and notes.',
+                'Judul, kategori, progres baca, riwayat, bookmark, rating, tag dan catatan.',
+              ),
+              value: _library,
+              onChanged: (value) => setState(() => _library = value),
             ),
-            subtitle: localText(
-              context,
-              'Titles, categories, reading progress, History, bookmarks, ratings, tags and notes.',
-              'Judul, kategori, progres baca, riwayat, bookmark, rating, tag dan catatan.',
+            _option(
+              icon: ios
+                  ? FluentIcons.arrow_download_24_filled
+                  : FluentIcons.arrow_download_24_regular,
+              tint: _tints.downloads,
+              short: localText(
+                context,
+                'Saved and imported chapters',
+                'Chapter tersimpan dan impor',
+              ),
+              title: localText(
+                context,
+                'Downloaded chapters',
+                'Chapter terunduh',
+              ),
+              subtitle: localText(
+                context,
+                'Every saved and imported chapter, and the download queue.',
+                'Semua chapter yang disimpan dan diimpor, serta antrean unduhan.',
+              ),
+              value: _downloads,
+              onChanged: (value) => setState(() => _downloads = value),
             ),
-            value: _library,
-            onChanged: (value) => setState(() => _library = value),
-          ),
-          _option(
-            icon: FluentIcons.arrow_download_24_regular,
-            title: localText(
-              context,
-              'Downloaded chapters',
-              'Chapter terunduh',
+            _option(
+              icon: ios
+                  ? FluentIcons.puzzle_piece_24_filled
+                  : FluentIcons.puzzle_piece_24_regular,
+              tint: _tints.extensions,
+              short: localText(
+                context,
+                'Extensions, their logins and stores',
+                'Ekstensi, login-nya dan store',
+              ),
+              title: localText(
+                context,
+                'Extensions and stores',
+                'Ekstensi dan store',
+              ),
+              subtitle: localText(
+                context,
+                'Installed extensions, their settings and cookies, and the stores added.',
+                'Ekstensi terpasang, pengaturan dan cookie-nya, serta store yang ditambahkan.',
+              ),
+              value: _extensions,
+              onChanged: (value) => setState(() => _extensions = value),
             ),
-            subtitle: localText(
-              context,
-              'Every saved and imported chapter, and the download queue.',
-              'Semua chapter yang disimpan dan diimpor, serta antrean unduhan.',
+            _option(
+              icon: ios
+                  ? FluentIcons.image_multiple_24_filled
+                  : FluentIcons.image_multiple_24_regular,
+              tint: _tints.covers,
+              short: localText(
+                context,
+                'They come back when needed',
+                'Akan kembali saat diperlukan',
+              ),
+              title: localText(context, 'Covers and cache', 'Cover dan cache'),
+              subtitle: localText(
+                context,
+                'Saved covers and extension data; both come back when needed.',
+                'Cover tersimpan dan data ekstensi; keduanya kembali saat diperlukan.',
+              ),
+              value: _coversAndCache,
+              onChanged: (value) => setState(() => _coversAndCache = value),
             ),
-            value: _downloads,
-            onChanged: (value) => setState(() => _downloads = value),
-          ),
-          _option(
-            icon: FluentIcons.puzzle_piece_24_regular,
-            title: localText(
-              context,
-              'Extensions and stores',
-              'Ekstensi dan store',
-            ),
-            subtitle: localText(
-              context,
-              'Installed extensions, their settings and cookies, and the stores added.',
-              'Ekstensi terpasang, pengaturan dan cookie-nya, serta store yang ditambahkan.',
-            ),
-            value: _extensions,
-            onChanged: (value) => setState(() => _extensions = value),
-          ),
-          _option(
-            icon: FluentIcons.image_multiple_24_regular,
-            title: localText(context, 'Covers and cache', 'Cover dan cache'),
-            subtitle: localText(
-              context,
-              'Saved covers and extension data; both come back when needed.',
-              'Cover tersimpan dan data ekstensi; keduanya kembali saat diperlukan.',
-            ),
-            value: _coversAndCache,
-            onChanged: (value) => setState(() => _coversAndCache = value),
-          ),
-        ],
-      ),
-      Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 0).onDesktopPageLine(context),
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(context).colorScheme.error,
-            foregroundColor: Theme.of(context).colorScheme.onError,
-          ),
-          onPressed: _any && !_deleting ? _delete : null,
-          child: _deleting
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Text(localText(context, 'Delete', 'Hapus')),
+          ],
         ),
+        if (ios) ...[
+          SettingsGroupFooter(
+            localText(
+              context,
+              "Gone for good. Make a backup first to keep a copy.",
+              'Terhapus permanen. Buat cadangan dulu untuk menyimpan salinan.',
+            ),
+          ),
+          SettingsPillButton(
+            label: localText(context, 'Delete', 'Hapus'),
+            destructive: true,
+            onPressed: _any && !_deleting ? _delete : null,
+            child: _deleting ? spinner : null,
+          ),
+          const SizedBox(height: 24),
+          FaqCard(items: _faq(context)),
+        ] else
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              16,
+              16,
+              0,
+            ).onDesktopPageLine(context),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              onPressed: _any && !_deleting ? _delete : null,
+              child: _deleting
+                  ? spinner
+                  : Text(localText(context, 'Delete', 'Hapus')),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The full list of each choice, kept out of the rows to keep them short.
+  List<(String, String)> _faq(BuildContext context) => [
+    (
+      localText(
+        context,
+        'What does each one remove?',
+        'Apa yang dihapus masing-masing?',
       ),
-    ],
-  );
+      localText(
+        context,
+        'Library and history: titles, categories, reading progress, History, '
+            'bookmarks, ratings, tags and notes.\n'
+            'Downloaded chapters: every saved and imported chapter, and the '
+            'download queue.\n'
+            'Extensions and stores: installed extensions, their settings and '
+            'cookies, and the stores added.\n'
+            'Covers and cache: saved covers and extension data.',
+        'Library dan riwayat: judul, kategori, progres baca, riwayat, '
+            'bookmark, rating, tag dan catatan.\n'
+            'Chapter terunduh: semua chapter yang disimpan dan diimpor, serta '
+            'antrean unduhan.\n'
+            'Ekstensi dan store: ekstensi terpasang, pengaturan dan cookie-nya, '
+            'serta store yang ditambahkan.\n'
+            'Cover dan cache: cover tersimpan dan data ekstensi.',
+      ),
+    ),
+    (
+      localText(context, 'Can I get it back?', 'Bisakah dikembalikan?'),
+      localText(
+        context,
+        'Only from a backup. Make one in Backup & Restore before deleting.',
+        'Hanya dari cadangan. Buat di Cadangan & Pemulihan sebelum menghapus.',
+      ),
+    ),
+  ];
 }
