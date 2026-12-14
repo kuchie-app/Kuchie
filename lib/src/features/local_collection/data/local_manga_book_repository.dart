@@ -179,7 +179,13 @@ class LocalMangaBookRepository extends MangaBookRepository {
   LocalChapterRegistry get _registry => _ref.read(localChapterRegistryProvider);
 
   /// Called once the catalog changed, so open Library screens reload.
-  void _changed() {
+  /// Saved reading progress waits while a reader is open (see
+  /// [LocalReaderSession]).
+  void _changed({bool reading = false}) {
+    if (reading && LocalReaderSession._open > 0) {
+      LocalReaderSession._pending = _changed;
+      return;
+    }
     _ref.read(localLibraryActionsProvider).changed?.call();
     _ref.invalidate(localLibraryIndexProvider);
   }
@@ -782,7 +788,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
         }
       }
     }
-    _changed();
+    _changed(reading: patch.lastPageRead != null);
   }
 
   /// Whether the source lists [chapterId], so it can be downloaded again.
@@ -1079,3 +1085,29 @@ final chaptersNeedServerProvider = FutureProvider.autoDispose.family<bool, int>(
     return repository.readByServerOnly(mangaId);
   },
 );
+
+/// Readers open now. While one is, saved reading progress does not reload
+/// the Library and the lists behind the reader: with thousands of series
+/// that cost a moment after every page. They catch up once reading ends.
+abstract final class LocalReaderSession {
+  static var _open = 0;
+  static void Function()? _pending;
+  static Timer? _settle;
+
+  static void opened() {
+    _open++;
+    _settle?.cancel();
+  }
+
+  static void closed() {
+    if (_open > 0) _open--;
+    _settle?.cancel();
+    // Changing chapter closes one reader and opens the next right away.
+    _settle = Timer(const Duration(milliseconds: 500), () {
+      if (_open > 0) return;
+      final pending = _pending;
+      _pending = null;
+      pending?.call();
+    });
+  }
+}

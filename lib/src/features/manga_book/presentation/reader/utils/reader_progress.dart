@@ -14,6 +14,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../history/presentation/history_controller.dart';
+import '../../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../settings/presentation/incognito/incognito_mode.dart';
@@ -240,6 +241,11 @@ ReaderProgress useReaderProgress(
     )),
   );
   saveOnExit?.value = progress.close;
+  // Local mode reloads its lists once reading ends, not after every save.
+  useEffect(() {
+    LocalReaderSession.opened();
+    return LocalReaderSession.closed;
+  }, const []);
   // Desktop window close may skip pop and dispose.
   useFlushProgressOnAppLifecycle(progress.flush);
 

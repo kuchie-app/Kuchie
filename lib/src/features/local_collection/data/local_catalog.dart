@@ -600,14 +600,15 @@ class LocalCatalog {
 
   /// Records that the reader settings of [seriesId] changed. They live in
   /// SharedPreferences, so `LocalSeriesReaderMeta` calls this after a write.
-  Future<void> recordReaderMetaChange(String seriesId) =>
-      _metadata.run(() async {
-        if (!_journals()) return;
-        final db = await _database;
-        await db.transaction(
-          () => _journal(db, SyncRecordKind.readerMeta, [seriesId]),
-        );
-      });
+  Future<void> recordReaderMetaChange(String seriesId) => _metadata.run(
+    () => _touching(const <String>[], () async {
+      if (!_journals()) return;
+      final db = await _database;
+      await db.transaction(
+        () => _journal(db, SyncRecordKind.readerMeta, [seriesId]),
+      );
+    }),
+  );
 
   bool _journals({bool progress = false}) =>
       journalEnabled &&
@@ -634,8 +635,112 @@ class LocalCatalog {
     }
   }
 
-  Future<List<LocalSeries>> list() =>
-      _metadata.run(() async => _list(await _database));
+  /// Every series. Kept between calls: after writes that noted their series
+  /// (marks, progress, a download) only those are read again, so a library
+  /// of thousands is not read in full after each change.
+  Future<List<LocalSeries>> list() => _metadata.run(() async {
+    final db = await _database;
+    final stamp = await _changeCount(db);
+    final kept = _keptList;
+    if (kept != null && kept.stamp == stamp) return List.of(kept.series);
+    final changed = kept == null ? null : _changedSince(kept.stamp, stamp);
+    final List<LocalSeries> series;
+    if (kept != null && changed != null && changed.length <= _patchLimit) {
+      final fresh = {
+        for (final book
+            in changed.isEmpty
+                ? const <LocalSeries>[]
+                : await _list(db, only: changed))
+          book.id: book,
+      };
+      var reorder = false;
+      series = [
+        for (final book in kept.series)
+          if (!changed.contains(book.id))
+            book
+          else if (fresh.remove(book.id) case final now?)
+            () {
+              if (now.title != book.title) reorder = true;
+              return now;
+            }(),
+      ];
+      if (fresh.isNotEmpty) {
+        series.addAll(fresh.values);
+        reorder = true;
+      }
+      if (reorder) series.sort(_byTitle);
+    } else {
+      series = await _list(db);
+    }
+    _keptList = (stamp: stamp, series: series);
+    return List.of(series);
+  });
+
+  ({int stamp, List<LocalSeries> series})? _keptList;
+  ({int stamp, Map<String, LocalLibraryDetails> details})? _keptDetails;
+
+  /// Writes and the series each changed, newest last.
+  final _changeLog = <({int before, int after, Set<String> series})>[];
+
+  /// More changed series than this: one full read is quicker.
+  static const _patchLimit = 400;
+
+  Future<int> _changeCount(_CatalogDatabase db) async =>
+      (await db.customSelect('SELECT total_changes() AS n').getSingle())
+          .read<int>('n');
+
+  /// Runs [write], queued in [_metadata], and notes that it changed only
+  /// [series]. Null, or a write that fails, notes nothing, so the next read
+  /// takes in every series.
+  Future<T> _touching<T>(
+    Iterable<String>? series,
+    Future<T> Function() write,
+  ) async {
+    if (series == null) return write();
+    final db = await _database;
+    final before = await _changeCount(db);
+    final result = await write();
+    _changeLog.add((
+      before: before,
+      after: await _changeCount(db),
+      series: series.toSet(),
+    ));
+    if (_changeLog.length > 512) _changeLog.removeAt(0);
+    return result;
+  }
+
+  /// The series changed from [from] to [to], or null when a write that noted
+  /// nothing came between.
+  Set<String>? _changedSince(int from, int to) {
+    final changed = <String>{};
+    var at = from;
+    for (final entry in _changeLog) {
+      if (at == to) break;
+      if (entry.after <= at) continue;
+      if (entry.before != at) return null;
+      changed.addAll(entry.series);
+      at = entry.after;
+    }
+    return at == to ? changed : null;
+  }
+
+  /// The catalog's order: title without case (as SQLite's NOCASE), then id.
+  static int _byTitle(LocalSeries a, LocalSeries b) {
+    final byTitle = _compareNoCase(a.title, b.title);
+    return byTitle != 0 ? byTitle : a.id.compareTo(b.id);
+  }
+
+  static int _compareNoCase(String a, String b) {
+    final length = a.length < b.length ? a.length : b.length;
+    for (var i = 0; i < length; i++) {
+      var x = a.codeUnitAt(i);
+      var y = b.codeUnitAt(i);
+      if (x >= 65 && x <= 90) x += 32;
+      if (y >= 65 && y <= 90) y += 32;
+      if (x != y) return x - y;
+    }
+    return a.length - b.length;
+  }
 
   /// Rows written to the catalog since it opened, after the writes queued
   /// before this call. The same number twice means nothing changed between.
@@ -656,156 +761,86 @@ class LocalCatalog {
     String seriesId, {
     required Uri? cover,
     required List<String> genres,
-  }) => _metadata.run(() async {
-    final db = await _database;
-    final row = await db
-        .customSelect(
-          'SELECT source FROM series WHERE id = ?',
-          variables: [Variable.withString(seriesId)],
-        )
-        .getSingleOrNull();
-    final source = _decodeSeriesSource(row?.readNullable<String>('source'));
-    if (source == null) return;
-    await db.customStatement('UPDATE series SET source = ? WHERE id = ?', [
-      _encodeSeriesSource(
-        LocalSeriesSource(
-          sourceId: source.sourceId,
-          mangaId: source.mangaId,
-          locator: source.locator,
-          cover: cover,
-          genres: genres,
-          sourceName: source.sourceName,
-          webUrl: source.webUrl,
+  }) => _metadata.run(
+    () => _touching([seriesId], () async {
+      final db = await _database;
+      final row = await db
+          .customSelect(
+            'SELECT source FROM series WHERE id = ?',
+            variables: [Variable.withString(seriesId)],
+          )
+          .getSingleOrNull();
+      final source = _decodeSeriesSource(row?.readNullable<String>('source'));
+      if (source == null) return;
+      await db.customStatement('UPDATE series SET source = ? WHERE id = ?', [
+        _encodeSeriesSource(
+          LocalSeriesSource(
+            sourceId: source.sourceId,
+            mangaId: source.mangaId,
+            locator: source.locator,
+            cover: cover,
+            genres: genres,
+            sourceName: source.sourceName,
+            webUrl: source.webUrl,
+          ),
         ),
-      ),
-      seriesId,
-    ]);
-  });
+        seriesId,
+      ]);
+    }),
+  );
 
   Future<void> setInLibrary({
     required String seriesId,
     required String title,
     required bool inLibrary,
     LocalSeriesSource? source,
-  }) => _metadata.run(() async {
-    final db = await _database;
-    await db.transaction(() async {
-      if (inLibrary) {
-        await db.customStatement(
-          '''
+  }) => _metadata.run(
+    () => _touching(inLibrary ? [seriesId] : null, () async {
+      final db = await _database;
+      await db.transaction(() async {
+        if (inLibrary) {
+          await db.customStatement(
+            '''
           INSERT INTO series (id, title, source, in_library)
           VALUES (?, ?, ?, 1)
           ON CONFLICT(id) DO UPDATE SET in_library = 1,
             source = COALESCE(excluded.source, series.source)
           ''',
-          [
-            seriesId,
-            _nonEmptyName(title, 'title'),
-            _encodeSeriesSource(source),
-          ],
-        );
-      } else {
-        await db.customStatement(
-          'UPDATE series SET in_library = 0 WHERE id = ?',
-          [seriesId],
-        );
-        await _removeEmptySeries(db);
-      }
-      await _journal(db, SyncRecordKind.series, [seriesId]);
-    });
-  });
+            [
+              seriesId,
+              _nonEmptyName(title, 'title'),
+              _encodeSeriesSource(source),
+            ],
+          );
+        } else {
+          await db.customStatement(
+            'UPDATE series SET in_library = 0 WHERE id = ?',
+            [seriesId],
+          );
+          await _removeEmptySeries(db);
+        }
+        await _journal(db, SyncRecordKind.series, [seriesId]);
+      });
+    }),
+  );
 
   Future<List<LocalSeries>> _list(
     _CatalogDatabase db, {
     String? seriesId,
-  }) async {
-    final rows = await db
-        .customSelect(
-          '''
-      SELECT s.id AS catalog_series_id, s.title AS series_title, s.in_library, s.source,
-        m.cover AS custom_cover, c.*
-      FROM series s
-      LEFT JOIN series_meta m ON m.series_id = s.id
-      LEFT JOIN chapters c ON c.series_id = s.id AND c.ready = 1
-      ${seriesId == null ? '' : 'WHERE s.id = ?'}
-      ORDER BY s.title COLLATE NOCASE, s.id, c.position
-      ''',
-          variables: [if (seriesId != null) Variable.withString(seriesId)],
-        )
-        .get();
-    final byId =
-        <
-          String,
-          ({
-            String title,
-            bool inLibrary,
-            LocalSeriesSource? source,
-            String? cover,
-            List<LocalChapter> chapters,
-          })
-        >{};
-    for (final row in rows) {
-      final id = row.read<String>('catalog_series_id');
-      final series = byId.putIfAbsent(
-        id,
-        () => (
-          title: row.read<String>('series_title'),
-          inLibrary: row.readNullable<int>('in_library') != 0,
-          source: _decodeSeriesSource(row.readNullable<String>('source')),
-          cover: row.readNullable<String>('custom_cover'),
-          chapters: [],
-        ),
-      );
-      if (row.readNullable<String>('storage') == null) continue;
-      final storage = row.read<String>('storage');
-      final lastReadAt = row.readNullable<int>('last_read_at');
-      series.chapters.add(
-        LocalChapter(
-          id: row.read<String>('id'),
-          title: row.read<String>('title'),
-          pages: _decodePageNames(
-            row.read<String>('page_names'),
-          ).map((name) => File(p.join(_pages.path, storage, name))).toList(),
-          progress: row.read<int>('progress'),
-          bookmarked: row.read<int>('bookmarked') != 0,
-          lastReadAt: lastReadAt == null
-              ? null
-              : DateTime.fromMillisecondsSinceEpoch(lastReadAt),
-        ),
+    Set<String>? only,
+  }) {
+    final ids = [?seriesId, ...?only];
+    final pages = _pages.path;
+    final covers = _covers.path;
+    // Every series: decoded in the background, so the screens keep moving
+    // while a library of thousands is read.
+    if (ids.isEmpty) {
+      return db.computeWithDatabase(
+        connect: _CatalogDatabase.new,
+        computation: (other) => _readSeries(other, ids, pages, covers),
       );
     }
-    if (byId.isEmpty) return <LocalSeries>[];
-    final memberships = await db
-        .customSelect(
-          '''
-          SELECT series_id, name FROM series_categories
-          ${seriesId == null ? '' : 'WHERE series_id = ?'}
-          ORDER BY name COLLATE NOCASE, name
-          ''',
-          variables: [if (seriesId != null) Variable.withString(seriesId)],
-        )
-        .get();
-    final bySeries = <String, List<String>>{};
-    for (final row in memberships) {
-      bySeries
-          .putIfAbsent(row.read<String>('series_id'), () => [])
-          .add(row.read<String>('name'));
-    }
-    return [
-      for (final row in byId.entries)
-        LocalSeries(
-          id: row.key,
-          title: row.value.title,
-          chapters: row.value.chapters,
-          categories: bySeries[row.key] ?? const [],
-          inLibrary: row.value.inLibrary,
-          source: row.value.source,
-          customCover: switch (row.value.cover) {
-            final name? => File(p.join(_covers.path, name)),
-            null => null,
-          },
-        ),
-    ];
+    return _readSeries(db, ids, pages, covers);
   }
 
   Future<LocalSeries> importArchive(File file, {String? seriesId}) {
@@ -909,15 +944,18 @@ class LocalCatalog {
       );
       return _metadata.run(() {
         _checkCancellation(isCancelled);
-        return _publish(
-          db,
-          seriesId: seriesId,
-          seriesTitle: title,
-          chapterId: chapterId,
-          chapterTitle: chapterTitle,
-          staging: staging,
-          filenames: filenames,
-          source: source,
+        return _touching(
+          [seriesId],
+          () => _publish(
+            db,
+            seriesId: seriesId,
+            seriesTitle: title,
+            chapterId: chapterId,
+            chapterTitle: chapterTitle,
+            staging: staging,
+            filenames: filenames,
+            source: source,
+          ),
         );
       });
     });
@@ -1033,30 +1071,32 @@ class LocalCatalog {
     String seriesId,
     String chapterId,
     int index,
-  ) => _metadata.run(() async {
-    final db = await _database;
-    final row = await db
-        .customSelect(
-          'SELECT page_names FROM chapters WHERE series_id = ? AND id = ? AND ready = 1',
-          variables: [
-            Variable.withString(seriesId),
-            Variable.withString(chapterId),
-          ],
-        )
-        .getSingleOrNull();
-    if (row == null) return;
-    final pageCount = _decodePageNames(row.read<String>('page_names')).length;
-    final page = index.clamp(0, pageCount - 1);
-    await db.transaction(() async {
-      await db.customStatement(
-        'UPDATE chapters SET progress = ?, last_read_at = ? WHERE series_id = ? AND id = ?',
-        [page, DateTime.now().millisecondsSinceEpoch, seriesId, chapterId],
-      );
-      await _journal(db, SyncRecordKind.chapterState, [
-        chapterStateKey(seriesId, chapterId),
-      ], progress: true);
-    });
-  });
+  ) => _metadata.run(
+    () => _touching([seriesId], () async {
+      final db = await _database;
+      final row = await db
+          .customSelect(
+            'SELECT page_names FROM chapters WHERE series_id = ? AND id = ? AND ready = 1',
+            variables: [
+              Variable.withString(seriesId),
+              Variable.withString(chapterId),
+            ],
+          )
+          .getSingleOrNull();
+      if (row == null) return;
+      final pageCount = _decodePageNames(row.read<String>('page_names')).length;
+      final page = index.clamp(0, pageCount - 1);
+      await db.transaction(() async {
+        await db.customStatement(
+          'UPDATE chapters SET progress = ?, last_read_at = ? WHERE series_id = ? AND id = ?',
+          [page, DateTime.now().millisecondsSinceEpoch, seriesId, chapterId],
+        );
+        await _journal(db, SyncRecordKind.chapterState, [
+          chapterStateKey(seriesId, chapterId),
+        ], progress: true);
+      });
+    }),
+  );
 
   /// Kept apart from [setProgress] so online reads never touch saved files.
   Future<void> recordRemoteRead({
@@ -1065,11 +1105,12 @@ class LocalCatalog {
     required String chapterTitle,
     required int progress,
     int? pageCount,
-  }) => _metadata.run(() async {
-    final db = await _database;
-    await db.transaction(() async {
-      await db.customStatement(
-        '''
+  }) => _metadata.run(
+    () => _touching(const <String>[], () async {
+      final db = await _database;
+      await db.transaction(() async {
+        await db.customStatement(
+          '''
       INSERT INTO remote_history
         (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
       -- Reads within one millisecond still order newest first in History.
@@ -1083,31 +1124,33 @@ class LocalCatalog {
         page_count = COALESCE(excluded.page_count, remote_history.page_count),
         last_read_at = excluded.last_read_at
       ''',
-        [
-          series.id,
-          _nonEmptyName(series.title, 'title'),
-          _encodeSeriesSource(series.source),
-          chapterId,
-          _nonEmptyName(chapterTitle, 'chapterTitle'),
-          progress < 0 ? 0 : progress,
-          pageCount,
-          DateTime.now().millisecondsSinceEpoch,
-        ],
-      );
-      await _journal(db, SyncRecordKind.chapterState, [
-        chapterStateKey(series.id, chapterId),
-      ], progress: true);
-    });
-  });
+          [
+            series.id,
+            _nonEmptyName(series.title, 'title'),
+            _encodeSeriesSource(series.source),
+            chapterId,
+            _nonEmptyName(chapterTitle, 'chapterTitle'),
+            progress < 0 ? 0 : progress,
+            pageCount,
+            DateTime.now().millisecondsSinceEpoch,
+          ],
+        );
+        await _journal(db, SyncRecordKind.chapterState, [
+          chapterStateKey(series.id, chapterId),
+        ], progress: true);
+      });
+    }),
+  );
 
   /// Every chapter of [seriesId] unread and back at its first page. History
   /// and bookmarks stay.
-  Future<void> resetReading(String seriesId) => _metadata.run(() async {
-    final db = await _database;
-    await db.transaction(() async {
-      final rows = await db
-          .customSelect(
-            '''
+  Future<void> resetReading(String seriesId) => _metadata.run(
+    () => _touching([seriesId], () async {
+      final db = await _database;
+      await db.transaction(() async {
+        final rows = await db
+            .customSelect(
+              '''
             SELECT chapter_id AS id FROM chapter_marks
               WHERE series_id = ?1 AND read = 1
             UNION SELECT chapter_id FROM remote_history
@@ -1115,21 +1158,22 @@ class LocalCatalog {
             UNION SELECT id FROM chapters
               WHERE series_id = ?1 AND progress > 0
             ''',
-            variables: [Variable.withString(seriesId)],
-          )
-          .get();
-      for (final change in const [
-        'UPDATE chapter_marks SET read = 0 WHERE series_id = ?',
-        'UPDATE remote_history SET progress = 0 WHERE series_id = ?',
-        'UPDATE chapters SET progress = 0 WHERE series_id = ?',
-      ]) {
-        await db.customStatement(change, [seriesId]);
-      }
-      await _journal(db, SyncRecordKind.chapterState, [
-        for (final row in rows) chapterStateKey(seriesId, row.read('id')),
-      ], progress: true);
-    });
-  });
+              variables: [Variable.withString(seriesId)],
+            )
+            .get();
+        for (final change in const [
+          'UPDATE chapter_marks SET read = 0 WHERE series_id = ?',
+          'UPDATE remote_history SET progress = 0 WHERE series_id = ?',
+          'UPDATE chapters SET progress = 0 WHERE series_id = ?',
+        ]) {
+          await db.customStatement(change, [seriesId]);
+        }
+        await _journal(db, SyncRecordKind.chapterState, [
+          for (final row in rows) chapterStateKey(seriesId, row.read('id')),
+        ], progress: true);
+      });
+    }),
+  );
 
   /// Takes what was read since [since], or ever, off History, of [seriesId]
   /// or of every series. Read marks, pages and saved files stay, and so does
@@ -1273,92 +1317,62 @@ class LocalCatalog {
 
   // [column] is always a literal from this file, never user input.
   Future<void> _updateMeta(String seriesId, String column, Object value) =>
-      _metadata.run(() async {
-        final db = await _database;
-        await db.transaction(() async {
-          await db.customStatement(
-            '''
+      _metadata.run(
+        () => _touching([seriesId], () async {
+          final db = await _database;
+          await db.transaction(() async {
+            await db.customStatement(
+              '''
             INSERT INTO series_meta (series_id, $column) VALUES (?, ?)
             ON CONFLICT(series_id) DO UPDATE SET $column = excluded.$column
             ''',
-            [seriesId, value],
-          );
-          await _journal(db, SyncRecordKind.seriesMeta, [seriesId]);
-        });
-      });
+              [seriesId, value],
+            );
+            await _journal(db, SyncRecordKind.seriesMeta, [seriesId]);
+          });
+        }),
+      );
 
   /// Saved chapters report their own bookmark; marks cover the rest.
   /// Rating, tags, bookmark count and chapters marked read of every
   /// series, for the library's filters and sorting.
-  Future<Map<String, LocalLibraryDetails>> libraryDetails() =>
-      _metadata.run(() => _libraryDetails(null));
+  Future<Map<String, LocalLibraryDetails>> libraryDetails() => _metadata.run(
+    () async {
+      final db = await _database;
+      final stamp = await _changeCount(db);
+      final kept = _keptDetails;
+      if (kept != null && kept.stamp == stamp) return Map.of(kept.details);
+      final changed = kept == null ? null : _changedSince(kept.stamp, stamp);
+      final Map<String, LocalLibraryDetails> details;
+      if (kept != null && changed != null && changed.length <= _patchLimit) {
+        details = Map.of(kept.details)
+          ..removeWhere((id, _) => changed.contains(id));
+        if (changed.isNotEmpty) details.addAll(await _libraryDetails(changed));
+      } else {
+        details = await _libraryDetails(null);
+      }
+      _keptDetails = (stamp: stamp, details: details);
+      return Map.of(details);
+    },
+  );
 
   /// [libraryDetails] of one series, without reading every other one: a
   /// series page asks for its own.
   Future<LocalLibraryDetails?> libraryDetailsOf(String seriesId) =>
-      _metadata.run(() async => (await _libraryDetails(seriesId))[seriesId]);
+      _metadata.run(() async => (await _libraryDetails({seriesId}))[seriesId]);
 
-  Future<Map<String, LocalLibraryDetails>> _libraryDetails(String? only) async {
+  Future<Map<String, LocalLibraryDetails>> _libraryDetails(
+    Set<String>? only,
+  ) async {
     final db = await _database;
-    final variables = [if (only != null) Variable.withString(only)];
-    final ratings = <String, int>{};
-    final tags = <String, List<String>>{};
-    final edits = <String, Map<String, String>>{};
-    for (final row
-        in await db
-            .customSelect(
-              'SELECT series_id, rating, tags, edits FROM series_meta'
-              '${only == null ? '' : ' WHERE series_id = ?'}',
-              variables: variables,
-            )
-            .get()) {
-      final id = row.read<String>('series_id');
-      ratings[id] = row.read<int>('rating');
-      tags[id] = _decodeTags(row.read<String>('tags'));
-      final seriesEdits = _decodeEdits(row.read<String>('edits'));
-      if (seriesEdits.isNotEmpty) edits[id] = seriesEdits;
-    }
-    final bookmarks = <String, int>{};
-    for (final row
-        in await db
-            .customSelect(
-              'SELECT series_id, COUNT(*) AS n FROM chapter_marks '
-              'WHERE bookmarked = 1'
-              '${only == null ? '' : ' AND series_id = ?'}'
-              ' GROUP BY series_id',
-              variables: variables,
-            )
-            .get()) {
-      bookmarks[row.read<String>('series_id')] = row.read<int>('n');
-    }
-    // Only the chapters saved here count as unread or read on a tile, so
-    // the marks of chapters read online stay in the database: a long series
-    // read online has hundreds.
-    final read = <String, Set<String>>{};
-    for (final row
-        in await db
-            .customSelect(
-              'SELECT m.series_id, m.chapter_id FROM chapter_marks m '
-              'JOIN chapters c ON c.series_id = m.series_id '
-              'AND c.id = m.chapter_id WHERE m.read = 1'
-              '${only == null ? '' : ' AND m.series_id = ?'}',
-              variables: variables,
-            )
-            .get()) {
-      (read[row.read<String>('series_id')] ??= {}).add(
-        row.read<String>('chapter_id'),
+    // Every series: read in the background, as [list] does.
+    if (only == null) {
+      return db.computeWithDatabase(
+        connect: _CatalogDatabase.new,
+        computation: (other) => _readDetails(other, null),
       );
     }
-    return {
-      for (final id in {...ratings.keys, ...bookmarks.keys, ...read.keys})
-        id: (
-          rating: ratings[id] ?? 0,
-          tags: tags[id] ?? const <String>[],
-          edits: edits[id] ?? const <String, String>{},
-          bookmarks: bookmarks[id] ?? 0,
-          readChapters: read[id] ?? const <String>{},
-        ),
-    };
+    return _readDetails(db, only);
   }
 
   Future<Map<String, LocalChapterMarks>> chapterMarks(
@@ -1397,96 +1411,101 @@ class LocalCatalog {
     Iterable<String> chapterIds, {
     bool? read,
     bool? bookmarked,
-  }) => _metadata.run(() async {
-    if (read == null && bookmarked == null) return;
-    final db = await _database;
-    final ids = chapterIds.toSet();
-    await db.transaction(() async {
-      for (final id in ids) {
-        await db.customStatement(
-          '''
+  }) => _metadata.run(
+    () => _touching([seriesId], () async {
+      if (read == null && bookmarked == null) return;
+      final db = await _database;
+      final ids = chapterIds.toSet();
+      await db.transaction(() async {
+        for (final id in ids) {
+          await db.customStatement(
+            '''
           INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
           VALUES (?, ?, ?, ?)
           ON CONFLICT(series_id, chapter_id) DO UPDATE SET
             read = COALESCE(?, chapter_marks.read),
             bookmarked = COALESCE(?, chapter_marks.bookmarked)
           ''',
-          [
-            seriesId,
-            id,
-            read == true ? 1 : 0,
-            bookmarked == true ? 1 : 0,
-            read == null ? null : (read ? 1 : 0),
-            bookmarked == null ? null : (bookmarked ? 1 : 0),
-          ],
-        );
-        if (bookmarked != null) {
-          await db.customStatement(
-            'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
-            [bookmarked ? 1 : 0, seriesId, id],
+            [
+              seriesId,
+              id,
+              read == true ? 1 : 0,
+              bookmarked == true ? 1 : 0,
+              read == null ? null : (read ? 1 : 0),
+              bookmarked == null ? null : (bookmarked ? 1 : 0),
+            ],
           );
+          if (bookmarked != null) {
+            await db.customStatement(
+              'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
+              [bookmarked ? 1 : 0, seriesId, id],
+            );
+          }
         }
-      }
-      await _journal(db, SyncRecordKind.chapterState, [
-        for (final id in ids) chapterStateKey(seriesId, id),
-      ]);
-    });
-  });
+        await _journal(db, SyncRecordKind.chapterState, [
+          for (final id in ids) chapterStateKey(seriesId, id),
+        ]);
+      });
+    }),
+  );
 
   /// Copies [image] into the catalog, or removes the custom cover when null.
-  Future<void> setCover(String seriesId, File? image) =>
-      _metadata.run(() async {
-        final db = await _database;
-        final previous = await db
-            .customSelect(
-              'SELECT cover FROM series_meta WHERE series_id = ?',
-              variables: [Variable.withString(seriesId)],
-            )
-            .getSingleOrNull();
-        String? name;
-        if (image != null) {
-          final length = await image.length();
-          if (length == 0 || length > _maxCoverBytes) {
-            throw const FormatException('The image is empty or too large.');
-          }
-          await _covers.create(recursive: true);
-          name = '${const Uuid().v4()}${_coverExtension(image.path)}';
-          await image.copy(p.join(_covers.path, name));
+  Future<void> setCover(String seriesId, File? image) => _metadata.run(
+    () => _touching([seriesId], () async {
+      final db = await _database;
+      final previous = await db
+          .customSelect(
+            'SELECT cover FROM series_meta WHERE series_id = ?',
+            variables: [Variable.withString(seriesId)],
+          )
+          .getSingleOrNull();
+      String? name;
+      if (image != null) {
+        final length = await image.length();
+        if (length == 0 || length > _maxCoverBytes) {
+          throw const FormatException('The image is empty or too large.');
         }
-        await db.customStatement(
-          '''
+        await _covers.create(recursive: true);
+        name = '${const Uuid().v4()}${_coverExtension(image.path)}';
+        await image.copy(p.join(_covers.path, name));
+      }
+      await db.customStatement(
+        '''
           INSERT INTO series_meta (series_id, cover) VALUES (?, ?)
           ON CONFLICT(series_id) DO UPDATE SET cover = excluded.cover
           ''',
-          [seriesId, name],
-        );
-        if (previous?.readNullable<String>('cover') case final old?) {
-          final file = File(p.join(_covers.path, old));
-          if (await file.exists()) await file.delete();
-        }
-      });
+        [seriesId, name],
+      );
+      if (previous?.readNullable<String>('cover') case final old?) {
+        final file = File(p.join(_covers.path, old));
+        if (await file.exists()) await file.delete();
+      }
+    }),
+  );
 
   Future<void> setBookmark(
     String seriesId,
     String chapterId,
     bool bookmarked,
-  ) => _metadata.run(() async {
-    final db = await _database;
-    await db.transaction(() async {
-      final changed = await db.customUpdate(
-        'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
-        variables: [
-          Variable.withInt(bookmarked ? 1 : 0),
-          Variable.withString(seriesId),
-          Variable.withString(chapterId),
-        ],
-      );
-      if (changed == 0) return;
-      await _journal(db, SyncRecordKind.chapterState, [
-        chapterStateKey(seriesId, chapterId),
-      ]);
-    });
-  });
+  ) => _metadata.run(
+    () => _touching([seriesId], () async {
+      final db = await _database;
+      await db.transaction(() async {
+        final changed = await db.customUpdate(
+          'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
+          variables: [
+            Variable.withInt(bookmarked ? 1 : 0),
+            Variable.withString(seriesId),
+            Variable.withString(chapterId),
+          ],
+        );
+        if (changed == 0) return;
+        await _journal(db, SyncRecordKind.chapterState, [
+          chapterStateKey(seriesId, chapterId),
+        ]);
+      });
+    }),
+  );
 
   Future<List<String>> categories() => _metadata.run(() async {
     final db = await _database;
@@ -1543,32 +1562,35 @@ class LocalCatalog {
     final names = categories
         .map((name) => _nonEmptyName(name, 'category'))
         .toSet();
-    return _metadata.run(() async {
-      final db = await _database;
-      await db.transaction(() async {
-        await db.customStatement(
-          'DELETE FROM series_categories WHERE series_id = ?',
-          [seriesId],
-        );
-        for (final name in names) {
+    return _metadata.run(
+      () => _touching([seriesId], () async {
+        final db = await _database;
+        await db.transaction(() async {
           await db.customStatement(
-            'INSERT INTO series_categories (series_id, name) VALUES (?, ?)',
-            [seriesId, name],
+            'DELETE FROM series_categories WHERE series_id = ?',
+            [seriesId],
           );
-        }
-        await _journal(db, SyncRecordKind.membership, [seriesId]);
-      });
-    });
+          for (final name in names) {
+            await db.customStatement(
+              'INSERT INTO series_categories (series_id, name) VALUES (?, ?)',
+              [seriesId, name],
+            );
+          }
+          await _journal(db, SyncRecordKind.membership, [seriesId]);
+        });
+      }),
+    );
   }
 
-  Future<void> renameSeries(String seriesId, String title) =>
-      _metadata.run(() async {
-        final db = await _database;
-        await db.customStatement('UPDATE series SET title = ? WHERE id = ?', [
-          _nonEmptyName(title, 'title'),
-          seriesId,
-        ]);
-      });
+  Future<void> renameSeries(String seriesId, String title) => _metadata.run(
+    () => _touching([seriesId], () async {
+      final db = await _database;
+      await db.customStatement('UPDATE series SET title = ? WHERE id = ?', [
+        _nonEmptyName(title, 'title'),
+        seriesId,
+      ]);
+    }),
+  );
 
   /// Every series row with its library flag, source and categories, without
   /// chapters or pages. What a sync cycle compares with the server.
@@ -3787,4 +3809,176 @@ class _ArchivePageOutput extends OutputFileStream {
     );
     super.writeBytes(bytes, length: count);
   }
+}
+
+/// The series [ids] name, or every series when it is empty, with their saved
+/// chapters. Top level so it can run in another isolate.
+Future<List<LocalSeries>> _readSeries(
+  _CatalogDatabase db,
+  List<String> ids,
+  String pages,
+  String covers,
+) async {
+  final where = ids.isEmpty
+      ? ''
+      : 'WHERE s.id IN (${List.filled(ids.length, '?').join(', ')})';
+  final rows = await db
+      .customSelect(
+        '''
+    SELECT s.id AS catalog_series_id, s.title AS series_title, s.in_library, s.source,
+      m.cover AS custom_cover, c.*
+    FROM series s
+    LEFT JOIN series_meta m ON m.series_id = s.id
+    LEFT JOIN chapters c ON c.series_id = s.id AND c.ready = 1
+    $where
+    ORDER BY s.title COLLATE NOCASE, s.id, c.position
+    ''',
+        variables: [for (final id in ids) Variable.withString(id)],
+      )
+      .get();
+  final byId =
+      <
+        String,
+        ({
+          String title,
+          bool inLibrary,
+          LocalSeriesSource? source,
+          String? cover,
+          List<LocalChapter> chapters,
+        })
+      >{};
+  for (final row in rows) {
+    final id = row.read<String>('catalog_series_id');
+    final series = byId.putIfAbsent(
+      id,
+      () => (
+        title: row.read<String>('series_title'),
+        inLibrary: row.readNullable<int>('in_library') != 0,
+        source: _decodeSeriesSource(row.readNullable<String>('source')),
+        cover: row.readNullable<String>('custom_cover'),
+        chapters: [],
+      ),
+    );
+    if (row.readNullable<String>('storage') == null) continue;
+    final storage = row.read<String>('storage');
+    final lastReadAt = row.readNullable<int>('last_read_at');
+    series.chapters.add(
+      LocalChapter(
+        id: row.read<String>('id'),
+        title: row.read<String>('title'),
+        pages: _decodePageNames(
+          row.read<String>('page_names'),
+        ).map((name) => File(p.join(pages, storage, name))).toList(),
+        progress: row.read<int>('progress'),
+        bookmarked: row.read<int>('bookmarked') != 0,
+        lastReadAt: lastReadAt == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(lastReadAt),
+      ),
+    );
+  }
+  if (byId.isEmpty) return <LocalSeries>[];
+  final memberships = await db
+      .customSelect(
+        '''
+        SELECT series_id, name FROM series_categories
+        ${ids.isEmpty ? '' : 'WHERE series_id IN (${List.filled(ids.length, '?').join(', ')})'}
+        ORDER BY name COLLATE NOCASE, name
+        ''',
+        variables: [for (final id in ids) Variable.withString(id)],
+      )
+      .get();
+  final bySeries = <String, List<String>>{};
+  for (final row in memberships) {
+    bySeries
+        .putIfAbsent(row.read<String>('series_id'), () => [])
+        .add(row.read<String>('name'));
+  }
+  return [
+    for (final row in byId.entries)
+      LocalSeries(
+        id: row.key,
+        title: row.value.title,
+        chapters: row.value.chapters,
+        categories: bySeries[row.key] ?? const [],
+        inLibrary: row.value.inLibrary,
+        source: row.value.source,
+        customCover: switch (row.value.cover) {
+          final name? => File(p.join(covers, name)),
+          null => null,
+        },
+      ),
+  ];
+}
+
+/// Ratings, tags, edits, bookmarks and read chapters of the series [only]
+/// names, or of every series. Top level so it can run in another isolate.
+Future<Map<String, LocalLibraryDetails>> _readDetails(
+  _CatalogDatabase db,
+  Set<String>? only,
+) async {
+  final variables = [
+    for (final id in only ?? const <String>{}) Variable.withString(id),
+  ];
+  final within = only == null
+      ? ''
+      : 'IN (${List.filled(only.length, '?').join(', ')})';
+  final ratings = <String, int>{};
+  final tags = <String, List<String>>{};
+  final edits = <String, Map<String, String>>{};
+  for (final row
+      in await db
+          .customSelect(
+            'SELECT series_id, rating, tags, edits FROM series_meta'
+            '${only == null ? '' : ' WHERE series_id $within'}',
+            variables: variables,
+          )
+          .get()) {
+    final id = row.read<String>('series_id');
+    ratings[id] = row.read<int>('rating');
+    tags[id] = _decodeTags(row.read<String>('tags'));
+    final seriesEdits = _decodeEdits(row.read<String>('edits'));
+    if (seriesEdits.isNotEmpty) edits[id] = seriesEdits;
+  }
+  final bookmarks = <String, int>{};
+  for (final row
+      in await db
+          .customSelect(
+            'SELECT series_id, COUNT(*) AS n FROM chapter_marks '
+            'WHERE bookmarked = 1'
+            '${only == null ? '' : ' AND series_id $within'}'
+            ' GROUP BY series_id',
+            variables: variables,
+          )
+          .get()) {
+    bookmarks[row.read<String>('series_id')] = row.read<int>('n');
+  }
+  // Only the chapters saved here count as unread or read on a tile, so
+  // the marks of chapters read online stay in the database: a long series
+  // read online has hundreds.
+  final read = <String, Set<String>>{};
+  for (final row
+      in await db
+          .customSelect(
+            'SELECT m.series_id, m.chapter_id FROM chapter_marks m '
+            'JOIN chapters c ON c.series_id = m.series_id '
+            'AND c.id = m.chapter_id WHERE m.read = 1'
+            '${only == null ? '' : ' AND m.series_id $within'}',
+            variables: variables,
+          )
+          .get()) {
+    (read[row.read<String>('series_id')] ??= {}).add(
+      row.read<String>('chapter_id'),
+    );
+  }
+  return {
+    for (final id in {...ratings.keys, ...bookmarks.keys, ...read.keys})
+      id: (
+        rating: ratings[id] ?? 0,
+        tags: tags[id] ?? const <String>[],
+        edits: edits[id] ?? const <String, String>{},
+        bookmarks: bookmarks[id] ?? 0,
+        readChapters: read[id] ?? const <String>{},
+      ),
+  };
 }

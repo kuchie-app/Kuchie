@@ -52,7 +52,9 @@ final _foldedTitles = <String, String>{};
 String _foldTitle(String title) {
   final known = _foldedTitles[title];
   if (known != null) return known;
-  if (_foldedTitles.length >= 4096) _foldedTitles.clear();
+  // Above any library's size: at 4096 a library of 10,000 cleared it in the
+  // middle of every sort, folding each title again at each comparison.
+  if (_foldedTitles.length >= 65536) _foldedTitles.clear();
   return _foldedTitles[title] = removeDiacritics(title.toLowerCase());
 }
 

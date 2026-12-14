@@ -71,6 +71,64 @@ void main() {
     },
   );
 
+  test('a kept list matches a full read after every kind of write', () async {
+    String shape(List<LocalSeries> all) => [
+      for (final book in all)
+        '${book.id}|${book.title}|${book.inLibrary}|${book.categories}|'
+            '${book.source?.cover}|'
+            '${[for (final c in book.chapters) '${c.id}:${c.progress}:${c.bookmarked}']}',
+    ].join('\n');
+    String details(Map<String, LocalLibraryDetails> all) => [
+      for (final id in all.keys.toList()..sort())
+        '$id|${all[id]!.rating}|${all[id]!.bookmarks}|'
+            '${all[id]!.readChapters.toList()..sort()}',
+    ].join('\n');
+    Future<void> matches() async {
+      final fresh = LocalCatalog(Directory(p.join(workspace.path, 'catalog')));
+      try {
+        expect(shape(await catalog.list()), shape(await fresh.list()));
+        expect(
+          details(await catalog.libraryDetails()),
+          details(await fresh.libraryDetails()),
+        );
+      } finally {
+        await fresh.close();
+      }
+    }
+
+    for (final id in ['b', 'a', 'c']) {
+      await catalog.setInLibrary(seriesId: id, title: id, inLibrary: true);
+    }
+    await matches();
+    final series = await catalog.importArchive(
+      await archive('Imported', {
+        'page1.jpg': [1],
+        'page2.jpg': [2],
+      }),
+      seriesId: 'a',
+    );
+    final chapter = series.chapters.single;
+    await matches();
+    await catalog.setProgress('a', chapter.id, 1);
+    await matches();
+    await catalog.setChapterMarks('a', [chapter.id], read: true);
+    await catalog.setBookmark('a', chapter.id, true);
+    await matches();
+    await catalog.setRating('a', 4);
+    await catalog.renameSeries('b', 'zz last');
+    await matches();
+    await catalog.createCategory('Kept');
+    await catalog.setCategories('c', ['Kept']);
+    await matches();
+    await catalog.setSourceDetails('c', cover: null, genres: const []);
+    await catalog.setInLibrary(seriesId: 'd', title: 'D', inLibrary: true);
+    await matches();
+    await catalog.setInLibrary(seriesId: 'c', title: 'c', inLibrary: false);
+    await matches();
+    await catalog.resetReading('a');
+    await matches();
+  });
+
   test('Delete data erases the library and downloads separately', () async {
     final series = await catalog.importArchive(
       await archive('Kept', {

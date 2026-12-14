@@ -42,8 +42,10 @@ int localLibraryId(String key) {
   for (var i = 0; i < 6; i++) {
     value = (value << 8) | digest[i];
   }
-  // Bounded: a long History numbers many chapters.
-  if (_localIds.length >= 20000) _localIds.clear();
+  // Bounded: a long History numbers many chapters. Room for a library of
+  // 10,000 (each series and its last read) plus History; at 20,000 such a
+  // library cleared it in every rebuild and hashed each series again.
+  if (_localIds.length >= 80000) _localIds.clear();
   return _localIds[key] = value + 1;
 }
 
@@ -297,18 +299,39 @@ LocalLibraryIndex buildLocalLibraryIndex({
     for (final name in known) {
       counts[name] = (counts[name] ?? 0) + 1;
     }
-    mangas.add(
-      MangaDto.fromJson(
-        localMangaJson(
-          book,
-          id: id,
-          categoryIds: [for (final name in known) localCategoryId(name)],
-          details: details[book.id],
-          onlineRead: onlineReads[book.id],
-          extension: extensions[book.source?.sourceId],
-        ),
+    final extension = extensions[book.source?.sourceId];
+    final shown = (
+      details: details[book.id],
+      onlineRead: onlineReads[book.id],
+      extension: extension == null
+          ? null
+          : (
+              name: extension.name,
+              language: extension.language,
+              nsfw: extension.isNsfw,
+              icon: extension.icon,
+            ),
+      categories: known.join('\n'),
+    );
+    // The catalog hands back the same series object while it is unchanged,
+    // so its tile is built once, not again for each of thousands.
+    final built = _builtTiles[book];
+    if (built != null && built.shown == shown) {
+      mangas.add(built.manga);
+      continue;
+    }
+    final manga = MangaDto.fromJson(
+      localMangaJson(
+        book,
+        id: id,
+        categoryIds: [for (final name in known) localCategoryId(name)],
+        details: shown.details,
+        onlineRead: shown.onlineRead,
+        extension: extension,
       ),
     );
+    _builtTiles[book] = (shown: shown, manga: manga);
+    mangas.add(manga);
   }
   return LocalLibraryIndex(
     mangas: mangas,
@@ -341,6 +364,10 @@ LocalLibraryIndex buildLocalLibraryIndex({
     saved: saved,
   );
 }
+
+/// Each series' tile and what it was built from (see
+/// [buildLocalLibraryIndex]).
+final _builtTiles = Expando<({Object shown, MangaDto manga})>();
 
 /// The user's cover, the kept source cover, then the source's own link.
 ImageProvider? localSeriesCover(
