@@ -104,8 +104,8 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
           child: switch (continueReading) {
             final entry? => Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-              // A flat capsule across the page, as Tachimanga draws it:
-              // a pale accent with dark text on a dark page.
+              // A flat capsule across the page, as Tachimanga draws it,
+              // in the theme's own accent.
               child: FilledButton(
                 onPressed: entry.open,
                 style: FilledButton.styleFrom(
@@ -113,8 +113,8 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                   shape: const StadiumBorder(),
                   elevation: 0,
                   shadowColor: Colors.transparent,
-                  backgroundColor: _continueFill(context.colorScheme),
-                  foregroundColor: _continueText(context.colorScheme),
+                  backgroundColor: context.colorScheme.primary,
+                  foregroundColor: context.colorScheme.onPrimary,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   // Tachimanga's size, in step with the rows around it.
                   textStyle: const TextStyle(
@@ -408,13 +408,3 @@ class _SideBySide extends ConsumerWidget {
     );
   }
 }
-
-/// The Continue button's fill: the accent itself on a light page, a pale
-/// tint of it on a dark one.
-Color _continueFill(ColorScheme cs) => cs.brightness == Brightness.light
-    ? cs.primary
-    : Color.lerp(cs.primary, cs.onSurface, .6)!;
-
-/// Its text: the page's own dark on the pale tint.
-Color _continueText(ColorScheme cs) =>
-    cs.brightness == Brightness.light ? cs.onPrimary : cs.surface;
