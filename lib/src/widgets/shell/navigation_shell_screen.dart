@@ -18,6 +18,7 @@ import '../../features/about/presentation/about/widget/app_update_dialog.dart';
 import '../../features/about/presentation/about/widget/update_alert_checker.dart';
 import '../../features/account/data/account_providers.dart';
 import '../../features/auth/presentation/basic_auth_deprecation.dart';
+import '../../features/browse_center/presentation/browse/browse_reopened.dart';
 import '../../features/local_collection/data/local_library_bridge.dart';
 import '../../features/offline/data/account_storage_recovery_state.dart';
 import '../../features/offline/presentation/account_storage_recovery_banner.dart';
@@ -190,6 +191,7 @@ class NavigationShellScreen extends HookConsumerWidget {
       final target = branchOrder[navBarIndex];
       // Browse opens on Sources, not the Extensions or Migrate tab left open.
       if (target == AppTab.browse.branch && target != child.currentIndex) {
+        browseReopened.value++;
         const BrowseSourceRoute().go(context);
         return;
       }

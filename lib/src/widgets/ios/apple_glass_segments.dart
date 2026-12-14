@@ -29,6 +29,7 @@ class AppleGlassSegments extends StatelessWidget
     required this.fallback,
     this.symbols = const [],
     this.counts = const [],
+    this.alertCounts = false,
     this.actionIndices = const {},
     this.scrollable = false,
     this.position,
@@ -52,6 +53,10 @@ class AppleGlassSegments extends StatelessWidget
 
   /// A count shown in a small pill beside each label; null shows none.
   final List<int?> counts;
+
+  /// [counts] as iOS notification badges (white on red), for something
+  /// waiting, such as extension updates; otherwise a quiet grey pill.
+  final bool alertCounts;
   final Set<int> actionIndices;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -84,6 +89,7 @@ class AppleGlassSegments extends StatelessWidget
           labels: labels,
           symbols: symbols,
           counts: counts,
+          alertCounts: alertCounts,
           actionIndices: actionIndices,
           selectedIndex: selectedIndex,
           onSelected: onSelected,
@@ -128,6 +134,12 @@ class AppleGlassSegments extends StatelessWidget
           measure(label, 15) +
               29 +
               switch (counts.elementAtOrNull(index)) {
+                final count? when alertCounts =>
+                  math.max(
+                        18,
+                        measure(count > 99 ? '99+' : '$count', 12) + 10,
+                      ) +
+                      6,
                 final count? => math.max(22, measure('$count', 13) + 14) + 6,
                 null => 0,
               } +
@@ -147,6 +159,7 @@ class _NativeSegments extends StatefulWidget {
     required this.labels,
     required this.symbols,
     required this.counts,
+    required this.alertCounts,
     required this.actionIndices,
     required this.selectedIndex,
     required this.onSelected,
@@ -165,6 +178,7 @@ class _NativeSegments extends StatefulWidget {
   final List<String> labels;
   final List<String> symbols;
   final List<int?> counts;
+  final bool alertCounts;
   final Set<int> actionIndices;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -177,6 +191,7 @@ class _NativeSegments extends StatefulWidget {
     'labels': labels,
     'symbols': symbols,
     'counts': [for (final count in counts) count ?? -1],
+    'alertCounts': alertCounts,
     'actionIndices': actionIndices.toList(),
     'selectedIndex': selectedIndex,
     'scrollable': scrollable,
@@ -248,6 +263,7 @@ class _NativeSegmentsState extends State<_NativeSegments> {
         oldWidget.selectedColor != widget.selectedColor ||
         oldWidget.direction != widget.direction ||
         oldWidget.reduceMotion != widget.reduceMotion ||
+        oldWidget.alertCounts != widget.alertCounts ||
         !listEquals(oldWidget.labels, widget.labels) ||
         !setEquals(oldWidget.actionIndices, widget.actionIndices) ||
         !listEquals(oldWidget.symbols, widget.symbols) ||

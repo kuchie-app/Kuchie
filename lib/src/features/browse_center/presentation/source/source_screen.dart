@@ -19,6 +19,7 @@ import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../browse/browse_no_search_results.dart';
+import '../browse/browse_reopened.dart';
 import '../browse/browse_section_grid.dart';
 import 'controller/source_controller.dart';
 import 'widgets/source_card.dart';
@@ -29,6 +30,7 @@ class SourceScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final reopened = useValueListenable(browseReopened);
     final sourceMapData = ref.watch(sourceMapFilteredAndQueriedProvider);
     final query = ref.watch(sourceSearchQueryProvider);
     final allPinned = ref.watch(pinnedSourcesProvider);
@@ -250,7 +252,11 @@ class SourceScreen extends HookConsumerWidget {
       children: [
         if (persistentBox)
           const PhoneSearchEntry(origin: PhoneSearchOrigin.sources, box: true),
-        Expanded(child: body),
+        // A new list each time Browse is opened from another tab, so it
+        // starts at the top.
+        Expanded(
+          child: KeyedSubtree(key: ValueKey(reopened), child: body),
+        ),
       ],
     );
   }

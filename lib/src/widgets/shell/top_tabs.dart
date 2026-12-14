@@ -57,6 +57,7 @@ class TopTabs extends ConsumerWidget {
               ? extensionUpdates
               : null,
       ],
+      alertCounts: true,
       selectedIndex: selectedIndex,
       onSelected: onSelected,
       scrollable: true,

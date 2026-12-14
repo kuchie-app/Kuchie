@@ -122,6 +122,7 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
       labels: labels,
       symbols: configuration["symbols"] as? [String] ?? [],
       counts: (configuration["counts"] as? [Int] ?? []).map { $0 < 0 ? nil : $0 },
+      alertCounts: configuration["alertCounts"] as? Bool == true,
       dark: configuration["dark"] as? Bool == true,
       actionIndices: Set(configuration["actionIndices"] as? [Int] ?? []),
       selectedIndex: selectedIndex,
@@ -140,6 +141,7 @@ private final class SegmentScrollView: UIScrollView {
   private var labels: [String] = []
   private var symbols: [String] = []
   private var counts: [Int?] = []
+  private var alertCounts = false
   private var dark = false
   private var actionIndices = Set<Int>()
   private var rtl = false
@@ -187,7 +189,7 @@ private final class SegmentScrollView: UIScrollView {
   }
 
   func update(
-    labels: [String], symbols: [String], counts: [Int?], dark: Bool,
+    labels: [String], symbols: [String], counts: [Int?], alertCounts: Bool, dark: Bool,
     actionIndices: Set<Int>, selectedIndex: Int, selectedColor: UIColor?, rtl: Bool,
     reduceMotion: Bool
   ) {
@@ -195,11 +197,12 @@ private final class SegmentScrollView: UIScrollView {
     self.reduceMotion = reduceMotion
     self.actionIndices = actionIndices
     if self.labels != labels || self.symbols != symbols || self.counts != counts
-      || self.dark != dark
+      || self.alertCounts != alertCounts || self.dark != dark
     {
       self.labels = labels
       self.symbols = symbols
       self.counts = counts
+      self.alertCounts = alertCounts
       self.dark = dark
       if buttons.count != labels.count {
         buttons.forEach { $0.removeFromSuperview() }
@@ -254,20 +257,24 @@ private final class SegmentScrollView: UIScrollView {
     if needsSegmentLayout { setNeedsLayout() }
   }
 
-  /// A rounded badge holding [count], drawn once per label change.
+  /// A badge holding [count], drawn once per label change: white on red as
+  /// iOS marks notifications when [alertCounts], else a quiet grey pill.
   private func countPill(_ count: Int) -> NSTextAttachment {
+    let height: CGFloat = alertCounts ? 18 : 22
     let text = NSAttributedString(
-      string: "\(count)",
+      string: alertCounts && count > 99 ? "99+" : "\(count)",
       attributes: [
-        .font: UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold),
-        .foregroundColor: dark ? UIColor.white : UIColor.black,
+        .font: UIFont.monospacedDigitSystemFont(ofSize: alertCounts ? 12 : 13, weight: .semibold),
+        .foregroundColor: alertCounts ? UIColor.white : (dark ? UIColor.white : UIColor.black),
       ]
     )
     let textSize = text.size()
-    let height: CGFloat = 22
-    let size = CGSize(width: max(height, ceil(textSize.width) + 14), height: height)
+    let size = CGSize(
+      width: max(height, ceil(textSize.width) + (alertCounts ? 10 : 14)), height: height)
     let image = UIGraphicsImageRenderer(size: size).image { _ in
-      (dark ? UIColor.white.withAlphaComponent(0.16) : UIColor.black.withAlphaComponent(0.08))
+      (alertCounts
+        ? UIColor.systemRed
+        : dark ? UIColor.white.withAlphaComponent(0.16) : UIColor.black.withAlphaComponent(0.08))
         .setFill()
       UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: height / 2).fill()
       text.draw(at: CGPoint(
@@ -326,9 +333,22 @@ private final class SegmentScrollView: UIScrollView {
     viewportSize = bounds.size
     layer.cornerRadius = min(bounds.width, bounds.height) / 2
 
-    let values = scrollable
-      ? buttons.map { max(64, ceil($0.intrinsicContentSize.width) + 12) }
-      : Array(repeating: bounds.width / CGFloat(buttons.count), count: buttons.count)
+    let natural = buttons.map { max(64, ceil($0.intrinsicContentSize.width) + 12) }
+    let equal = bounds.width / CGFloat(buttons.count)
+    let values: [CGFloat]
+    if scrollable {
+      values = natural
+    } else if natural.allSatisfy({ $0 <= equal }) {
+      values = Array(repeating: equal, count: buttons.count)
+    } else {
+      // A label with its count wider than an equal share (Extensions and its
+      // updates): each gets its own width and the rest is shared, instead of
+      // every label cut to a third. Squeezed only when even that won't fit.
+      let total = natural.reduce(0, +)
+      values = total <= bounds.width
+        ? natural
+        : natural.map { $0 * bounds.width / total }
+    }
     let measuredWidth = values.reduce(0, +)
     let extraWidth = max(0, bounds.width - measuredWidth) / CGFloat(values.count)
     let trackWidth = max(measuredWidth, bounds.width)

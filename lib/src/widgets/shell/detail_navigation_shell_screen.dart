@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/browse_center/presentation/browse/browse_reopened.dart';
 import '../../features/settings/presentation/more/more_split_view.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -227,6 +228,7 @@ class DetailNavigationShellScreen extends ConsumerWidget {
       detailNavigator(context).popUntil((route) => route.isFirst);
       // Browse opens on Sources, not the Extensions or Migrate tab left open.
       if (index == AppTab.browse.branch && index != selectedIndex) {
+        browseReopened.value++;
         const BrowseSourceRoute().go(context);
         return;
       }

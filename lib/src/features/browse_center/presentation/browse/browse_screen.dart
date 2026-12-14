@@ -36,6 +36,7 @@ import '../extension/widgets/install_extension_file.dart';
 import '../source/controller/source_controller.dart' hide SourceLanguageFilter;
 import '../source/widgets/source_language_filter.dart';
 import 'browse_filter_panel.dart';
+import 'browse_reopened.dart';
 
 class BrowseScreen extends HookConsumerWidget {
   const BrowseScreen({
@@ -65,6 +66,15 @@ class BrowseScreen extends HookConsumerWidget {
       }
       return null;
     }, [currentIndex]);
+    // Opened from another tab: Sources at once, without the swipe there.
+    useEffect(() {
+      void reopened() {
+        if (tabController.index != 0) tabController.index = 0;
+      }
+
+      browseReopened.addListener(reopened);
+      return () => browseReopened.removeListener(reopened);
+    }, [tabController]);
 
     useEffect(() {
       if (currentIndex != tabController.index) {
@@ -197,6 +207,7 @@ class BrowseScreen extends HookConsumerWidget {
               extensionUpdates > 0 ? extensionUpdates : null,
               null,
             ],
+            alertCounts: true,
             selectedIndex: tabController.index,
             onSelected: tabController.animateTo,
             // Follows the pages while they are swiped.
