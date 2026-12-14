@@ -1196,8 +1196,9 @@ class LocalSources {
   }
 
   /// The chapter list [chapters] last fetched for [manga], so a series opens
-  /// with it at once; null when there is none, or the extension has been
-  /// updated since (its chapters would no longer open).
+  /// with it at once; null when there is none. A list from before an
+  /// extension update still shows, as in Mihon; opening the series asks the
+  /// source again and replaces it.
   Future<List<LocalSourceChapter>?> savedChapters(
     String id,
     LocalSourceManga manga,
@@ -1224,11 +1225,9 @@ class LocalSources {
         return null;
       }
       final data = jsonDecode(await file.readAsString()) as Map;
-      if (data['v'] != 1 ||
-          data['manga'] != manga.id ||
-          data['sourceVersion'] != source.version) {
-        return null;
-      }
+      // Kept across extension updates: the series' chapters rarely move,
+      // and the source is asked again whenever the series opens.
+      if (data['v'] != 1 || data['manga'] != manga.id) return null;
       return [
         for (final raw in data['chapters'] as List)
           LocalSourceChapter._(
@@ -1246,7 +1245,7 @@ class LocalSources {
           ),
       ];
     } on Object {
-      // Unreadable or from another version: the source lists them again.
+      // Unreadable: the source lists them again.
       return null;
     }
   }

@@ -442,6 +442,29 @@ void main() {
     expect(await restored.savedChapters('qa.sample', manga), isNull);
   });
 
+  test('keeps the chapter list through an extension update', () async {
+    final repo = await sources.addRepository(index);
+    await sources.install(repo.packages.single);
+    final manga = (await sources.browse('qa.sample', query: 'lantern')).single;
+    final listed = await sources.chapters('qa.sample', manga);
+    final folder = Directory('${root.path}/sources/cache/chapters');
+    File? file;
+    for (var i = 0; i < 50 && file == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      if (await folder.exists()) {
+        file = (await folder.list().toList()).whereType<File>().firstOrNull;
+      }
+    }
+    // Saved by an older version of the extension.
+    final data = jsonDecode(await file!.readAsString()) as Map;
+    await file.writeAsString(jsonEncode({...data, 'sourceVersion': '0.1.0'}));
+    final saved = await LocalSources(
+      root,
+      client: client,
+    ).savedChapters('qa.sample', manga);
+    expect(saved?.map((c) => c.id), listed.map((c) => c.id));
+  });
+
   test('keeps the details of a series for the next visit', () async {
     final repo = await sources.addRepository(index);
     await sources.install(repo.packages.single);
