@@ -314,7 +314,7 @@ class MoreScreen extends ConsumerWidget {
         context.l10n.help,
         () => launchUrlInWeb(
           context,
-          AppUrls.serverHelp.url,
+          KuchieLinks.community,
           ref.read(toastProvider),
         ),
         filled: FluentIcons.question_circle_24_filled,

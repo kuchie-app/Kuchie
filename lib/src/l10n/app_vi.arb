@@ -2458,5 +2458,10 @@
     "animationsFull": "Đầy đủ",
     "animationsLight": "Rút gọn",
     "animationsOff": "Tắt",
-    "animationsFooter": "Tự động nhẹ hơn trên iPhone cũ và ở Chế độ nguồn điện thấp. Mọi tính năng đều ở lại."
+    "animationsFooter": "Tự động nhẹ hơn trên iPhone cũ và ở Chế độ nguồn điện thấp. Mọi tính năng đều ở lại.",
+    "localChaptersLeft": "{count, plural, other{Còn {count} chương}}",
+    "localTitleCount": "{count, plural, other{{count} truyện}}",
+    "localChangeCount": "{count, plural, other{{count} thay đổi}}",
+    "localEntryCount": "{count, plural, other{{count} mục}}",
+    "localReadChapterCount": "{count, plural, other{{count} chương đã đọc}}"
 }

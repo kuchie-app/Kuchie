@@ -15,6 +15,7 @@ import '../../../constants/app_theme.dart';
 import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
+import '../../../l10n/local_text.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
@@ -419,9 +420,8 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
   ),
   SettingsSearchEntry(
     id: 'readerTranslation',
-    title: (l) => l.localeName.startsWith('id')
-        ? 'Terjemahkan halaman'
-        : 'Translate pages',
+    title: (l) =>
+        localTextIn(l.localeName, 'Translate pages', 'Terjemahkan halaman'),
     breadcrumb: (l) => l.reader,
     open: (c) => const ReaderSettingsRoute(
       section: ReaderSettingsSection.translation,
@@ -1350,7 +1350,7 @@ List<SettingsSearchEntry> get downloadsSettingsSearchEntries => [
   SettingsSearchEntry(
     id: 'serverConcurrentDownloads',
     title: (l) =>
-        l.localeName == 'id' ? 'Unduhan bersamaan' : 'Concurrent downloads',
+        localTextIn(l.localeName, 'Concurrent downloads', 'Unduhan bersamaan'),
     breadcrumb: (l) => l.downloads,
     open: (c) => const DownloadsSettingsRoute(
       highlight: 'serverConcurrentDownloads',
@@ -1360,9 +1360,11 @@ List<SettingsSearchEntry> get downloadsSettingsSearchEntries => [
   ),
   SettingsSearchEntry(
     id: 'serverDeleteAfterReading',
-    title: (l) => l.localeName == 'id'
-        ? 'Hapus unduhan setelah dibaca'
-        : 'Delete download after reading',
+    title: (l) => localTextIn(
+      l.localeName,
+      'Delete download after reading',
+      'Hapus unduhan setelah dibaca',
+    ),
     breadcrumb: (l) => l.downloads,
     open: (c) => const DownloadsSettingsRoute(
       highlight: 'serverDeleteAfterReading',
@@ -1372,9 +1374,11 @@ List<SettingsSearchEntry> get downloadsSettingsSearchEntries => [
   ),
   SettingsSearchEntry(
     id: 'serverBackgroundDownloads',
-    title: (l) => l.localeName == 'id'
-        ? 'Unduh di latar belakang'
-        : 'Background Download',
+    title: (l) => localTextIn(
+      l.localeName,
+      'Background Download',
+      'Unduh di latar belakang',
+    ),
     breadcrumb: (l) => l.downloads,
     open: (c) => const DownloadsSettingsRoute(
       highlight: 'serverBackgroundDownloads',

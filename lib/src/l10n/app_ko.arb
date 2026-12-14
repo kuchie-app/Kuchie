@@ -1760,5 +1760,10 @@
     "animationsFull": "전체",
     "animationsLight": "간소화",
     "animationsOff": "끔",
-    "animationsFooter": "구형 iPhone과 저전력 모드에서는 자동이 더 가볍습니다. 모든 기능이 그대로 유지됩니다."
+    "animationsFooter": "구형 iPhone과 저전력 모드에서는 자동이 더 가볍습니다. 모든 기능이 그대로 유지됩니다.",
+    "localChaptersLeft": "{count, plural, other{{count}화 남음}}",
+    "localTitleCount": "{count, plural, other{작품 {count}개}}",
+    "localChangeCount": "{count, plural, other{변경 {count}개}}",
+    "localEntryCount": "{count, plural, other{항목 {count}개}}",
+    "localReadChapterCount": "{count, plural, other{읽은 {count}화}}"
 }

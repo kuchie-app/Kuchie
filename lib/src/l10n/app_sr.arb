@@ -1658,5 +1658,10 @@
     "animationsFooter": "Аутоматски режим смањује анимације на старијим iPhone уређајима и у режиму уштеде енергије. Све функције остају доступне.",
     "continueReading": "Наставите са читањем",
     "startReading": "Почните да читате",
-    "copiedText": "„{text}“ копирано"
+    "copiedText": "„{text}“ копирано",
+    "localChaptersLeft": "{count, plural, other{Преосталих поглавља: {count}}}",
+    "localTitleCount": "{count, plural, other{Наслова: {count}}}",
+    "localChangeCount": "{count, plural, other{Измена: {count}}}",
+    "localEntryCount": "{count, plural, other{Уноса: {count}}}",
+    "localReadChapterCount": "{count, plural, other{Прочитаних поглавља: {count}}}"
 }

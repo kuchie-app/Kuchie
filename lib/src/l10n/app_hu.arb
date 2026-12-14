@@ -1658,5 +1658,10 @@
     "animationsFooter": "Az Automatikus könnyebb a régebbi iPhone készülékeken és alacsony fogyasztású módban. Minden funkció megmarad.",
     "continueReading": "Folytassa az olvasást",
     "startReading": "Kezdje el olvasni",
-    "copiedText": "„{text}” másolva"
+    "copiedText": "„{text}” másolva",
+    "localChaptersLeft": "{count, plural, other{{count} fejezet van hátra}}",
+    "localTitleCount": "{count, plural, other{{count} cím}}",
+    "localChangeCount": "{count, plural, other{{count} módosítás}}",
+    "localEntryCount": "{count, plural, other{{count} bejegyzés}}",
+    "localReadChapterCount": "{count, plural, other{{count} olvasott fejezet}}"
 }

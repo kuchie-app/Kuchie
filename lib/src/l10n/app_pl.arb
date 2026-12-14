@@ -1658,5 +1658,10 @@
     "animationsFooter": "Tryb automatyczny jest lżejszy na starszych iPhone'ach i w trybie niskiego zużycia energii. Każda funkcja pozostaje.",
     "continueReading": "Kontynuuj czytanie",
     "startReading": "Zacznij czytać",
-    "copiedText": "Skopiowano „{text}”"
+    "copiedText": "Skopiowano „{text}”",
+    "localChaptersLeft": "{count, plural, other{Pozostało rozdziałów: {count}}}",
+    "localTitleCount": "{count, plural, other{Tytułów: {count}}}",
+    "localChangeCount": "{count, plural, other{Zmian: {count}}}",
+    "localEntryCount": "{count, plural, other{Pozycji: {count}}}",
+    "localReadChapterCount": "{count, plural, other{Przeczytanych rozdziałów: {count}}}"
 }

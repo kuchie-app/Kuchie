@@ -264,7 +264,8 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
             row(
               FluentIcons.question_circle_24_regular,
               context.l10n.help,
-              () => launchUrlInWeb(context, KuchieLinks.help),
+              // Questions are answered on Kuchie's Discord.
+              () => launchUrlInWeb(context, KuchieLinks.community),
               filled: FluentIcons.question_circle_24_filled,
               tint: SettingsTint.orange,
             ),

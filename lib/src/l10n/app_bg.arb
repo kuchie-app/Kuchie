@@ -1658,5 +1658,10 @@
     "animationsFooter": "Автоматичният е по-лек при по-стари iPhone и в режим на ниска мощност. Всяка функция остава.",
     "continueReading": "Продължете да четете",
     "startReading": "Започнете да четете",
-    "copiedText": "„{text}“ е копирано"
+    "copiedText": "„{text}“ е копирано",
+    "localChaptersLeft": "{count, plural, =1{Остава 1 глава} other{Остават {count} глави}}",
+    "localTitleCount": "{count, plural, =1{1 заглавие} other{{count} заглавия}}",
+    "localChangeCount": "{count, plural, =1{1 промяна} other{{count} промени}}",
+    "localEntryCount": "{count, plural, =1{1 запис} other{{count} записа}}",
+    "localReadChapterCount": "{count, plural, =1{1 прочетена глава} other{{count} прочетени глави}}"
 }

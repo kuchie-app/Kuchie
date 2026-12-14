@@ -1845,5 +1845,10 @@
     "animationsFull": "Full",
     "animationsLight": "Redusert",
     "animationsOff": "Av",
-    "animationsFooter": "Automatisk er lettere på eldre iPhones og i lavstrømmodus. Hver funksjon forblir."
+    "animationsFooter": "Automatisk er lettere på eldre iPhones og i lavstrømmodus. Hver funksjon forblir.",
+    "localChaptersLeft": "{count, plural, =1{1 kapittel igjen} other{{count} kapitler igjen}}",
+    "localTitleCount": "{count, plural, =1{1 tittel} other{{count} titler}}",
+    "localChangeCount": "{count, plural, =1{1 endring} other{{count} endringer}}",
+    "localEntryCount": "{count, plural, =1{1 oppføring} other{{count} oppføringer}}",
+    "localReadChapterCount": "{count, plural, =1{1 lest kapittel} other{{count} leste kapitler}}"
 }

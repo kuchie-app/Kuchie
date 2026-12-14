@@ -2269,5 +2269,10 @@
     "animationsFull": "Повні",
     "animationsLight": "Спрощені",
     "animationsOff": "Вимкнено",
-    "animationsFooter": "Автоматичний легший на старих iPhone і в режимі низького енергоспоживання. Кожна функція залишається."
+    "animationsFooter": "Автоматичний легший на старих iPhone і в режимі низького енергоспоживання. Кожна функція залишається.",
+    "localChaptersLeft": "{count, plural, other{Залишилось розділів: {count}}}",
+    "localTitleCount": "{count, plural, other{Тайтлів: {count}}}",
+    "localChangeCount": "{count, plural, other{Змін: {count}}}",
+    "localEntryCount": "{count, plural, other{Записів: {count}}}",
+    "localReadChapterCount": "{count, plural, other{Прочитаних розділів: {count}}}"
 }

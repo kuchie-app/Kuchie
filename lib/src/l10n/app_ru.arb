@@ -3943,5 +3943,10 @@
     "animationsFull": "Полные",
     "animationsLight": "Упрощённые",
     "animationsOff": "Выкл",
-    "animationsFooter": "Автоматический режим легче на старых iPhone и в режиме низкого энергопотребления. Каждая функция остается."
+    "animationsFooter": "Автоматический режим легче на старых iPhone и в режиме низкого энергопотребления. Каждая функция остается.",
+    "localChaptersLeft": "{count, plural, other{Осталось глав: {count}}}",
+    "localTitleCount": "{count, plural, other{Тайтлов: {count}}}",
+    "localChangeCount": "{count, plural, other{Изменений: {count}}}",
+    "localEntryCount": "{count, plural, other{Записей: {count}}}",
+    "localReadChapterCount": "{count, plural, other{Прочитанных глав: {count}}}"
 }

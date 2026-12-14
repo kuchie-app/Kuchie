@@ -2479,5 +2479,10 @@
     "animationsFull": "フル",
     "animationsLight": "軽量",
     "animationsOff": "オフ",
-    "animationsFooter": "自動では、古いiPhoneや低電力モードでアニメーションを軽くします。すべての機能を引き続き使用できます。"
+    "animationsFooter": "自動では、古いiPhoneや低電力モードでアニメーションを軽くします。すべての機能を引き続き使用できます。",
+    "localChaptersLeft": "{count, plural, other{残り{count}話}}",
+    "localTitleCount": "{count, plural, other{{count}作品}}",
+    "localChangeCount": "{count, plural, other{{count}件の変更}}",
+    "localEntryCount": "{count, plural, other{{count}件}}",
+    "localReadChapterCount": "{count, plural, other{既読{count}話}}"
 }

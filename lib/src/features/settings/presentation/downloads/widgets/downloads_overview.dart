@@ -201,11 +201,7 @@ class _DownloadsHero extends HookWidget {
         : running
         ? localText(context, 'Downloading', 'Mengunduh')
         : localText(context, 'Paused', 'Dijeda');
-    final count = localText(
-      context,
-      left == 1 ? '1 chapter left' : '$left chapters left',
-      '$left chapter tersisa',
-    );
+    final count = context.l10n.localChaptersLeft(left);
     final line = !busy
         ? localText(context, 'No downloads waiting.', 'Tidak ada antrean.')
         : current == null
@@ -510,13 +506,7 @@ class _DownloadedRow extends StatelessWidget {
       ),
     ),
     title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: Text(
-      localText(
-        context,
-        '${item.chapters} ${item.chapters == 1 ? 'chapter' : 'chapters'}',
-        '${item.chapters} chapter',
-      ),
-    ),
+    subtitle: Text(context.l10n.seriesMigrateChapterCount(item.chapters)),
     trailing: item.onTap == null
         ? null
         : Icon(

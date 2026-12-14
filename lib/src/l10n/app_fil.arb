@@ -1658,5 +1658,10 @@
     "animationsFull": "Buo",
     "animationsLight": "Simple",
     "animationsOff": "Naka-off",
-    "animationsFooter": "Mas magaan ang Automatic sa mga mas lumang iPhone at sa Low Power Mode. Ang bawat tampok ay nananatili."
+    "animationsFooter": "Mas magaan ang Automatic sa mga mas lumang iPhone at sa Low Power Mode. Ang bawat tampok ay nananatili.",
+    "localChaptersLeft": "{count, plural, =1{1 kabanata ang natitira} other{{count} kabanata ang natitira}}",
+    "localTitleCount": "{count, plural, =1{1 pamagat} other{{count} pamagat}}",
+    "localChangeCount": "{count, plural, =1{1 pagbabago} other{{count} pagbabago}}",
+    "localEntryCount": "{count, plural, =1{1 entry} other{{count} entry}}",
+    "localReadChapterCount": "{count, plural, =1{1 nabasang kabanata} other{{count} nabasang kabanata}}"
 }

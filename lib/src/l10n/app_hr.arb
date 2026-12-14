@@ -1658,5 +1658,10 @@
     "animationsFooter": "Automatski je lakši na starijim iPhone uređajima iu načinu rada niske potrošnje. Svaka značajka ostaje.",
     "continueReading": "Nastavite čitati",
     "startReading": "Počnite čitati",
-    "copiedText": "“{text}” kopirano"
+    "copiedText": "“{text}” kopirano",
+    "localChaptersLeft": "{count, plural, other{Preostalo poglavlja: {count}}}",
+    "localTitleCount": "{count, plural, other{{count}aslova: N}}",
+    "localChangeCount": "{count, plural, other{Promjena: {count}}}",
+    "localEntryCount": "{count, plural, other{Unosa: {count}}}",
+    "localReadChapterCount": "{count, plural, other{Pročitanih poglavlja: {count}}}"
 }

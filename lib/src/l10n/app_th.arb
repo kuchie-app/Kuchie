@@ -1679,5 +1679,10 @@
     "animationsFull": "เต็มรูปแบบ",
     "animationsLight": "ลดการเคลื่อนไหว",
     "animationsOff": "ปิด",
-    "animationsFooter": "อัตโนมัติจะเบากว่าบน iPhone รุ่นเก่าและในโหมดพลังงานต่ำ ทุกคุณสมบัติยังคงอยู่."
+    "animationsFooter": "อัตโนมัติจะเบากว่าบน iPhone รุ่นเก่าและในโหมดพลังงานต่ำ ทุกคุณสมบัติยังคงอยู่.",
+    "localChaptersLeft": "{count, plural, other{เหลืออีก {count} ตอน}}",
+    "localTitleCount": "{count, plural, other{{count} เรื่อง}}",
+    "localChangeCount": "{count, plural, other{{count} การเปลี่ยนแปลง}}",
+    "localEntryCount": "{count, plural, other{{count} รายการ}}",
+    "localReadChapterCount": "{count, plural, other{อ่านแล้ว {count} ตอน}}"
 }

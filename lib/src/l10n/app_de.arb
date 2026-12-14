@@ -2356,5 +2356,10 @@
     "animationsFull": "Vollständig",
     "animationsLight": "Reduziert",
     "animationsOff": "Aus",
-    "animationsFooter": "Bei älteren iPhones und im Energiesparmodus ist die automatische Funktion leichter. Jede Funktion bleibt erhalten."
+    "animationsFooter": "Bei älteren iPhones und im Energiesparmodus ist die automatische Funktion leichter. Jede Funktion bleibt erhalten.",
+    "localChaptersLeft": "{count, plural, =1{1 Kapitel übrig} other{{count} Kapitel übrig}}",
+    "localTitleCount": "{count, plural, =1{1 Titel} other{{count} Titel}}",
+    "localChangeCount": "{count, plural, =1{1 Änderung} other{{count} Änderungen}}",
+    "localEntryCount": "{count, plural, =1{1 Eintrag} other{{count} Einträge}}",
+    "localReadChapterCount": "{count, plural, =1{1 gelesenes Kapitel} other{{count} gelesene Kapitel}}"
 }

@@ -34,7 +34,8 @@ class ScrollEdgeBlur extends StatelessWidget {
 
   static const fadeHeight = 56.0;
   static const bands = 16;
-  static const _sigma = 4.0;
+  // Light, as Tachimanga: covers stay recognisable under the title.
+  static const _sigma = 2.0;
   static const _tint = .12;
 
   final double covered;

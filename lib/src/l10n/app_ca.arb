@@ -4562,5 +4562,10 @@
     "animationsFull": "Completes",
     "animationsLight": "Reduïdes",
     "animationsOff": "Desactivat",
-    "animationsFooter": "L'automàtic és més lleuger als iPhones antics i al mode de baix consum. Totes les funcions es mantenen."
+    "animationsFooter": "L'automàtic és més lleuger als iPhones antics i al mode de baix consum. Totes les funcions es mantenen.",
+    "localChaptersLeft": "{count, plural, =1{Queda 1 capítol} other{Queden {count} capítols}}",
+    "localTitleCount": "{count, plural, =1{1 títol} other{{count} títols}}",
+    "localChangeCount": "{count, plural, =1{1 canvi} other{{count} canvis}}",
+    "localEntryCount": "{count, plural, =1{1 entrada} other{{count} entrades}}",
+    "localReadChapterCount": "{count, plural, =1{1 capítol llegit} other{{count} capítols llegits}}"
 }

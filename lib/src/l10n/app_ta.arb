@@ -2458,5 +2458,10 @@
     "animationsFull": "முழுமையானது",
     "animationsLight": "எளிமையானது",
     "animationsOff": "முடக்கம்",
-    "animationsFooter": "பழைய iPhone சாதனங்களிலும் குறைந்த மின்சக்தி முறையிலும் தானியக்க அமைப்பு அசைவுகளைக் குறைக்கும். அனைத்து அம்சங்களும் கிடைக்கும்."
+    "animationsFooter": "பழைய iPhone சாதனங்களிலும் குறைந்த மின்சக்தி முறையிலும் தானியக்க அமைப்பு அசைவுகளைக் குறைக்கும். அனைத்து அம்சங்களும் கிடைக்கும்.",
+    "localChaptersLeft": "{count, plural, other{மீதமுள்ள அத்தியாயங்கள்: {count}}}",
+    "localTitleCount": "{count, plural, other{தலைப்புகள்: {count}}}",
+    "localChangeCount": "{count, plural, other{மாற்றங்கள்: {count}}}",
+    "localEntryCount": "{count, plural, other{பதிவுகள்: {count}}}",
+    "localReadChapterCount": "{count, plural, other{படித்த அத்தியாயங்கள்: {count}}}"
 }

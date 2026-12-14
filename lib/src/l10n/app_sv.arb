@@ -1658,5 +1658,10 @@
     "animationsFooter": "Automatisk är lättare på äldre iPhones och i lågströmsläge. Varje funktion stannar.",
     "continueReading": "Fortsätt läsa",
     "startReading": "Börja läsa",
-    "copiedText": "\"{text}\" kopierad"
+    "copiedText": "\"{text}\" kopierad",
+    "localChaptersLeft": "{count, plural, =1{1 kapitel kvar} other{{count} kapitel kvar}}",
+    "localTitleCount": "{count, plural, =1{1 titel} other{{count} titlar}}",
+    "localChangeCount": "{count, plural, =1{1 ändring} other{{count} ändringar}}",
+    "localEntryCount": "{count, plural, =1{1 post} other{{count} poster}}",
+    "localReadChapterCount": "{count, plural, =1{1 läst kapitel} other{{count} lästa kapitel}}"
 }

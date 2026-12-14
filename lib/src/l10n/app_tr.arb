@@ -2061,5 +2061,10 @@
     "animationsFull": "Tam",
     "animationsLight": "Azaltılmış",
     "animationsOff": "Kapalı",
-    "animationsFooter": "Otomatik, eski iPhone'larda ve Düşük Güç Modunda daha hafiftir. Her özellik kalır."
+    "animationsFooter": "Otomatik, eski iPhone'larda ve Düşük Güç Modunda daha hafiftir. Her özellik kalır.",
+    "localChaptersLeft": "{count, plural, other{{count} bölüm kaldı}}",
+    "localTitleCount": "{count, plural, other{{count} başlık}}",
+    "localChangeCount": "{count, plural, other{{count} değişiklik}}",
+    "localEntryCount": "{count, plural, other{{count} kayıt}}",
+    "localReadChapterCount": "{count, plural, other{{count} okunmuş bölüm}}"
 }

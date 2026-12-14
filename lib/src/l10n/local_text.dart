@@ -27,6 +27,21 @@ String translateLocalText(Locale locale, String english, String indonesian) {
   return cache[key] = translated;
 }
 
+/// [translateLocalText] for a locale named as `AppLocalizations.localeName`
+/// names it ("pt_BR", "zh_Hant"), where no BuildContext is at hand.
+String localTextIn(String localeName, String english, String indonesian) {
+  final [language, ...rest] = localeName.split(RegExp('[_-]'));
+  if (language == 'id') return indonesian;
+  if (language == 'en') return english;
+  final tag = rest.firstOrNull;
+  final locale = tag == null
+      ? Locale(language)
+      : tag.length == 4
+      ? Locale.fromSubtags(languageCode: language, scriptCode: tag)
+      : Locale(language, tag);
+  return translateLocalText(locale, english, indonesian);
+}
+
 String _fill(List<String> texts, String english, String indonesian) {
   for (final template in _templates) {
     if (!english.startsWith(template.prefix) ||

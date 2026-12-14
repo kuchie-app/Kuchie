@@ -1931,5 +1931,10 @@
     "updateChangelog": "Riwayat perubahan",
     "serverVersionAvailable": "Server versi {version} ({channel}) tersedia untuk diunduh",
     "serverVersionUpdated": "Server diperbarui ke versi {version} ({channel})",
-    "kuchieUpdating": "{progress}% | Memperbarui…"
+    "kuchieUpdating": "{progress}% | Memperbarui…",
+    "localChaptersLeft": "{count, plural, other{{count} chapter tersisa}}",
+    "localTitleCount": "{count, plural, other{{count} judul}}",
+    "localChangeCount": "{count, plural, other{{count} perubahan}}",
+    "localEntryCount": "{count, plural, other{{count} entri}}",
+    "localReadChapterCount": "{count, plural, other{{count} chapter yang sudah dibaca}}"
 }

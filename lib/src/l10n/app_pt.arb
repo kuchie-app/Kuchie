@@ -1935,5 +1935,10 @@
     "animationsFull": "Completas",
     "animationsLight": "Reduzidas",
     "animationsOff": "Desativado",
-    "animationsFooter": "O automático é mais leve em iPhones mais antigos e no modo de baixo consumo. Cada recurso permanece."
+    "animationsFooter": "O automático é mais leve em iPhones mais antigos e no modo de baixo consumo. Cada recurso permanece.",
+    "localChaptersLeft": "{count, plural, =1{Falta 1 capítulo} other{Faltam {count} capítulos}}",
+    "localTitleCount": "{count, plural, =1{1 título} other{{count} títulos}}",
+    "localChangeCount": "{count, plural, =1{1 alteração} other{{count} alterações}}",
+    "localEntryCount": "{count, plural, =1{1 entrada} other{{count} entradas}}",
+    "localReadChapterCount": "{count, plural, =1{1 capítulo lido} other{{count} capítulos lidos}}"
 }

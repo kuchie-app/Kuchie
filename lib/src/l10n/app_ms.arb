@@ -1658,5 +1658,10 @@
     "animationsFooter": "Automatik lebih ringan pada iPhone lama dan dalam Mod Kuasa Rendah. Setiap ciri kekal.",
     "continueReading": "Teruskan membaca",
     "startReading": "Mula membaca",
-    "copiedText": "\"{text}\" disalin"
+    "copiedText": "\"{text}\" disalin",
+    "localChaptersLeft": "{count, plural, other{{count} bab lagi}}",
+    "localTitleCount": "{count, plural, other{{count} tajuk}}",
+    "localChangeCount": "{count, plural, other{{count} perubahan}}",
+    "localEntryCount": "{count, plural, other{{count} entri}}",
+    "localReadChapterCount": "{count, plural, other{{count} bab dibaca}}"
 }

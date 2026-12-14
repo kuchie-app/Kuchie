@@ -1658,5 +1658,10 @@
     "animationsFooter": "Automatisk er lettere på ældre iPhones og i lavenergitilstand. Hver funktion forbliver.",
     "continueReading": "Fortsæt med at læse",
     "startReading": "Begynd at læse",
-    "copiedText": "\"{text}\" kopieret"
+    "copiedText": "\"{text}\" kopieret",
+    "localChaptersLeft": "{count, plural, =1{1 kapitel tilbage} other{{count} kapitler tilbage}}",
+    "localTitleCount": "{count, plural, =1{1 titel} other{{count} titler}}",
+    "localChangeCount": "{count, plural, =1{1 ændring} other{{count} ændringer}}",
+    "localEntryCount": "{count, plural, =1{1 post} other{{count} poster}}",
+    "localReadChapterCount": "{count, plural, =1{1 læst kapitel} other{{count} læste kapitler}}"
 }

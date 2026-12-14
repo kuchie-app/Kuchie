@@ -1658,5 +1658,10 @@
     "animationsFooter": "Automat este mai ușor pe iPhone-urile mai vechi și în modul de consum redus. Fiecare caracteristică rămâne.",
     "continueReading": "Continuați să citiți",
     "startReading": "Începeți să citiți",
-    "copiedText": "„{text}” a fost copiat"
+    "copiedText": "„{text}” a fost copiat",
+    "localChaptersLeft": "{count, plural, =1{A rămas 1 capitol} other{Au rămas {count} capitole}}",
+    "localTitleCount": "{count, plural, =1{1 titlu} other{{count} titluri}}",
+    "localChangeCount": "{count, plural, =1{1 modificare} other{{count} modificări}}",
+    "localEntryCount": "{count, plural, =1{1 intrare} other{{count} intrări}}",
+    "localReadChapterCount": "{count, plural, =1{1 capitol citit} other{{count} capitole citite}}"
 }

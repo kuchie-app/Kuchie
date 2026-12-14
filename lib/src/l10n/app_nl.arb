@@ -1658,5 +1658,10 @@
     "animationsFull": "Volledig",
     "animationsLight": "Beperkt",
     "animationsOff": "Uit",
-    "animationsFooter": "Automatisch is lichter op oudere iPhones en in de energiebesparende modus. Elke functie blijft."
+    "animationsFooter": "Automatisch is lichter op oudere iPhones en in de energiebesparende modus. Elke functie blijft.",
+    "localChaptersLeft": "{count, plural, =1{1 hoofdstuk over} other{{count} hoofdstukken over}}",
+    "localTitleCount": "{count, plural, =1{1 titel} other{{count} titels}}",
+    "localChangeCount": "{count, plural, =1{1 wijziging} other{{count} wijzigingen}}",
+    "localEntryCount": "{count, plural, =1{1 item} other{{count} items}}",
+    "localReadChapterCount": "{count, plural, =1{1 gelezen hoofdstuk} other{{count} gelezen hoofdstukken}}"
 }

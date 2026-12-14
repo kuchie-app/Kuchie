@@ -1658,5 +1658,10 @@
     "animationsFooter": "پرانے iPhone یا کم پاور موڈ میں خودکار ترتیب سے اینیمیشن کم ہو جاتی ہیں۔ تمام خصوصیات دستیاب رہتی ہیں۔",
     "continueReading": "پڑھنا جاری رکھیں",
     "startReading": "پڑھنا شروع کریں",
-    "copiedText": "\"{text}\" کاپی کیا گیا"
+    "copiedText": "\"{text}\" کاپی کیا گیا",
+    "localChaptersLeft": "{count, plural, other{{count} باب باقی}}",
+    "localTitleCount": "{count, plural, other{{count} عنوانات}}",
+    "localChangeCount": "{count, plural, other{{count} تبدیلیاں}}",
+    "localEntryCount": "{count, plural, other{{count} اندراجات}}",
+    "localReadChapterCount": "{count, plural, other{{count} پڑھے گئے ابواب}}"
 }

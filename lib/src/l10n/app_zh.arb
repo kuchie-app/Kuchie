@@ -4017,5 +4017,10 @@
     "animationsFull": "完整",
     "animationsLight": "简化",
     "animationsOff": "关闭",
-    "animationsFooter": "自动模式会在较旧的 iPhone 上或低电量模式下简化动画。所有功能均可正常使用。"
+    "animationsFooter": "自动模式会在较旧的 iPhone 上或低电量模式下简化动画。所有功能均可正常使用。",
+    "localChaptersLeft": "{count, plural, other{剩余 {count} 章}}",
+    "localTitleCount": "{count, plural, other{{count} 部作品}}",
+    "localChangeCount": "{count, plural, other{{count} 项更改}}",
+    "localEntryCount": "{count, plural, other{{count} 个条目}}",
+    "localReadChapterCount": "{count, plural, other{已读 {count} 章}}"
 }

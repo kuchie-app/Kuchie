@@ -1658,5 +1658,10 @@
     "animationsFooter": "Automaattinen on kevyempi vanhemmissa iPhoneissa ja virransäästötilassa. Jokainen ominaisuus säilyy.",
     "continueReading": "Jatka lukemista",
     "startReading": "Aloita lukeminen",
-    "copiedText": "\"{text}\" kopioitu"
+    "copiedText": "\"{text}\" kopioitu",
+    "localChaptersLeft": "{count, plural, =1{1 luku jäljellä} other{{count} lukua jäljellä}}",
+    "localTitleCount": "{count, plural, =1{1 nimike} other{{count} nimikettä}}",
+    "localChangeCount": "{count, plural, =1{1 muutos} other{{count} muutosta}}",
+    "localEntryCount": "{count, plural, =1{1 merkintä} other{{count} merkintää}}",
+    "localReadChapterCount": "{count, plural, =1{1 luettu luku} other{{count} luettua lukua}}"
 }

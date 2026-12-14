@@ -29,11 +29,7 @@ String syncStatusLine(BuildContext context, SyncScene scene, {DateTime? now}) {
   final status = syncCopy(context, scene.copy.status);
   final detail = switch (scene.detail) {
     AgoDetail(:final at) => syncAgo(context, at, now: now),
-    PendingDetail(:final count) => localText(
-      context,
-      count == 1 ? '1 change' : '$count changes',
-      '$count perubahan',
-    ),
+    PendingDetail(:final count) => context.l10n.localChangeCount(count),
     ProgressDetail(:final progress) => localText(
       context,
       '${progress.done} of ${progress.total}',

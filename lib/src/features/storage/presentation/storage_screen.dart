@@ -173,18 +173,11 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     );
   }
 
-  String _chapterCount(int chapters) => localText(
-    context,
-    chapters == 1 ? '1 chapter' : '$chapters chapters',
-    '$chapters chapter',
-  );
+  String _chapterCount(int chapters) =>
+      context.l10n.seriesMigrateChapterCount(chapters);
 
   String _summary(int titles, int chapters) {
-    final count = localText(
-      context,
-      titles == 1 ? '1 title' : '$titles titles',
-      '$titles judul',
-    );
+    final count = context.l10n.localTitleCount(titles);
     return '$count · ${_chapterCount(chapters)}';
   }
 
@@ -259,7 +252,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           ),
           localText(
             context,
-            '${chapters == 1 ? '1 chapter you have read is' : '$chapters chapters you have read are'} '
+            '${context.l10n.localReadChapterCount(chapters)} '
                 'removed, which frees $size. Bookmarked chapters and reading '
                 'progress stay.',
             '$chapters chapter yang sudah dibaca dihapus dan melegakan $size. '

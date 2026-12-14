@@ -309,7 +309,7 @@ String removeFromLibraryPrompt(BuildContext context, int count) =>
     _inLocalMode(context)
     ? localText(
         context,
-        'Remove $count ${count == 1 ? 'entry' : 'entries'} from your library? '
+        'Remove ${context.l10n.localEntryCount(count)} from your library? '
             'Downloaded chapters stay on this device.',
         'Hapus $count entri dari perpustakaan? '
             'Chapter yang diunduh tetap ada di perangkat ini.',

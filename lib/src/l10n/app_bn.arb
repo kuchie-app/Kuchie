@@ -1658,5 +1658,10 @@
     "animationsFooter": "পুরোনো iPhone বা লো পাওয়ার মোডে স্বয়ংক্রিয়ভাবে অ্যানিমেশন কমে যায়। সব সুবিধা চালু থাকে।",
     "continueReading": "পড়া চালিয়ে যান",
     "startReading": "পড়া শুরু করুন",
-    "copiedText": "\"{text}\" কপি করা হয়েছে"
+    "copiedText": "\"{text}\" কপি করা হয়েছে",
+    "localChaptersLeft": "{count, plural, other{{count} টি অধ্যায় বাকি}}",
+    "localTitleCount": "{count, plural, other{{count} টি শিরোনাম}}",
+    "localChangeCount": "{count, plural, other{{count} টি পরিবর্তন}}",
+    "localEntryCount": "{count, plural, other{{count} টি এন্ট্রি}}",
+    "localReadChapterCount": "{count, plural, other{{count} টি পড়া অধ্যায়}}"
 }

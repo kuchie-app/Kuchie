@@ -4715,5 +4715,15 @@
     "placeholders": {
       "text": { "type": "String" }
     }
-  }
+  },
+    "localChaptersLeft": "{count, plural, =1{1 chapter left} other{{count} chapters left}}",
+    "@localChaptersLeft": {"placeholders": {"count": {"type": "int"}}},
+    "localTitleCount": "{count, plural, =1{1 title} other{{count} titles}}",
+    "@localTitleCount": {"placeholders": {"count": {"type": "int"}}},
+    "localChangeCount": "{count, plural, =1{1 change} other{{count} changes}}",
+    "@localChangeCount": {"placeholders": {"count": {"type": "int"}}},
+    "localEntryCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+    "@localEntryCount": {"placeholders": {"count": {"type": "int"}}},
+    "localReadChapterCount": "{count, plural, =1{1 read chapter} other{{count} read chapters}}",
+    "@localReadChapterCount": {"placeholders": {"count": {"type": "int"}}}
 }

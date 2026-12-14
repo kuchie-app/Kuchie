@@ -1658,5 +1658,10 @@
     "animationsFooter": "Το Automatic είναι ελαφρύτερο σε παλαιότερα iPhone και σε λειτουργία χαμηλής κατανάλωσης ενέργειας. Κάθε χαρακτηριστικό παραμένει.",
     "continueReading": "Συνεχίστε την ανάγνωση",
     "startReading": "Ξεκινήστε να διαβάζετε",
-    "copiedText": "Το “{text}” αντιγράφηκε"
+    "copiedText": "Το “{text}” αντιγράφηκε",
+    "localChaptersLeft": "{count, plural, =1{Απομένει 1 κεφάλαιο} other{Απομένουν {count} κεφάλαια}}",
+    "localTitleCount": "{count, plural, =1{1 τίτλος} other{{count} τίτλοι}}",
+    "localChangeCount": "{count, plural, =1{1 αλλαγή} other{{count} αλλαγές}}",
+    "localEntryCount": "{count, plural, =1{1 καταχώριση} other{{count} καταχωρίσεις}}",
+    "localReadChapterCount": "{count, plural, =1{1 αναγνωσμένο κεφάλαιο} other{{count} αναγνωσμένα κεφάλαια}}"
 }

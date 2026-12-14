@@ -2269,5 +2269,10 @@
     "animationsFull": "Complete",
     "animationsLight": "Ridotte",
     "animationsOff": "Disattivato",
-    "animationsFooter": "La modalità automatica è più leggera sugli iPhone più vecchi e in modalità risparmio energetico. Ogni caratteristica rimane."
+    "animationsFooter": "La modalità automatica è più leggera sugli iPhone più vecchi e in modalità risparmio energetico. Ogni caratteristica rimane.",
+    "localChaptersLeft": "{count, plural, =1{1 capitolo rimasto} other{{count} capitoli rimasti}}",
+    "localTitleCount": "{count, plural, =1{1 titolo} other{{count} titoli}}",
+    "localChangeCount": "{count, plural, =1{1 modifica} other{{count} modifiche}}",
+    "localEntryCount": "{count, plural, =1{1 voce} other{{count} voci}}",
+    "localReadChapterCount": "{count, plural, =1{1 capitolo letto} other{{count} capitoli letti}}"
 }

@@ -1658,5 +1658,10 @@
     "animationsFooter": "Automatika je ľahšia na starších telefónoch iPhone a v režime nízkej spotreby. Každá funkcia zostáva.",
     "continueReading": "Pokračujte v čítaní",
     "startReading": "Začnite čítať",
-    "copiedText": "„{text}“ skopírované"
+    "copiedText": "„{text}“ skopírované",
+    "localChaptersLeft": "{count, plural, other{Zostáva kapitol: {count}}}",
+    "localTitleCount": "{count, plural, other{Titulov: {count}}}",
+    "localChangeCount": "{count, plural, other{Zmien: {count}}}",
+    "localEntryCount": "{count, plural, other{Položiek: {count}}}",
+    "localReadChapterCount": "{count, plural, other{Prečítaných kapitol: {count}}}"
 }

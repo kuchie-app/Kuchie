@@ -2359,5 +2359,10 @@
     "animationsFull": "كاملة",
     "animationsLight": "مخففة",
     "animationsOff": "إيقاف",
-    "animationsFooter": "يعد الوضع التلقائي أخف وزنًا على أجهزة iPhone الأقدم وفي وضع الطاقة المنخفضة. كل ميزة تبقى."
+    "animationsFooter": "يعد الوضع التلقائي أخف وزنًا على أجهزة iPhone الأقدم وفي وضع الطاقة المنخفضة. كل ميزة تبقى.",
+    "localChaptersLeft": "{count, plural, other{الفصول المتبقية: {count}}}",
+    "localTitleCount": "{count, plural, other{العناوين: {count}}}",
+    "localChangeCount": "{count, plural, other{التغييرات: {count}}}",
+    "localEntryCount": "{count, plural, other{الإدخالات: {count}}}",
+    "localReadChapterCount": "{count, plural, other{الفصول المقروءة: {count}}}"
 }

@@ -1658,5 +1658,10 @@
     "animationsFooter": "حالت خودکار در مدل‌های قدیمی‌تر iPhone و در حالت کم‌مصرف، پویانمایی‌ها را ساده‌تر می‌کند. همهٔ قابلیت‌ها در دسترس می‌مانند.",
     "continueReading": "به خواندن ادامه دهید",
     "startReading": "شروع به خواندن کنید",
-    "copiedText": "«{text}» کپی شد"
+    "copiedText": "«{text}» کپی شد",
+    "localChaptersLeft": "{count, plural, other{{count} فصل باقی مانده}}",
+    "localTitleCount": "{count, plural, other{{count} عنوان}}",
+    "localChangeCount": "{count, plural, other{{count} تغییر}}",
+    "localEntryCount": "{count, plural, other{{count} مورد}}",
+    "localReadChapterCount": "{count, plural, other{{count} فصل خوانده‌شده}}"
 }

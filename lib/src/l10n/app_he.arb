@@ -1658,5 +1658,10 @@
     "animationsFooter": "במצב אוטומטי יש פחות הנפשות במכשירי iPhone ישנים ובמצב סוללה חלשה. כל התכונות נשארות זמינות.",
     "continueReading": "המשך לקרוא",
     "startReading": "התחל לקרוא",
-    "copiedText": "\"{text}\" הועתק"
+    "copiedText": "\"{text}\" הועתק",
+    "localChaptersLeft": "{count, plural, =1{נשאר פרק 1} other{נשארו {count} פרקים}}",
+    "localTitleCount": "{count, plural, =1{כותר 1} other{{count} כותרים}}",
+    "localChangeCount": "{count, plural, =1{שינוי 1} other{{count} שינויים}}",
+    "localEntryCount": "{count, plural, =1{רשומה 1} other{{count} רשומות}}",
+    "localReadChapterCount": "{count, plural, =1{פרק 1 שנקרא} other{{count} פרקים שנקראו}}"
 }
