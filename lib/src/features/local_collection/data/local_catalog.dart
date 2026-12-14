@@ -637,6 +637,15 @@ class LocalCatalog {
   Future<List<LocalSeries>> list() =>
       _metadata.run(() async => _list(await _database));
 
+  /// Rows written to the catalog since it opened, after the writes queued
+  /// before this call. The same number twice means nothing changed between.
+  Future<int> writeStamp() => _metadata.run(() async {
+    final row = await (await _database)
+        .customSelect('SELECT total_changes() AS n')
+        .getSingle();
+    return row.read<int>('n');
+  });
+
   Future<LocalSeries?> find(String id) => _metadata.run<LocalSeries?>(
     () async => (await _list(await _database, seriesId: id)).singleOrNull,
   );

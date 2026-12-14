@@ -300,6 +300,8 @@ class CategoryMangaList extends HookConsumerWidget {
           // The spinner waits for the immediate re-read; update completion triggers another refresh.
           onRefresh: () async {
             if (local) {
+              // Unchanged since it was read: what shows is current.
+              if (!await localLibraryChanged(ref.read)) return;
               ref.invalidate(localLibraryIndexProvider);
               // The rebuilt Library lays out while the spinner still
               // shows, not during the slide back, which it made stutter.

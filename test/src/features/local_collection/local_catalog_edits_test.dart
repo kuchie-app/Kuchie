@@ -209,6 +209,23 @@ void main() {
     },
   );
 
+  test('the write stamp moves with writes, not with reads', () async {
+    final before = await catalog.writeStamp();
+    await catalog.list();
+    await catalog.libraryDetails();
+    expect(await catalog.writeStamp(), before);
+    await catalog.setInLibrary(
+      seriesId: 'lantern',
+      title: 'Lantern',
+      inLibrary: true,
+      source: source,
+    );
+    final added = await catalog.writeStamp();
+    expect(added, isNot(before));
+    await catalog.setChapterMarks('lantern', ['1'], read: true);
+    expect(await catalog.writeStamp(), isNot(added));
+  });
+
   test('a newer read here survives a restore', () async {
     Future<void> read(int progress) => catalog.recordRemoteRead(
       series: lantern(),

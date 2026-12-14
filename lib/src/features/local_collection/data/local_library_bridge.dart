@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/legacy.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
@@ -116,11 +117,31 @@ class LocalLibraryIndex {
 
 var _waitedForExtensions = false;
 
+/// The catalog's write stamp each index was read at.
+final _readAt = Expando<int>();
+
+/// Whether the catalog changed since the Library on screen was read. A pull
+/// to refresh reads it again only then: rebuilding an unchanged Library of
+/// hundreds of series cost the UI thread two stalls of 30-45 ms on an
+/// iPhone 15, while the spinner showed.
+Future<bool> localLibraryChanged(
+  T Function<T>(ProviderListenable<T> provider) read,
+) async {
+  final index = read(localLibraryIndexProvider).value;
+  final readAt = index == null ? null : _readAt[index];
+  if (readAt == null) return true;
+  final services = await read(localCollectionServicesProvider.future);
+  return await services.catalog.writeStamp() != readAt;
+}
+
 final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   ref,
 ) async {
   final services = await ref.watch(localCollectionServicesProvider.future);
   final catalog = services.catalog;
+  // Taken before reading: a write during the read makes the next pull read
+  // again.
+  final stamp = await catalog.writeStamp();
   final all = await catalog.list();
   final names = await catalog.categories();
   final details = await catalog.libraryDetails();
@@ -155,7 +176,7 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   final extensions = <String, LocalExtension>{
     for (final extension in listed) extension.id: extension,
   };
-  return buildLocalLibraryIndex(
+  final index = buildLocalLibraryIndex(
     series: [
       for (final book in all)
         if (book.inLibrary) book,
@@ -170,6 +191,8 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
     keptCover: catalog.keptCover,
     registry: ref.read(localChapterRegistryProvider),
   );
+  _readAt[index] = stamp;
+  return index;
 });
 
 /// Bumped as kept covers arrive, so covers repaint without rebuilding the
