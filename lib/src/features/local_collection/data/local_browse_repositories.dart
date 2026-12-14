@@ -360,6 +360,12 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
   /// When the stores were last asked for their extensions.
   static DateTime? _refreshedAt;
 
+  /// The stores' answer once it is saved, so the list shows it.
+  static final _storesRefreshed = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get storesRefreshed => _storesRefreshed.stream;
+
   Future<void> _refreshStores(LocalSources sources) async {
     final last = _refreshedAt;
     if (last != null && DateTime.now().difference(last).inMinutes < 30) return;
@@ -373,13 +379,26 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
     ]).timeout(const Duration(seconds: 25), onTimeout: () => const []);
   }
 
+  /// Waits for the stores only when nothing of theirs is saved yet. Else
+  /// the saved list shows at once and the stores' answer follows: the first
+  /// visit to Extensions never waits on the network.
+  Future<void> _savedOrRefreshed(LocalSources sources) async {
+    final saved = (await sources.repositories()).any(
+      (repository) => repository.packages.isNotEmpty,
+    );
+    final last = _refreshedAt;
+    final due = last == null || DateTime.now().difference(last).inMinutes >= 30;
+    if (!saved || !due) return _refreshStores(sources);
+    unawaited(_refreshStores(sources).then((_) => _storesRefreshed.add(null)));
+  }
+
   @override
   void forgetStoreRefresh() => _refreshedAt = null;
 
   @override
   Future<List<Extension>?> getExtensionListStream() async {
     final sources = (await _servicesOf(_ref)).sources;
-    await _refreshStores(sources);
+    await _savedOrRefreshed(sources);
     final repositories = await sources.repositories();
     final names = {
       for (final repository in repositories) repository.url: repository.name,

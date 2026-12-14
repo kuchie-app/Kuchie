@@ -138,6 +138,10 @@ class ExtensionRepository {
       .getData((data) => data.extensions.totalCount)
       .then((value) => value ?? 0);
 
+  /// Fires when the stores' newer list is saved after a list was shown
+  /// from the saved one. The server answers in one go, so never fires.
+  Stream<void> get storesRefreshed => const Stream.empty();
+
   Future<List<Extension>?> getExtensionListStream() =>
       client.mutate$FetchExtensionListStore().getData(
         (data) => data.fetchExtensions?.extensions

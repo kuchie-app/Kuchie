@@ -14,10 +14,13 @@ part 'extension_update_badge.g.dart';
 @riverpod
 Future<int> extensionUpdateBadgeCount(Ref ref) async {
   if (ref.watch(serverUnreachableProvider)) return 0;
+  final repository = ref.watch(extensionRepositoryProvider);
+  final refreshed = repository.storesRefreshed.listen(
+    (_) => ref.invalidateSelf(),
+  );
+  ref.onDispose(refreshed.cancel);
   try {
-    return await ref
-        .watch(extensionRepositoryProvider)
-        .getExtensionUpdateCount();
+    return await repository.getExtensionUpdateCount();
   } catch (_) {
     return 0;
   }

@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/count_badge.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
@@ -79,6 +80,20 @@ class BrowseScreen extends HookConsumerWidget {
           ? tabController.index
           : tabController.animation!.value.round(),
     );
+    // Extensions and Migrate load once Browse has settled, so their first
+    // visit shows the list instead of a blank page while it loads.
+    final warm = useState(false);
+    useEffect(() {
+      runAfterAnimations(() {
+        if (context.mounted) warm.value = true;
+      });
+      return null;
+    }, const []);
+    if (warm.value) {
+      ref.listen(extensionProvider, (_, _) {});
+      ref.listen(librarySourceGroupsProvider, (_, _) {});
+    }
+
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();

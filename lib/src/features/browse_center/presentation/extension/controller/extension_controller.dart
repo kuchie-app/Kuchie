@@ -19,8 +19,13 @@ part 'extension_controller.g.dart';
 
 @riverpod
 Future<List<Extension>?> extension(Ref ref) {
-  final result =
-      ref.watch(extensionRepositoryProvider).getExtensionListStream();
+  final repository = ref.watch(extensionRepositoryProvider);
+  // Shown from the saved list; the stores' newer one replaces it.
+  final refreshed = repository.storesRefreshed.listen(
+    (_) => ref.invalidateSelf(),
+  );
+  ref.onDispose(refreshed.cancel);
+  final result = repository.getExtensionListStream();
   ref.keepAlive();
   return result;
 }
@@ -56,8 +61,7 @@ AsyncValue<Map<String, List<Extension>>> extensionMap(Ref ref) {
     }
   }
   for (final list in extensionMap.values) {
-    list.sort(
-        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
   return extensionListData.copyWithData((p0) => extensionMap);
 }
