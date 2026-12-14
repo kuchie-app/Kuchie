@@ -21,6 +21,7 @@ import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/touch_tab_pager.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -206,7 +207,11 @@ class BrowseScreen extends HookConsumerWidget {
     final floatingTabs =
         !desktop && !topBar && AppleGlassFloatingHeader.enabled(context);
     final pager = TouchTabPager(controller: tabController, children: children);
-    final scaffold = Scaffold(
+    // With the tabs floating, lists scroll on under the bar and the tabs,
+    // blurring out by the tabs' bottom.
+    final scaffold = ScrollUnderScaffold(
+      scrollUnder: floatingTabs,
+      blurBelow: tabBar.preferredSize.height + 24,
       appBar: topBar
           ? null
           : AppBar(
@@ -246,7 +251,13 @@ class BrowseScreen extends HookConsumerWidget {
               ],
             )
           : floatingTabs
-          ? AppleGlassFloatingHeader.overlay(header: tabBar, child: pager)
+          ? Builder(
+              builder: (context) => AppleGlassFloatingHeader.overlay(
+                header: tabBar,
+                top: MediaQuery.paddingOf(context).top,
+                child: pager,
+              ),
+            )
           : pager,
     );
     return topBar

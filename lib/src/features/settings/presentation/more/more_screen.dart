@@ -20,6 +20,7 @@ import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_logo.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../about/presentation/about/about_screen.dart';
@@ -340,7 +341,7 @@ class MoreScreen extends ConsumerWidget {
       ),
     ];
 
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar
           ? null
           : AppBar(
@@ -375,7 +376,7 @@ class MoreScreen extends ConsumerWidget {
               padding: compactIOS
                   ? EdgeInsets.fromLTRB(
                       0,
-                      8,
+                      MediaQuery.paddingOf(context).top + 8,
                       0,
                       MediaQuery.paddingOf(context).bottom + 16,
                     )

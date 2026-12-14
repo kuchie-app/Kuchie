@@ -16,6 +16,7 @@ import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../security/security_settings_screen.dart';
@@ -54,7 +55,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
   void _refresh() => ref.read(localLibraryActionsProvider).changed?.call();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ScrollUnderScaffold(
     // A large title on the left, like the other tabs.
     appBar: AppBar(
       centerTitle: ApplePageTitle.centered(context),
@@ -102,7 +103,13 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
           : () => openMorePage(context, title, page: page, otherwise: onTap),
     );
     return ListView(
-      padding: EdgeInsets.fromLTRB(0, 8, 0, scrollBottomInset(context)),
+      // From under the bar, which the list scrolls on behind.
+      padding: EdgeInsets.fromLTRB(
+        0,
+        MediaQuery.paddingOf(context).top + 8,
+        0,
+        scrollBottomInset(context),
+      ),
       children: [
         SettingsGroupCard(
           children: [

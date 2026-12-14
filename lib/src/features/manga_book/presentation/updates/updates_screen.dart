@@ -31,6 +31,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../widgets/paging_footer.dart';
@@ -1173,7 +1174,7 @@ class UpdatesScreen extends HookConsumerWidget {
         !(desktop && selecting) &&
         (int.tryParse(lastUpdated) ?? 0) > 0;
     final phoneSearch = phone && !persistentBox && searching.value;
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: selecting && !desktop
           ? (topBar
                 ? null
@@ -1223,6 +1224,8 @@ class UpdatesScreen extends HookConsumerWidget {
           ?selectionHeader,
           Expanded(
             child: RefreshIndicator(
+              // Below the bar the list scrolls under.
+              edgeOffset: MediaQuery.paddingOf(context).top,
               onRefresh: () async => local
                   ? unawaited(
                       ref
@@ -1232,6 +1235,9 @@ class UpdatesScreen extends HookConsumerWidget {
                   : resetList(),
               child: CustomScrollView(
                 slivers: [
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: MediaQuery.paddingOf(context).top),
+                  ),
                   // The list is already there; a check only adds to it.
                   if (showLastUpdated)
                     SliverToBoxAdapter(

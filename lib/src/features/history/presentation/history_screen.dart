@@ -22,6 +22,7 @@ import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/kuchie_face.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
@@ -232,7 +233,11 @@ class HistoryScreen extends HookConsumerWidget {
         ),
     ];
     final backButton = local ? null : detailNavigationBackButton(context);
-    final scaffold = Scaffold(
+    // The list scrolls on under the bar; a tablet's search field holds the
+    // top instead.
+    final searchAbove = !desktop && !phone;
+    final underBar = MediaQuery.paddingOf(context).top;
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar
           ? null
           : AppBar(
@@ -273,9 +278,9 @@ class HistoryScreen extends HookConsumerWidget {
           children: [
             Column(
               children: [
-                if (!desktop && !phone)
+                if (searchAbove)
                   Padding(
-                    padding: const EdgeInsets.all(8),
+                    padding: EdgeInsets.fromLTRB(8, 8 + underBar, 8, 8),
                     child: SizedBox(
                       width: context.windowSizeClass >= WindowSizeClass.expanded
                           ? context.widthScale(scale: .5)
@@ -326,6 +331,7 @@ class HistoryScreen extends HookConsumerWidget {
                         }
                       }
                       final list = RefreshIndicator(
+                        edgeOffset: searchAbove ? 0 : underBar,
                         onRefresh: notifier.refresh,
                         child: desktop
                             ? CustomScrollView(
@@ -359,7 +365,7 @@ class HistoryScreen extends HookConsumerWidget {
                             ? ListView.builder(
                                 padding: EdgeInsets.fromLTRB(
                                   8,
-                                  8,
+                                  8 + (searchAbove ? 0 : underBar),
                                   8,
                                   MediaQuery.paddingOf(context).bottom + 8,
                                 ),
@@ -374,7 +380,7 @@ class HistoryScreen extends HookConsumerWidget {
                             : ListView.builder(
                                 padding: EdgeInsets.fromLTRB(
                                   8,
-                                  8,
+                                  8 + (searchAbove ? 0 : underBar),
                                   8,
                                   scrollBottomInset(context, extra: 8),
                                 ),

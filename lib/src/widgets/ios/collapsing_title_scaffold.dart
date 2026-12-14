@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -11,6 +10,7 @@ import '../shell/detail_navigation_shell_screen.dart';
 import 'apple_glass_capability.dart';
 import 'apple_glass_floating_header.dart';
 import 'apple_glass_toolbar.dart';
+import 'scroll_edge_blur.dart';
 
 /// A browse screen with a large title that scrolls up into the navigation
 /// bar and a row of filters that stays pinned under it, as in iOS apps.
@@ -276,7 +276,7 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                       right: 0,
                       height: end,
                       child: IgnorePointer(
-                        child: _ScrollEdgeBlur(covered: covered, height: end),
+                        child: ScrollEdgeBlur(covered: covered, height: end),
                       ),
                     );
                   },
@@ -334,68 +334,6 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
         ),
         null => child,
       };
-}
-
-/// The blur behind the bar and filters: full strength at the top, thinning
-/// out in steps over [fadeHeight] and gone at the bottom of [height], like
-/// iOS's scroll edge instead of ending on a hard line.
-///
-/// The strips never overlap, so they share one backdrop read.
-class _ScrollEdgeBlur extends StatelessWidget {
-  const _ScrollEdgeBlur({required this.covered, required this.height});
-
-  static const fadeHeight = 56.0;
-  static const bands = 7;
-  static const _sigma = 6.0;
-  static const _tint = .12;
-
-  final double covered;
-  final double height;
-
-  Widget _band(double height, double strength, Color top, Color bottom) =>
-      SizedBox(
-        height: height,
-        child: ClipRect(
-          child: BackdropFilter.grouped(
-            filter: ImageFilter.blur(
-              sigmaX: _sigma * covered * strength,
-              sigmaY: _sigma * covered * strength,
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [top, bottom],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    Color tint(double strength) =>
-        OnImage.shadow.withValues(alpha: _tint * covered * strength);
-    final full = tint(1);
-    final fade = math.min(fadeHeight, height);
-    return BackdropGroup(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (height > fade) _band(height - fade, 1, full, full),
-          for (var i = 0; i < bands; i++)
-            _band(
-              fade / bands,
-              1 - (i + .5) / bands,
-              tint(1 - i / bands),
-              tint(1 - (i + 1) / bands),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Reports its child's size after layout.

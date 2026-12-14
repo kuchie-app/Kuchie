@@ -30,6 +30,7 @@ import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_edge_blur.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/top_tabs.dart';
@@ -85,31 +86,6 @@ AppBar _plainLibraryBar(BuildContext context) => AppBar(
   leading: _leadingSyncStatus(context),
   title: const _LibraryTitle(),
 );
-
-/// The see-through bar's backdrop: it fades from the page colour so the
-/// title stays readable over the covers passing beneath it.
-Widget _seeThroughBarFade(BuildContext context) {
-  final surface = Theme.of(context).colorScheme.surface;
-  // Sized to the bar: a bare DecoratedBox has no size of its own there.
-  return IgnorePointer(
-    child: SizedBox.expand(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              surface.withValues(alpha: .92),
-              surface.withValues(alpha: .7),
-              surface.withValues(alpha: 0),
-            ],
-            stops: const [0, .6, 1],
-          ),
-        ),
-      ),
-    ),
-  );
-}
 
 /// Keeps the mismatch banner inside the body; [grouped] chooses the provider Retry refreshes.
 /// [header] stays fixed below banners.
@@ -560,9 +536,6 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                   ? null
                   : AppBar(
                       backgroundColor: seeThrough ? Colors.transparent : null,
-                      flexibleSpace: seeThrough
-                          ? _seeThroughBarFade(context)
-                          : null,
                       // Filter is its own button; no implied drawer button.
                       automaticallyImplyActions: false,
                       centerTitle: ApplePageTitle.centered(context),
@@ -1100,9 +1073,6 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                 ? null
                 : AppBar(
                     backgroundColor: seeThrough ? Colors.transparent : null,
-                    flexibleSpace: seeThrough
-                        ? _seeThroughBarFade(context)
-                        : null,
                     // Filter is its own button; no implied drawer button.
                     automaticallyImplyActions: false,
                     centerTitle: ApplePageTitle.centered(context),
@@ -1816,6 +1786,15 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
   double _overlay = 0;
   double _banners = 0;
 
+  /// How far covers have gone under the bar, 0 to 1.
+  final _covered = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _covered.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     // The Scaffold pads the body by the bar it extends under.
@@ -1825,7 +1804,40 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        LibraryCoverInset(inset: bar + _overlay + gap, child: widget.body),
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            final metrics = notification.metrics;
+            if (metrics.axis == Axis.vertical) {
+              _covered.value = (metrics.extentBefore / 24).clamp(0.0, 1.0);
+            }
+            return false;
+          },
+          child: LibraryCoverInset(
+            inset: bar + _overlay + gap,
+            child: widget.body,
+          ),
+        ),
+        // Covers blur out under the title and the category tabs, as on a
+        // source page; the blur is gone a little below the tabs.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: bar + _overlay + gap + 16,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _covered,
+              builder: (context, covered, _) => covered < .02
+                  ? const SizedBox.shrink()
+                  : ScrollEdgeBlur(
+                      covered: covered,
+                      height: bar + _overlay + gap + 16,
+                      tint: context.theme.scaffoldBackgroundColor,
+                      tintStrength: .55,
+                    ),
+            ),
+          ),
+        ),
         // A shown banner is solid, so covers pass behind the title and
         // the banner together rather than peek out between them.
         if (_banners > 0)
