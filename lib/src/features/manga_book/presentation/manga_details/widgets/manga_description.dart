@@ -434,7 +434,8 @@ class MangaDescription extends HookConsumerWidget {
         child: MangaCoverDescriptiveListTile(
           manga: manga,
           showBadges: false,
-          onCoverPressed: () => openCoverViewer(context, manga),
+          onCoverPressed: (cover) =>
+              openCoverViewer(context, manga, from: cover),
           onTitleClicked: (query) => openGlobalSearch(context, query: query),
           belowStatus: soonWidget,
           // Long titles stop at two lines; a tap still copies all of it.

@@ -61,7 +61,9 @@ class MangaCoverDescriptiveListTile extends StatefulWidget {
   final bool showBadges;
   final bool showCountBadges;
   final VoidCallback? onPressed;
-  final VoidCallback? onCoverPressed;
+
+  /// A tap on the cover, given the cover card's context (where it sits).
+  final void Function(BuildContext cover)? onCoverPressed;
   final VoidCallback? onLongPress;
 
   /// Non-null adds a button opening the next unread chapter.
@@ -172,21 +174,26 @@ class _MangaCoverDescriptiveListTileState
                   height: mangaCoverBoxHeight(
                     kDescriptiveCoverWidth * widget.scale,
                   ),
-                  child: MangaCoverGridTile(
-                    manga: manga,
-                    titleOverride: widget.titleOverride,
-                    coverImage: widget.coverImage,
-                    fallbackCoverImage: widget.fallbackCoverImage,
-                    // Like the rest of the row, unless the page has its own.
-                    onPressed: widget.onCoverPressed ?? widget.onPressed,
-                    onLongPress: widget.onLongPress,
-                    showBadges: false,
-                    showTitle: false,
-                    showDarkOverlay: false,
-                    selected: widget.selected,
-                    highlighted: _hovered || _keyboardFocused,
-                    onContinueReading: widget.onContinueReading,
-                    outlineOnCovers: widget.outlineOnCovers,
+                  child: Builder(
+                    builder: (cover) => MangaCoverGridTile(
+                      manga: manga,
+                      titleOverride: widget.titleOverride,
+                      coverImage: widget.coverImage,
+                      fallbackCoverImage: widget.fallbackCoverImage,
+                      // Like the rest of the row, unless the page has its own.
+                      onPressed: switch (widget.onCoverPressed) {
+                        final onCover? => () => onCover(cover),
+                        null => widget.onPressed,
+                      },
+                      onLongPress: widget.onLongPress,
+                      showBadges: false,
+                      showTitle: false,
+                      showDarkOverlay: false,
+                      selected: widget.selected,
+                      highlighted: _hovered || _keyboardFocused,
+                      onContinueReading: widget.onContinueReading,
+                      outlineOnCovers: widget.outlineOnCovers,
+                    ),
                   ),
                 ),
                 Expanded(
