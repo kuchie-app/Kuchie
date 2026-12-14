@@ -1223,52 +1223,56 @@ class UpdatesScreen extends HookConsumerWidget {
         children: [
           ?selectionHeader,
           Expanded(
-            child: RefreshIndicator(
-              // Below the bar the list scrolls under.
-              edgeOffset: MediaQuery.paddingOf(context).top,
-              onRefresh: () async => local
-                  ? unawaited(
-                      ref
-                          .read(localUpdatesProvider.notifier)
-                          .check(force: true),
-                    )
-                  : resetList(),
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: MediaQuery.paddingOf(context).top),
-                  ),
-                  // The list is already there; a check only adds to it.
-                  if (showLastUpdated)
+            child: Builder(
+              builder: (context) => RefreshIndicator(
+                // Below the bar the list scrolls under.
+                edgeOffset: MediaQuery.paddingOf(context).top,
+                onRefresh: () async => local
+                    ? unawaited(
+                        ref
+                            .read(localUpdatesProvider.notifier)
+                            .check(force: true),
+                      )
+                    : resetList(),
+                child: CustomScrollView(
+                  slivers: [
                     SliverToBoxAdapter(
-                      child: _lastUpdatedLine(
-                        context,
-                        lastUpdated,
-                        localUpdates?.progress,
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).top,
                       ),
-                    )
-                  else if (localUpdates?.progress case final progress?)
-                    SliverToBoxAdapter(
-                      child: _localCheckingLine(context, progress),
                     ),
-                  _UpdatesPagedList(
-                    controller: controller,
-                    groupingMode: groupingMode,
-                    displayMode: displayMode,
-                    gridWidth: gridWidth,
-                    fixedColumns: fixedColumns,
-                    selectedChapters: selectedChapters,
-                    selectionAnchor: selectionAnchor,
-                    getGeneration: () => generation.value,
-                    screenContext: screenContext,
-                    resetList: resetList,
-                    refetchChapter: (id) => refetchChapter(ref, id),
-                    lastUpdatedAboveList: showLastUpdated,
-                    combined: combined,
-                    titleQuery: phoneSearch ? titleQuery.value : '',
-                  ),
-                  const SliverBottomInset(),
-                ],
+                    // The list is already there; a check only adds to it.
+                    if (showLastUpdated)
+                      SliverToBoxAdapter(
+                        child: _lastUpdatedLine(
+                          context,
+                          lastUpdated,
+                          localUpdates?.progress,
+                        ),
+                      )
+                    else if (localUpdates?.progress case final progress?)
+                      SliverToBoxAdapter(
+                        child: _localCheckingLine(context, progress),
+                      ),
+                    _UpdatesPagedList(
+                      controller: controller,
+                      groupingMode: groupingMode,
+                      displayMode: displayMode,
+                      gridWidth: gridWidth,
+                      fixedColumns: fixedColumns,
+                      selectedChapters: selectedChapters,
+                      selectionAnchor: selectionAnchor,
+                      getGeneration: () => generation.value,
+                      screenContext: screenContext,
+                      resetList: resetList,
+                      refetchChapter: (id) => refetchChapter(ref, id),
+                      lastUpdatedAboveList: showLastUpdated,
+                      combined: combined,
+                      titleQuery: phoneSearch ? titleQuery.value : '',
+                    ),
+                    const SliverBottomInset(),
+                  ],
+                ),
               ),
             ),
           ),

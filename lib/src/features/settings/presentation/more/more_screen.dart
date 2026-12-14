@@ -368,61 +368,63 @@ class MoreScreen extends ConsumerWidget {
                   const PhoneSearchEntry(origin: PhoneSearchOrigin.plain),
               ],
             ),
-      body: WebSelectionArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: settingsPageConstraints(context),
-            child: ListView(
-              padding: compactIOS
-                  ? EdgeInsets.fromLTRB(
-                      0,
-                      MediaQuery.paddingOf(context).top + 8,
-                      0,
-                      MediaQuery.paddingOf(context).bottom + 16,
-                    )
-                  : null,
-              children: [
-                if (!compactIOS && !context.usesDesktopShell) ...[
-                  KuchieLogo(size: context.height * .2),
-                ],
-                // The server connection lives in Sync; only a signed-in
-                // account on a multi-user server shows here.
-                if (showAccount) accountSection(),
-                if (compactIOS)
-                  const SizedBox(height: 16)
-                else
-                  SettingsGroupHeading(label: context.l10n.library),
-                // The same order as the Local collection's More tab, so both
-                // collections read alike.
-                group([
-                  SettingsGroupRow(
-                    icon: ios
-                        ? FluentIcons.incognito_24_filled
-                        : FluentIcons.incognito_24_regular,
-                    tint: ios ? SettingsTint.darkGray : null,
-                    title: context.l10n.incognitoMode,
-                    subtitle: context.l10n.incognitoModeDescription,
-                    trailing: CompactSwitch(
-                      value: incognito,
-                      onChanged: (value) =>
-                          ref.read(incognitoModeProvider.notifier).set(value),
+      body: Builder(
+        builder: (context) => WebSelectionArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: settingsPageConstraints(context),
+              child: ListView(
+                padding: compactIOS
+                    ? EdgeInsets.fromLTRB(
+                        0,
+                        MediaQuery.paddingOf(context).top + 8,
+                        0,
+                        MediaQuery.paddingOf(context).bottom + 16,
+                      )
+                    : null,
+                children: [
+                  if (!compactIOS && !context.usesDesktopShell) ...[
+                    KuchieLogo(size: context.height * .2),
+                  ],
+                  // The server connection lives in Sync; only a signed-in
+                  // account on a multi-user server shows here.
+                  if (showAccount) accountSection(),
+                  if (compactIOS)
+                    const SizedBox(height: 16)
+                  else
+                    SettingsGroupHeading(label: context.l10n.library),
+                  // The same order as the Local collection's More tab, so both
+                  // collections read alike.
+                  group([
+                    SettingsGroupRow(
+                      icon: ios
+                          ? FluentIcons.incognito_24_filled
+                          : FluentIcons.incognito_24_regular,
+                      tint: ios ? SettingsTint.darkGray : null,
+                      title: context.l10n.incognitoMode,
+                      subtitle: context.l10n.incognitoModeDescription,
+                      trailing: CompactSwitch(
+                        value: incognito,
+                        onChanged: (value) =>
+                            ref.read(incognitoModeProvider.notifier).set(value),
+                      ),
+                      onTap: () => ref
+                          .read(incognitoModeProvider.notifier)
+                          .set(!incognito),
                     ),
-                    onTap: () => ref
-                        .read(incognitoModeProvider.notifier)
-                        .set(!incognito),
-                  ),
-                  if (!compactIOS) ...[...settingsRows, ...activityRows],
-                ]),
-                if (compactIOS) ...[
+                    if (!compactIOS) ...[...settingsRows, ...activityRows],
+                  ]),
+                  if (compactIOS) ...[
+                    const SizedBox(height: 16),
+                    group(settingsRows),
+                    const SizedBox(height: 16),
+                    group(activityRows),
+                  ],
                   const SizedBox(height: 16),
-                  group(settingsRows),
+                  group(appRows),
                   const SizedBox(height: 16),
-                  group(activityRows),
                 ],
-                const SizedBox(height: 16),
-                group(appRows),
-                const SizedBox(height: 16),
-              ],
+              ),
             ),
           ),
         ),

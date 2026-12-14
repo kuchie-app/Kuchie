@@ -14,6 +14,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/domain/category/category_model.dart';
@@ -76,7 +77,7 @@ class DownloadsSettingsScreen extends StatelessWidget {
           color: context.theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      child: Scaffold(
+      child: ScrollUnderScaffold(
         appBar: topBar
             ? null
             : detailNavigationAppBar(

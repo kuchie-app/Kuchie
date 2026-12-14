@@ -13,6 +13,7 @@ import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../settings/search/settings_search_registry.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -44,13 +45,8 @@ class TrackingSettingsScreen extends ConsumerWidget {
           color: context.theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      child: Scaffold(
-        appBar: topBar
-            ? null
-            : detailNavigationAppBar(
-                context,
-                title: title,
-              ),
+      child: ScrollUnderScaffold(
+        appBar: topBar ? null : detailNavigationAppBar(context, title: title),
         body: SettingsHighlightScope(
           child: Center(
             child: ConstrainedBox(
@@ -68,8 +64,10 @@ class TrackingSettingsScreen extends ConsumerWidget {
                           value: updateAfterReading,
                           onChanged: (value) => update(
                             () => ref
-                              .read(updateProgressAfterReadingProvider.notifier)
-                              .update(value),
+                                .read(
+                                  updateProgressAfterReadingProvider.notifier,
+                                )
+                                .update(value),
                           ),
                         ),
                       ),
@@ -85,10 +83,10 @@ class TrackingSettingsScreen extends ConsumerWidget {
                           value: updateManualMarkRead,
                           onChanged: (value) => update(
                             () => ref
-                              .read(
-                                updateProgressManualMarkReadProvider.notifier,
-                              )
-                              .update(value),
+                                .read(
+                                  updateProgressManualMarkReadProvider.notifier,
+                                )
+                                .update(value),
                           ),
                         ),
                       ),

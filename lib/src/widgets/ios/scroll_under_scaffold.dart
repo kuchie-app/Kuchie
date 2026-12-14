@@ -46,6 +46,12 @@ class ScrollUnderScaffold extends StatefulWidget {
   final Color? backgroundColor;
   final bool? resizeToAvoidBottomInset;
 
+  /// Where the bar ends, from a context above the scaffold: a pull to
+  /// refresh starts its spinner there, below the bar.
+  static double barBottomOf(BuildContext context) =>
+      MediaQuery.paddingOf(context).top +
+      (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight);
+
   @override
   State<ScrollUnderScaffold> createState() => _ScrollUnderScaffoldState();
 }

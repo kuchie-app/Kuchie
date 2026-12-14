@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/app_theme.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../app_icon/data/apple_app_icon.dart';
 import '../../../app_icon/presentation/app_icon_settings_tile.dart';
@@ -36,7 +37,7 @@ class AppearanceScreen extends ConsumerWidget {
     final theme = ref.watch(appThemeKeyProvider);
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.appearance);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
         child: Center(

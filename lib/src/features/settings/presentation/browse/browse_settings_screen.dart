@@ -13,6 +13,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../browse_center/data/extension_store_repository/extension_store_repository.dart';
@@ -39,9 +40,10 @@ class BrowseSettingsScreen extends ConsumerWidget {
     final storeCount = ref.watch(extensionStoreListProvider).value?.totalCount;
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.browse);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: RefreshIndicator(
+        edgeOffset: ScrollUnderScaffold.barBottomOf(context),
         onRefresh: onRefresh,
         child: ListTileTheme(
           data: ListTileThemeData(

@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
 
+/// An extension's page: a header with its icon, name and actions, then its
+/// details and its sources in rounded groups like a settings page.
 class ExtensionInfoContent extends StatelessWidget {
   const ExtensionInfoContent({
     super.key,
@@ -21,32 +25,95 @@ class ExtensionInfoContent extends StatelessWidget {
   final String version;
   final Widget icon;
   final Widget actions;
+
+  /// The sources group, or a loading or error state in its place.
   final Widget sources;
   final bool restricted;
   final String? store;
   final String? library;
 
+  static const iconSize = 64.0;
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        ListTile(
-          leading: icon,
-          title: Text(name, style: context.textTheme.titleLarge),
+    final grey = context.theme.colorScheme.onSurfaceVariant;
+    Widget detail(String title, String value) => ListTile(
+      title: Text(title),
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 200),
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.end,
+          style: TextStyle(color: grey, fontSize: 16),
         ),
-        ListTile(title: Text(l10n.extensionVersion), trailing: Text(version)),
-        ListTile(title: Text(l10n.extensionLanguage), trailing: Text(language)),
-        if (restricted) ListTile(title: Text(l10n.nsfw18)),
-        if (store case final value?)
-          ListTile(title: Text(l10n.extensionStore), subtitle: Text(value)),
-        if (library case final value?)
-          ListTile(title: Text(l10n.extensionLibrary), trailing: Text(value)),
-        Align(alignment: Alignment.centerLeft, child: actions),
-        const Divider(),
-        sources,
-      ],
+      ),
+    );
+    return Center(
+      child: ConstrainedBox(
+        constraints: settingsPageConstraints(context),
+        child: ListView(
+          // From under the bar, which the page scrolls on behind.
+          padding: EdgeInsets.fromLTRB(
+            0,
+            MediaQuery.paddingOf(context).top + 8,
+            0,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox.square(dimension: iconSize, child: icon),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: context.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            language,
+                            'v$version',
+                            if (restricted) l10n.nsfw18,
+                          ].join(' · '),
+                          style: TextStyle(color: grey),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Align(alignment: Alignment.centerLeft, child: actions),
+            ),
+            SettingsGroupCard(
+              children: [
+                detail(l10n.extensionVersion, version),
+                detail(l10n.extensionLanguage, language),
+                if (store case final value?) detail(l10n.extensionStore, value),
+                if (library case final value?)
+                  detail(l10n.extensionLibrary, value),
+              ],
+            ),
+            sources,
+          ],
+        ),
+      ),
     );
   }
 }

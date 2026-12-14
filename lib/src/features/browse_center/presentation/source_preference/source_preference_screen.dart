@@ -13,8 +13,11 @@ import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
+import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/source_repository/source_repository.dart';
 import '../source_manga_list/controller/source_manga_controller.dart';
 import 'controller/source_preference_controller.dart';
@@ -39,8 +42,37 @@ class SourcePreferenceScreen extends HookConsumerWidget {
       source.value?.displayName ?? "",
       style: context.textTheme.titleLarge,
     );
-    final scaffold = Scaffold(
-      appBar: topBar ? null : AppBar(title: title),
+    Widget row(int index) {
+      final sourcePreference = preferences![index];
+      return SourcePreferenceToWidget(
+        enabled: canManage,
+        key: ValueKey("Source-preference-$index"),
+        index: index,
+        sourcePreference: sourcePreference,
+        onChanged: (value) async {
+          await AppUtils.guard(
+            () => ref
+                .read(sourceRepositoryProvider)
+                .updateSourcePreferenceById(
+                  sourceId,
+                  value.copyWith(position: index),
+                ),
+            ref.read(toastProvider),
+          );
+          if (context.mounted) ref.invalidate(preferenceProvider);
+        },
+      );
+    }
+
+    // A settings page like the others: one rounded group, scrolling on
+    // under the bar.
+    final scaffold = ScrollUnderScaffold(
+      appBar: topBar
+          ? null
+          : detailNavigationAppBar(
+              context,
+              title: Text(source.value?.displayName ?? ""),
+            ),
       body: networkPreferences.showUiWhenData(
         context,
         (data) => (data?.isEmpty ?? true)
@@ -50,44 +82,33 @@ class SourcePreferenceScreen extends HookConsumerWidget {
                   context.l10n.settings.toLowerCase(),
                 ),
               )
-            : Column(
-                children: [
-                  if (!canManage)
-                    ListTile(
-                      subtitle: Text(context.l10n.accountPermissionDenied),
-                    ),
-                  Expanded(
-                    child: ListView.builder(
-                      itemBuilder: (context, index) {
-                        final sourcePreference = preferences?[index];
-                        if (sourcePreference == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return SourcePreferenceToWidget(
-                          enabled: canManage,
-                          key: ValueKey("Source-preference-$index"),
-                          index: index,
-                          sourcePreference: sourcePreference,
-                          onChanged: (value) async {
-                            await AppUtils.guard(
-                              () => ref
-                                  .read(sourceRepositoryProvider)
-                                  .updateSourcePreferenceById(
-                                    sourceId,
-                                    value.copyWith(position: index),
-                                  ),
-                              ref.read(toastProvider),
-                            );
-                            if (context.mounted) {
-                              ref.invalidate(preferenceProvider);
-                            }
-                          },
-                        );
-                      },
-                      itemCount: preferences?.length ?? 0,
+            : Builder(
+                builder: (context) => Center(
+                  child: ConstrainedBox(
+                    constraints: settingsPageConstraints(context),
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        MediaQuery.paddingOf(context).top + 8,
+                        0,
+                        MediaQuery.paddingOf(context).bottom + 16,
+                      ),
+                      children: [
+                        IOSSettingsGroupScope(
+                          child: SettingsGroupCard(
+                            children: [
+                              for (var i = 0; i < data!.length; i++) row(i),
+                            ],
+                          ),
+                        ),
+                        if (!canManage)
+                          SettingsGroupFooter(
+                            context.l10n.accountPermissionDenied,
+                          ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
       ),
     );

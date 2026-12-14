@@ -425,6 +425,7 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
     SettingsTintedRow(tint: _?) when settingsUseIOSGroups(context) =>
       16 + SettingsIconTile.size + 14,
     SettingsGroupRow(tint: _?) => 16 + SettingsIconTile.size + 14,
+    SettingsImageRow() => 16 + SettingsImageRow.imageSize + 14,
     SettingsGroupRow(icon: null) => 16,
     SettingsGroupRow() when settingsUseIOSGroups(context) => 16,
     SettingsGroupRow() => 72,
@@ -461,6 +462,51 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
       selected: selected,
       selectedColor: colors.primary,
       selectedTileColor: colors.primary.withValues(alpha: .14),
+      onTap: onTap,
+    );
+  }
+}
+
+/// A row led by a picture instead of a glyph, such as a source's icon: as
+/// big as an icon tile and rounded like one, so it lines up with them.
+class SettingsImageRow extends StatelessWidget {
+  const SettingsImageRow({
+    super.key,
+    required this.image,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  static const imageSize = 36.0;
+
+  final Widget image;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    return ListTile(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox.square(dimension: imageSize, child: image),
+      ),
+      minLeadingWidth: 0,
+      horizontalTitleGap: 14,
+      title: Text(title),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle,
+              style: TextStyle(
+                color: context.theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+      trailing: trailing,
       onTap: onTap,
     );
   }

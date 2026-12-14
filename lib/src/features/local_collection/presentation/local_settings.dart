@@ -15,16 +15,19 @@ import '../../../global_providers/package_info.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/freezed_converters/language_json_converter.dart';
 import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/motion_tier.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/faq_card.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/kuchie_logo.dart';
 import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -2127,7 +2130,7 @@ class _LocalSourceSettingsList extends StatelessWidget {
   final LocalSources sources;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ScrollUnderScaffold(
     appBar: detailNavigationAppBar(
       context,
       title: Text(localText(context, 'Source settings', 'Pengaturan sumber')),
@@ -2157,34 +2160,49 @@ class _LocalSourceSettingsList extends StatelessWidget {
             ),
           );
         }
-        return ListView(
-          padding: EdgeInsets.only(
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
-          ),
-          children: [
-            for (final source in configurable)
-              ListTile(
-                leading: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: SizedBox.square(
-                    dimension: 40,
-                    child: source.icon == null
-                        ? const Icon(FluentIcons.puzzle_piece_24_regular)
-                        // The same cached loader as Browse uses for icons.
-                        : ServerImage(
-                            imageUrl: source.icon.toString(),
-                            size: const Size.square(40),
-                          ),
-                  ),
-                ),
-                title: Text(source.name),
-                subtitle: Text(source.language),
-                trailing: _chevron,
-                // The same source settings screen as Server mode.
-                onTap: () =>
-                    SourcePreferenceRoute(sourceId: source.id).push(context),
+        // One rounded group, like the settings pages around it.
+        return Center(
+          child: ConstrainedBox(
+            constraints: settingsPageConstraints(context),
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                0,
+                MediaQuery.paddingOf(context).top + 8,
+                0,
+                24 + MediaQuery.paddingOf(context).bottom,
               ),
-          ],
+              children: [
+                SettingsGroupCard(
+                  children: [
+                    for (final source in configurable)
+                      SettingsImageRow(
+                        image: source.icon == null
+                            ? const Icon(FluentIcons.puzzle_piece_24_regular)
+                            // The same cached loader as Browse uses for icons.
+                            : ServerImage(
+                                imageUrl: source.icon.toString(),
+                                size: const Size.square(
+                                  SettingsImageRow.imageSize,
+                                ),
+                              ),
+                        title: source.name,
+                        // The language's name, as Browse shows it.
+                        subtitle:
+                            LanguageJsonConverter.fromJson(
+                              source.language,
+                            )?.displayName ??
+                            source.language,
+                        trailing: _chevron,
+                        // The same source settings screen as Server mode.
+                        onTap: () => SourcePreferenceRoute(
+                          sourceId: source.id,
+                        ).push(context),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         );
       },
     ),

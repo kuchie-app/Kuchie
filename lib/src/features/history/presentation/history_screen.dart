@@ -236,7 +236,6 @@ class HistoryScreen extends HookConsumerWidget {
     // The list scrolls on under the bar; a tablet's search field holds the
     // top instead.
     final searchAbove = !desktop && !phone;
-    final underBar = MediaQuery.paddingOf(context).top;
     final scaffold = ScrollUnderScaffold(
       appBar: topBar
           ? null
@@ -269,192 +268,205 @@ class HistoryScreen extends HookConsumerWidget {
                   : null,
               actions: phoneSearch ? null : actions,
             ),
-      body: PopScope(
-        canPop: !picking.value,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) stopPicking();
-        },
-        child: Stack(
-          children: [
-            Column(
+      body: Builder(
+        builder: (context) {
+          final underBar = MediaQuery.paddingOf(context).top;
+          return PopScope(
+            canPop: !picking.value,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) stopPicking();
+            },
+            child: Stack(
               children: [
-                if (searchAbove)
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(8, 8 + underBar, 8, 8),
-                    child: SizedBox(
-                      width: context.windowSizeClass >= WindowSizeClass.expanded
-                          ? context.widthScale(scale: .5)
-                          : null,
-                      child: Padding(
-                        padding: KEdgeInsets.h16v4.size,
-                        child: SearchField(
-                          initialText: searchQuery,
-                          onChanged: (query) => ref
-                              .read(historySearchQueryProvider.notifier)
-                              .updateQuery(query ?? ''),
-                          onSubmitted: (query) => ref
-                              .read(historySearchQueryProvider.notifier)
-                              .updateQuery(query ?? ''),
-                          labelText: l10n.searchHistory,
-                          autofocus: false,
+                Column(
+                  children: [
+                    if (searchAbove)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(8, 8 + underBar, 8, 8),
+                        child: SizedBox(
+                          width:
+                              context.windowSizeClass >=
+                                  WindowSizeClass.expanded
+                              ? context.widthScale(scale: .5)
+                              : null,
+                          child: Padding(
+                            padding: KEdgeInsets.h16v4.size,
+                            child: SearchField(
+                              initialText: searchQuery,
+                              onChanged: (query) => ref
+                                  .read(historySearchQueryProvider.notifier)
+                                  .updateQuery(query ?? ''),
+                              onSubmitted: (query) => ref
+                                  .read(historySearchQueryProvider.notifier)
+                                  .updateQuery(query ?? ''),
+                              labelText: l10n.searchHistory,
+                              autofocus: false,
+                            ),
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: historyState.when(
+                        // A refresh keeps the list in place: it re-reads the
+                        // same history, so it never blinks to a loading state.
+                        skipLoadingOnReload: true,
+                        data: (data) {
+                          if (data == null || data.isEmpty) {
+                            return const HistoryEmptyState();
+                          }
+
+                          if (historyGroups.isEmpty && searchQuery.isNotBlank) {
+                            return const HistoryNoSearchResults();
+                          }
+
+                          final notifier = ref.read(
+                            readingHistoryProvider.notifier,
+                          );
+                          final rows = <(int, int)>[];
+                          if (desktop || compactGlass) {
+                            for (var g = 0; g < historyGroups.length; g++) {
+                              final group = historyGroups[g];
+                              if (group.isEmpty) continue;
+                              if (desktop) rows.add((g, -1));
+                              for (var i = 0; i < group.items.length; i++) {
+                                rows.add((g, i));
+                              }
+                              if (desktop) rows.add((g, -2));
+                            }
+                          }
+                          final list = RefreshIndicator(
+                            edgeOffset: searchAbove ? 0 : underBar,
+                            onRefresh: notifier.refresh,
+                            child: desktop
+                                ? CustomScrollView(
+                                    slivers: [
+                                      SliverPadding(
+                                        padding: const EdgeInsets.all(
+                                          8,
+                                        ).onDesktopPageLine(context, top: true),
+                                        sliver: SliverList.builder(
+                                          itemCount: rows.length,
+                                          itemBuilder: (context, index) {
+                                            final (g, i) = rows[index];
+                                            if (i == -2) {
+                                              return const SizedBox(height: 16);
+                                            }
+                                            if (i == -1) {
+                                              return HistoryGroupHeader(
+                                                group: historyGroups[g],
+                                                first: g == 0,
+                                              );
+                                            }
+                                            return tileOf(
+                                              historyGroups[g].items[i],
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : compactGlass
+                                ? ListView.builder(
+                                    padding: EdgeInsets.fromLTRB(
+                                      8,
+                                      8 + (searchAbove ? 0 : underBar),
+                                      8,
+                                      MediaQuery.paddingOf(context).bottom + 8,
+                                    ),
+                                    itemCount: rows.length,
+                                    itemBuilder: (context, index) {
+                                      final (group, item) = rows[index];
+                                      return tileOf(
+                                        historyGroups[group].items[item],
+                                      );
+                                    },
+                                  )
+                                : ListView.builder(
+                                    padding: EdgeInsets.fromLTRB(
+                                      8,
+                                      8 + (searchAbove ? 0 : underBar),
+                                      8,
+                                      scrollBottomInset(context, extra: 8),
+                                    ),
+                                    itemCount: historyGroups.length,
+                                    itemBuilder: (context, index) =>
+                                        HistoryGroupWidget(
+                                          group: historyGroups[index],
+                                          tileOf: tileOf,
+                                        ),
+                                  ),
+                          );
+                          return desktop
+                              ? DesktopCentredColumn(child: list)
+                              : list;
+                        },
+                        loading: () =>
+                            const Center(child: CircularProgressIndicator()),
+                        error: (error, stack) => HistoryErrorState(
+                          error: error,
+                          onRetry: () => ref
+                              .read(readingHistoryProvider.notifier)
+                              .refresh(),
                         ),
                       ),
                     ),
-                  ),
-                Expanded(
-                  child: historyState.when(
-                    // A refresh keeps the list in place: it re-reads the
-                    // same history, so it never blinks to a loading state.
-                    skipLoadingOnReload: true,
-                    data: (data) {
-                      if (data == null || data.isEmpty) {
-                        return const HistoryEmptyState();
-                      }
-
-                      if (historyGroups.isEmpty && searchQuery.isNotBlank) {
-                        return const HistoryNoSearchResults();
-                      }
-
-                      final notifier = ref.read(
-                        readingHistoryProvider.notifier,
-                      );
-                      final rows = <(int, int)>[];
-                      if (desktop || compactGlass) {
-                        for (var g = 0; g < historyGroups.length; g++) {
-                          final group = historyGroups[g];
-                          if (group.isEmpty) continue;
-                          if (desktop) rows.add((g, -1));
-                          for (var i = 0; i < group.items.length; i++) {
-                            rows.add((g, i));
-                          }
-                          if (desktop) rows.add((g, -2));
-                        }
-                      }
-                      final list = RefreshIndicator(
-                        edgeOffset: searchAbove ? 0 : underBar,
-                        onRefresh: notifier.refresh,
-                        child: desktop
-                            ? CustomScrollView(
-                                slivers: [
-                                  SliverPadding(
-                                    padding: const EdgeInsets.all(
-                                      8,
-                                    ).onDesktopPageLine(context, top: true),
-                                    sliver: SliverList.builder(
-                                      itemCount: rows.length,
-                                      itemBuilder: (context, index) {
-                                        final (g, i) = rows[index];
-                                        if (i == -2) {
-                                          return const SizedBox(height: 16);
-                                        }
-                                        if (i == -1) {
-                                          return HistoryGroupHeader(
-                                            group: historyGroups[g],
-                                            first: g == 0,
-                                          );
-                                        }
-                                        return tileOf(
-                                          historyGroups[g].items[i],
-                                        );
-                                      },
+                  ],
+                ),
+                if (picking.value)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: SelectionActionBar(
+                      leading: [
+                        IconButton(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).cancelButtonLabel,
+                          icon: const Icon(FluentIcons.dismiss_24_regular),
+                          onPressed: stopPicking,
+                        ),
+                        Text(
+                          '${picked.value.length}',
+                          style: context.textTheme.titleMedium,
+                        ),
+                      ],
+                      actions: [
+                        IconButton(
+                          tooltip: l10n.selectAll,
+                          icon: const Icon(
+                            FluentIcons.select_all_on_24_regular,
+                          ),
+                          onPressed: () => picked.value = {
+                            for (final item in shown) item.id,
+                          },
+                        ),
+                        IconButton(
+                          tooltip: l10n.delete,
+                          icon: const Icon(FluentIcons.delete_24_regular),
+                          onPressed: picked.value.isEmpty
+                              ? null
+                              : () {
+                                  final items = [
+                                    for (final item in shown)
+                                      if (picked.value.contains(item.id)) item,
+                                  ];
+                                  stopPicking();
+                                  unawaited(
+                                    AppUtils.guard(
+                                      () => forgetHistoryItems(ref, items),
+                                      ref.read(toastProvider),
                                     ),
-                                  ),
-                                ],
-                              )
-                            : compactGlass
-                            ? ListView.builder(
-                                padding: EdgeInsets.fromLTRB(
-                                  8,
-                                  8 + (searchAbove ? 0 : underBar),
-                                  8,
-                                  MediaQuery.paddingOf(context).bottom + 8,
-                                ),
-                                itemCount: rows.length,
-                                itemBuilder: (context, index) {
-                                  final (group, item) = rows[index];
-                                  return tileOf(
-                                    historyGroups[group].items[item],
                                   );
                                 },
-                              )
-                            : ListView.builder(
-                                padding: EdgeInsets.fromLTRB(
-                                  8,
-                                  8 + (searchAbove ? 0 : underBar),
-                                  8,
-                                  scrollBottomInset(context, extra: 8),
-                                ),
-                                itemCount: historyGroups.length,
-                                itemBuilder: (context, index) =>
-                                    HistoryGroupWidget(
-                                      group: historyGroups[index],
-                                      tileOf: tileOf,
-                                    ),
-                              ),
-                      );
-                      return desktop ? DesktopCentredColumn(child: list) : list;
-                    },
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
-                    error: (error, stack) => HistoryErrorState(
-                      error: error,
-                      onRetry: () =>
-                          ref.read(readingHistoryProvider.notifier).refresh(),
+                        ),
+                      ],
                     ),
                   ),
-                ),
               ],
             ),
-            if (picking.value)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: SelectionActionBar(
-                  leading: [
-                    IconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).cancelButtonLabel,
-                      icon: const Icon(FluentIcons.dismiss_24_regular),
-                      onPressed: stopPicking,
-                    ),
-                    Text(
-                      '${picked.value.length}',
-                      style: context.textTheme.titleMedium,
-                    ),
-                  ],
-                  actions: [
-                    IconButton(
-                      tooltip: l10n.selectAll,
-                      icon: const Icon(FluentIcons.select_all_on_24_regular),
-                      onPressed: () =>
-                          picked.value = {for (final item in shown) item.id},
-                    ),
-                    IconButton(
-                      tooltip: l10n.delete,
-                      icon: const Icon(FluentIcons.delete_24_regular),
-                      onPressed: picked.value.isEmpty
-                          ? null
-                          : () {
-                              final items = [
-                                for (final item in shown)
-                                  if (picked.value.contains(item.id)) item,
-                              ];
-                              stopPicking();
-                              unawaited(
-                                AppUtils.guard(
-                                  () => forgetHistoryItems(ref, items),
-                                  ref.read(toastProvider),
-                                ),
-                              );
-                            },
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+          );
+        },
       ),
     );
     return topBar

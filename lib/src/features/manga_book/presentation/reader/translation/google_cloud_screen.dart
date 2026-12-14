@@ -19,6 +19,7 @@ import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
+import '../../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -286,7 +287,7 @@ class GoogleCloudScreen extends HookConsumerWidget {
 
     final topBar = pageShowsMergedTopBar(context);
     const title = Text('Google Cloud');
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: Center(
         child: ConstrainedBox(

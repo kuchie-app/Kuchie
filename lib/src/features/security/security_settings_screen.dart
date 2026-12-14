@@ -11,6 +11,7 @@ import '../../utils/misc/toast/toast.dart';
 import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/compact_switch.dart';
 import '../../widgets/desktop/desktop_top_bar.dart';
+import '../../widgets/ios/scroll_under_scaffold.dart';
 import '../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../settings/presentation/incognito/incognito_mode.dart';
 import '../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -38,23 +39,26 @@ class SettingsListPage extends StatelessWidget {
   final List<Widget>? actions;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ScrollUnderScaffold(
     appBar: detailNavigationAppBar(
       context,
       title: Text(title),
       actions: actions,
     ),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: settingsPageConstraints(context),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            0,
-            8,
-            0,
-            MediaQuery.paddingOf(context).bottom + 16,
+    // The list starts below the bar and scrolls on under it.
+    body: Builder(
+      builder: (context) => Center(
+        child: ConstrainedBox(
+          constraints: settingsPageConstraints(context),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              0,
+              MediaQuery.paddingOf(context).top + 8,
+              0,
+              MediaQuery.paddingOf(context).bottom + 16,
+            ),
+            children: children,
           ),
-          children: children,
         ),
       ),
     ),

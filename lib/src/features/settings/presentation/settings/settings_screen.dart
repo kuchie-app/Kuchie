@@ -13,6 +13,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/platform/is_android_native.dart';
 import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
@@ -30,7 +31,7 @@ class SettingsScreen extends ConsumerWidget {
 
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.settings);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar
           ? null
           : detailNavigationAppBar(

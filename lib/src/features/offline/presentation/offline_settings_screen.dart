@@ -16,6 +16,7 @@ import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -416,7 +417,7 @@ class OfflineSettingsScreen extends ConsumerWidget {
           color: context.theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      child: Scaffold(
+      child: ScrollUnderScaffold(
         appBar: topBar ? null : detailNavigationAppBar(context, title: title),
         body: Center(
           child: ConstrainedBox(

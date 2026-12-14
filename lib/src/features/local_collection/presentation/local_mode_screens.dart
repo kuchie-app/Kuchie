@@ -62,7 +62,10 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       title: ApplePageTitle(context.l10n.more),
     ),
     body: switch (ref.watch(localCollectionServicesProvider)) {
-      AsyncData(value: final services) => _more(services),
+      // Inside the scaffold, whose padding includes the bar.
+      AsyncData(value: final services) => Builder(
+        builder: (context) => _more(context, services),
+      ),
       AsyncError() => Center(
         child: TextButton(
           onPressed: () => ref.invalidate(localCollectionServicesProvider),
@@ -73,7 +76,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
     },
   );
 
-  Widget _more(LocalCollectionServices services) {
+  Widget _more(BuildContext context, LocalCollectionServices services) {
     // iOS Settings' rounded groups and coloured icons, in the same order as
     // before.
     final ios = settingsUseIOSGroups(context);

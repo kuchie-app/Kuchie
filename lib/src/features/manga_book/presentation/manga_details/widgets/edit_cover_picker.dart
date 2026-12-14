@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -15,6 +17,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../browse_center/presentation/global_search/controller/source_quick_search_controller.dart';
@@ -245,32 +248,47 @@ class _EditCoverPicker extends HookConsumerWidget {
     }
 
     final l10n = context.l10n;
-    final chips = <Widget>[];
-    void addChip({required String? key, required String label}) {
-      if (chips.isNotEmpty) chips.add(const SizedBox(width: 8));
-      chips.add(
-        FilterChip(
-          showCheckmark: false,
-          label: Text(label),
-          selected: activeKey == key,
-          onSelected: (_) =>
-              selected.value = selected.value == key ? null : key,
+    // Where the covers come from: all, a cover site or a source.
+    final filters = <(String?, String)>[
+      (null, l10n.all),
+      for (final site in _visibleSites) ('site:${site.name}', site.label),
+      for (final pair in pairs)
+        if ((pair.mangaList.value ?? const []).isNotEmpty)
+          ('source:${pair.source.id}', pair.source.displayName),
+    ];
+    void choose(String? key) =>
+        selected.value = selected.value == key ? null : key;
+    // The app's glass segments, as on a source page; chips without glass.
+    final filterBar = AppleGlassSegments(
+      labels: [for (final (_, label) in filters) label],
+      selectedIndex: math.max(
+        0,
+        filters.indexWhere((filter) => filter.$1 == activeKey),
+      ),
+      onSelected: (index) => choose(filters[index].$1),
+      scrollable: true,
+      margin: 0,
+      fallback: PreferredSize(
+        // A source page's segment height.
+        preferredSize: const Size.fromHeight(48),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final (i, (key, label)) in filters.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                FilterChip(
+                  showCheckmark: false,
+                  label: Text(label),
+                  selected: activeKey == key,
+                  onSelected: (_) => choose(key),
+                ),
+              ],
+            ],
+          ),
         ),
-      );
-    }
-
-    addChip(key: null, label: l10n.all);
-    for (final site in _visibleSites) {
-      addChip(key: 'site:${site.name}', label: site.label);
-    }
-    for (final pair in pairs) {
-      if ((pair.mangaList.value ?? const []).isNotEmpty) {
-        addChip(
-          key: 'source:${pair.source.id}',
-          label: pair.source.displayName,
-        );
-      }
-    }
+      ),
+    );
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, inSheet ? 0 : 12, 16, 0),
@@ -321,10 +339,7 @@ class _EditCoverPicker extends HookConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: chips),
-          ),
+          filterBar,
           const SizedBox(height: 8),
           Expanded(
             child: SingleChildScrollView(
