@@ -272,7 +272,9 @@ void main() {
           .listSync(recursive: true)
           .whereType<File>()
           .singleWhere((file) => file.path.contains('cache/chapters'));
-      final list = jsonDecode(kept.readAsStringSync()) as Map;
+      // Saved compressed; written back plain, as before compression.
+      final list =
+          jsonDecode(utf8.decode(gzip.decode(kept.readAsBytesSync()))) as Map;
       ((list['chapters'] as List).last as Map)['uploaded'] =
           uploaded.millisecondsSinceEpoch;
       kept.writeAsStringSync(jsonEncode(list));

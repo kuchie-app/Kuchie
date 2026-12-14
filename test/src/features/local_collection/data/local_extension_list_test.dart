@@ -12,12 +12,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:kuchie/src/global_providers/global_providers.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kuchie/src/features/browse_center/data/extension_repository/extension_repository.dart';
 import 'package:kuchie/src/features/browse_center/presentation/extension/controller/extension_controller.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
+import 'package:kuchie/src/global_providers/global_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/local_collection_fakes.dart';
 import '../../../../helpers/signed_apk_fixture.dart';
@@ -85,8 +85,13 @@ void main() {
     expect(first!.single.versionName, '1.6.1');
 
     slow.complete();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    final updated = await container.read(extensionProvider.future);
+    // The store's answer replaces it once saved; under load that can take
+    // longer than a fixed wait.
+    var updated = await container.read(extensionProvider.future);
+    for (var i = 0; i < 40 && updated?.single.versionName != '1.6.2'; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      updated = await container.read(extensionProvider.future);
+    }
     expect(updated!.single.versionName, '1.6.2');
   });
 }

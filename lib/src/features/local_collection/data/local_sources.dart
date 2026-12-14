@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:pub_semver/pub_semver.dart';
@@ -246,13 +247,13 @@ class LocalSources {
   static const _maxInstalled = 512;
   static const _maxCacheEntries = 24;
   // Chapter lists kept for opening a series at once; the oldest go first.
-  // Enough for a large library: at 200, a library update of one big source
-  // pushed every other series out, and each then waited for its site. Around
-  // 20 KB each.
-  static const _maxSavedChapterLists = 2000;
+  // Room for a library of 10,000 and the series browsed besides: below the
+  // library's size, a library update pushed series out and each then waited
+  // for its site. Compressed, a few KB each (around 20 KB as plain JSON).
+  static const _maxSavedChapterLists = 15000;
 
-  /// Around 2 KB each, so a large library fits.
-  static const _maxSavedDetails = 2000;
+  /// Under 1 KB each compressed, so the same libraries fit.
+  static const _maxSavedDetails = 15000;
   static const _extensionFormats = {'kuchie.extension.v1', 'kuchie.mihon.v1'};
   static final _digestPattern = RegExp(r'^[a-f0-9]{64}$');
   static final _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$');
@@ -297,7 +298,10 @@ class LocalSources {
   /// The extension cache folder, for Storage.
   Directory get cacheDirectory => Directory('${_directory.path}/cache');
 
-  Future<void> clearCache() => _serial(() => discardFolder(cacheDirectory));
+  Future<void> clearCache() => _serial(() {
+    _cacheCounts.clear();
+    return discardFolder(cacheDirectory);
+  });
 
   /// Removes every extension with its settings, and every store.
   Future<void> clear() async {
@@ -1152,7 +1156,7 @@ class LocalSources {
       if (!await file.exists() || await file.length() > _maxFeedBytes) {
         return null;
       }
-      final data = jsonDecode(await file.readAsString()) as Map;
+      final data = jsonDecode(_unpack(await file.readAsBytes())) as Map;
       if (data['v'] != 1 || data['series'] != seriesId) return null;
       return (
         author: data['author'] as String,
@@ -1182,7 +1186,7 @@ class LocalSources {
       if (bytes.length > _maxFeedBytes) return;
       await _writeCache(
         _savedDetailsFile(seriesId),
-        Uint8List.fromList(bytes),
+        _pack(bytes),
         maxEntries: _maxSavedDetails,
       );
     } on Object {
@@ -1224,7 +1228,7 @@ class LocalSources {
       if (!await file.exists() || await file.length() > _maxFeedBytes) {
         return null;
       }
-      final data = jsonDecode(await file.readAsString()) as Map;
+      final data = jsonDecode(_unpack(await file.readAsBytes())) as Map;
       // Kept across extension updates: the series' chapters rarely move,
       // and the source is asked again whenever the series opens.
       if (data['v'] != 1 || data['manga'] != manga.id) return null;
@@ -1277,7 +1281,7 @@ class LocalSources {
       if (bytes.length > _maxFeedBytes) return;
       await _writeCache(
         _savedChaptersFile(source, manga),
-        Uint8List.fromList(bytes),
+        _pack(bytes),
         maxEntries: _maxSavedChapterLists,
       );
     } on Object {
@@ -1868,23 +1872,69 @@ class LocalSources {
     Uint8List bytes, {
     int maxEntries = _maxCacheEntries,
   }) => _serial(() async {
-    await file.parent.create(recursive: true);
+    final folder = file.parent;
+    await folder.create(recursive: true);
+    final known = _cacheCounts[folder.path];
+    final existed = known != null && await file.exists();
     await _atomicWrite(file, bytes);
-    final entries = await file.parent
-        .list(followLinks: false)
-        .where((entry) => entry is File)
-        .cast<File>()
-        .toList();
-    if (entries.length <= maxEntries) return;
+    // Counted once, then kept: listing a folder of thousands on each write
+    // made a library update slower with every series it saved.
+    var count = known == null
+        ? (await _cacheFiles(folder)).length
+        : existed
+        ? known
+        : known + 1;
+    // Trimmed a tenth below the limit, so the folder is gone through once
+    // per many writes rather than at each one.
+    if (count > maxEntries) {
+      count = await _trimCache(folder, keep: maxEntries - maxEntries ~/ 10);
+    }
+    _cacheCounts[folder.path] = count;
+  });
+
+  @visibleForTesting
+  Future<void> writeCacheForTest(
+    File file,
+    List<int> bytes, {
+    required int maxEntries,
+  }) => _writeCache(file, Uint8List.fromList(bytes), maxEntries: maxEntries);
+
+  /// Files in each cache folder, as [_writeCache] last counted them.
+  final _cacheCounts = <String, int>{};
+
+  static Future<List<File>> _cacheFiles(Directory folder) => folder
+      .list(followLinks: false)
+      .where((entry) => entry is File)
+      .cast<File>()
+      .toList();
+
+  /// Deletes the oldest files of [folder] until [keep] are left; returns
+  /// how many there are then.
+  static Future<int> _trimCache(Directory folder, {required int keep}) async {
+    final entries = await _cacheFiles(folder);
+    if (entries.length <= keep) return entries.length;
     final modified = await Future.wait([
       for (final entry in entries) entry.lastModified(),
     ]);
     final byAge = List.generate(entries.length, (i) => i)
       ..sort((left, right) => modified[left].compareTo(modified[right]));
-    for (final index in byAge.take(entries.length - maxEntries)) {
+    for (final index in byAge.take(entries.length - keep)) {
       await entries[index].delete();
     }
-  });
+    return keep;
+  }
+
+  /// Saved lists and details are stored compressed: a few KB instead of
+  /// around 20.
+  static Uint8List _pack(List<int> json) =>
+      Uint8List.fromList(gzip.encode(json));
+
+  /// [_pack]ed bytes, or plain JSON saved before they were compressed.
+  static String _unpack(List<int> bytes) => utf8.decode(
+    bytes.length > 1 && bytes[0] == 0x1f && bytes[1] == 0x8b
+        ? gzip.decode(bytes)
+        : bytes,
+  );
 
   /// The state file as last decoded, with the time and size it had then.
   /// Every extension request reads the state; decoding the whole file each

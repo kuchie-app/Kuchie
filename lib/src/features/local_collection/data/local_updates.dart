@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:collection/collection.dart';
@@ -278,30 +279,47 @@ Future<int> askLocalSources(
   void Function(int checked, int total)? onProgress,
   bool Function()? stopped,
 }) async {
+  String sourceOf(LocalSeries book) =>
+      parseLocalSourceSeriesId(book.id)?.sourceId ?? '';
+  final order = Map<LocalSeries, int>.identity();
+  for (var i = 0; i < books.length; i++) {
+    order.putIfAbsent(books[i], () => i);
+  }
   const total = 8;
   final busy = <String, int>{};
-  final waiting = [...books];
+  // One queue per source, in the order given: picking the next title looks
+  // at each source once, not at every title still waiting. Scanning a list
+  // of 10,000 at each pick held up the screen during a check.
+  final queues = <String, ListQueue<LocalSeries>>{};
+  for (final book in books) {
+    queues.putIfAbsent(sourceOf(book), ListQueue.new).add(book);
+  }
+  var left = books.length;
   var checked = 0;
   var failed = 0;
 
-  String sourceOf(LocalSeries book) =>
-      parseLocalSourceSeriesId(book.id)?.sourceId ?? '';
-
-  /// The next title whose source has a free slot.
+  /// The next title whose source has a free slot: of the sources with one,
+  /// the one whose next title came first in [books].
   LocalSeries? take() {
-    for (var i = 0; i < waiting.length; i++) {
-      final source = sourceOf(waiting[i]);
-      if ((busy[source] ?? 0) < perSource) {
-        busy[source] = (busy[source] ?? 0) + 1;
-        return waiting.removeAt(i);
+    String? pick;
+    int? at;
+    for (final MapEntry(:key, :value) in queues.entries) {
+      if (value.isEmpty || (busy[key] ?? 0) >= perSource) continue;
+      final position = order[value.first]!;
+      if (at == null || position < at) {
+        pick = key;
+        at = position;
       }
     }
-    return null;
+    if (pick == null) return null;
+    busy[pick] = (busy[pick] ?? 0) + 1;
+    left--;
+    return queues[pick]!.removeFirst();
   }
 
   final freed = StreamController<void>.broadcast();
   Future<void> worker() async {
-    while (waiting.isNotEmpty && !(stopped?.call() ?? false)) {
+    while (left > 0 && !(stopped?.call() ?? false)) {
       final book = take();
       if (book == null) {
         // Every waiting title's source is busy; wait for a slot.

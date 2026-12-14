@@ -442,6 +442,38 @@ void main() {
     expect(await restored.savedChapters('qa.sample', manga), isNull);
   });
 
+  test(
+    'a full cache folder drops its oldest files a tenth at a time',
+    () async {
+      final folder = Directory('${root.path}/cache-test');
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      Future<List<String>> names() async => [
+        for (final entry in await folder.list().toList())
+          entry.path.split('/').last,
+      ]..sort();
+      for (var i = 0; i < 10; i++) {
+        final file = File('${folder.path}/$i');
+        await sources.writeCacheForTest(file, [i], maxEntries: 10);
+        await file.setLastModified(start.add(Duration(minutes: i)));
+      }
+      expect(await names(), hasLength(10));
+      // Writing a kept file again adds nothing.
+      await sources.writeCacheForTest(File('${folder.path}/9'), [
+        9,
+      ], maxEntries: 10);
+      expect(await names(), hasLength(10));
+      // One more: the two oldest go, leaving room for the next write.
+      await sources.writeCacheForTest(File('${folder.path}/new'), [
+        1,
+      ], maxEntries: 10);
+      expect(await names(), ['2', '3', '4', '5', '6', '7', '8', '9', 'new']);
+      await sources.writeCacheForTest(File('${folder.path}/next'), [
+        1,
+      ], maxEntries: 10);
+      expect(await names(), hasLength(10));
+    },
+  );
+
   test('keeps the chapter list through an extension update', () async {
     final repo = await sources.addRepository(index);
     await sources.install(repo.packages.single);
@@ -456,8 +488,11 @@ void main() {
       }
     }
     // Saved by an older version of the extension.
-    final data = jsonDecode(await file!.readAsString()) as Map;
-    await file.writeAsString(jsonEncode({...data, 'sourceVersion': '0.1.0'}));
+    final data =
+        jsonDecode(utf8.decode(gzip.decode(await file!.readAsBytes()))) as Map;
+    await file.writeAsBytes(
+      gzip.encode(utf8.encode(jsonEncode({...data, 'sourceVersion': '0.1.0'}))),
+    );
     final saved = await LocalSources(
       root,
       client: client,

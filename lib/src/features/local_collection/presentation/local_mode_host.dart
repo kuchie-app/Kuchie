@@ -252,7 +252,12 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     // Library series that never got a cover ask their source for it; the
     // Library repaints as each arrives.
     try {
-      final missing = await localSeriesMissingCovers(services.catalog);
+      final missing = await localCoversToAsk(
+        await localSeriesMissingCovers(services.catalog),
+        File(
+          '${services.catalog.sourceCoverDirectory.parent.parent.path}/cover-attempts.json',
+        ),
+      );
       if (missing.isNotEmpty && mounted) {
         await fillMissingLocalCovers(
           services,
