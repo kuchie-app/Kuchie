@@ -104,16 +104,27 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
           child: switch (continueReading) {
             final entry? => Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              // A flat capsule across the page, as Tachimanga draws it.
               child: FilledButton(
                 onPressed: entry.open,
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
+                  minimumSize: const Size.fromHeight(50),
+                  shape: const StadiumBorder(),
+                  elevation: 0,
+                  shadowColor: Colors.transparent,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  textStyle: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 child: Text(
                   entry.chapter.isBlank
                       ? entry.label
                       : '${entry.label} ${entry.chapter}',
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),

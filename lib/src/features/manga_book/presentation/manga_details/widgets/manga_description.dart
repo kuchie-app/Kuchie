@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'dart:ui' show ImageFilter;
 
 import 'package:collection/collection.dart';
@@ -25,7 +27,6 @@ import '../../../../../utils/source_page_url.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
-import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/in_app_web_view.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
@@ -952,6 +953,8 @@ class SeriesTagsSection extends StatelessWidget {
   }
 }
 
+/// Collapsed tags: as many as fit in one row, then a "+N" capsule that
+/// shows the rest.
 class CollapsedSeriesTags extends StatelessWidget {
   const CollapsedSeriesTags({
     super.key,
@@ -966,119 +969,124 @@ class CollapsedSeriesTags extends StatelessWidget {
   final VoidCallback onExpand;
   final void Function(BuildContext, String) onTagTap;
 
+  static const _spacing = 8.0;
+  static const _lines = 1;
+
+  /// The add-your-own-tag chip before the tags.
+  static const _leadingWidth = 30.0;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final style = DefaultTextStyle.of(
-        context,
-      ).style.copyWith(fontSize: 12, fontWeight: FontWeight.w600);
-      double textWidth(String text) {
+      final style = SeriesGenreChip.textStyle(context);
+      double chipWidth(String text) {
         final painter = TextPainter(
           text: TextSpan(text: text, style: style),
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
         )..layout();
         final width = painter.width;
         painter.dispose();
-        return width;
+        return math.min(
+          width + SeriesGenreChip.padding.horizontal,
+          constraints.maxWidth,
+        );
+      }
+
+      // Lays the chips out as the Wrap below does and counts the lines.
+      bool fits(int count) {
+        final widths = [
+          if (leading != null) _leadingWidth,
+          for (final tag in tags.take(count)) chipWidth(tag),
+          if (count < tags.length)
+            chipWidth(context.l10n.seriesTagsMore(tags.length - count)),
+        ];
+        var line = 1;
+        var x = 0.0;
+        for (final width in widths) {
+          final next = x == 0 ? width : x + _spacing + width;
+          if (next <= constraints.maxWidth) {
+            x = next;
+          } else {
+            line++;
+            if (line > _lines) return false;
+            x = width;
+          }
+        }
+        return true;
       }
 
       var count = tags.length;
-      while (count > 0) {
-        final moreWidth = count < tags.length
-            ? 8 +
-                  textWidth(context.l10n.seriesTagsMore(tags.length - count)) +
-                  30
-            : 0;
-        final width =
-            (leading == null ? 0 : 38) +
-            tags
-                .take(count)
-                .fold<double>(0, (sum, tag) => sum + 8 + textWidth(tag) + 30) +
-            moreWidth;
-        if (width <= constraints.maxWidth) break;
+      while (count > 0 && !fits(count)) {
         count--;
       }
-      return Row(
+      return Wrap(
+        spacing: _spacing,
+        runSpacing: _spacing,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ?leading,
-          for (final (index, tag) in tags.take(count).indexed) ...[
-            if (leading != null || index > 0) const SizedBox(width: 8),
+          for (final tag in tags.take(count))
             Builder(
               builder: (chipContext) => SeriesGenreChip(
                 label: tag,
                 onTap: () => onTagTap(chipContext, tag),
               ),
             ),
-          ],
-          if (count < tags.length) ...[
-            const SizedBox(width: 8),
-            Flexible(
-              child: Material(
-                color: context.colorScheme.onSurface.withValues(alpha: .06),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(
-                    color: context.colorScheme.onSurface.withValues(alpha: .18),
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onExpand,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 7,
-                    ),
-                    child: Text(
-                      context.l10n.seriesTagsMore(tags.length - count),
-                      style: style,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ),
+          if (count < tags.length)
+            SeriesGenreChip(
+              label: context.l10n.seriesTagsMore(tags.length - count),
+              muted: true,
+              onTap: onExpand,
             ),
-          ],
         ],
       );
     },
   );
 }
 
+/// A tag as a quiet grey capsule, so the cover keeps the colour.
 class SeriesGenreChip extends StatelessWidget {
-  const SeriesGenreChip({super.key, required this.label, required this.onTap});
+  const SeriesGenreChip({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.muted = false,
+  });
 
   final String label;
   final VoidCallback onTap;
 
+  /// Grey text, such as for "+N".
+  final bool muted;
+
+  static const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 6);
+
+  static TextStyle textStyle(BuildContext context) => DefaultTextStyle.of(
+    context,
+  ).style.copyWith(fontSize: 13, fontWeight: FontWeight.w500, height: 1.25);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return HoverTapTarget(
-      builder: (context, hovered) => Stack(
-        children: [
-          BrandChip(label: label),
-          Positioned.fill(
-            child: AnimatedContainer(
-              duration: Duration(milliseconds: context.reduceMotion ? 0 : 120),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: cs.onSurface.withValues(alpha: hovered ? 0.08 : 0),
-              ),
-            ),
+    return Material(
+      color: cs.onSurface.withValues(alpha: .08),
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: padding,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textStyle(
+              context,
+            ).copyWith(color: muted ? cs.onSurfaceVariant : cs.onSurface),
           ),
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: onTap,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
