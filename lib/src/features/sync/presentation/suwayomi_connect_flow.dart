@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
+import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/motion_tier.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
@@ -187,7 +188,11 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
               padding: settingsUseIOSGroups(context)
                   ? const EdgeInsets.fromLTRB(16, 4, 16, 0)
                   : const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: _ConnectSteps(current: _step.index),
+              child: _ConnectSteps(
+                current: _checking(context)
+                    ? _Step.analysis.index
+                    : _step.index,
+              ),
             ),
             Expanded(
               child: switch (_step) {
@@ -218,12 +223,33 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     ),
   );
 
+  /// The address is being checked or signed in to: the next step's page
+  /// shows, with the address step kept underneath so that an error or a
+  /// sign-in brings it back as it was.
+  bool _checking(BuildContext context) =>
+      _step == _Step.server &&
+      _activity != null &&
+      _activity != context.l10n.onboardingSearching;
+
   Widget _serverStep(BuildContext context) {
+    final checking = _checking(context);
+    return Stack(
+      children: [
+        Offstage(offstage: checking, child: _addressStep(context)),
+        if (checking) const _ConnectChecking(answered: false),
+      ],
+    );
+  }
+
+  Widget _addressStep(BuildContext context) {
     final step = ServerStep(
       host: syncServerStepHost,
       nextRequest: _nextRequest,
       onActivityChanged: (activity) {
-        if (mounted) setState(() => _activity = activity);
+        if (!mounted) return;
+        setState(() => _activity = activity);
+        // The keyboard leaves with the address field.
+        if (_checking(context)) FocusManager.instance.primaryFocus?.unfocus();
       },
       onSignedIn: () {
         if (!mounted) return;
@@ -481,48 +507,7 @@ class _AnalysisStep extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final analysis = ref.watch(connectAnalysisProvider);
     return analysis.when(
-      loading: () => settingsUseIOSGroups(context)
-          ? _checkingIOS(context)
-          : _StepPage(
-              children: [
-                const SizedBox(height: 16),
-                _ConnectHero(
-                  working: true,
-                  stage: ConnectStageKind.compare,
-                  title: localText(
-                    context,
-                    'Looking at your server',
-                    'Melihat server-mu',
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SyncStepList(
-                  steps: [
-                    SyncStepView(
-                      state: SyncStepState.done,
-                      title: localText(
-                        context,
-                        'Server answered',
-                        'Server menjawab',
-                      ),
-                    ),
-                    SyncStepView(
-                      state: SyncStepState.running,
-                      title: localText(
-                        context,
-                        'Comparing libraries',
-                        'Membandingkan library',
-                      ),
-                      detail: localText(
-                        context,
-                        'This iPhone and the server. Nothing changes yet.',
-                        'iPhone dan server. Belum ada yang diubah.',
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+      loading: () => const _ConnectChecking(answered: true),
       error: (error, _) {
         final signIn = error is ConnectFailure && error.signInNeeded;
         if (error is ConnectFailure && error.anotherServer) {
@@ -575,42 +560,68 @@ class _AnalysisStep extends ConsumerWidget {
       ),
     );
   }
+}
 
-  /// iOS: the server answered and the libraries are being compared.
-  Widget _checkingIOS(BuildContext context) => ConnectIOSPage(
-    children: [
-      ConnectHeroCard(
-        stage: const ConnectStage(kind: ConnectStageKind.compare),
+/// Looking at the server: first its answer to the address, then the two
+/// libraries side by side. The address step shows it while it checks, so
+/// the way on is at once this page, not a spinner on the button.
+class _ConnectChecking extends StatelessWidget {
+  const _ConnectChecking({required this.answered});
+
+  /// The server answered the address; the libraries are being compared.
+  final bool answered;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = localText(
+      context,
+      'Looking at your server',
+      'Melihat server-mu',
+    );
+    final steps = [
+      SyncStepView(
+        state: answered ? SyncStepState.done : SyncStepState.running,
+        title: localText(context, 'Server answered', 'Server menjawab'),
+      ),
+      SyncStepView(
+        state: answered ? SyncStepState.running : SyncStepState.waiting,
         title: localText(
           context,
-          'Looking at your server',
-          'Melihat server-mu',
+          'Comparing libraries',
+          'Membandingkan library',
+        ),
+        detail: localText(
+          context,
+          'This iPhone and the server. Nothing changes yet.',
+          'iPhone dan server. Belum ada yang diubah.',
         ),
       ),
-      const ConnectGroupGap(),
-      ConnectStepRows(
-        steps: [
-          SyncStepView(
-            state: SyncStepState.done,
-            title: localText(context, 'Server answered', 'Server menjawab'),
+    ];
+    if (settingsUseIOSGroups(context)) {
+      return ConnectIOSPage(
+        children: [
+          ConnectHeroCard(
+            stage: const ConnectStage(kind: ConnectStageKind.compare),
+            title: title,
           ),
-          SyncStepView(
-            state: SyncStepState.running,
-            title: localText(
-              context,
-              'Comparing libraries',
-              'Membandingkan library',
-            ),
-            detail: localText(
-              context,
-              'This iPhone and the server. Nothing changes yet.',
-              'iPhone dan server. Belum ada yang diubah.',
-            ),
-          ),
+          const ConnectGroupGap(),
+          ConnectStepRows(steps: steps),
         ],
-      ),
-    ],
-  );
+      );
+    }
+    return _StepPage(
+      children: [
+        const SizedBox(height: 16),
+        _ConnectHero(
+          working: true,
+          stage: ConnectStageKind.compare,
+          title: title,
+        ),
+        const SizedBox(height: 16),
+        SyncStepList(steps: steps),
+      ],
+    );
+  }
 }
 
 /// A different server answers than the one still connected, such as a

@@ -1,5 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kuchie/src/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:kuchie/src/features/sync/controller/connect_analysis.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
 import 'package:kuchie/src/features/sync/controller/sync_library_sizes.dart';
@@ -42,6 +47,7 @@ Future<void> _pump(
   WidgetTester tester,
   Widget body, {
   MirrorProgress mirror = const MirrorProgress(),
+  http.Client Function()? client,
 }) async {
   await tester.binding.setSurfaceSize(const Size(400, 2400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -55,6 +61,8 @@ Future<void> _pump(
           (ref) async => (library: 2, server: 1),
         ),
         serverMirrorProvider.overrideWithValue(_FakeMirror(mirror)),
+        if (client != null)
+          onboardingHttpClientProvider.overrideWithValue(client),
       ],
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -124,5 +132,33 @@ void main() {
     expect(find.text('Connected'), findsNothing);
     expect(find.text('Open the server library'), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('Continue goes straight to the next step while the address '
+      'is checked, and back to the address when it fails', (tester) async {
+    final answer = Completer<http.Response>();
+    await _pump(
+      tester,
+      const SuwayomiConnectFlow(),
+      client: () => MockClient((_) => answer.future),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'http://10.0.0.9');
+    await tester.tap(find.text('Continue'));
+    // The request starts after a few microtasks and a preference write.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+
+    // The next step's page, not a spinner on the address page.
+    expect(find.text('Looking at your server'), findsOneWidget);
+    expect(find.text('Server answered'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+
+    // The server says no: the address comes back, as it was typed.
+    answer.complete(http.Response('nope', 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Looking at your server'), findsNothing);
+    expect(find.text('http://10.0.0.9'), findsOneWidget);
   });
 }
