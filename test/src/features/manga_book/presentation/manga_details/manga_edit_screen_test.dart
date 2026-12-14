@@ -14,6 +14,8 @@ import 'package:kuchie/src/features/manga_book/domain/manga/manga_edits.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_edit_screen.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_description.dart';
+import 'package:kuchie/src/features/settings/widgets/settings_group_card/settings_group_card.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,7 +36,7 @@ class _Manga extends MangaWithId {
   Future<MangaDto?> build({required int mangaId}) async => _manga();
 }
 
-Future<void> _pump(WidgetTester tester) async {
+Future<void> _pump(WidgetTester tester, {TargetPlatform? platform}) async {
   tester.view.physicalSize = const Size(430, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -48,6 +50,7 @@ Future<void> _pump(WidgetTester tester) async {
         libraryMangaListProvider.overrideWith((ref) async => [_manga()]),
       ],
       child: MaterialApp(
+        theme: platform == null ? null : ThemeData(platform: platform),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
@@ -84,7 +87,7 @@ void main() {
     expect(_canSave(tester), isFalse);
     // Genres and the reader's own tag are one list.
     for (final tag in ['Action', 'Comedy', 'Mine']) {
-      expect(find.widgetWithText(InputChip, tag), findsOneWidget);
+      expect(find.widgetWithText(SeriesGenreChip, tag), findsOneWidget);
     }
 
     final title = find.widgetWithText(TextField, 'Title');
@@ -108,7 +111,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    final action = find.widgetWithText(InputChip, 'Action');
+    final action = find.widgetWithText(SeriesGenreChip, 'Action');
     await tester.tap(
       find.descendant(of: action, matching: find.byTooltip('Delete')),
     );
@@ -116,11 +119,31 @@ void main() {
     expect(find.text('Removed from source'), findsOneWidget);
     expect(_canSave(tester), isTrue);
 
-    await tester.tap(find.widgetWithText(ActionChip, 'Action'));
+    final removed = find.byWidgetPredicate(
+      (widget) => widget is SeriesGenreChip && widget.struck,
+    );
+    expect(removed, findsOneWidget);
+    await tester.tap(removed);
     await tester.pump();
     expect(find.text('Removed from source'), findsNothing);
-    expect(find.widgetWithText(InputChip, 'Action'), findsOneWidget);
+    expect(removed, findsNothing);
+    expect(find.widgetWithText(SeriesGenreChip, 'Action'), findsOneWidget);
     expect(_canSave(tester), isFalse);
+  });
+
+  testWidgets('iOS: status value at the row end, reset row is red text', (
+    tester,
+  ) async {
+    await _pump(tester, platform: TargetPlatform.iOS);
+    final status = find.widgetWithText(ListTile, 'Status');
+    expect(
+      find.descendant(of: status, matching: find.byType(SettingsValue)),
+      findsOneWidget,
+    );
+    final reset = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Restore source data'),
+    );
+    expect(reset.leading, isNull);
   });
 
   testWidgets('closing with changes asks first', (tester) async {

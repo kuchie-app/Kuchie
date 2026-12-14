@@ -1053,6 +1053,10 @@ class SeriesGenreChip extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.muted = false,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.struck = false,
+    this.tooltip,
   });
 
   final String label;
@@ -1060,6 +1064,14 @@ class SeriesGenreChip extends StatelessWidget {
 
   /// Grey text, such as for "+N".
   final bool muted;
+
+  /// Small icons inside the capsule, such as + to add and × to remove.
+  final IconData? leadingIcon;
+  final IconData? trailingIcon;
+
+  /// Struck through, for a genre taken off.
+  final bool struck;
+  final String? tooltip;
 
   static const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 6);
 
@@ -1070,25 +1082,47 @@ class SeriesGenreChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: cs.onSurface.withValues(alpha: .08),
-      shape: const StadiumBorder(),
+    final color = muted ? cs.onSurfaceVariant : cs.onSurface;
+    final chip = Material(
+      color: cs.onSurface.withValues(alpha: .14),
+      // A hairline so the capsule holds its shape on a dark page.
+      shape: StadiumBorder(
+        side: BorderSide(color: cs.onSurface.withValues(alpha: .12)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: padding,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textStyle(
-              context,
-            ).copyWith(color: muted ? cs.onSurfaceVariant : cs.onSurface),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leadingIcon case final icon?) ...[
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textStyle(context).copyWith(
+                    color: color,
+                    decoration: struck ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+              if (trailingIcon case final icon?) ...[
+                const SizedBox(width: 4),
+                Icon(icon, size: 14, color: cs.onSurfaceVariant),
+              ],
+            ],
           ),
         ),
       ),
     );
+    final tooltip = this.tooltip;
+    return tooltip == null ? chip : Tooltip(message: tooltip, child: chip);
   }
 }
 

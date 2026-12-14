@@ -34,6 +34,7 @@ import '../../domain/manga/manga_model.dart';
 import 'controller/manga_details_controller.dart';
 import 'controller/manga_edit_save.dart';
 import 'widgets/edit_cover_picker.dart';
+import 'widgets/manga_description.dart';
 
 /// Opens the edit page of a library series.
 Future<void> openMangaEdit(BuildContext context, int mangaId) =>
@@ -403,10 +404,13 @@ class _MangaEditForm extends HookConsumerWidget {
             SettingsGroupCard(
               children: [
                 ListTile(
-                  leading: Icon(
-                    FluentIcons.arrow_reset_24_regular,
-                    color: context.colorScheme.error,
-                  ),
+                  // iOS groups: red text alone, as Settings' own resets.
+                  leading: settingsUseIOSGroups(context)
+                      ? null
+                      : Icon(
+                          FluentIcons.arrow_reset_24_regular,
+                          color: context.colorScheme.error,
+                        ),
                   title: Text(
                     l10n.mangaEditRestoreAll,
                     style: TextStyle(color: context.colorScheme.error),
@@ -595,6 +599,24 @@ class _StatusField extends StatelessWidget {
       if (next != null) onChanged(next);
     }
 
+    final undo = edited
+        ? IconButton(
+            tooltip: l10n.mangaEditUseSource,
+            icon: const Icon(FluentIcons.arrow_undo_24_regular),
+            onPressed: () => onChanged(sourceValue),
+          )
+        : null;
+    if (settingsUseIOSGroups(context)) {
+      // iOS Settings: the value in grey at the end of the row.
+      return ListTile(
+        title: Text(l10n.mangaEditStatus),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [?undo, SettingsValue(shown.toLocale(context))],
+        ),
+        onTap: pick,
+      );
+    }
     return ListTile(
       leading: Icon(shown.icon),
       title: Text(l10n.mangaEditStatus),
@@ -602,12 +624,7 @@ class _StatusField extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (edited)
-            IconButton(
-              tooltip: l10n.mangaEditUseSource,
-              icon: const Icon(FluentIcons.arrow_undo_24_regular),
-              onPressed: () => onChanged(sourceValue),
-            ),
+          ?undo,
           const Icon(FluentIcons.chevron_right_24_regular, size: 18),
         ],
       ),
@@ -659,20 +676,19 @@ class _ChipListEditor extends HookWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
+                // The detail page's capsules, with × to take one off.
                 for (final value in values)
-                  InputChip(
-                    label: Text(value),
-                    onDeleted: () => onChanged([
-                      for (final v in values)
-                        if (v != value) v,
-                    ]),
-                    deleteIcon: const Icon(
-                      FluentIcons.dismiss_24_regular,
-                      size: 16,
-                    ),
-                    deleteButtonTooltipMessage: context.l10n.delete,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  SeriesGenreChip(
+                    label: value,
+                    trailingIcon: FluentIcons.dismiss_24_regular,
+                    tooltip: context.l10n.delete,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onChanged([
+                        for (final v in values)
+                          if (v != value) v,
+                      ]);
+                    },
                   ),
               ],
             ),
@@ -774,17 +790,12 @@ class _RemovedGenres extends StatelessWidget {
           runSpacing: 8,
           children: [
             for (final genre in genres)
-              ActionChip(
-                avatar: const Icon(FluentIcons.add_24_regular, size: 16),
-                label: Text(
-                  genre,
-                  style: const TextStyle(
-                    decoration: TextDecoration.lineThrough,
-                  ),
-                ),
-                onPressed: () => onRestore(genre),
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              SeriesGenreChip(
+                label: genre,
+                leadingIcon: FluentIcons.add_24_regular,
+                muted: true,
+                struck: true,
+                onTap: () => onRestore(genre),
               ),
           ],
         ),
@@ -936,6 +947,10 @@ class _CoverEditor extends ConsumerWidget {
         const SizedBox(height: 12),
         FilledButton.tonalIcon(
           onPressed: openMenu,
+          style: FilledButton.styleFrom(
+            shape: const StadiumBorder(),
+            elevation: 0,
+          ),
           icon: const Icon(FluentIcons.image_edit_24_regular, size: 18),
           label: Text(l10n.mangaEditChangeCover),
         ),
