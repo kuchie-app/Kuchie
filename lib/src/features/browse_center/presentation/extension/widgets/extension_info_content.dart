@@ -25,7 +25,7 @@ class ExtensionInfoContent extends StatelessWidget {
   final String version;
   final Widget icon;
 
-  /// Install, update, reinstall and uninstall, as a rounded group.
+  /// Install, update, reinstall and uninstall, as icons beside the name.
   final Widget actions;
 
   /// The sources group, or a loading or error state in its place.
@@ -66,7 +66,7 @@ class ExtensionInfoContent extends StatelessWidget {
           ),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+              padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
               child: Row(
                 children: [
                   ClipRRect(
@@ -96,11 +96,10 @@ class ExtensionInfoContent extends StatelessWidget {
                       ],
                     ),
                   ),
+                  actions,
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            actions,
             const SizedBox(height: 20),
             SettingsGroupCard(
               children: [

@@ -21,7 +21,6 @@ import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
-import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
 import '../controller/extension_actions.dart';
@@ -277,9 +276,9 @@ class ExtensionListTileTailing extends StatelessWidget {
       );
 }
 
-/// The extension's actions on its info page: full-width rows in a rounded
-/// group, as iOS Settings lays out "Update" or "Delete App", with the same
-/// confirmations and progress as the list's buttons.
+/// The extension's actions on its info page: icon buttons beside its name,
+/// left to right install or update, reinstall and uninstall, with the same
+/// confirmations as the list's buttons. A running action shows a spinner.
 class ExtensionInfoActions extends ExtensionListTileTailing {
   const ExtensionInfoActions({
     super.key,
@@ -291,6 +290,7 @@ class ExtensionInfoActions extends ExtensionListTileTailing {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final colors = context.colorScheme;
     final access = ref.watch(settledAccountAccessProvider);
     final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
     final canUninstall = access.allows(
@@ -300,60 +300,79 @@ class ExtensionInfoActions extends ExtensionListTileTailing {
     final running =
         runningAction.value ??
         bulkUpdateLabel(context, bulk, extension.pkgName);
-    final idle = running == null;
+    if (running != null) {
+      return Tooltip(
+        message: running,
+        child: const Padding(
+          padding: EdgeInsets.all(12),
+          child: SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+      );
+    }
     final installed = extension.isInstalled.ifNull();
     final obsolete = extension.isObsolete.ifNull();
     final hasUpdate = installed && !obsolete && extension.hasUpdate.ifNull();
-    VoidCallback? when(bool allowed, VoidCallback action) =>
-        allowed && idle ? action : null;
-    // The running action names itself on the first row.
-    return SettingsGroupCard(
+    Widget button({
+      required IconData icon,
+      required String tooltip,
+      required bool allowed,
+      required VoidCallback onPressed,
+      Color? color,
+    }) => IconButton(
+      tooltip: allowed ? tooltip : l10n.accountPermissionDenied,
+      icon: Icon(icon, color: allowed ? color : null),
+      onPressed: allowed ? onPressed : null,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (!installed)
-          SettingsActionRow(
-            title: running ?? l10n.install,
-            busy: !idle,
-            onTap: when(
-              canInstall && extension.pkgName.isNotBlank,
-              () => _run(
-                l10n.installing,
-                (actions) => actions.install(
-                  extension.pkgName,
-                  languageCode: extension.language?.code,
-                ),
+          button(
+            icon: FluentIcons.arrow_download_24_regular,
+            tooltip: l10n.install,
+            allowed: canInstall && extension.pkgName.isNotBlank,
+            color: colors.primary,
+            onPressed: () => _run(
+              l10n.installing,
+              (actions) => actions.install(
+                extension.pkgName,
+                languageCode: extension.language?.code,
               ),
             ),
           ),
         if (hasUpdate)
-          SettingsActionRow(
-            title: running ?? l10n.update,
-            busy: !idle,
-            onTap: when(
-              canInstall,
-              () => _run(
-                l10n.updating,
-                (actions) => actions.update(extension.pkgName),
-              ),
+          button(
+            icon: FluentIcons.arrow_circle_up_24_regular,
+            tooltip: l10n.update,
+            allowed: canInstall,
+            color: colors.primary,
+            onPressed: () => _run(
+              l10n.updating,
+              (actions) => actions.update(extension.pkgName),
             ),
           ),
         if (installed && !obsolete)
-          SettingsActionRow(
-            title: hasUpdate ? l10n.reinstall : running ?? l10n.reinstall,
-            busy: !idle && !hasUpdate,
-            onTap: when(canInstall && canUninstall, _reinstall(context)),
+          button(
+            icon: FluentIcons.arrow_clockwise_24_regular,
+            tooltip: l10n.reinstall,
+            allowed: canInstall && canUninstall,
+            color: colors.primary,
+            onPressed: _reinstall(context),
           ),
         if (installed)
-          SettingsActionRow(
-            title: obsolete
+          button(
+            icon: FluentIcons.delete_24_regular,
+            tooltip: obsolete
                 ? '${l10n.uninstall} · ${l10n.obsolete}'
                 : l10n.uninstall,
-            destructive: true,
-            onTap: when(
-              canUninstall,
-              () => _run(
-                l10n.uninstalling,
-                (actions) => actions.uninstall(extension.pkgName),
-              ),
+            allowed: canUninstall,
+            color: colors.error,
+            onPressed: () => _run(
+              l10n.uninstalling,
+              (actions) => actions.uninstall(extension.pkgName),
             ),
           ),
       ],

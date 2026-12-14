@@ -1819,7 +1819,7 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
           onNotification: (notification) {
             final metrics = notification.metrics;
             if (metrics.axis == Axis.vertical) {
-              _covered.value = (metrics.extentBefore / 24).clamp(0.0, 1.0);
+              _covered.value = (metrics.extentBefore / 72).clamp(0.0, 1.0);
             }
             return false;
           },

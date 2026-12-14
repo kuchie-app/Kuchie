@@ -53,9 +53,9 @@ class ScrollUnderScaffold extends StatefulWidget {
       MediaQuery.paddingOf(context).top +
       (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight);
 
-  /// How tall the blur's thinning edge is; it is centred on the middle of
-  /// the title, or of the tabs, so content is sharp just below that.
-  static const edgeFade = 28.0;
+  /// How tall the blur's thinning edge is: it starts below the title, or
+  /// is centred on the middle of the tabs, long enough to show no seam.
+  static const edgeFade = 72.0;
 
   @override
   State<ScrollUnderScaffold> createState() => _ScrollUnderScaffoldState();
@@ -65,8 +65,13 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
   /// 0 while nothing is under the bar, 1 once a little has gone under it.
   final _covered = ValueNotifier<double>(0);
 
-  /// Scrolled this far, the blur is at full strength.
-  static const _rampDistance = 24.0;
+  /// From the middle of the title row to the bottom of its buttons (and
+  /// under its text): the blur is full that far, then thins out.
+  static const _titleHalfHeight = 24.0;
+
+  /// Scrolled this far, the blur is at full strength: it comes in
+  /// gradually as rows start to pass under the bar.
+  static const _rampDistance = 72.0;
 
   @override
   void dispose() {
@@ -110,9 +115,12 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
     const fade = ScrollUnderScaffold.edgeFade;
     // Without glass a solid fill can't sit behind half the title: it
     // reaches the bar's (or the tabs') bottom.
-    final blurHeight = glass
+    final blurHeight = header == null
+        // Full down to the bottom of the bar's buttons, thinning out under.
+        ? middle + _titleHalfHeight + fade
+        : glass
         ? middle + fade / 2
-        : (header == null ? barBottom : middle * 2 - barBottom) + fade / 2;
+        : middle * 2 - barBottom + fade / 2;
     // The bar draws nothing of its own: the blur, or the fill without
     // glass, is behind it.
     final clearBar = Theme(

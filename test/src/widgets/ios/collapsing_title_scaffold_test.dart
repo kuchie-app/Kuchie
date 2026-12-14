@@ -3,6 +3,7 @@ import 'package:kuchie/src/features/browse_center/domain/source/source_model.dar
 import 'package:kuchie/src/routes/router_config.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/ios/collapsing_title_scaffold.dart';
+import 'package:kuchie/src/widgets/ios/scroll_edge_blur.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -66,7 +67,7 @@ void main() {
     await tester.pump();
 
     final filters = find.byType(BackdropFilter);
-    expect(filters, findsNWidgets(8));
+    expect(filters, findsNWidgets(ScrollEdgeBlur.bands + 1));
     double sigma(Element e) => double.parse(
       RegExp(
         r'blur\(([\d.]+)',
