@@ -243,7 +243,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
               localText(context, 'Share', 'Bagikan'),
               () => SharePlus.instance.share(
                 ShareParams(
-                  uri: Uri.parse(KuchieLinks.project),
+                  uri: Uri.parse(KuchieLinks.website),
                   title: 'Kuchie',
                 ),
               ),
@@ -253,9 +253,16 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
             row(
               FluentIcons.question_circle_24_regular,
               context.l10n.help,
-              () => launchUrlInWeb(context, '${KuchieLinks.project}#readme'),
+              () => launchUrlInWeb(context, KuchieLinks.help),
               filled: FluentIcons.question_circle_24_filled,
               tint: SettingsTint.orange,
+            ),
+            row(
+              FluentIcons.chat_multiple_24_regular,
+              localText(context, 'Feedback & forum', 'Masukan & forum'),
+              () => launchUrlInWeb(context, KuchieLinks.community),
+              filled: FluentIcons.chat_multiple_24_filled,
+              tint: SettingsTint.indigo,
             ),
             row(
               FluentIcons.info_24_regular,

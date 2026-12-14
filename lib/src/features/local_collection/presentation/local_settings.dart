@@ -2044,16 +2044,20 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
           builder: (context, snapshot) {
             final files = snapshot.data ?? const <LocalBackupFile>[];
             if (files.isEmpty) {
-              return Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  localText(
-                    context,
-                    'No backups on this iPhone yet.',
-                    'Belum ada cadangan di iPhone ini.',
+              // In the card the list would fill, so it lines up with it.
+              return SettingsGroupCard(
+                children: [
+                  ListTile(
+                    enabled: false,
+                    title: Text(
+                      localText(
+                        context,
+                        'No backups on this iPhone yet.',
+                        'Belum ada cadangan di iPhone ini.',
+                      ),
+                    ),
                   ),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                ],
               );
             }
             return SettingsGroupCard(

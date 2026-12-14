@@ -28,9 +28,11 @@ import 'page_translation_settings.dart';
 
 /// Settings › Translation › Google Cloud › Set up.
 void openGoogleCloudSetup(BuildContext context) => unawaited(
-  detailNavigator(
+  openDetailOnce(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const GoogleCloudScreen())),
+    GoogleCloudScreen,
+    () => MaterialPageRoute<void>(builder: (_) => const GoogleCloudScreen()),
+  ),
 );
 
 const _credentialsUrl = 'https://console.cloud.google.com/apis/credentials';

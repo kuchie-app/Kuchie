@@ -113,7 +113,7 @@ class MangaBadgesRow extends ConsumerWidget {
     final sourceBadge = ref.watch(sourceBadgeProvider).ifNull(false);
     final onDevice =
         ref.watch(onDeviceBadgeMeaningfulProvider) &&
-        ref.watch(onDeviceBadgeProvider).ifNull(true) &&
+        ref.watch(onDeviceBadgeProvider).ifNull() &&
         (ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{})
             .contains(manga.id);
 
@@ -124,8 +124,7 @@ class MangaBadgesRow extends ConsumerWidget {
 
     // A title kept from several sources, as one entry.
     final sources =
-        sourceLinkOf(manga) == null ||
-            !ref.watch(sourcesBadgeProvider).ifNull(true)
+        sourceLinkOf(manga) == null || !ref.watch(sourcesBadgeProvider).ifNull()
         ? null
         : ref.watch(
             sourceGroupsProvider.select(

@@ -26,15 +26,12 @@ enum CleanChoice { none, migan, lama }
 Future<void> openCleanModelChoice(
   BuildContext context, {
   bool turnOn = false,
-}) async {
+}) => openDetailOnce(context, CleanModelScreen, () async {
   final lamaFits = await CleanModel.lamaFits;
-  if (!context.mounted) return;
-  await detailNavigator(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => CleanModelScreen(turnOn: turnOn, lamaFits: lamaFits),
-    ),
+  return MaterialPageRoute<void>(
+    builder: (_) => CleanModelScreen(turnOn: turnOn, lamaFits: lamaFits),
   );
-}
+});
 
 /// One sample picture, cleaned the way of the row picked (held down, the
 /// original), and rows for no model, MI-GAN and LaMa. A model is

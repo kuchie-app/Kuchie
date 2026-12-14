@@ -382,19 +382,12 @@ class _BadgesTile extends ConsumerWidget {
         ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
     final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
     final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
-    final onDevice =
-        onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
-    final sources = ref.watch(sourcesBadgeProvider).ifNull(true);
-    final shown = [
-      if (unreadMode.isVisible) context.l10n.unread,
-      if (downloaded) context.l10n.downloaded,
-      if (onDevice) context.l10n.onDevice,
-      if (sources) LibraryBadge.sources.toLocale(context),
-    ];
+    final onDevice = onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull();
+    final sources = ref.watch(sourcesBadgeProvider).ifNull();
+    // The preview beside the title already shows which badges are on.
     return ListTile(
       leading: _leading(context, icon),
       title: Text(context.l10n.badges),
-      subtitle: Text(shown.isEmpty ? context.l10n.none : shown.join(', ')),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -435,9 +428,8 @@ class _BadgesSheet extends ConsumerWidget {
     final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
     // Only with a server or sync: otherwise every saved title is on device.
     final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
-    final onDevice =
-        onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
-    final sources = ref.watch(sourcesBadgeProvider).ifNull(true);
+    final onDevice = onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull();
+    final sources = ref.watch(sourcesBadgeProvider).ifNull();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -514,9 +506,8 @@ class _BadgesPage extends ConsumerWidget {
     final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
     // Only with a server or sync: otherwise every saved title is on device.
     final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
-    final onDevice =
-        onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull(true);
-    final sources = ref.watch(sourcesBadgeProvider).ifNull(true);
+    final onDevice = onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull();
+    final sources = ref.watch(sourcesBadgeProvider).ifNull();
     final colors = context.theme.colorScheme;
     final key = '${unreadMode.isVisible}$downloaded$onDevice$sources';
     return SettingsListPage(

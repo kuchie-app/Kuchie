@@ -34,7 +34,8 @@ class LocalPreferences {
   final deleteAfterReading = ValueNotifier<bool>(false);
 
   /// How many chapters download at the same time.
-  final downloadConcurrency = ValueNotifier<int>(1);
+  static const defaultDownloadConcurrency = 3;
+  final downloadConcurrency = ValueNotifier<int>(defaultDownloadConcurrency);
 
   /// Keeps downloading for the short time iOS allows after leaving Kuchie.
   /// Off pauses the queue as soon as Kuchie goes to the background.
@@ -96,8 +97,9 @@ class LocalPreferences {
   Future<void> load() => _loading ??= () async {
     final prefs = await SharedPreferences.getInstance();
     deleteAfterReading.value = prefs.getBool(_deleteAfterReadingKey) ?? false;
-    downloadConcurrency.value = (prefs.getInt(_downloadConcurrencyKey) ?? 1)
-        .clamp(1, LocalDownloadQueue.maxConcurrency);
+    downloadConcurrency.value =
+        (prefs.getInt(_downloadConcurrencyKey) ?? defaultDownloadConcurrency)
+            .clamp(1, LocalDownloadQueue.maxConcurrency);
     backgroundDownloads.value = prefs.getBool(_backgroundDownloadsKey) ?? true;
     skipUpdatingNotStarted.value = prefs.getBool(_skipNotStartedKey) ?? false;
     skipUpdatingUnread.value = prefs.getBool(_skipUnreadKey) ?? false;

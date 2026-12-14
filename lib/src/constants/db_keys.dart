@@ -54,13 +54,13 @@ enum DBKeys<T> {
   // Provider keys the user turned off; every source is on by default.
   disabledRecommendationSources(<String>[]),
   mangaThumbnailBackdrop(null),
-  downloadedBadge(false),
-  onDeviceBadge(true),
+  downloadedBadge(true),
+  onDeviceBadge(false),
   unreadBadgeMode(UnreadBadgeMode.count),
   readProgressBar(false),
   languageBadge(false),
   sourceBadge(false),
-  sourcesBadge(true),
+  sourcesBadge(false),
   libraryGridStyle(LibraryGridStyle.uniform),
   outlineOnCovers(false),
   // Persist LibraryBadge ids; badgeRightSide assigns physical top-right placement.

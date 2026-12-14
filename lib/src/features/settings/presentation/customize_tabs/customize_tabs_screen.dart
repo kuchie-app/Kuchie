@@ -9,33 +9,26 @@ import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 
-/// Opens Customize tabs. [local] hides Downloads, which the on-device
-/// collection keeps under More.
+/// Opens Customize tabs. Downloads is a tab in both modes, off by default.
 ///
 /// It goes on the detail navigator, like Storage. In Server mode General is a
 /// page of the settings shell; pushed on that shell's own navigator, back
 /// closed the whole shell and landed on More instead of General.
-Future<void> openCustomizeTabs(BuildContext context, {bool local = false}) =>
-    detailNavigator(context).push<void>(
-      MaterialPageRoute(builder: (_) => CustomizeTabsScreen(local: local)),
-    );
+Future<void> openCustomizeTabs(BuildContext context) => detailNavigator(
+  context,
+).push<void>(MaterialPageRoute(builder: (_) => const CustomizeTabsScreen()));
 
 /// Arrange the bottom tabs like Tachimanga: a live preview, a Labels switch,
 /// and the tabs to show, dragged into order. More always stays.
 class CustomizeTabsScreen extends ConsumerWidget {
-  const CustomizeTabsScreen({super.key, this.local = false});
-
-  final bool local;
+  const CustomizeTabsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tabs = ref.watch(navTabsProvider);
     final notifier = ref.read(navTabsProvider.notifier);
-    final order = [
-      for (final tab in tabs.order)
-        if (!local || tab.localSection != null) tab,
-    ];
-    final shown = local ? tabs.visibleLocal : tabs.visible;
+    final order = tabs.order;
+    final shown = tabs.visible;
     final cs = context.theme.colorScheme;
     final ios = settingsUseIOSGroups(context);
     final labelsSwitch = CompactSwitchListTile(

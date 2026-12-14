@@ -28,9 +28,11 @@ import 'page_translation_settings.dart';
 
 /// Settings › Translation › AI Translate › Set up.
 void openAiTranslateSetup(BuildContext context) => unawaited(
-  detailNavigator(
+  openDetailOnce(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const AiTranslateScreen())),
+    AiTranslateScreen,
+    () => MaterialPageRoute<void>(builder: (_) => const AiTranslateScreen()),
+  ),
 );
 
 /// What went wrong with AI Translate, in words a person can act on.

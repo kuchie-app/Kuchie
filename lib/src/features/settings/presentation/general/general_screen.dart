@@ -157,7 +157,7 @@ class GeneralScreen extends ConsumerWidget {
                               ? null
                               : context.l10n.customizeTabsSubtitle,
                           trailing: chevron,
-                          onTap: () => openCustomizeTabs(context, local: local),
+                          onTap: () => openCustomizeTabs(context),
                         ),
                     ],
                   ),

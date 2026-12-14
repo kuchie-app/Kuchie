@@ -30,6 +30,7 @@ import '../../../auth/data/auth_state.dart';
 import '../../../library/presentation/category/edit_category_screen.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
 import '../../../local_collection/presentation/local_settings.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/presentation/downloads/downloads_screen.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
@@ -302,7 +303,7 @@ class MoreScreen extends ConsumerWidget {
         FluentIcons.share_ios_24_regular,
         context.l10n.share,
         () => SharePlus.instance.share(
-          ShareParams(uri: Uri.parse(KuchieLinks.project), title: 'Kuchie'),
+          ShareParams(uri: Uri.parse(KuchieLinks.website), title: 'Kuchie'),
         ),
         filled: FluentIcons.share_ios_24_filled,
         tint: SettingsTint.blue,
@@ -317,6 +318,17 @@ class MoreScreen extends ConsumerWidget {
         ),
         filled: FluentIcons.question_circle_24_filled,
         tint: SettingsTint.orange,
+      ),
+      routeRow(
+        FluentIcons.chat_multiple_24_regular,
+        localText(context, 'Feedback & forum', 'Masukan & forum'),
+        () => launchUrlInWeb(
+          context,
+          KuchieLinks.community,
+          ref.read(toastProvider),
+        ),
+        filled: FluentIcons.chat_multiple_24_filled,
+        tint: SettingsTint.indigo,
       ),
       routeRow(
         FluentIcons.info_24_regular,

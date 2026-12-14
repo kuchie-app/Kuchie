@@ -252,16 +252,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a Coming soon row opens a preview sheet', (tester) async {
+  testWidgets('a Coming soon row is disabled', (tester) async {
     await pumpScreen(tester);
-    await tester.tap(find.text('Komga'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(
-      find.text('Coming soon. Kuchie syncs with Suwayomi for now.'),
-      findsOneWidget,
+    final row = tester.widget<ListTile>(
+      find.ancestor(of: find.text('Komga'), matching: find.byType(ListTile)),
     );
-    expect(find.byType(SyncDiagram), findsNWidgets(2));
+    expect(row.enabled, isFalse);
+    expect(row.onTap, isNull);
+    await tester.tap(find.text('Komga'), warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SyncDiagram), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
