@@ -350,6 +350,26 @@ void main() {
       );
       expect(refreshed.single.url, pages.single.url);
       expect(refreshed.single.headers, pages.single.headers);
+
+      // A damaged APK is still caught the first time it is read.
+      final apkFile =
+          (await Directory(
+            '${root.path}/sources/mihon/$package',
+          ).list().toList()).whereType<File>().singleWhere(
+            (file) => file.path.endsWith('.apk'),
+          );
+      final original = await apkFile.readAsBytes();
+      await apkFile.writeAsBytes([
+        ...original.take(original.length - 1),
+        original.last ^ 1,
+      ]);
+      final fresh = LocalSources(root, client: responses, runtime: runtime);
+      await expectLater(
+        fresh.browsePage(second.id, query: 'kuchie', page: 2),
+        throwsFormatException,
+      );
+      await apkFile.writeAsBytes(original);
+
       await reopened.setEnabled(second.id, false);
       await expectLater(reopened.browse(second.id), throwsStateError);
       await reopened.uninstall(package);

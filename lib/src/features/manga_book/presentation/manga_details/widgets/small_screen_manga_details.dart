@@ -116,8 +116,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                   backgroundColor: _continueFill(context.colorScheme),
                   foregroundColor: _continueText(context.colorScheme),
                   padding: const EdgeInsets.symmetric(horizontal: 20),
+                  // Tachimanga's size, in step with the rows around it.
                   textStyle: const TextStyle(
-                    fontSize: 17,
+                    fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),
                 ),

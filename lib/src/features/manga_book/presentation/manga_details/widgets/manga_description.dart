@@ -994,11 +994,14 @@ class CollapsedSeriesTags extends StatelessWidget {
         );
       }
 
+      // Each tag measured once, not again at every count tried below.
+      final tagWidths = [for (final tag in tags) chipWidth(tag)];
+
       // Lays the chips out as the Wrap below does and counts the lines.
       bool fits(int count) {
         final widths = [
           if (leading != null) _leadingWidth,
-          for (final tag in tags.take(count)) chipWidth(tag),
+          ...tagWidths.take(count),
           if (count < tags.length)
             chipWidth(context.l10n.seriesTagsMore(tags.length - count)),
         ];

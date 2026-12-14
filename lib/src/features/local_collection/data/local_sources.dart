@@ -263,6 +263,11 @@ class LocalSources {
   final bool _allowInsecureLoopback;
   Future<void> _writes = Future.value();
   ({String file, Uint8List bytes})? _cachedApk;
+
+  /// APK files whose checksum already matched this session. Moving between
+  /// extensions reads the file again but need not hash it again: the hash
+  /// is slow and held up the screen.
+  final _verifiedApks = <String>{};
   File get _state => File('${_directory.path}/sources.json');
 
   void close() {
@@ -300,6 +305,7 @@ class LocalSources {
     });
     await _serial(() async {
       _cachedApk = null;
+      _verifiedApks.clear();
       await discardFolder(Directory('${_directory.path}/mihon'));
     });
   }
@@ -681,6 +687,7 @@ class LocalSources {
         if (entry is File &&
             (keep == null || entry.path != _apkFile(id, keep).path)) {
           if (_cachedApk?.file == entry.path) _cachedApk = null;
+          _verifiedApks.remove(entry.path);
           await entry.delete();
         }
       }
@@ -700,8 +707,12 @@ class LocalSources {
       throw StateError('The extension APK is missing. Install it again.');
     }
     final bytes = await file.readAsBytes();
-    if (_sha256(bytes) != extension._manifest.apkFingerprint) {
-      throw const FormatException('The installed APK is damaged.');
+    if (!_verifiedApks.contains(file.path)) {
+      if (await _sha256InBackground(bytes) !=
+          extension._manifest.apkFingerprint) {
+        throw const FormatException('The installed APK is damaged.');
+      }
+      _verifiedApks.add(file.path);
     }
     _cachedApk = (file: file.path, bytes: bytes);
     return bytes;
@@ -780,6 +791,8 @@ class LocalSources {
     await file.parent.create(recursive: true);
     await _atomicWrite(file, bytes);
     _cachedApk = (file: file.path, bytes: bytes);
+    // Its fingerprint is the hash of these bytes.
+    _verifiedApks.add(file.path);
   }
 
   String _packageId(String id) => id.split(':').first;
@@ -2129,6 +2142,10 @@ String _sha256(Uint8List bytes) => SHA256Digest()
     .process(bytes)
     .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
     .join();
+
+/// [_sha256] off the screen's thread, for an APK of a few megabytes.
+Future<String> _sha256InBackground(Uint8List bytes) =>
+    Isolate.run(() => _sha256(bytes));
 
 String _mihonLocatorId(String locator) =>
     _sha256(Uint8List.fromList(utf8.encode(locator)));

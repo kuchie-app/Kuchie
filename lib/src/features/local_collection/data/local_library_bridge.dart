@@ -34,13 +34,21 @@ const localDefaultCategoryId = 0;
 /// A stable number for a Local id, as the Library screens key series and
 /// categories by number; never 0, which is the Default category.
 int localLibraryId(String key) {
+  final known = _localIds[key];
+  if (known != null) return known;
   final digest = SHA256Digest().process(Uint8List.fromList(utf8.encode(key)));
   var value = 0;
   for (var i = 0; i < 6; i++) {
     value = (value << 8) | digest[i];
   }
-  return value + 1;
+  // Bounded: a long History numbers many chapters.
+  if (_localIds.length >= 20000) _localIds.clear();
+  return _localIds[key] = value + 1;
 }
+
+/// Numbers already worked out. Every Library rebuild numbers each series,
+/// category and saved chapter again, and the hash is slow in Dart.
+final _localIds = <String, int>{};
 
 int localCategoryId(String name) => localLibraryId('category:$name');
 
