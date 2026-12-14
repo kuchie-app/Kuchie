@@ -1,4 +1,5 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
@@ -42,15 +43,22 @@ class MoreSplitScope extends InheritedNotifier<ValueNotifier<String?>> {
   static bool selected(BuildContext context, String id) =>
       maybeOf(context)?.notifier?.value == id;
 
-  /// The navigator a page opened from [context] goes on, when More is split;
-  /// from the list, the page on the right is cleared first.
+  /// The navigator a page opened from [context] goes on, when More is split.
+  /// From the list, that page replaces what the right side shows.
   static NavigatorState? navigatorFor(BuildContext context) {
     final scope = context.getInheritedWidgetOfExactType<MoreSplitScope>();
     final pane = scope?.pane.currentState;
     if (scope == null || pane == null) return null;
-    if (scope.list) _MorePane.clear(pane);
+    if (scope.list) _MorePane._observers[pane]?.expect(replace: true);
     return pane;
   }
+
+  /// A context on the right side, for a callback a row hands its page: what
+  /// it opens then goes on top of that page, not in its place.
+  static BuildContext? paneContext(BuildContext context) => context
+      .getInheritedWidgetOfExactType<MoreSplitScope>()
+      ?.pane
+      .currentContext;
 }
 
 /// Opens [page] for the row [id]: on the right when More is split,
@@ -67,9 +75,8 @@ void openMorePage(
     otherwise();
     return;
   }
-  // Cleared first: an empty right side unmarks the list.
-  _MorePane.clear(pane);
   markMoreRow(context, id);
+  _MorePane._observers[pane]?.expect(replace: true);
   pane.push(_MorePane.route(page));
 }
 
@@ -79,10 +86,20 @@ void markMoreRow(BuildContext context, String id) {
   final scope = context.getInheritedWidgetOfExactType<MoreSplitScope>();
   final pane = scope?.pane.currentState;
   if (!(scope?.list ?? false) || pane == null) return;
-  final observer = _MorePane._observers[pane];
-  if (observer == null) return;
-  observer.pending = id;
-  WidgetsBinding.instance.addPostFrameCallback((_) => observer.pending = null);
+  _MorePane._observers[pane]?.expect(row: id);
+}
+
+/// A settings route that, pushed from inside More's split, opens its page
+/// on the right instead of over the whole screen.
+mixin MorePaneRoute on GoRouteData {
+  Widget get morePaneScreen;
+
+  @override
+  Future<T?> push<T>(BuildContext context) {
+    final pane = MoreSplitScope.navigatorFor(context);
+    if (pane == null) return super.push<T>(context);
+    return pane.push<T>(_MorePane.route<T>(morePaneScreen));
+  }
 }
 
 /// The list beside a navigator for its pages.
@@ -98,7 +115,7 @@ class MoreSplitView extends StatefulWidget {
 class _MoreSplitViewState extends State<MoreSplitView> {
   final _pane = GlobalKey<NavigatorState>(debugLabel: 'morePane');
   final _selected = ValueNotifier<String?>(null);
-  final _routes = _MorePane();
+  late final _routes = _MorePane(onOpened: (id) => _selected.value = id);
 
   @override
   void dispose() {
@@ -134,7 +151,7 @@ class _MoreSplitViewState extends State<MoreSplitView> {
                 key: _pane,
                 observers: [_routes],
                 onGenerateInitialRoutes: (_, _) => [
-                  _MorePane.route(const _NothingChosen(), placeholder: true),
+                  _MorePane.route(const _NothingChosen()),
                 ],
                 onDidRemovePage: (_) {},
               ),
@@ -144,92 +161,84 @@ class _MoreSplitViewState extends State<MoreSplitView> {
       ],
     );
   }
-
-  @override
-  void initState() {
-    super.initState();
-    _routes
-      ..onEmpty = (() => _selected.value = null)
-      ..onOpened = ((id) => _selected.value = id);
-  }
 }
 
-/// The right side's routes: the first is "nothing chosen", which stays.
+/// The right side's routes. A page opened from the list replaces all of
+/// them, so it is the first page: nothing to go back to, the list is there.
 class _MorePane extends NavigatorObserver {
-  final _stack = <Route<dynamic>>[];
-  VoidCallback? onEmpty;
-  ValueChanged<String>? onOpened;
+  _MorePane({required this.onOpened});
 
-  /// The row a page about to open belongs to.
-  String? pending;
-  bool _clearing = false;
+  final ValueChanged<String> onOpened;
+  final _stack = <Route<dynamic>>[];
+
+  /// The row the next page belongs to, and whether it replaces the rest.
+  String? _row;
+  bool _replace = false;
 
   static final _observers = Expando<_MorePane>();
 
-  static PageRoute<void> route(Widget page, {bool placeholder = false}) =>
-      PageRouteBuilder<void>(
-        settings: RouteSettings(name: placeholder ? _placeholder : null),
-        pageBuilder: (context, _, _) => page,
-        // A row's page swaps in place, as iPadOS Settings does; a quick
-        // fade so it doesn't jump.
-        transitionDuration: const Duration(milliseconds: 160),
-        reverseTransitionDuration: const Duration(milliseconds: 120),
-        transitionsBuilder: (context, animation, _, child) =>
-            context.reduceMotion
-            ? child
-            : FadeTransition(opacity: animation, child: child),
-      );
+  static PageRoute<T> route<T>(Widget page) => PageRouteBuilder<T>(
+    pageBuilder: (context, _, _) => page,
+    // A row's page swaps in place, as iPadOS Settings does; a quick fade so
+    // it doesn't jump.
+    transitionDuration: const Duration(milliseconds: 160),
+    reverseTransitionDuration: const Duration(milliseconds: 120),
+    transitionsBuilder: (context, animation, _, child) => context.reduceMotion
+        ? child
+        : FadeTransition(opacity: animation, child: child),
+  );
 
-  static const _placeholder = 'more-split-nothing-chosen';
-
-  /// Leaves only "nothing chosen", without animating the pages away.
-  static void clear(NavigatorState pane) {
-    final observer = _observers[pane];
-    if (observer == null) return;
-    // A row's page replaces the last one: the list stays marked meanwhile.
-    observer._clearing = true;
-    for (final route in observer._stack.skip(1).toList().reversed) {
-      pane.removeRoute(route);
-    }
-    observer._clearing = false;
+  /// The next push, from the list, if one comes this frame.
+  void expect({String? row, bool? replace}) {
+    if (row != null) _row = row;
+    if (replace != null) _replace = replace;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _row = null;
+      _replace = false;
+    });
   }
 
-  /// The first page on the right: it has no back button, the list is there.
   static bool isFirstPage(BuildContext context) {
     final route = ModalRoute.of(context);
     final pane = context.findAncestorStateOfType<NavigatorState>();
     final observer = pane == null ? null : _observers[pane];
     if (route == null || observer == null) return false;
-    return observer._stack.length > 1 && observer._stack[1] == route;
+    return observer._stack.isNotEmpty && observer._stack.first == route;
   }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    if (navigator case final navigator?) _observers[navigator] = this;
+    final navigator = this.navigator;
+    if (navigator != null) _observers[navigator] = this;
     _stack.add(route);
-    if (pending case final id?) {
-      pending = null;
-      onOpened?.call(id);
+    if (_row case final id?) {
+      _row = null;
+      onOpened(id);
+    }
+    if (_replace && navigator != null) {
+      _replace = false;
+      // The new page comes in over the old ones, which then go quietly.
+      final below = _stack.sublist(0, _stack.length - 1);
+      Future.microtask(() {
+        for (final old in below.reversed) {
+          if (old.isActive) navigator.removeRoute(old);
+        }
+      });
     }
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _removed(route);
+      _stack.remove(route);
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      _removed(route);
+      _stack.remove(route);
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     final at = oldRoute == null ? -1 : _stack.indexOf(oldRoute);
     if (at >= 0 && newRoute != null) _stack[at] = newRoute;
-  }
-
-  void _removed(Route<dynamic> route) {
-    _stack.remove(route);
-    if (_stack.length <= 1 && !_clearing) onEmpty?.call();
   }
 }
 

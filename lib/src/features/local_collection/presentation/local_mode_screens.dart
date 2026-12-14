@@ -153,8 +153,9 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
                 context,
                 // The category list, where categories are added, renamed and
                 // deleted, as in Server mode.
-                onEditCategories: () =>
-                    const EditCategoriesRoute().push(context),
+                onEditCategories: () => const EditCategoriesRoute().push(
+                  MoreSplitScope.paneContext(context) ?? context,
+                ),
               ),
               filled: FluentIcons.library_24_filled,
               tint: SettingsTint.red,

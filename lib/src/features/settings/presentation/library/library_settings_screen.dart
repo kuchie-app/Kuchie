@@ -33,6 +33,7 @@ import '../../domain/settings/settings.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../../widgets/webui_switch_tile.dart';
+import '../more/more_split_view.dart';
 import '../server/widget/images/data/images_repository.dart';
 import 'data/library_settings_repository.dart';
 import 'widgets/behavior/library_behavior_settings.dart';
@@ -342,9 +343,11 @@ class LibrarySettingsScreen extends ConsumerWidget {
                             id: 'duplicatedEntries',
                             child: ListTile(
                               title: Text(context.l10n.duplicatedEntries),
+                              // Beside More's list it opens on the right.
                               onTap: () =>
-                                  context.windowSizeClass >=
-                                      WindowSizeClass.expanded
+                                  MoreSplitScope.maybeOf(context) != null ||
+                                      context.windowSizeClass >=
+                                          WindowSizeClass.expanded
                                   ? const SettingsLibraryDuplicatesRoute().push(
                                       context,
                                     )

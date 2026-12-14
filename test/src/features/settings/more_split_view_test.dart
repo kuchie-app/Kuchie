@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:kuchie/src/features/settings/presentation/more/more_split_view.dart';
 import 'package:kuchie/src/features/settings/widgets/settings_group_card/settings_group_card.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
@@ -12,6 +13,10 @@ void main() {
       body: Column(
         children: [
           Text('$name page'),
+          TextButton(
+            onPressed: () => const _Sub().push<void>(context),
+            child: const Text('open route'),
+          ),
           TextButton(
             onPressed: () => MoreSplitScope.navigatorFor(context)!.push(
               MaterialPageRoute<void>(
@@ -105,4 +110,32 @@ void main() {
     expect(find.text('deeper'), findsNothing);
     expect(find.text('General page'), findsOneWidget);
   });
+
+  testWidgets("a settings route from a page opens on the right, with back", (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsNothing, reason: 'the list is back');
+    await tester.tap(find.text('open route'));
+    await tester.pumpAndSettle();
+    expect(find.text('sub page'), findsOneWidget);
+    expect(find.text('General'), findsOneWidget, reason: 'the list stays');
+    expect(find.byType(BackButton), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Library page'), findsOneWidget);
+    expect(selected(tester, 'Library'), isTrue);
+  });
+}
+
+/// A settings route: outside the split it would go through GoRouter.
+class _Sub extends GoRouteData with MorePaneRoute {
+  const _Sub();
+
+  @override
+  Widget get morePaneScreen =>
+      Scaffold(appBar: AppBar(), body: const Text('sub page'));
 }
