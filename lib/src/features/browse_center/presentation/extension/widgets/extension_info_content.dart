@@ -66,7 +66,8 @@ class ExtensionInfoContent extends StatelessWidget {
           ),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+              // The icons' right edge lines up with the values in the group below.
+              padding: const EdgeInsets.fromLTRB(20, 0, 24, 0),
               child: Row(
                 children: [
                   ClipRRect(
