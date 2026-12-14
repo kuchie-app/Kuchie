@@ -48,7 +48,7 @@ class ExtensionInfoScreen extends HookConsumerWidget {
           outerSize: const Size.square(ExtensionInfoContent.iconSize),
           innerSize: const Size.square(28),
         ),
-        actions: ExtensionListTileTailing(
+        actions: ExtensionInfoActions(
           extension: extension,
           runningAction: running,
           ref: ref,
@@ -76,6 +76,12 @@ class ExtensionInfoScreen extends HookConsumerWidget {
                         innerSize: const Size.square(18),
                       ),
                       title: source.displayName,
+                      // Sources of one extension differ by language.
+                      subtitle: [
+                        source.language?.displayName ?? source.lang,
+                        if (isNsfwFromWarning(source.contentWarning))
+                          context.l10n.nsfw18,
+                      ].join(' · '),
                       onTap: () => SourceTypeRoute(
                         sourceId: source.id,
                         sourceType: SourceType.POPULAR,

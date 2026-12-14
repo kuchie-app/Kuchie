@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'apple_glass_capability.dart';
+import 'apple_glass_floating_header.dart';
 import 'scroll_edge_blur.dart';
 
 /// A [Scaffold] whose content scrolls on up behind its app bar instead of
@@ -18,7 +19,7 @@ class ScrollUnderScaffold extends StatefulWidget {
     super.key,
     required this.appBar,
     required this.body,
-    this.blurBelow = 36,
+    this.header,
     this.scrollUnder = true,
     this.bottomSheet,
     this.bottomNavigationBar,
@@ -32,9 +33,9 @@ class ScrollUnderScaffold extends StatefulWidget {
   final PreferredSizeWidget? appBar;
   final Widget body;
 
-  /// How far below the bar the blur reaches before it is gone: more for a
-  /// page whose first rows sit close under the bar.
-  final double blurBelow;
+  /// Tabs floating below the bar, over the content and above the blur;
+  /// the body learns their room from [AppleGlassFloatingHeader.insetOf].
+  final PreferredSizeWidget? header;
 
   /// False keeps a plain [Scaffold], with the body below the bar, for a
   /// layout whose content can't start under it.
@@ -51,6 +52,10 @@ class ScrollUnderScaffold extends StatefulWidget {
   static double barBottomOf(BuildContext context) =>
       MediaQuery.paddingOf(context).top +
       (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight);
+
+  /// How tall the blur's thinning edge is; it is centred on the middle of
+  /// the title, or of the tabs, so content is sharp just below that.
+  static const edgeFade = 28.0;
 
   @override
   State<ScrollUnderScaffold> createState() => _ScrollUnderScaffoldState();
@@ -94,8 +99,20 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
     final theme = Theme.of(context);
     final surface = widget.backgroundColor ?? theme.scaffoldBackgroundColor;
     final glass = supportsAppleGlass(context);
-    final barBottom =
-        MediaQuery.paddingOf(context).top + appBar.preferredSize.height;
+    final statusBar = MediaQuery.paddingOf(context).top;
+    final barBottom = statusBar + appBar.preferredSize.height;
+    final header = widget.header;
+    // The middle of the title row, or of the tabs below it.
+    final toolbar = AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight;
+    final middle = header == null
+        ? statusBar + toolbar / 2
+        : barBottom + header.preferredSize.height / 2;
+    const fade = ScrollUnderScaffold.edgeFade;
+    // Without glass a solid fill can't sit behind half the title: it
+    // reaches the bar's (or the tabs') bottom.
+    final blurHeight = glass
+        ? middle + fade / 2
+        : (header == null ? barBottom : middle * 2 - barBottom) + fade / 2;
     // The bar draws nothing of its own: the blur, or the fill without
     // glass, is behind it.
     final clearBar = Theme(
@@ -109,6 +126,12 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
       ),
       child: appBar,
     );
+    final body = header == null
+        ? widget.body
+        : AppleGlassFloatingHeader(
+            inset: barBottom + header.preferredSize.height + 8,
+            child: widget.body,
+          );
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: widget.backgroundColor,
@@ -125,12 +148,12 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            widget.body,
+            body,
             Positioned(
               top: 0,
               left: 0,
               right: 0,
-              height: barBottom + widget.blurBelow,
+              height: blurHeight,
               child: IgnorePointer(
                 child: ValueListenableBuilder<double>(
                   valueListenable: _covered,
@@ -139,28 +162,26 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
                     // resting page pays nothing for it.
                     if (covered < .02) return const SizedBox.shrink();
                     if (!glass) {
+                      final solid = surface.withValues(alpha: covered);
                       return DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              surface.withValues(alpha: covered),
-                              surface.withValues(alpha: covered),
+                              solid,
+                              solid,
                               surface.withValues(alpha: 0),
                             ],
-                            stops: [
-                              0,
-                              barBottom / (barBottom + widget.blurBelow),
-                              1,
-                            ],
+                            stops: [0, (blurHeight - fade) / blurHeight, 1],
                           ),
                         ),
                       );
                     }
                     return ScrollEdgeBlur(
                       covered: covered,
-                      height: barBottom + widget.blurBelow,
+                      height: blurHeight,
+                      fade: fade,
                       tint: surface,
                       tintStrength: .55,
                     );
@@ -168,6 +189,9 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
                 ),
               ),
             ),
+            // Tabs stay sharp, above the blur.
+            if (header != null)
+              Positioned(top: barBottom, left: 0, right: 0, child: header),
           ],
         ),
       ),

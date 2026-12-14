@@ -17,7 +17,11 @@ class ScrollEdgeBlur extends StatelessWidget {
     required this.height,
     this.tint,
     this.tintStrength = _tint,
+    this.fade = fadeHeight,
   });
+
+  /// How tall the thinning-out part at the bottom is.
+  final double fade;
 
   /// The shade laid over the blur; a dark scrim when null, for covers.
   /// Pages of text pass their own background, so rows fade into it.
@@ -62,7 +66,7 @@ class ScrollEdgeBlur extends StatelessWidget {
     Color tint(double strength) =>
         base.withValues(alpha: tintStrength * covered * strength);
     final full = tint(1);
-    final fade = math.min(fadeHeight, height);
+    final fade = math.min(this.fade, height);
     return BackdropGroup(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

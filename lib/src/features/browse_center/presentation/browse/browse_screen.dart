@@ -211,7 +211,7 @@ class BrowseScreen extends HookConsumerWidget {
     // blurring out by the tabs' bottom.
     final scaffold = ScrollUnderScaffold(
       scrollUnder: floatingTabs,
-      blurBelow: tabBar.preferredSize.height + 24,
+      header: floatingTabs ? tabBar : null,
       appBar: topBar
           ? null
           : AppBar(
@@ -251,13 +251,7 @@ class BrowseScreen extends HookConsumerWidget {
               ],
             )
           : floatingTabs
-          ? Builder(
-              builder: (context) => AppleGlassFloatingHeader.overlay(
-                header: tabBar,
-                top: MediaQuery.paddingOf(context).top,
-                child: pager,
-              ),
-            )
+          ? pager
           : pager,
     );
     return topBar

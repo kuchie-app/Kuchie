@@ -1328,9 +1328,24 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                 padding: EdgeInsets.only(
                   top: MediaQuery.viewPaddingOf(context).top,
                 ),
-                child: InfinityContinuousChapterSeparator(
-                  chapterName: loadedChapters.value.first.chapter.name,
-                  isChapterStart: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // An earlier chapter is coming in above.
+                    if (nextPrevChapterPair.value?.second != null &&
+                        !hasReachedStart.value)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 16),
+                        child: SizedBox.square(
+                          dimension: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        ),
+                      ),
+                    InfinityContinuousChapterSeparator(
+                      chapterName: loadedChapters.value.first.chapter.name,
+                      isChapterStart: true,
+                    ),
+                  ],
                 ),
               ),
             )
@@ -1436,7 +1451,10 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         }
         lastEdgeOverscrollAt.value = now;
         edgeOverscrollAccum.value += n.overscroll;
-        if (edgeOverscrollAccum.value.abs() < 48) return false;
+        // Pulling down at the top starts the chapter before at once, under
+        // its spinner; the end still wants a deliberate pull.
+        final needed = edgeOverscrollAccum.value < 0 ? 8 : 48;
+        if (edgeOverscrollAccum.value.abs() < needed) return false;
         if (lastEdgeAttemptAt.value != null &&
             now.difference(lastEdgeAttemptAt.value!) < edgeAttemptCooldown) {
           return false;

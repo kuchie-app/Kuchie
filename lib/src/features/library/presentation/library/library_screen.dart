@@ -31,6 +31,7 @@ import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/scroll_edge_blur.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/top_tabs.dart';
@@ -1795,6 +1796,16 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
     super.dispose();
   }
 
+  /// Down to the middle of the category tabs (or of the title, without
+  /// them), plus half the thinning edge.
+  double _blurHeight(double bar) {
+    final tabs = _overlay - _banners;
+    final middle = tabs > 0
+        ? bar + _banners + tabs / 2
+        : bar - (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight) / 2;
+    return middle + ScrollUnderScaffold.edgeFade / 2;
+  }
+
   @override
   Widget build(BuildContext context) {
     // The Scaffold pads the body by the bar it extends under.
@@ -1823,7 +1834,7 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
           top: 0,
           left: 0,
           right: 0,
-          height: bar + _overlay + gap + 16,
+          height: _blurHeight(bar),
           child: IgnorePointer(
             child: ValueListenableBuilder<double>(
               valueListenable: _covered,
@@ -1831,7 +1842,8 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
                   ? const SizedBox.shrink()
                   : ScrollEdgeBlur(
                       covered: covered,
-                      height: bar + _overlay + gap + 16,
+                      height: _blurHeight(bar),
+                      fade: ScrollUnderScaffold.edgeFade,
                       tint: context.theme.scaffoldBackgroundColor,
                       tintStrength: .55,
                     ),
