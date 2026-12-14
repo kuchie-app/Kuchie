@@ -107,6 +107,10 @@ final _quickOpenNavigatorKey = GlobalKey<NavigatorState>(
 NavigatorState detailNavigator(BuildContext context) =>
     // More on a wide screen: its pages open beside the list.
     MoreSplitScope.navigatorFor(context) ??
+    // Settings pages live in the settings window's own navigator, which
+    // covers the Quick Open one: a page pushed there opened unseen behind
+    // the window and came up once it closed.
+    SettingsWindowScope.navigatorOf(context) ??
     _quickOpenNavigatorKey.currentState ??
     Navigator.of(context, rootNavigator: true);
 
