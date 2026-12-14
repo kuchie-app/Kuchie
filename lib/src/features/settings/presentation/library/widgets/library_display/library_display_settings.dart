@@ -370,6 +370,9 @@ class _BadgesSheet extends ConsumerWidget {
 
 /// iOS: the badges as a page, with a cover that shows them; each badge
 /// springs in when it is turned on.
+/// About a library cover on a phone, two to a row (the mockup's own).
+const double _previewCoverWidth = 150;
+
 class _BadgesPage extends ConsumerWidget {
   const _BadgesPage();
 
@@ -395,20 +398,22 @@ class _BadgesPage extends ConsumerWidget {
               color: context.theme.cardTheme.color ?? colors.surfaceContainer,
               borderRadius: BorderRadius.circular(26),
             ),
-            child: SizedBox(
-              height: 190,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 22),
               child: Center(
                 child: ExcludeSemantics(
                   child: RepaintBoundary(
+                    // A library cover at its real size, badges at theirs and
+                    // where covers carry them: what the library will show.
                     child: Container(
-                      width: 112,
-                      height: 156,
+                      width: _previewCoverWidth,
+                      height: _previewCoverWidth * 3 / 2,
                       decoration: BoxDecoration(
                         color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       alignment: AlignmentDirectional.topStart,
-                      padding: const EdgeInsets.all(6),
+                      padding: kCoverBadgeInsets,
                       child: AnimatedSwitcher(
                         duration: context.motionDuration(
                           const Duration(milliseconds: 420),
@@ -420,10 +425,8 @@ class _BadgesPage extends ConsumerWidget {
                               scale: animation,
                               child: child,
                             ),
-                        child: Transform.scale(
+                        child: KeyedSubtree(
                           key: ValueKey(key),
-                          alignment: AlignmentDirectional.topStart,
-                          scale: 1.3,
                           child: MangaBadgePreview(
                             unread: unreadMode.isVisible,
                             unreadAsDot: unreadMode == UnreadBadgeMode.dot,
