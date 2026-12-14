@@ -18,6 +18,7 @@ OpenJDK Zero executes extension bytecode that users choose to download. Confirm 
 ## Kuchie additions
 
 - `BytecodeOverlay` drops the image proxy's HTTP/1.1 pin: Cloudflare refuses a browser user agent over HTTP/1.1 (Danbooru's image server), and the extension's own requests already use HTTP/2.
+- `LocaleData.jar` gives the runtime month and day names in every language. The runtime image has `java.base` only, which reads English dates alone, so an extension that parses "Juni 3, 2024" (Indonesian MangaThemesia sites) or "3 de junio de 2024" got no chapter date. `prepare.sh` takes the CLDR format data out of its JDK 21's `jdk.localedata` and lists its providers as services. The JVM loads it on the boot class path, with java.base's `sun.util.locale.provider` and `sun.util.resources` exported to it.
 - `ExtensionRuntime` applies a `/dalvik` request's user agent before the extension loads, because an extension builds its headers once on load.
 
 `ExtensionRuntime.java`, `DexJarCache.java`, `ConstructorRestorer.java` and `InvocationLanes.java` are compiled into `KuchieExtensionRuntime.jar` by `prepare.sh`:

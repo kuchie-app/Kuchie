@@ -64,6 +64,25 @@ cp "$archives/MExtensionServer-ios.jar" "$runtime/MExtensionServer.jar"
 "$java_home/bin/javac" --release 21 --patch-module "java.logging=$source_dir/logging" \
   -d "$work/logging-classes" "$source_dir/logging/java/util/logging/"*.java
 "$java_home/bin/jar" --create --file "$runtime/JavaLogging.jar" -C "$work/logging-classes" .
+# Month and day names for every language (jdk.localedata, CLDR format data
+# only), from this same JDK 21: the runtime image has java.base alone, which
+# reads English dates only. Its providers are listed as services, since the
+# boot class path has no module-info.
+locale_classes="$work/locale-classes"
+"$java_home/bin/jimage" extract --dir "$work/localedata" \
+  --include 'regex:/jdk\.localedata/sun/(util/resources/(cldr/)?provider/.*|text/resources/cldr/ext/FormatData_.*)' \
+  "$java_home/lib/modules"
+mkdir -p "$locale_classes/META-INF/services"
+/usr/bin/ditto "$work/localedata/jdk.localedata" "$locale_classes"
+rm -f "$locale_classes/module-info.class"
+printf '%s\n' sun.util.resources.cldr.provider.CLDRLocaleDataMetaInfo \
+  sun.util.resources.provider.NonBaseLocaleDataMetaInfo \
+  > "$locale_classes/META-INF/services/sun.util.locale.provider.LocaleDataMetaInfo"
+echo sun.util.resources.provider.LocaleDataProvider \
+  > "$locale_classes/META-INF/services/sun.util.resources.LocaleData\$CommonResourceBundleProvider"
+echo sun.util.resources.provider.SupplementaryLocaleDataProvider \
+  > "$locale_classes/META-INF/services/sun.util.resources.LocaleData\$SupplementaryResourceBundleProvider"
+"$java_home/bin/jar" --create --file "$runtime/LocaleData.jar" -C "$locale_classes" .
 cp "$source_dir/THIRD_PARTY_NOTICES.md" "$runtime/"
 cp "$archives/OpenJDK-LICENSE.txt" "$archives/MExtensionServer-LICENSE.txt" "$runtime/"
 

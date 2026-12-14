@@ -101,6 +101,10 @@ struct EmbeddedRuntime {
     NSString *serverPath = [resources URLByAppendingPathComponent:@"MExtensionServer.jar"].path;
     NSString *overlayPath = [resources URLByAppendingPathComponent:@"ExtCompat.jar"].path;
     NSString *loggingPath = [resources URLByAppendingPathComponent:@"JavaLogging.jar"].path;
+    // Month and day names beyond English (the runtime image has java.base
+    // only): without them an extension cannot read "Juni 3, 2024" or
+    // "3 de junio de 2024", and its chapters come without a date.
+    NSString *localePath = [resources URLByAppendingPathComponent:@"LocaleData.jar"].path;
     NSString *trustPath = [home URLByAppendingPathComponent:@"lib/security/cacerts"].path;
     NSFileManager *files = NSFileManager.defaultManager;
     for (NSString *path in @[modulePath, bridgePath, serverPath, overlayPath, loggingPath, trustPath]) {
@@ -175,7 +179,13 @@ struct EmbeddedRuntime {
     ];
     NSArray<NSString *> *arguments = [@[
       [NSString stringWithFormat:@"-Djava.class.path=%@:%@:%@", bridgePath, overlayPath, serverPath],
-      [@"-Xbootclasspath/a:" stringByAppendingString:loggingPath],
+      [@"-Xbootclasspath/a:" stringByAppendingString:
+          [NSFileManager.defaultManager isReadableFileAtPath:localePath]
+              ? [NSString stringWithFormat:@"%@:%@", loggingPath, localePath]
+              : loggingPath],
+      // The locale data's providers implement java.base's own interfaces.
+      @"--add-exports=java.base/sun.util.locale.provider=ALL-UNNAMED",
+      @"--add-exports=java.base/sun.util.resources=ALL-UNNAMED",
       [@"-Djava.home=" stringByAppendingString:home.path],
       [@"-Djava.io.tmpdir=" stringByAppendingString:temporary.path],
       [@"-Duser.home=" stringByAppendingString:dataDirectory],
