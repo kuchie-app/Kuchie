@@ -103,8 +103,10 @@ struct EmbeddedRuntime {
     NSString *loggingPath = [resources URLByAppendingPathComponent:@"JavaLogging.jar"].path;
     // Month and day names beyond English (the runtime image has java.base
     // only): without them an extension cannot read "Juni 3, 2024" or
-    // "3 de junio de 2024", and its chapters come without a date.
-    NSString *localePath = [resources URLByAppendingPathComponent:@"LocaleData.jar"].path;
+    // "3 de junio de 2024", and its chapters come without a date. They are
+    // served through the public locale SPI, which any JDK version honours.
+    NSString *datePath = [resources URLByAppendingPathComponent:@"DateNames.jar"].path;
+    BOOL dateNames = [NSFileManager.defaultManager isReadableFileAtPath:datePath];
     NSString *trustPath = [home URLByAppendingPathComponent:@"lib/security/cacerts"].path;
     NSFileManager *files = NSFileManager.defaultManager;
     for (NSString *path in @[modulePath, bridgePath, serverPath, overlayPath, loggingPath, trustPath]) {
@@ -178,14 +180,10 @@ struct EmbeddedRuntime {
       @"-XX:MaxNewSize=256m",
     ];
     NSArray<NSString *> *arguments = [@[
-      [NSString stringWithFormat:@"-Djava.class.path=%@:%@:%@", bridgePath, overlayPath, serverPath],
-      [@"-Xbootclasspath/a:" stringByAppendingString:
-          [NSFileManager.defaultManager isReadableFileAtPath:localePath]
-              ? [NSString stringWithFormat:@"%@:%@", loggingPath, localePath]
-              : loggingPath],
-      // The locale data's providers implement java.base's own interfaces.
-      @"--add-exports=java.base/sun.util.locale.provider=ALL-UNNAMED",
-      @"--add-exports=java.base/sun.util.resources=ALL-UNNAMED",
+      [NSString stringWithFormat:@"-Djava.class.path=%@:%@:%@%@", bridgePath, overlayPath, serverPath,
+          dateNames ? [@":" stringByAppendingString:datePath] : @""],
+      [@"-Xbootclasspath/a:" stringByAppendingString:loggingPath],
+      dateNames ? @"-Djava.locale.providers=CLDR,SPI" : @"-Djava.locale.providers=CLDR",
       [@"-Djava.home=" stringByAppendingString:home.path],
       [@"-Djava.io.tmpdir=" stringByAppendingString:temporary.path],
       [@"-Duser.home=" stringByAppendingString:dataDirectory],
