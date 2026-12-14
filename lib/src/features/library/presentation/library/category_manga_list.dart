@@ -25,7 +25,6 @@ import '../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
-import '../../../../widgets/pull_to_refresh.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../account/data/account_permission.dart';
@@ -295,7 +294,7 @@ class CategoryMangaList extends HookConsumerWidget {
               MangaRoute(mangaId: manga.id, categoryId: categoryId).location,
         );
 
-        final list = PullToRefresh(
+        final list = RefreshIndicator(
           // Below the title bar and category track that float over the grid.
           edgeOffset: LibraryCoverInset.paddingOf(context),
           // The spinner waits for the immediate re-read; update completion triggers another refresh.

@@ -31,7 +31,6 @@ import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
-import '../../../../widgets/pull_to_refresh.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/top_tabs.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
@@ -1650,7 +1649,7 @@ class _GroupedMangaList extends ConsumerWidget {
           );
         }
         final items = data;
-        return PullToRefresh(
+        return RefreshIndicator(
           // Grouped tabs have no single category; pull checks the whole library.
           onRefresh: () async {
             ref.read(updateOptimisticProvider.notifier).arm();

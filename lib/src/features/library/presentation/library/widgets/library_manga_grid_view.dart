@@ -23,7 +23,6 @@ import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
-import '../../../../../widgets/pull_to_refresh.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
@@ -80,7 +79,8 @@ class LibraryMangaGridView extends StatelessWidget {
       top: coverInset > 0 ? coverInset : null,
       child: CustomScrollView(
         slivers: [
-          PullToRefresh.sliver(context, top: coverInset),
+          if (coverInset > 0)
+            SliverToBoxAdapter(child: SizedBox(height: coverInset)),
           LibraryMangaSliver(
             items: items,
             onOpen: onOpen,
