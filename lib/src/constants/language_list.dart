@@ -31,7 +31,8 @@ String getLanguageNameInEnFormLocale(Locale locale) {
 }
 
 final languageMap = {
-  for (final e in customLanguageList) e['code'] ?? "other": Language.fromJson(e)
+  for (final e in customLanguageList)
+    e['code'] ?? "other": Language.fromJson(e),
 };
 
 const customLanguageList = [
@@ -39,7 +40,7 @@ const customLanguageList = [
   {
     "code": 'localsourcelang',
     "name": 'Local source',
-    "nativeName": 'Local source'
+    "nativeName": 'Local source',
   },
   {"code": 'installed', "name": 'Installed', "nativeName": 'Installed'},
   {"code": "lastUsed", "name": "Last Used", "nativeName": "Last Used"},
@@ -47,7 +48,7 @@ const customLanguageList = [
   {
     "code": 'update',
     "name": 'Updates pending',
-    "nativeName": 'Updates pending'
+    "nativeName": 'Updates pending',
   },
   {"code": 'other', "name": 'other langs', "nativeName": 'Other'},
   {"code": 'all', "name": 'All', "nativeName": 'All'},
@@ -62,7 +63,7 @@ const languageList = [
   {
     "code": 'es-419',
     "name": 'Spanish; Castilian',
-    "nativeName": 'Español (Latinoamérica)'
+    "nativeName": 'Español (Latinoamérica)',
   },
   {"code": 'fr', "name": 'French', "nativeName": 'Français'},
   {"code": 'id', "name": 'Indonesian', "nativeName": 'Indonesia'},
@@ -72,7 +73,7 @@ const languageList = [
   {
     "code": 'pt-br',
     "name": 'Portuguese; Brasil',
-    "nativeName": 'Português (Brasil)'
+    "nativeName": 'Português (Brasil)',
   },
   {"code": 'vi', "name": 'Vietnamese', "nativeName": 'Tiếng Việt'},
   {"code": 'tr', "name": 'Turkish', "nativeName": 'Türkçe'},
@@ -86,12 +87,12 @@ const languageList = [
   {
     "code": 'zh-rhk',
     "name": 'Traditional Chinese (HK)',
-    "nativeName": '繁体中文（香港）'
+    "nativeName": '繁体中文（香港）',
   },
   {
     "code": 'zh-rtw',
     "name": 'Traditional Chinese (TW)',
-    "nativeName": '繁体中文（台湾）'
+    "nativeName": '繁体中文（台湾）',
   },
   {"code": 'ja', "name": 'Japanese', "nativeName": '日本語'},
   {"code": 'ko', "name": 'Korean', "nativeName": '한국어'},
@@ -111,6 +112,9 @@ const languageList = [
   {"code": 'ku', "name": 'Kurdish', "nativeName": 'Kurdî'},
   {"code": 'hu', "name": 'Hungarian', "nativeName": 'Magyar'},
   {"code": 'hr', "name": 'Croatian', "nativeName": 'Hrvatski'},
+  {"code": 'sk', "name": 'Slovak', "nativeName": 'slovenčina'},
+  {"code": 'sr', "name": 'Serbian', "nativeName": 'српски'},
+  {"code": 'ur', "name": 'Urdu', "nativeName": 'اردو'},
   {"code": 'he', "name": 'Hebrew', "nativeName": 'עברית'},
   {"code": 'fil', "name": 'Filipino', "nativeName": 'Filipino'},
   {"code": 'fi', "name": 'Finnish', "nativeName": 'suomi'},
@@ -131,6 +135,6 @@ const languageList = [
   {
     "code": 'nb-no',
     "name": 'Norwegian Bokmål (Norway)',
-    "nativeName": 'Norwegian Bokmål (Norway)'
+    "nativeName": 'Norwegian Bokmål (Norway)',
   },
 ];
