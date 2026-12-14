@@ -28,6 +28,7 @@ import '../../../manga_book/presentation/reader/translation/page_translation_set
 import '../../../manga_book/presentation/reader/translation/page_translation_text.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
+import '../more/more_split_view.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
 import 'widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import 'widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
@@ -852,9 +853,18 @@ class TranslationSettingsRow extends ConsumerWidget {
       subtitle: atEnd ? null : status,
       value: atEnd ? status : null,
       trailing: atEnd ? null : const TranslationRowTrailing(),
-      onTap: () => const ReaderSettingsRoute(
-        section: ReaderSettingsSection.translation,
-      ).push(context),
+      // More on a wide screen: beside the list, like the other rows.
+      selected: MoreSplitScope.selected(context, 'translation'),
+      onTap: () => openMorePage(
+        context,
+        'translation',
+        page: const ReaderSettingsScreen(
+          section: ReaderSettingsSection.translation,
+        ),
+        otherwise: () => const ReaderSettingsRoute(
+          section: ReaderSettingsSection.translation,
+        ).push(context),
+      ),
     );
   }
 }

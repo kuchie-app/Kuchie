@@ -10,9 +10,14 @@ class MoreRoute extends GoRouteData with $MoreRoute {
   Page<void> buildPage(context, state) => NoTransitionPage(
     child: Consumer(
       // Local mode: this iPhone's settings.
-      builder: (context, ref, _) => ref.watch(localLibraryActiveProvider)
-          ? const LocalMoreScreen()
-          : const MoreScreen(),
+      builder: (context, ref, _) {
+        final list = ref.watch(localLibraryActiveProvider)
+            ? const LocalMoreScreen()
+            : const MoreScreen();
+        // An iPad, or an iPhone on its side: the list and its page side by
+        // side, under the tabs.
+        return moreSplitLayout(context) ? MoreSplitView(list: list) : list;
+      },
     ),
   );
 }

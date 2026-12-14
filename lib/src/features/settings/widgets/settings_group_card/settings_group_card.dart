@@ -387,6 +387,7 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
     this.value,
     this.menu = false,
     this.tint,
+    this.selected = false,
     required this.onTap,
   });
 
@@ -404,6 +405,9 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
   @override
   final Color? tint;
   final VoidCallback onTap;
+
+  /// Its page is the one open beside the list (More on a wide screen).
+  final bool selected;
 
   /// Where the text starts, so the line above the next row starts there too.
   static double textStart(BuildContext context, Widget row) => switch (row) {
@@ -444,6 +448,9 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
             ),
       // A value brings its own chevron (or ⌃⌄) after it.
       trailing: value == null ? trailing : SettingsValue(value, menu: menu),
+      selected: selected,
+      selectedColor: colors.primary,
+      selectedTileColor: colors.primary.withValues(alpha: .14),
       onTap: onTap,
     );
   }

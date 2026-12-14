@@ -19,15 +19,18 @@ import '../../../widgets/ios/apple_page_title.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../security/security_settings_screen.dart';
+import '../../settings/presentation/appearance/appearance_screen.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
 import '../../settings/presentation/general/general_screen.dart';
 import '../../settings/presentation/incognito/incognito_mode.dart';
+import '../../settings/presentation/more/more_split_view.dart';
 import '../../settings/presentation/reader/reader_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../sync/controller/sync_controller.dart';
 import '../../sync/presentation/server_downloads_section.dart';
 import '../../sync/presentation/sync_settings_screen.dart';
 import '../../sync/presentation/sync_status_icon.dart';
+import '../../tracking/presentation/settings/tracking_settings_screen.dart';
 import '../data/local_catalog.dart';
 import '../data/local_collection_providers.dart';
 import '../data/local_collection_services.dart';
@@ -80,6 +83,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       required IconData filled,
       required Color tint,
       String? subtitle,
+      Widget? page,
     }) => SettingsGroupRow(
       icon: ios ? filled : icon,
       tint: ios ? tint : null,
@@ -88,7 +92,14 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
       subtitle: ios ? null : subtitle,
       value: ios ? subtitle : null,
       trailing: ios && subtitle != null ? null : const SettingsChevron(),
-      onTap: onTap,
+      // On a wide screen the row whose page is open beside the list.
+      selected: MoreSplitScope.selected(context, title),
+      onTap: page == null
+          ? () {
+              markMoreRow(context, title);
+              onTap();
+            }
+          : () => openMorePage(context, title, page: page, otherwise: onTap),
     );
     return ListView(
       padding: EdgeInsets.fromLTRB(0, 8, 0, scrollBottomInset(context)),
@@ -133,6 +144,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
               () => context.push<void>(localAppearanceLocation),
               filled: FluentIcons.color_24_filled,
               tint: SettingsTint.blue,
+              page: const AppearanceScreen(),
             ),
             row(
               FluentIcons.library_24_regular,
@@ -153,6 +165,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
               () => context.push<void>(localReaderSettingsLocation),
               filled: FluentIcons.book_open_24_filled,
               tint: SettingsTint.green,
+              page: const ReaderSettingsScreen(),
             ),
             if (translationOnThisPlatform) TranslationSettingsRow(tinted: ios),
             row(
@@ -190,6 +203,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
               () => const TrackingSettingsRoute().push<void>(context),
               filled: FluentIcons.arrow_sync_24_filled,
               tint: SettingsTint.orange,
+              page: const TrackingSettingsScreen(),
             ),
             row(
               FluentIcons.shield_lock_24_regular,
@@ -216,6 +230,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
               () => const MoreDownloadsRoute().push<void>(context),
               filled: FluentIcons.arrow_download_24_filled,
               tint: SettingsTint.teal,
+              page: const LocalDownloadsScreen(standalone: true),
             ),
           ],
         ),

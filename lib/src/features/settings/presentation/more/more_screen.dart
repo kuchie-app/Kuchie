@@ -22,25 +22,36 @@ import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/kuchie_logo.dart';
 import '../../../../widgets/web_selection_area.dart';
+import '../../../about/presentation/about/about_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/presentation/sign_out_action.dart';
 import '../../../auth/data/auth_session_status.dart';
 import '../../../auth/data/auth_state.dart';
+import '../../../library/presentation/category/edit_category_screen.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
 import '../../../local_collection/presentation/local_settings.dart';
+import '../../../manga_book/presentation/downloads/downloads_screen.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
 import '../../../security/security_settings_screen.dart';
 import '../../../sync/presentation/sync_settings_screen.dart';
+import '../../../tracking/presentation/settings/tracking_settings_screen.dart';
 import '../../data/server_connection/server_port.dart';
 import '../../data/server_connection/server_url.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
+import '../appearance/appearance_screen.dart';
+import '../backup/backup_screen.dart';
+import '../browse/browse_settings_screen.dart';
 import '../connection/connection_status.dart';
+import '../general/general_screen.dart';
 import '../incognito/incognito_mode.dart';
+import '../library/library_settings_screen.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../reader/reader_settings_screen.dart';
+import '../settings/settings_screen.dart';
+import 'more_split_view.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -69,12 +80,20 @@ class MoreScreen extends ConsumerWidget {
       VoidCallback open, {
       IconData? filled,
       Color? tint,
+      Widget? page,
     }) => SettingsGroupRow(
       icon: ios && tint != null ? (filled ?? icon) : icon,
       tint: ios ? tint : null,
       title: title,
       trailing: chevron,
-      onTap: open,
+      // On a wide screen the row whose page is open beside the list.
+      selected: MoreSplitScope.selected(context, title),
+      onTap: page == null
+          ? () {
+              markMoreRow(context, title);
+              open();
+            }
+          : () => openMorePage(context, title, page: page, otherwise: open),
     );
 
     final search = DesktopSearchField(
@@ -162,6 +181,7 @@ class MoreScreen extends ConsumerWidget {
           () => const GeneralSettingsRoute().push(context),
           filled: FluentIcons.options_24_filled,
           tint: SettingsTint.gray,
+          page: const GeneralScreen(),
         ),
       routeRow(
         FluentIcons.color_24_regular,
@@ -169,6 +189,7 @@ class MoreScreen extends ConsumerWidget {
         () => const AppearanceSettingsRoute().push(context),
         filled: FluentIcons.color_24_filled,
         tint: SettingsTint.blue,
+        page: const AppearanceScreen(),
       ),
       if (compactIOS) ...[
         routeRow(
@@ -177,6 +198,7 @@ class MoreScreen extends ConsumerWidget {
           () => const LibrarySettingsRoute().push(context),
           filled: FluentIcons.library_24_filled,
           tint: SettingsTint.red,
+          page: const LibrarySettingsScreen(),
         ),
         routeRow(
           FluentIcons.book_open_24_regular,
@@ -184,6 +206,7 @@ class MoreScreen extends ConsumerWidget {
           () => const ReaderSettingsRoute().push(context),
           filled: FluentIcons.book_open_24_filled,
           tint: SettingsTint.green,
+          page: const ReaderSettingsScreen(),
         ),
         if (translationOnThisPlatform) TranslationSettingsRow(tinted: ios),
         // iOS: Kuchie's own Sync page (pause, disconnect, what stays on this
@@ -203,6 +226,7 @@ class MoreScreen extends ConsumerWidget {
           () => const TrackingSettingsRoute().push(context),
           filled: FluentIcons.arrow_sync_24_filled,
           tint: SettingsTint.orange,
+          page: const TrackingSettingsScreen(),
         ),
         routeRow(
           FluentIcons.puzzle_piece_24_regular,
@@ -210,12 +234,14 @@ class MoreScreen extends ConsumerWidget {
           () => const BrowseSettingsRoute().push(context),
           filled: FluentIcons.puzzle_piece_24_filled,
           tint: SettingsTint.purple,
+          page: const BrowseSettingsScreen(),
         ),
       ] else ...[
         routeRow(
           FluentIcons.tag_24_regular,
           context.l10n.categories,
           () => const EditCategoriesRoute().push(context),
+          page: const EditCategoryScreen(),
         ),
         if (translationOnThisPlatform) TranslationSettingsRow(tinted: ios),
         // An iPad, or an iPhone without glass, has no other way to pause or
@@ -235,6 +261,7 @@ class MoreScreen extends ConsumerWidget {
         () => const BackupRoute().push(context),
         filled: FluentIcons.arrow_counterclockwise_24_filled,
         tint: SettingsTint.indigo,
+        page: const BackupScreen(),
       ),
       routeRow(
         FluentIcons.shield_lock_24_regular,
@@ -258,6 +285,7 @@ class MoreScreen extends ConsumerWidget {
         () => const MoreDownloadsRoute().push(context),
         filled: FluentIcons.arrow_download_24_filled,
         tint: SettingsTint.teal,
+        page: const DownloadsScreen(),
       ),
     ];
     final appRows = [
@@ -268,6 +296,7 @@ class MoreScreen extends ConsumerWidget {
         () => const SettingsRoute().push(context),
         filled: FluentIcons.settings_24_filled,
         tint: SettingsTint.gray,
+        page: const SettingsScreen(),
       ),
       routeRow(
         FluentIcons.share_ios_24_regular,
@@ -295,6 +324,7 @@ class MoreScreen extends ConsumerWidget {
         () => const AboutRoute().push(context),
         filled: FluentIcons.info_24_filled,
         tint: SettingsTint.gray,
+        page: const AboutScreen(),
       ),
     ];
 

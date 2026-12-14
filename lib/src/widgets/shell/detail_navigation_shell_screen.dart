@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/settings/presentation/more/more_split_view.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../desktop/desktop_page_frame.dart';
@@ -136,6 +137,8 @@ class RoundBackButton extends StatelessWidget {
 /// Shell ModalRoute.canPop misses outer pages; consult GoRouter for back navigation.
 Widget? detailNavigationBackButton(BuildContext context) {
   const back = detailBackButton;
+  // More on a wide screen: the list beside its first page is the way back.
+  if (isFirstMorePanePage(context)) return null;
   // A page pushed as a plain route (Sync, Advanced) is unknown to GoRouter,
   // which would answer for the tab below it and show no button at all.
   final route = ModalRoute.of(context);

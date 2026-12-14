@@ -56,6 +56,7 @@ import '../features/settings/presentation/downloads/downloads_settings_screen.da
 import '../features/settings/presentation/general/general_screen.dart';
 import '../features/settings/presentation/library/library_settings_screen.dart';
 import '../features/settings/presentation/more/more_screen.dart';
+import '../features/settings/presentation/more/more_split_view.dart';
 import '../features/settings/presentation/notifications/notifications_settings_screen.dart';
 import '../features/settings/presentation/reader/reader_settings_screen.dart';
 import '../features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -104,6 +105,8 @@ final _quickOpenNavigatorKey = GlobalKey<NavigatorState>(
 /// stack on top of it in order. Routes opened from a root page land under it
 /// instead: they look like a dead tap, and back later shows them at random.
 NavigatorState detailNavigator(BuildContext context) =>
+    // More on a wide screen: its pages open beside the list.
+    MoreSplitScope.navigatorFor(context) ??
     _quickOpenNavigatorKey.currentState ??
     Navigator.of(context, rootNavigator: true);
 
