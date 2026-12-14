@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/compact_switch.dart';
+import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
@@ -123,7 +124,12 @@ class CustomizeTabsScreen extends ConsumerWidget {
         children: [
           // Preview of the bar as it will look.
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              8,
+            ).onDesktopPageLine(context),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 10),
               decoration: BoxDecoration(

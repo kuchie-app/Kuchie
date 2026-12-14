@@ -17,6 +17,7 @@ import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
 import '../../../../../widgets/search_field.dart';
@@ -621,7 +622,9 @@ class AiTranslateScreen extends HookConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                      ).onDesktopPageLine(context),
                       child: Row(
                         children: [
                           Expanded(
@@ -674,7 +677,12 @@ class AiTranslateScreen extends HookConsumerWidget {
                     ),
                     if (testResult.value case (final ok, final text))
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          0,
+                        ).onDesktopPageLine(context),
                         child: Card(
                           key: const ValueKey('ai-test-result'),
                           margin: EdgeInsets.zero,
@@ -707,7 +715,12 @@ class AiTranslateScreen extends HookConsumerWidget {
                     FaqCard(items: aiTranslateFaq(context)),
                     if (savedKey != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          16,
+                          16,
+                          0,
+                        ).onDesktopPageLine(context),
                         child: TextButton(
                           key: const ValueKey('ai-remove'),
                           style: TextButton.styleFrom(

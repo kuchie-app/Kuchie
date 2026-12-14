@@ -2,6 +2,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../search/settings_highlight_target.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../reader_setting_tiles.dart';
@@ -41,7 +42,7 @@ class ReaderSidePaddingPage extends HookWidget {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(28, 8, 28, 0),
+          padding: EdgeInsets.fromLTRB(28, 8, 28, 0).onDesktopPageLine(context),
           child: Text(
             context.l10n.sidePaddingSubtitle,
             style: context.textTheme.bodySmall,

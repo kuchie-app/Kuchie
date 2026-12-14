@@ -2,8 +2,10 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../constants/app_sizes.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
+import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 
@@ -144,16 +146,23 @@ class _MoreSplitViewState extends State<MoreSplitView> {
             pane: _pane,
             list: false,
             selected: _selected,
-            // Its own back stack: a page opened from a page goes on top, and
-            // back returns to it, as on a phone.
-            child: HeroControllerScope.none(
-              child: Navigator(
-                key: _pane,
-                observers: [_routes],
-                onGenerateInitialRoutes: (_, _) => [
-                  _MorePane.route(const _NothingChosen()),
-                ],
-                onDidRemovePage: (_) {},
+            // The page frame gives its start margin to the list only; the
+            // pane's pages need the same room after the divider.
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: isOnDesktopPage(context) ? kDesktopPageInset : 0,
+              ),
+              // Its own back stack: a page opened from a page goes on top,
+              // and back returns to it, as on a phone.
+              child: HeroControllerScope.none(
+                child: Navigator(
+                  key: _pane,
+                  observers: [_routes],
+                  onGenerateInitialRoutes: (_, _) => [
+                    _MorePane.route(const _NothingChosen()),
+                  ],
+                  onDidRemovePage: (_) {},
+                ),
               ),
             ),
           ),

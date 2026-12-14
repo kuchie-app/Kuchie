@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/motion_tier.dart';
+import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/ios/ios_settings_group_scope.dart';
@@ -117,7 +118,7 @@ class DownloadsQueueActions extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      padding: EdgeInsets.fromLTRB(12, 12, 12, 4).onDesktopPageLine(context),
       child: Row(
         spacing: 12,
         children: [
@@ -226,7 +227,7 @@ class _DownloadsHero extends HookWidget {
         );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 8).onDesktopPageLine(context),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: context.theme.cardTheme.color ?? colors.surfaceContainer,

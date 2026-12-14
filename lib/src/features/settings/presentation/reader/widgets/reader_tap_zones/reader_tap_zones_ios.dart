@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../../../../widgets/settings_hero/settings_hero_card.dart';
@@ -76,7 +77,9 @@ class ReaderTapZonesIOS extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+          ).onDesktopPageLine(context),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color:

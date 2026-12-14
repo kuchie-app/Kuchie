@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/power/low_power_mode.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
@@ -125,7 +126,7 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
           // On iOS the hero lays out its own groups at the page's margins.
           padding: settingsUseIOSGroups(context)
               ? const EdgeInsets.only(top: 4)
-              : const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              : EdgeInsets.fromLTRB(16, 4, 16, 0).onDesktopPageLine(context),
           child: SyncHeroCard(
             scene: scene,
             explainer: _explainer,
@@ -250,7 +251,12 @@ class _DebugPreview extends StatelessWidget {
         ),
         if (preview != null) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              0,
+            ).onDesktopPageLine(context),
             child: Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -267,7 +273,12 @@ class _DebugPreview extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              8,
+            ).onDesktopPageLine(context),
             child: Wrap(
               spacing: 6,
               runSpacing: 6,

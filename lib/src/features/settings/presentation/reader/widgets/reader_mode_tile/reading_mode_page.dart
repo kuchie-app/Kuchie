@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../security/security_settings_screen.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
@@ -38,7 +39,7 @@ class ReadingModePage extends ConsumerWidget {
       title: context.l10n.readerMode,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0).onDesktopPageLine(context),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color:

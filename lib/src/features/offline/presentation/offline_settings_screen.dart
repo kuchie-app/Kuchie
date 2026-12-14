@@ -12,6 +12,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../widgets/compact_switch.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../widgets/input_popup/settings_prop_tile.dart';
@@ -57,7 +58,7 @@ List<Widget> deleteChaptersSection(
 }) => [
   SettingsGroupHeading(label: title, first: first),
   Padding(
-    padding: const EdgeInsets.fromLTRB(28, 0, 16, 8),
+    padding: EdgeInsets.fromLTRB(28, 0, 16, 8).onDesktopPageLine(context),
     child: Text(
       description,
       style: context.textTheme.bodySmall?.copyWith(
@@ -148,7 +149,7 @@ List<Widget> buildOnDeviceStorageTiles(BuildContext context, WidgetRef ref) {
     return [
       const InactiveAccountCatalogueTiles(),
       Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(16).onDesktopPageLine(context),
         child: Text(context.l10n.offlineNotAvailable),
       ),
     ];
@@ -253,9 +254,7 @@ List<Widget> buildOnDeviceStorageTiles(BuildContext context, WidgetRef ref) {
               child: ListTile(
                 title: Text(context.l10n.notificationsCheckInterval),
                 trailing: DropdownButton<int>(
-                  icon: const Icon(
-                    FluentIcons.caret_down_24_filled,
-                  ),
+                  icon: const Icon(FluentIcons.caret_down_24_filled),
                   value:
                       ref.watch(notificationsCheckIntervalHoursProvider) ?? 6,
                   onChanged: (v) async {
@@ -418,12 +417,7 @@ class OfflineSettingsScreen extends ConsumerWidget {
         ),
       ),
       child: Scaffold(
-        appBar: topBar
-            ? null
-            : detailNavigationAppBar(
-                context,
-                title: title,
-              ),
+        appBar: topBar ? null : detailNavigationAppBar(context, title: title),
         body: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),

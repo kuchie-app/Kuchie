@@ -13,6 +13,7 @@ import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/motion_tier.dart';
 import '../../../widgets/compact_switch.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -186,8 +187,13 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
           children: [
             Padding(
               padding: settingsUseIOSGroups(context)
-                  ? const EdgeInsets.fromLTRB(16, 4, 16, 0)
-                  : const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  ? EdgeInsets.fromLTRB(16, 4, 16, 0).onDesktopPageLine(context)
+                  : EdgeInsets.fromLTRB(
+                      16,
+                      16,
+                      16,
+                      0,
+                    ).onDesktopPageLine(context),
               child: _ConnectSteps(
                 current: _checking(context)
                     ? _Step.analysis.index
@@ -308,7 +314,12 @@ class _StepPage extends StatelessWidget {
             children: [
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    0,
+                    16,
+                    24,
+                  ).onDesktopPageLine(context),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: children,
@@ -317,7 +328,12 @@ class _StepPage extends StatelessWidget {
               ),
               if (action case (:final label, :final onPressed))
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    8,
+                    16,
+                    12,
+                  ).onDesktopPageLine(context),
                   child: FilledButton(
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),

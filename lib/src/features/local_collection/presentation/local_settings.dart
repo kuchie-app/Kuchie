@@ -20,6 +20,7 @@ import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/motion_tier.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/compact_switch.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/ios_settings_group_scope.dart';
@@ -1191,7 +1192,12 @@ class _ReadingInsightsIOS extends StatelessWidget {
             title: localText(context, 'Reading Insights', 'Statistik Baca'),
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  0,
+                ).onDesktopPageLine(context),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: theme.cardTheme.color ?? colors.surfaceContainer,
@@ -2400,7 +2406,7 @@ class _DeleteDataPageState extends State<_DeleteDataPage> {
         ],
       ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 0).onDesktopPageLine(context),
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: Theme.of(context).colorScheme.error,

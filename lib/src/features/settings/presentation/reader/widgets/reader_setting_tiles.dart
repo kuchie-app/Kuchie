@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/compact_switch.dart';
+import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../security/security_settings_screen.dart';
 import '../../../widgets/settings_group_card/settings_group_card.dart';
@@ -189,8 +190,8 @@ class ReaderSettingSegments<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: settingsUseIOSGroups(context)
-        ? const EdgeInsets.fromLTRB(16, 4, 16, 16)
-        : const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        ? EdgeInsets.fromLTRB(16, 4, 16, 16).onDesktopPageLine(context)
+        : EdgeInsets.fromLTRB(12, 0, 12, 16).onDesktopPageLine(context),
     child: SizedBox(
       width: double.infinity,
       // iOS: the system's own segmented control, as in iOS Settings.

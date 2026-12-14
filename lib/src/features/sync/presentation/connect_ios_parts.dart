@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import 'connect_stage.dart';
 import 'sync_step_list.dart';
@@ -23,7 +24,7 @@ class ConnectHeroCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+      padding: EdgeInsets.fromLTRB(16, 14, 16, 0).onDesktopPageLine(context),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: theme.cardTheme.color ?? scheme.surfaceContainer,
@@ -154,7 +155,7 @@ class ConnectPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+    padding: EdgeInsets.fromLTRB(16, 16, 16, 0).onDesktopPageLine(context),
     child: FilledButton(
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(50),

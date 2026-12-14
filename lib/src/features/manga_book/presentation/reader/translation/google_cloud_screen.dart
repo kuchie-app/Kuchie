@@ -16,6 +16,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/theme/brand.dart';
+import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -454,7 +455,9 @@ class GoogleCloudScreen extends HookConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                      ).onDesktopPageLine(context),
                       child: Row(
                         children: [
                           Expanded(
@@ -507,7 +510,12 @@ class GoogleCloudScreen extends HookConsumerWidget {
                     ),
                     if (testResult.value case (final ok, final text))
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          0,
+                        ).onDesktopPageLine(context),
                         child: Card(
                           key: const ValueKey('google-test-result'),
                           margin: EdgeInsets.zero,
@@ -529,7 +537,12 @@ class GoogleCloudScreen extends HookConsumerWidget {
                       ),
                     if (savedKey != null)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          16,
+                          16,
+                          0,
+                        ).onDesktopPageLine(context),
                         child: TextButton(
                           key: const ValueKey('google-remove'),
                           style: TextButton.styleFrom(

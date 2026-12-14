@@ -8,6 +8,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/motion_tier.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../widgets/server_image.dart';
 import '../../local_collection/data/local_backups.dart';
@@ -516,7 +517,7 @@ class _Overview extends StatelessWidget {
     final others = colors.onSurfaceVariant.withValues(alpha: 0.7);
     final free = colors.onSurfaceVariant.withValues(alpha: 0.28);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 8, 28, 8),
+      padding: EdgeInsets.fromLTRB(28, 8, 28, 8).onDesktopPageLine(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -719,7 +720,7 @@ class _IOSOverview extends StatelessWidget {
     final sum = shown.fold(0, (sum, part) => sum + part.$2);
     final duration = context.motionDuration(const Duration(milliseconds: 700));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 0).onDesktopPageLine(context),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: context.theme.cardTheme.color ?? colors.surfaceContainer,

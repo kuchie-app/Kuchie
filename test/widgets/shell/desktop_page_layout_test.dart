@@ -132,7 +132,11 @@ void main() {
     );
     final categories = [_category(1, 'One'), _category(2, 'Two')];
 
-    Future<void> pump(Widget page, {bool persistentSearch = false}) async {
+    Future<void> pump(
+      Widget page, {
+      bool persistentSearch = false,
+      TargetPlatform? platform,
+    }) async {
       SharedPreferences.setMockInitialValues({
         DBKeys.libraryPersistentSearchBar.name: persistentSearch,
       });
@@ -176,6 +180,7 @@ void main() {
           ],
           child: MaterialApp(
             scrollBehavior: const AppScrollBehavior(),
+            theme: platform == null ? null : ThemeData(platform: platform),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: DetailNavigationShellScreen(child: page),
@@ -280,6 +285,24 @@ void main() {
     await pump(const DownloadsScreen());
     expect(tester.takeException(), isNull);
     expectOnLine('Downloads', find.byType(RecentlyDownloadedRow));
+
+    // iOS: the queue card and the Recently Downloaded group share one edge.
+    await pump(const DownloadsScreen(), platform: TargetPlatform.iOS);
+    expect(tester.takeException(), isNull);
+    Rect card(Type type) => tester.getRect(
+      find
+          .descendant(
+            of: find.byType(type),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Card || widget is DecoratedBox,
+            ),
+          )
+          .first,
+    );
+    final queue = card(DownloadsQueueActions);
+    final recent = card(RecentlyDownloadedRow);
+    expect(queue.left, recent.left, reason: 'iOS Downloads cards, left');
+    expect(queue.right, recent.right, reason: 'iOS Downloads cards, right');
 
     await pump(const SettingsScreen());
     expect(tester.takeException(), isNull);

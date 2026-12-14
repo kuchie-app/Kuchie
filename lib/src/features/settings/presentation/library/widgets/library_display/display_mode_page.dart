@@ -12,6 +12,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../security/security_settings_screen.dart';
@@ -36,7 +37,7 @@ class DisplayModePage extends ConsumerWidget {
       title: context.l10n.displayMode,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0).onDesktopPageLine(context),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color:

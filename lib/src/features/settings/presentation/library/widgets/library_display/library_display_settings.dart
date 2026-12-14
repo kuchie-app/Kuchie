@@ -17,6 +17,7 @@ import '../../../../../../utils/motion/motion_tier.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
@@ -514,7 +515,7 @@ class _BadgesPage extends ConsumerWidget {
       title: context.l10n.badges,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0).onDesktopPageLine(context),
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: context.theme.cardTheme.color ?? colors.surfaceContainer,

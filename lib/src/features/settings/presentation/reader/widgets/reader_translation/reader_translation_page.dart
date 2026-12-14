@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/faq_card.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_clean.dart';
@@ -33,7 +34,12 @@ class ReaderTranslationPage extends ConsumerWidget {
       children: [
         if (possible == false)
           Padding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 16, 16),
+            padding: EdgeInsets.fromLTRB(
+              28,
+              0,
+              16,
+              16,
+            ).onDesktopPageLine(context),
             child: Text(
               translationUnavailableText(context),
               style: TextStyle(color: context.theme.colorScheme.error),

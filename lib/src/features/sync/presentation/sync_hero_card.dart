@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -242,7 +243,9 @@ class SyncHeroCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+            ).onDesktopPageLine(context),
             child: card,
           ),
           if (!explaining) SettingsGroupFooter(explain),

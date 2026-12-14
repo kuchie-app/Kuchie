@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../security/security_settings_screen.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
@@ -105,7 +106,7 @@ class _DownloadIslandSheetState extends State<_DownloadIslandSheet> {
       title: l10n.downloadIslandTitle,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 0).onDesktopPageLine(context),
           child: ExcludeSemantics(
             child: RepaintBoundary(
               child: _IslandStage(

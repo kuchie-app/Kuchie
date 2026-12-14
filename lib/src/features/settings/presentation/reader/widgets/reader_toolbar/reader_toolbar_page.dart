@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
@@ -30,7 +31,7 @@ class ReaderToolbarPage extends ConsumerWidget {
     final translation = ref.watch(pageTranslationPossibleProvider) ?? false;
 
     Widget caption(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(28, 8, 28, 8),
+      padding: EdgeInsets.fromLTRB(28, 8, 28, 8).onDesktopPageLine(context),
       child: Text(
         text,
         textAlign: TextAlign.center,

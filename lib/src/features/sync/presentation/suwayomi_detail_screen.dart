@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
@@ -157,7 +158,9 @@ class DownloadsTargetScreen extends ConsumerWidget {
     title: localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
     children: [
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16,
+        ).onDesktopPageLine(context),
         child: DownloadsTargetChoice(
           value: ref.watch(downloadsTargetProvider),
           onChanged: (target) =>

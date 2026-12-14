@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
@@ -228,7 +229,12 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    4,
+                    16,
+                    12,
+                  ).onDesktopPageLine(context),
                   child: Text(
                     localText(
                       context,
@@ -243,7 +249,9 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                  ).onDesktopPageLine(context),
                   // Held down, the original: the difference is easy to see.
                   child: GestureDetector(
                     key: const ValueKey('clean-preview'),
@@ -341,7 +349,12 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
                   const SizedBox(height: 24),
                 ] else
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      10,
+                      16,
+                      24,
+                    ).onDesktopPageLine(context),
                     child: Text(note, style: small),
                   ),
               ],
@@ -355,7 +368,12 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                12,
+              ).onDesktopPageLine(context),
               child: _bottom(context, small),
             ),
           ),
