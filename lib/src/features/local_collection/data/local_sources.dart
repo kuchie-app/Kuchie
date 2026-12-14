@@ -246,7 +246,10 @@ class LocalSources {
   static const _maxInstalled = 512;
   static const _maxCacheEntries = 24;
   // Chapter lists kept for opening a series at once; the oldest go first.
-  static const _maxSavedChapterLists = 200;
+  // Enough for a large library: at 200, a library update of one big source
+  // pushed every other series out, and each then waited for its site. Around
+  // 20 KB each.
+  static const _maxSavedChapterLists = 2000;
 
   /// Around 2 KB each, so a large library fits.
   static const _maxSavedDetails = 2000;

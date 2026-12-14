@@ -198,7 +198,7 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
                       height: blurHeight,
                       fade: fade,
                       tint: surface,
-                      tintStrength: .55,
+                      tintStrength: .3,
                     );
                   },
                 ),

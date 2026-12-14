@@ -1846,7 +1846,7 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
                       height: _blur(bar).height,
                       fade: ScrollUnderScaffold.edgeFade,
                       tint: context.theme.scaffoldBackgroundColor,
-                      tintStrength: .55,
+                      tintStrength: .3,
                     ),
             ),
           ),

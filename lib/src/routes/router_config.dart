@@ -214,6 +214,9 @@ abstract class Routes {
   static const about = 'about';
   static const globalSearch = '/global-search';
   static const globalSearchSource = 'source/:sourceId';
+
+  /// A series' extension, opened from the series page.
+  static const seriesSource = '/series-source/:sourceId';
   static const recommends = '/recommends/:mangaId';
   static const recommendsBrowse = '/recommends/:mangaId/:providerName';
   static const local = '/local';
@@ -543,6 +546,7 @@ GoRouter routerConfig(Ref ref) {
           path: Routes.libraryUpdateErrors,
         ),
         TypedGoRoute<UpcomingRoute>(path: Routes.upcoming),
+        TypedGoRoute<SeriesSourceRoute>(path: Routes.seriesSource),
         TypedGoRoute<GlobalSearchRoute>(
           path: Routes.globalSearch,
           routes: [
