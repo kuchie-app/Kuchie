@@ -108,8 +108,11 @@ final sourceGroupsProvider = Provider.autoDispose<Map<int, SourceGroup>>(
   ),
 );
 
-/// The group series [mangaId] is in. Reads the library only for a series
-/// that is combined, so opening any other never waits for it.
+/// The group series [mangaId] is in. Groups are made from the library, so
+/// the library's copy says whether it is combined: a History row asking
+/// must not load the whole series (in Local mode that asked its source for
+/// the details, for every row scrolled past). Only a combined series
+/// rebuilds with the groups.
 final sourceGroupProvider = Provider.autoDispose.family<SourceGroup?, int>((
   ref,
   mangaId,
@@ -118,9 +121,12 @@ final sourceGroupProvider = Provider.autoDispose.family<SourceGroup?, int>((
   final linked = changes.containsKey(mangaId)
       ? changes[mangaId] != null
       : ref.watch(
-          mangaWithIdProvider(mangaId: mangaId).select(
-            (manga) =>
-                manga.value != null && sourceLinkOf(manga.value!) != null,
+          libraryMangaListProvider.select(
+            (library) =>
+                library.value?.any(
+                  (manga) => manga.id == mangaId && sourceLinkOf(manga) != null,
+                ) ??
+                false,
           ),
         );
   return linked ? ref.watch(sourceGroupsProvider)[mangaId] : null;
