@@ -197,10 +197,14 @@ class ReaderSettingSegments<T> extends StatelessWidget {
       child: settingsUseIOSGroups(context)
           ? CupertinoSlidingSegmentedControl<int>(
               groupValue: values.indexOf(selected),
-              backgroundColor: context.colorScheme.surfaceContainerHigh,
-              // As iOS: a white thumb in light mode, a lighter grey in dark.
+              // As iOS: in light mode a light grey track and a white thumb
+              // (the track was white like the cards, the thumb darker); in
+              // dark a dark track and a lighter grey thumb.
+              backgroundColor: context.theme.brightness == Brightness.light
+                  ? context.colorScheme.onSurface.withValues(alpha: .07)
+                  : context.colorScheme.surfaceContainerHigh,
               thumbColor: context.theme.brightness == Brightness.light
-                  ? context.colorScheme.surface
+                  ? context.colorScheme.surfaceContainerLowest
                   : Color.alphaBlend(
                       context.colorScheme.onSurface.withValues(alpha: .24),
                       context.colorScheme.surfaceContainerHigh,
