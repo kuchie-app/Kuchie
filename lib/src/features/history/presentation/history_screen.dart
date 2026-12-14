@@ -24,6 +24,7 @@ import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
 import '../../../widgets/kuchie_face.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
+import '../../../widgets/pull_to_refresh.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/search_field.dart';
 import '../../../widgets/selection_action_bar.dart';
@@ -325,7 +326,7 @@ class HistoryScreen extends HookConsumerWidget {
                           if (desktop) rows.add((g, -2));
                         }
                       }
-                      final list = RefreshIndicator(
+                      final list = PullToRefresh(
                         onRefresh: notifier.refresh,
                         child: desktop
                             ? CustomScrollView(
@@ -355,35 +356,51 @@ class HistoryScreen extends HookConsumerWidget {
                                   ),
                                 ],
                               )
+                            // Slivers, so the iPhone refresh opens above
+                            // the first row.
                             : compactGlass
-                            ? ListView.builder(
-                                padding: EdgeInsets.fromLTRB(
-                                  8,
-                                  8,
-                                  8,
-                                  MediaQuery.paddingOf(context).bottom + 8,
-                                ),
-                                itemCount: rows.length,
-                                itemBuilder: (context, index) {
-                                  final (group, item) = rows[index];
-                                  return tileOf(
-                                    historyGroups[group].items[item],
-                                  );
-                                },
-                              )
-                            : ListView.builder(
-                                padding: EdgeInsets.fromLTRB(
-                                  8,
-                                  8,
-                                  8,
-                                  scrollBottomInset(context, extra: 8),
-                                ),
-                                itemCount: historyGroups.length,
-                                itemBuilder: (context, index) =>
-                                    HistoryGroupWidget(
-                                      group: historyGroups[index],
-                                      tileOf: tileOf,
+                            ? CustomScrollView(
+                                slivers: [
+                                  PullToRefresh.sliver(context),
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      8,
+                                      8,
+                                      8,
+                                      MediaQuery.paddingOf(context).bottom + 8,
                                     ),
+                                    sliver: SliverList.builder(
+                                      itemCount: rows.length,
+                                      itemBuilder: (context, index) {
+                                        final (group, item) = rows[index];
+                                        return tileOf(
+                                          historyGroups[group].items[item],
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : CustomScrollView(
+                                slivers: [
+                                  PullToRefresh.sliver(context),
+                                  SliverPadding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      8,
+                                      8,
+                                      8,
+                                      scrollBottomInset(context, extra: 8),
+                                    ),
+                                    sliver: SliverList.builder(
+                                      itemCount: historyGroups.length,
+                                      itemBuilder: (context, index) =>
+                                          HistoryGroupWidget(
+                                            group: historyGroups[index],
+                                            tileOf: tileOf,
+                                          ),
+                                    ),
+                                  ),
+                                ],
                               ),
                       );
                       return desktop ? DesktopCentredColumn(child: list) : list;
