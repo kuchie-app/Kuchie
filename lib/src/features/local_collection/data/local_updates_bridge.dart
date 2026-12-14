@@ -38,6 +38,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
   @override
   LocalUpdatesState build() {
     _restored = false;
+    _restoring = null;
     _asked = {};
     return (
       items: const [],
@@ -52,6 +53,36 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
   static const _baseline = PreferencesUpdateBaseline();
 
   var _restored = false;
+  Future<void>? _restoring;
+
+  /// Shows what the last check found, once, before any source is asked. The
+  /// Updates page waits for it, so it never shows an empty list first.
+  Future<void> restoreSaved() => _restoring ??= _restoreSaved();
+
+  Future<void> _restoreSaved() async {
+    try {
+      final registry = ref.read(localChapterRegistryProvider);
+      final services = await ref.read(localCollectionServicesProvider.future);
+      final catalog = services.catalog;
+      await catalog.loadKeptCovers();
+      final books = await catalog.list();
+      if (_restored || !ref.mounted) return;
+      final last = await _restore(catalog, books, registry);
+      if (_restored || !ref.mounted) return;
+      _restored = true;
+      if (last != null) {
+        _asked = last.asked;
+        _set(
+          items: last.items,
+          checkedAt: last.checkedAt,
+          unanswered: last.unanswered,
+        );
+      }
+    } on Object {
+      // Nothing saved to show; the check lists what the sources say.
+      _restored = true;
+    }
+  }
 
   /// When each title's source last answered: a check cut short goes on where
   /// it stopped.
@@ -79,19 +110,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       final catalog = services.catalog;
       await catalog.loadKeptCovers();
       final books = await catalog.list();
-      if (!_restored) {
-        final last = await _restore(catalog, books, registry);
-        if (discarded) return;
-        _restored = true;
-        if (last != null) {
-          _asked = last.asked;
-          _set(
-            items: last.items,
-            checkedAt: last.checkedAt,
-            unanswered: last.unanswered,
-          );
-        }
-      }
+      await restoreSaved();
+      if (discarded) return;
       final preferences = LocalPreferences.instance;
       await preferences.load();
       final excluded = preferences.updateExcludedCategories.value;

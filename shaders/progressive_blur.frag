@@ -20,27 +20,33 @@ out vec4 fragColor;
 
 const int TAPS = 16;
 
+// Samples past the screen's edge read the edge row: outside it is empty, and
+// that drew a thin unblurred gap along the very top of the screen.
+vec4 at(vec2 uv) {
+  vec2 half_texel = 0.5 / uSize;
+  return texture(uTexture, clamp(uv, half_texel, 1.0 - half_texel));
+}
+
 void main() {
   vec2 p = FlutterFragCoord().xy;
-  // Stays strong across the title, then melts away near the end.
-  float t = pow(1.0 - smoothstep(uFull, uEnd, p.y), 0.6);
+  // Even down to uFull, then melts away over the short edge.
+  float t = 1.0 - smoothstep(uFull, uEnd, p.y);
   float sigma = uSigma * t;
   vec2 uv = p / uSize;
   if (sigma < 0.35) {
-    fragColor = texture(uTexture, uv);
+    fragColor = at(uv);
     return;
   }
   // Taps reach 2.5 sigma either side; linear sampling fills between them.
   float step = 2.5 * sigma / float(TAPS);
   vec2 delta = uDir * step / uSize;
   float k = step / sigma;
-  vec4 sum = texture(uTexture, uv);
+  vec4 sum = at(uv);
   float total = 1.0;
   for (int i = 1; i <= TAPS; i++) {
     float x = float(i) * k;
     float w = exp(-0.5 * x * x);
-    sum += w * (texture(uTexture, uv + delta * float(i)) +
-                texture(uTexture, uv - delta * float(i)));
+    sum += w * (at(uv + delta * float(i)) + at(uv - delta * float(i)));
     total += 2.0 * w;
   }
   fragColor = sum / total;

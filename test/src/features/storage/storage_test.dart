@@ -303,11 +303,11 @@ void main() {
       start.remember(AppTab.history);
       expect(start.opening, AppTab.history);
       start.remember(AppTab.more);
-      expect(start.opening, AppTab.history);
+      expect(start.opening, AppTab.more);
       start.set(AppTab.updates);
       expect(start.opening, AppTab.updates);
       start.set(null);
-      expect(start.opening, AppTab.history);
+      expect(start.opening, AppTab.more);
     });
 
     test('a hidden tab gives way to Library', () async {

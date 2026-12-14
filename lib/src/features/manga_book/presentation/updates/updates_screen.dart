@@ -770,7 +770,12 @@ class UpdatesScreen extends HookConsumerWidget {
           ? (
               items: pageKey == 0
                   ? filterLocalUpdates(
-                      ref.read(localUpdatesProvider).items,
+                      // The last check's list first: the page keeps its
+                      // loading look until then instead of showing empty.
+                      await ref
+                          .read(localUpdatesProvider.notifier)
+                          .restoreSaved()
+                          .then((_) => ref.read(localUpdatesProvider).items),
                       latestFilter.value,
                     )
                   : const <ChapterWithMangaDto>[],

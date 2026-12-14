@@ -34,7 +34,7 @@ class ScrollEdgeBlur extends StatelessWidget {
 
   static const fadeHeight = 56.0;
   static const bands = 16;
-  static const _sigma = 5.0;
+  static const _sigma = 4.0;
   static const _tint = .12;
 
   final double covered;

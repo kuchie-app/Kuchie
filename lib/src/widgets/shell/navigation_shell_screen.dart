@@ -24,6 +24,7 @@ import '../../features/offline/presentation/account_storage_recovery_banner.dart
 import '../../features/settings/presentation/incognito/incognito_mode.dart';
 import '../../global_providers/package_info.dart';
 import '../../graphql/__generated__/schema.graphql.dart';
+import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
 import '../desktop/desktop_page_frame.dart';
@@ -187,6 +188,11 @@ class NavigationShellScreen extends HookConsumerWidget {
     const homeBranch = 0;
     void switchTo(int navBarIndex) {
       final target = branchOrder[navBarIndex];
+      // Browse opens on Sources, not the Extensions or Migrate tab left open.
+      if (target == AppTab.browse.branch && target != child.currentIndex) {
+        const BrowseSourceRoute().go(context);
+        return;
+      }
       child.goBranch(target, initialLocation: target == child.currentIndex);
     }
 

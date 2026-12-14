@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'apple_glass_capability.dart';
@@ -56,13 +58,16 @@ class ScrollUnderScaffold extends StatefulWidget {
   /// Without glass, how tall the solid fill's thinning edge is.
   static const edgeFade = 24.0;
 
-  /// The glass blur: full over the status bar, then thinning out evenly
-  /// down to [end] (just below the title's buttons, or the middle of the
-  /// tabs), so the title's middle sits at about half strength.
+  /// The glass blur: even down to [end] (just below the title's buttons,
+  /// or the middle of the tabs), thinning out only over its last stretch,
+  /// as Tachimanga's does.
   static ({double height, double fade}) blurOf({
     required double statusBar,
     required double end,
-  }) => (height: end, fade: end - statusBar * .75);
+  }) => (height: end, fade: math.min(_blurFade, end));
+
+  /// The blur's short thinning edge.
+  static const _blurFade = 32.0;
 
   @override
   State<ScrollUnderScaffold> createState() => _ScrollUnderScaffoldState();

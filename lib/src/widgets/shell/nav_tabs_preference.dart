@@ -156,9 +156,8 @@ class StartTabNotifier extends Notifier<AppTab?> {
     tab == null ? prefs.remove(_key) : prefs.setString(_key, tab.name);
   }
 
-  /// More is left out: a look at the settings isn't where reading goes on.
+  /// More counts too; it opens at its own root, not a settings page.
   void remember(AppTab tab) {
-    if (tab == AppTab.more) return;
     ref.read(sharedPreferencesProvider).setString(_lastKey, tab.name);
   }
 

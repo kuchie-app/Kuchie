@@ -10,6 +10,7 @@ import '../desktop/desktop_top_bar.dart';
 import '../ios/apple_glass_capability.dart';
 import '../ios/apple_glass_toolbar.dart';
 import 'big_screen_navigation_bar.dart';
+import 'nav_tabs_preference.dart';
 import 'top_tabs.dart';
 
 /// A detail page's plain app bar with its back button.
@@ -224,6 +225,11 @@ class DetailNavigationShellScreen extends ConsumerWidget {
       // Local settings) are not GoRouter's, so a branch change alone left them
       // on top of the new tab, also under a GoRouter page opened from them.
       detailNavigator(context).popUntil((route) => route.isFirst);
+      // Browse opens on Sources, not the Extensions or Migrate tab left open.
+      if (index == AppTab.browse.branch && index != selectedIndex) {
+        const BrowseSourceRoute().go(context);
+        return;
+      }
       if (shell != null) {
         shell.goBranch(index, initialLocation: index == selectedIndex);
         return;
