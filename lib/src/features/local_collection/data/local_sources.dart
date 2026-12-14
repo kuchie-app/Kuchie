@@ -1871,7 +1871,31 @@ class LocalSources {
     }
   });
 
+  /// The state file as last decoded, with the time and size it had then.
+  /// Every extension request reads the state; decoding the whole file each
+  /// time held up the screen.
+  ({DateTime modified, int size, _SourceState state})? _stateCache;
+
+  /// The saved state, shared: callers only read it. [_change] works on a
+  /// copy of its own.
   Future<_SourceState> _readState() async {
+    final stat = await _state.stat();
+    if (stat.type == FileSystemEntityType.notFound) {
+      _stateCache = null;
+      return _SourceState({}, {}, {}, {});
+    }
+    final cached = _stateCache;
+    if (cached != null &&
+        cached.modified == stat.modified &&
+        cached.size == stat.size) {
+      return cached.state;
+    }
+    final state = await _loadState();
+    _stateCache = (modified: stat.modified, size: stat.size, state: state);
+    return state;
+  }
+
+  Future<_SourceState> _loadState() async {
     final file = _state;
     if (!await file.exists()) return _SourceState({}, {}, {}, {});
     if (await file.length() > _maxStateBytes) {
@@ -1894,7 +1918,8 @@ class LocalSources {
 
   Future<T> _change<T>(FutureOr<T> Function(_SourceState state) update) =>
       _serial(() async {
-        final state = await _readState();
+        // A copy of its own: a failed change leaves the shared one as saved.
+        final state = await _loadState();
         final value = await update(state);
         final bytes = utf8.encode(
           jsonEncode({
@@ -1908,7 +1933,9 @@ class LocalSources {
           throw StateError('Local extension storage is full.');
         }
         await _directory.create(recursive: true);
+        _stateCache = null;
         await _atomicWrite(_state, bytes);
+        _stateCache = null;
         return value;
       });
 

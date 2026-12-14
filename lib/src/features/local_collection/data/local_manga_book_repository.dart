@@ -288,7 +288,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
     final series = await _series(mangaId);
     if (series == null) return null;
     final services = await _services;
-    final details = (await services.catalog.libraryDetails())[series.id];
+    final details = await services.catalog.libraryDetailsOf(series.id);
     // The page shows what this iPhone knows at once, the details saved on an
     // earlier visit too; the source's own follow when it answers.
     final source = _sources[series.id] ?? _browsed(series.id);

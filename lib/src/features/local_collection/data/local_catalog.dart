@@ -1129,8 +1129,7 @@ class LocalCatalog {
       _metadata.run(() async {
         final db = await _database;
         // A row at time 0 keeps the page of a chapter History forgot.
-        final where =
-            'last_read_at > ?1 AND (?2 IS NULL OR series_id = ?2)';
+        final where = 'last_read_at > ?1 AND (?2 IS NULL OR series_id = ?2)';
         final args = [(since?.millisecondsSinceEpoch ?? 1) - 1, seriesId];
         await db.transaction(() async {
           final rows = await db
@@ -1282,16 +1281,26 @@ class LocalCatalog {
   /// Saved chapters report their own bookmark; marks cover the rest.
   /// Rating, tags, bookmark count and chapters marked read of every
   /// series, for the library's filters and sorting.
-  Future<Map<String, LocalLibraryDetails>>
-  libraryDetails() => _metadata.run(() async {
+  Future<Map<String, LocalLibraryDetails>> libraryDetails() =>
+      _metadata.run(() => _libraryDetails(null));
+
+  /// [libraryDetails] of one series, without reading every other one: a
+  /// series page asks for its own.
+  Future<LocalLibraryDetails?> libraryDetailsOf(String seriesId) =>
+      _metadata.run(() async => (await _libraryDetails(seriesId))[seriesId]);
+
+  Future<Map<String, LocalLibraryDetails>> _libraryDetails(String? only) async {
     final db = await _database;
+    final variables = [if (only != null) Variable.withString(only)];
     final ratings = <String, int>{};
     final tags = <String, List<String>>{};
     final edits = <String, Map<String, String>>{};
     for (final row
         in await db
             .customSelect(
-              'SELECT series_id, rating, tags, edits FROM series_meta',
+              'SELECT series_id, rating, tags, edits FROM series_meta'
+              '${only == null ? '' : ' WHERE series_id = ?'}',
+              variables: variables,
             )
             .get()) {
       final id = row.read<String>('series_id');
@@ -1305,16 +1314,26 @@ class LocalCatalog {
         in await db
             .customSelect(
               'SELECT series_id, COUNT(*) AS n FROM chapter_marks '
-              'WHERE bookmarked = 1 GROUP BY series_id',
+              'WHERE bookmarked = 1'
+              '${only == null ? '' : ' AND series_id = ?'}'
+              ' GROUP BY series_id',
+              variables: variables,
             )
             .get()) {
       bookmarks[row.read<String>('series_id')] = row.read<int>('n');
     }
+    // Only the chapters saved here count as unread or read on a tile, so
+    // the marks of chapters read online stay in the database: a long series
+    // read online has hundreds.
     final read = <String, Set<String>>{};
     for (final row
         in await db
             .customSelect(
-              'SELECT series_id, chapter_id FROM chapter_marks WHERE read = 1',
+              'SELECT m.series_id, m.chapter_id FROM chapter_marks m '
+              'JOIN chapters c ON c.series_id = m.series_id '
+              'AND c.id = m.chapter_id WHERE m.read = 1'
+              '${only == null ? '' : ' AND m.series_id = ?'}',
+              variables: variables,
             )
             .get()) {
       (read[row.read<String>('series_id')] ??= {}).add(
@@ -1331,7 +1350,7 @@ class LocalCatalog {
           readChapters: read[id] ?? const <String>{},
         ),
     };
-  });
+  }
 
   Future<Map<String, LocalChapterMarks>> chapterMarks(
     String seriesId,
@@ -2320,7 +2339,7 @@ class LocalCatalog {
           for (final row in await rows(
             // Imported files never set it, and are in the Library too.
             'SELECT id, title, source FROM series '
-                'WHERE in_library IS NULL OR in_library = 1',
+            'WHERE in_library IS NULL OR in_library = 1',
           ))
             row.read<String>('id'): (
               title: row.read<String>('title'),
@@ -2406,7 +2425,11 @@ class LocalCatalog {
           source: _decodeSeriesSource(row.readNullable<String>('source')),
         ),
       );
-      merge(seriesId, row.read<String>('chapter_id'), read(row, 'chapter_title'));
+      merge(
+        seriesId,
+        row.read<String>('chapter_id'),
+        read(row, 'chapter_title'),
+      );
     }
     final meta = <String, LocalSeriesMeta>{
       for (final row in await rows(
@@ -2458,12 +2481,13 @@ class LocalCatalog {
       _metadata.run(() async {
         final db = await _database;
         final library = {
-          for (final row in await db
-              .customSelect(
-                'SELECT id FROM series '
-                'WHERE in_library IS NULL OR in_library = 1',
-              )
-              .get())
+          for (final row
+              in await db
+                  .customSelect(
+                    'SELECT id FROM series '
+                    'WHERE in_library IS NULL OR in_library = 1',
+                  )
+                  .get())
             row.read<String>('id'),
         };
         final downloaded = <(String, String), int>{
@@ -2471,24 +2495,21 @@ class LocalCatalog {
             SELECT series_id, id, json_array_length(page_names) AS pages
             FROM chapters WHERE ready = 1
             ''').get())
-            (row.read<String>('series_id'), row.read<String>('id')):
-                row.read<int>('pages'),
+            (row.read<String>('series_id'), row.read<String>('id')): row
+                .read<int>('pages'),
         };
         // Matched without case, as sync keys categories.
         final categoryNames = {
-          for (final row in await db
-              .customSelect('SELECT name FROM categories')
-              .get())
+          for (final row
+              in await db.customSelect('SELECT name FROM categories').get())
             categoryKey(row.read<String>('name')): row.read<String>('name'),
         };
         final newCategories = <String>{};
-        String categoryName(String name) => categoryNames.putIfAbsent(
-          categoryKey(name),
-          () {
-            newCategories.add(name);
-            return name;
-          },
-        );
+        String categoryName(String name) =>
+            categoryNames.putIfAbsent(categoryKey(name), () {
+              newCategories.add(name);
+              return name;
+            });
         final journals = _journals();
         final now = DateTime.now().millisecondsSinceEpoch;
         var added = 0;

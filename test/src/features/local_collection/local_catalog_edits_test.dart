@@ -178,6 +178,37 @@ void main() {
     expect(await catalog.remoteHistory(), hasLength(1));
   });
 
+  test(
+    'library details: read marks of saved chapters, one series alone',
+    () async {
+      await catalog.setInLibrary(
+        seriesId: 'lantern',
+        title: 'Lantern',
+        inLibrary: true,
+        source: source,
+      );
+      // Read online, never saved: not part of a tile's counts.
+      await catalog.setChapterMarks('lantern', ['1', '2'], read: true);
+      await catalog.setChapterMarks('lantern', ['2'], bookmarked: true);
+      await save('4');
+      await catalog.setChapterMarks('lantern', ['4'], read: true);
+      await catalog.setRating('lantern', 3);
+      await catalog.setRating('other', 5);
+
+      final all = await catalog.libraryDetails();
+      expect(all['lantern']?.readChapters, {'4'});
+      expect(all['lantern']?.bookmarks, 1);
+      expect(all['lantern']?.rating, 3);
+      expect(all['other']?.rating, 5);
+
+      final one = await catalog.libraryDetailsOf('lantern');
+      expect(one?.readChapters, {'4'});
+      expect(one?.bookmarks, 1);
+      expect(one?.rating, 3);
+      expect(await catalog.libraryDetailsOf('missing'), isNull);
+    },
+  );
+
   test('a newer read here survives a restore', () async {
     Future<void> read(int progress) => catalog.recordRemoteRead(
       series: lantern(),
