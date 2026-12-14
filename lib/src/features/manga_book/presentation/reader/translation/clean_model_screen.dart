@@ -171,6 +171,13 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
     final text = context.theme.textTheme;
     final small = text.bodySmall?.copyWith(color: colors.onSurfaceVariant);
     final busy = _chosen != null;
+    final ios = settingsUseIOSGroups(context);
+    final note = localText(
+      context,
+      'Models run on this device and can be deleted here or under Lettering.',
+      'Model berjalan di perangkat ini dan bisa dihapus di sini atau di '
+          'bagian Huruf.',
+    );
     final best = widget.lamaFits ? CleanChoice.lama : CleanChoice.migan;
     String tag(CleanChoice choice) => choice == _inUse
         ? localText(context, ' · in use', ' · dipakai')
@@ -332,19 +339,14 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
                     ),
                   ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                  child: Text(
-                    localText(
-                      context,
-                      'Models run on this device and can be deleted here or '
-                          'under Lettering.',
-                      'Model berjalan di perangkat ini dan bisa dihapus di '
-                          'sini atau di bagian Huruf.',
-                    ),
-                    style: small,
+                if (ios) ...[
+                  SettingsGroupFooter(note),
+                  const SizedBox(height: 24),
+                ] else
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                    child: Text(note, style: small),
                   ),
-                ),
               ],
             ),
           ),
@@ -384,7 +386,18 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
     if (chosen == null) {
       return FilledButton(
         key: const ValueKey('clean-choice-use'),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        // iOS: the round, flat button of the other Settings pages.
+        style: settingsUseIOSGroups(context)
+            ? FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+                elevation: 0,
+              )
+            : FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
         onPressed: _use,
         child: Text(
           _selected == CleanChoice.none

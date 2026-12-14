@@ -159,11 +159,15 @@ class SettingsActionRow extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.destructive = false,
+    this.busy = false,
   });
 
   final String title;
   final VoidCallback? onTap;
   final bool destructive;
+
+  /// Working: a small spinner at the row's end.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -171,11 +175,146 @@ class SettingsActionRow extends StatelessWidget {
     return ListTile(
       title: Text(
         title,
-        style: TextStyle(color: destructive ? colors.error : colors.primary),
+        style: TextStyle(
+          color: busy
+              ? colors.onSurfaceVariant
+              // Not tappable yet: dimmed, like a disabled iOS button.
+              : onTap == null
+              ? colors.onSurface.withValues(alpha: 0.38)
+              : destructive
+              ? colors.error
+              : colors.primary,
+        ),
       ),
+      trailing: busy
+          ? SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: colors.primary,
+              ),
+            )
+          : null,
       onTap: onTap,
     );
   }
+}
+
+/// A text field as a row of a group, as iOS Settings draws one: no box, an
+/// optional label at the start, and room at the end for a small button.
+class SettingsTextFieldRow extends StatelessWidget {
+  const SettingsTextFieldRow({
+    super.key,
+    required this.controller,
+    this.fieldKey,
+    this.label,
+    this.hint,
+    this.obscure = false,
+    this.keyboardType,
+    this.onChanged,
+    this.onSubmitted,
+    this.trailing,
+    this.minLines,
+    this.maxLines = 1,
+    this.enabled = true,
+  });
+
+  final TextEditingController controller;
+  final Key? fieldKey;
+  final String? label;
+  final String? hint;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? trailing;
+  final int? minLines;
+  final int? maxLines;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = this.label;
+    final field = TextField(
+      key: fieldKey,
+      controller: controller,
+      enabled: enabled,
+      obscureText: obscure,
+      keyboardType: keyboardType,
+      autocorrect: false,
+      enableSuggestions: false,
+      minLines: minLines,
+      maxLines: obscure ? 1 : maxLines,
+      style: const TextStyle(fontSize: 17),
+      decoration: InputDecoration(
+        hintText: hint,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      ),
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+    );
+    final row = Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: 16,
+        end: trailing == null ? 16 : 4,
+      ),
+      child: Row(
+        children: [
+          if (label != null) ...[
+            ExcludeSemantics(
+              child: Text(label, style: const TextStyle(fontSize: 17)),
+            ),
+            const SizedBox(width: 16),
+          ],
+          Expanded(
+            // The label is read with the field.
+            child: label == null
+                ? field
+                : Semantics(label: label, child: field),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+    return row;
+  }
+}
+
+/// A page's main action on iOS: a round, full-width button, flat.
+class SettingsPillButton extends StatelessWidget {
+  const SettingsPillButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      16,
+      16,
+      16,
+      0,
+    ).onDesktopPageLine(context),
+    child: FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(50),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        elevation: 0,
+      ),
+      onPressed: onPressed,
+      child: Text(label),
+    ),
+  );
 }
 
 /// One choice of several, ticked in the accent colour when picked, as iOS
@@ -211,9 +350,12 @@ class SettingsCheckRow extends StatelessWidget {
 
 /// Grey text under a group, where iOS Settings explains a switch.
 class SettingsGroupFooter extends StatelessWidget {
-  const SettingsGroupFooter(this.text, {super.key});
+  const SettingsGroupFooter(this.text, {super.key, this.color});
 
   final String text;
+
+  /// Grey unless given, such as for a test's result.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -223,7 +365,7 @@ class SettingsGroupFooter extends StatelessWidget {
       style: TextStyle(
         fontSize: 13,
         height: 1.35,
-        color: context.theme.colorScheme.onSurfaceVariant,
+        color: color ?? context.theme.colorScheme.onSurfaceVariant,
       ),
     ),
   );
