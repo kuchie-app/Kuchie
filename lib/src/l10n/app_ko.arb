@@ -554,5 +554,6 @@
     "noOfChapters": "{count, plural, other{총 {count}화}}",
     "noMoreChaptersAhead": "다음 화가 없습니다",
   "continueReading": "이어서 읽기",
-  "startReading": "읽기 시작"
+  "startReading": "읽기 시작",
+    "copiedText": "“{text}” 복사됨"
 }

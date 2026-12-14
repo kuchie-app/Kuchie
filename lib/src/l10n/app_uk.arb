@@ -1069,5 +1069,6 @@
     "updateProgressManualMarkRead": "Оновити прогрес коли главу помічено прочитаною",
     "noMoreChaptersAhead": "Наступної частини немає",
   "continueReading": "Продовжити читання",
-  "startReading": "Почати читання"
+  "startReading": "Почати читання",
+    "copiedText": "«{text}» скопійовано"
 }

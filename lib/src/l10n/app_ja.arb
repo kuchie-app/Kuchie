@@ -1809,5 +1809,6 @@
     "offlineRecoveryBookmark": "ブックマーク",
     "offlineRecoveryManualRead": "既読状態を手動で変更済み",
   "continueReading": "続きを読む",
-  "startReading": "読み始める"
+  "startReading": "読み始める",
+    "copiedText": "「{text}」をコピーしました"
 }

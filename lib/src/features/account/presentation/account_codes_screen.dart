@@ -147,8 +147,11 @@ class IssuedAccountCodeDialog extends HookConsumerWidget {
         actions: [
           if (admitted && result.hasData)
             TextButton(
-              onPressed: () =>
-                  Clipboard.setData(ClipboardData(text: result.data!.code)),
+              onPressed: () {
+                final code = result.data!.code;
+                Clipboard.setData(ClipboardData(text: code));
+                ref.read(toastProvider)?.showCopied(code);
+              },
               child: Text(context.l10n.copyToClipboard),
             ),
           TextButton(
@@ -175,9 +178,7 @@ class AccountCodesScreen extends HookConsumerWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.accountCodes);
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: !admitted
           ? Center(child: Text(context.l10n.accountSettingsUnavailable))
           : Center(

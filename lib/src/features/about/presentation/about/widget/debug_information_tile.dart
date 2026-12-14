@@ -67,7 +67,7 @@ class DebugInformationTile extends ConsumerWidget {
         );
         await Clipboard.setData(ClipboardData(text: text));
         if (context.mounted) {
-          ref.read(toastProvider)?.showCopied();
+          ref.read(toastProvider)?.showCopied(context.l10n.debugInformation);
         }
       },
     );

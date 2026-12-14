@@ -364,5 +364,6 @@
     "noOfChapters": "{count, plural, one{{count} kabanata} other{{count} na mga kabanata}}",
     "noMoreChaptersAhead": "Wala nang susunod na kabanata",
   "continueReading": "Ituloy ang pagbasa",
-  "startReading": "Simulan ang pagbasa"
+  "startReading": "Simulan ang pagbasa",
+    "copiedText": "Nakopya ang “{text}”"
 }

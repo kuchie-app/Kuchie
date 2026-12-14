@@ -84,7 +84,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
     Future<void> copyAddress(ExtensionStore store) async {
       await Clipboard.setData(ClipboardData(text: store.indexUrl));
       if (context.mounted) {
-        ref.read(toastProvider)?.showCopied(context.l10n.copied);
+        ref.read(toastProvider)?.showCopied(store.indexUrl);
       }
     }
 

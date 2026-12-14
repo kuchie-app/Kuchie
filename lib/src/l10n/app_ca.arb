@@ -4349,5 +4349,6 @@
         }
     },
   "continueReading": "Continua llegint",
-  "startReading": "Comença a llegir"
+  "startReading": "Comença a llegir",
+    "copiedText": "s'ha copiat «{text}»"
 }

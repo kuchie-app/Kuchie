@@ -1200,5 +1200,6 @@
     "updateProgressManualMarkRead": "تحديث التقدم عند وضع علامة عليه كمقروء",
     "noMoreChaptersAhead": "لا يوجدُ فصل تالي",
   "continueReading": "متابعة القراءة",
-  "startReading": "ابدأ القراءة"
+  "startReading": "ابدأ القراءة",
+    "copiedText": "تم نسخ “{text}”"
 }

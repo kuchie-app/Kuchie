@@ -875,5 +875,6 @@
     "downloadNextChaptersN": "{n, plural, one{Sonraki bölüm} other{Sonraki {n} bölüm}}",
     "noMoreChaptersAhead": "Sonraki bölüm yok",
   "continueReading": "Okumaya devam et",
-  "startReading": "Okumaya başla"
+  "startReading": "Okumaya başla",
+    "copiedText": "“{text}” kopyalandı"
 }

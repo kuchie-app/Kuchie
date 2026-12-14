@@ -1341,5 +1341,6 @@
     "downloadNextChaptersN": "{n, plural, other{{n} Chương tiếp theo}}",
     "noMoreChaptersAhead": "Không có chương tiếp theo",
   "continueReading": "Đọc tiếp",
-  "startReading": "Bắt đầu đọc"
+  "startReading": "Bắt đầu đọc",
+    "copiedText": "Đã sao chép “{text}”"
 }

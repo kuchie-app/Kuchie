@@ -3733,5 +3733,6 @@
         "description": "Toast shown when a saved search no longer matches the source filters."
     },
   "continueReading": "Продолжить чтение",
-  "startReading": "Начать чтение"
+  "startReading": "Начать чтение",
+    "copiedText": "«{text}» скопировано"
 }

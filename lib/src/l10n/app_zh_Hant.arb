@@ -3186,5 +3186,6 @@
     "offlineRecoveryBookmark": "書籤",
     "offlineRecoveryManualRead": "閱讀狀態已手動變更",
   "continueReading": "繼續閱讀",
-  "startReading": "開始閱讀"
+  "startReading": "開始閱讀",
+    "copiedText": "已複製「{text}」"
 }

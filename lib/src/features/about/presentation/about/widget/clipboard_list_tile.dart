@@ -27,7 +27,7 @@ class ClipboardListTile extends ConsumerWidget {
         ? () {
             final msg = "$title: $value";
             Clipboard.setData(ClipboardData(text: msg));
-            ref.read(toastProvider)?.showCopied(context.l10n.copyMsg(msg));
+            ref.read(toastProvider)?.showCopied(value!);
           }
         : null,
   );

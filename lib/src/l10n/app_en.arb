@@ -4708,5 +4708,12 @@
   "startReading": "Start reading",
   "@startReading": {
     "description": "Button on a series page that opens the first chapter, followed by its name"
+  },
+  "copiedText": "“{text}” copied",
+  "@copiedText": {
+    "description": "Toast after copying a title or author; text is what was copied",
+    "placeholders": {
+      "text": { "type": "String" }
+    }
   }
 }

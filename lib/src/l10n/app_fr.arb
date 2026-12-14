@@ -2619,5 +2619,6 @@
     },
     "autoRefreshOnTimeoutDescription": "Retenter automatiquement les requêtes qui expirent",
   "continueReading": "Continuer la lecture",
-  "startReading": "Commencer la lecture"
+  "startReading": "Commencer la lecture",
+    "copiedText": "« {text} » copié"
 }

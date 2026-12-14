@@ -365,5 +365,6 @@
     "noOfChapters": "{count, plural, other{{count} ตอน}}",
     "noMoreChaptersAhead": "ไม่มีตอนต่อไป",
   "continueReading": "อ่านต่อ",
-  "startReading": "เริ่มอ่าน"
+  "startReading": "เริ่มอ่าน",
+    "copiedText": "คัดลอก “{text}” แล้ว"
 }

@@ -1265,5 +1265,6 @@
     "offlineRecoveryBookmark": "marcador",
     "offlineRecoveryManualRead": "Estado de leitura alterado manualmente",
   "continueReading": "Continuar lendo",
-  "startReading": "Começar a ler"
+  "startReading": "Começar a ler",
+    "copiedText": "“{text}” copiado"
 }

@@ -83,7 +83,7 @@ Future<void> shareReaderChapterLink(
   if (kIsWeb || isDesktopPlatform) {
     await Clipboard.setData(ClipboardData(text: link));
     if (context.mounted) {
-      ref.read(toastProvider)?.showCopied();
+      ref.read(toastProvider)?.showCopied(link);
     }
   } else {
     await SharePlus.instance.share(

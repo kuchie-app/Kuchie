@@ -3411,5 +3411,6 @@
     "notes": "笔记",
     "opdsBinaryFileSizeDescription": "显示文件大小时使用二进制（KiB、MiB、GiB）而非十进制（KB、MB、GB）",
   "continueReading": "继续阅读",
-  "startReading": "开始阅读"
+  "startReading": "开始阅读",
+    "copiedText": "已复制“{text}”"
 }

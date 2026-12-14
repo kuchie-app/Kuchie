@@ -1099,5 +1099,6 @@
     "downloadNextChaptersN": "{n, plural, one{Prossimo capitolo} many{Prossimo {n} capitoli} other{Prossimo {n} capitoli}}",
     "noMoreChaptersAhead": "Nessun capitolo successivo",
   "continueReading": "Continua a leggere",
-  "startReading": "Inizia a leggere"
+  "startReading": "Inizia a leggere",
+    "copiedText": "“{text}” copiato"
 }
