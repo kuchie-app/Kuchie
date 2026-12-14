@@ -10,8 +10,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../helpers/legacy_account_access.dart';
 
-/// Extension stores in the iOS Settings style: a group per store, its
-/// buttons as rows, the same actions as before.
+/// Extension stores in the iOS Settings style: the old list (a row per
+/// store, small buttons under its name) in one group, the same actions.
 void main() {
   final stores = [
     ExtensionStore(
@@ -50,30 +50,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a group per store, with its actions as rows', (tester) async {
+  testWidgets('one group, a row per store, its buttons under the name', (
+    tester,
+  ) async {
     await pump(tester);
-    for (final store in stores) {
-      expect(
-        find.byKey(ValueKey('extension-store-${store.indexUrl}')),
-        findsOneWidget,
-      );
-    }
+    expect(find.byType(SettingsGroupCard), findsOneWidget);
     expect(find.text('Store A'), findsOneWidget);
     expect(find.text('Store B'), findsOneWidget);
     final a = find.byKey(ValueKey('extension-store-${stores[0].indexUrl}'));
     final b = find.byKey(ValueKey('extension-store-${stores[1].indexUrl}'));
-    // No small icon buttons in a store's group.
-    expect(
-      find.descendant(of: a, matching: find.byType(IconButton)),
-      findsNothing,
-    );
-    // Website and Discord only where the store has them.
-    int rows(Finder group) => find
-        .descendant(of: group, matching: find.byType(SettingsActionRow))
+    // Website and Discord only where the store has them; copy and remove
+    // on every store.
+    int buttons(Finder row) => find
+        .descendant(of: row, matching: find.byType(IconButton))
         .evaluate()
         .length;
-    expect(rows(a), 4);
-    expect(rows(b), 2);
+    expect(buttons(a), 4);
+    expect(buttons(b), 2);
+    expect(find.byType(SettingsActionRow), findsNothing);
   });
 
   testWidgets('Remove still asks first', (tester) async {
@@ -81,7 +75,8 @@ void main() {
     final remove = find.byKey(
       ValueKey('extension-store-remove-${stores[1].indexUrl}'),
     );
-    expect(tester.widget<SettingsActionRow>(remove).destructive, isTrue);
+    final error = Theme.of(tester.element(remove)).colorScheme.error;
+    expect(tester.widget<IconButton>(remove).color, error);
     await tester.tap(remove);
     await tester.pumpAndSettle();
     expect(find.textContaining('Store B'), findsWidgets);

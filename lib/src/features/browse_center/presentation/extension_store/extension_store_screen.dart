@@ -110,52 +110,99 @@ class ExtensionStoreScreen extends ConsumerWidget {
     );
 
     final ios = settingsUseIOSGroups(context);
-    // iOS Settings: each store is a group, its buttons are rows under it.
-    List<Widget> iosStores(List<ExtensionStore> stores) => [
-      for (final (i, store) in stores.indexed) ...[
-        SizedBox(height: i == 0 ? 8 : 24),
+    // iOS Settings: the old list in one group, each store a row with its
+    // small buttons under the name; the icons grey, remove red.
+    List<Widget> iosStores(List<ExtensionStore> stores) {
+      final grey = context.colorScheme.onSurfaceVariant;
+      Widget button({
+        Key? key,
+        required String tooltip,
+        required IconData icon,
+        required VoidCallback? onPressed,
+        Color? color,
+      }) => IconButton(
+        key: key,
+        tooltip: tooltip,
+        visualDensity: VisualDensity.compact,
+        iconSize: 20,
+        color: color ?? grey,
+        icon: Icon(icon),
+        onPressed: onPressed,
+      );
+      return [
+        const SizedBox(height: 8),
         SettingsGroupCard(
-          key: ValueKey('extension-store-${store.indexUrl}'),
           children: [
-            ListTile(
-              leading: const SettingsIconTile(
-                icon: FluentIcons.puzzle_piece_24_regular,
-                color: SettingsTint.purple,
-              ),
-              minLeadingWidth: 0,
-              horizontalTitleGap: 14,
-              title: Text(store.name),
-            ),
-            if (store.contactWebsite.isNotBlank)
-              SettingsActionRow(
-                title: l10n.openInBrowser,
-                onTap: () => launchUrlInWeb(
-                  context,
-                  store.contactWebsite,
-                  ref.read(toastProvider),
+            for (final store in stores)
+              ListTile(
+                key: ValueKey('extension-store-${store.indexUrl}'),
+                leading: const SettingsIconTile(
+                  icon: FluentIcons.puzzle_piece_24_regular,
+                  color: SettingsTint.purple,
+                ),
+                minLeadingWidth: 0,
+                horizontalTitleGap: 14,
+                contentPadding: const EdgeInsetsDirectional.only(
+                  start: 16,
+                  end: 8,
+                ),
+                title: Text(store.name),
+                // The first icon's edge under the name's first letter: the
+                // buttons' own padding moved back.
+                subtitle: Transform.translate(
+                  offset: Offset(
+                    Directionality.of(context) == TextDirection.rtl ? 10 : -10,
+                    2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (store.contactWebsite.isNotBlank)
+                        button(
+                          tooltip: l10n.openInBrowser,
+                          icon: FluentIcons.globe_24_regular,
+                          onPressed: () => launchUrlInWeb(
+                            context,
+                            store.contactWebsite,
+                            ref.read(toastProvider),
+                          ),
+                        ),
+                      if (store.contactDiscord case final discord?)
+                        button(
+                          tooltip: l10n.discord,
+                          icon: BrandIcons.discord,
+                          onPressed: () => launchUrlInWeb(
+                            context,
+                            discord,
+                            ref.read(toastProvider),
+                          ),
+                        ),
+                      button(
+                        tooltip: localText(
+                          context,
+                          'Copy address',
+                          'Salin alamat',
+                        ),
+                        icon: FluentIcons.copy_24_regular,
+                        onPressed: () => copyAddress(store),
+                      ),
+                      button(
+                        key: ValueKey(
+                          'extension-store-remove-${store.indexUrl}',
+                        ),
+                        tooltip: l10n.removeExtensionStore,
+                        icon: FluentIcons.delete_24_regular,
+                        color: context.colorScheme.error,
+                        onPressed: canManage ? () => askRemove(store) : null,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            if (store.contactDiscord case final discord?)
-              SettingsActionRow(
-                title: l10n.discord,
-                onTap: () =>
-                    launchUrlInWeb(context, discord, ref.read(toastProvider)),
-              ),
-            SettingsActionRow(
-              // Says what is copied: the row has no icon to show it.
-              title: localText(context, 'Copy address', 'Salin alamat'),
-              onTap: () => copyAddress(store),
-            ),
-            SettingsActionRow(
-              key: ValueKey('extension-store-remove-${store.indexUrl}'),
-              title: l10n.removeExtensionStore,
-              destructive: true,
-              onTap: canManage ? () => askRemove(store) : null,
-            ),
           ],
         ),
-      ],
-    ];
+      ];
+    }
 
     final topBar = showsMergedTopBar(context);
     final glass = !topBar && supportsAppleGlass(context);
