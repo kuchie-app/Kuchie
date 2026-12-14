@@ -253,5 +253,7 @@
     "@selectNext10": {
         "description": "Toast Text for selecting next 10 chapters"
     },
-    "noMoreChaptersAhead": "Não há próximo capítulo"
+    "noMoreChaptersAhead": "Não há próximo capítulo",
+  "continueReading": "Continuar a ler",
+  "startReading": "Começar a ler"
 }

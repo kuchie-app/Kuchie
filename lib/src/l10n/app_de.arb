@@ -2129,5 +2129,7 @@
     "removeCustomCovers": "Entferne Benutzerdefinierte Cover",
     "removeCustomCoversTitle": "Entferne Benutzerdefinierte Cover?",
     "removeCustomCoversBody": "Jede Serie wird auf die Server-Cover bei allen Kuchie-Apps zurückgesetzt.",
-    "customCoversRemoved": "Benutzerdefinierte Cover entfernt"
+    "customCoversRemoved": "Benutzerdefinierte Cover entfernt",
+  "continueReading": "Weiterlesen",
+  "startReading": "Lesen beginnen"
 }

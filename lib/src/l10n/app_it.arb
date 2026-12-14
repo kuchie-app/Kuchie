@@ -1097,5 +1097,7 @@
     "offlineStorageUsage": "Archiviazione utilizzata",
     "updateProgressManualMarkRead": "Aggiorna il progresso quando segnato come letto",
     "downloadNextChaptersN": "{n, plural, one{Prossimo capitolo} many{Prossimo {n} capitoli} other{Prossimo {n} capitoli}}",
-    "noMoreChaptersAhead": "Nessun capitolo successivo"
+    "noMoreChaptersAhead": "Nessun capitolo successivo",
+  "continueReading": "Continua a leggere",
+  "startReading": "Inizia a leggere"
 }

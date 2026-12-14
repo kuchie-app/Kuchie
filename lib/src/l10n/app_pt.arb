@@ -1263,5 +1263,7 @@
     "offlineRecoveryPagePosition": "posição na página",
     "offlineRecoveryReadStatus": "estado de leitura",
     "offlineRecoveryBookmark": "marcador",
-    "offlineRecoveryManualRead": "Estado de leitura alterado manualmente"
+    "offlineRecoveryManualRead": "Estado de leitura alterado manualmente",
+  "continueReading": "Continuar lendo",
+  "startReading": "Começar a ler"
 }

@@ -3731,5 +3731,7 @@
     "savedSearchInvalid": "Сохранённый поиск недействителен: фильтры источника изменились",
     "@savedSearchInvalid": {
         "description": "Toast shown when a saved search no longer matches the source filters."
-    }
+    },
+  "continueReading": "Продолжить чтение",
+  "startReading": "Начать чтение"
 }

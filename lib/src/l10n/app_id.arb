@@ -1001,5 +1001,7 @@
     "animationsFull": "Penuh",
     "animationsLight": "Ringan",
     "animationsOff": "Mati",
-    "animationsFooter": "Otomatis lebih ringan di iPhone lama dan saat Mode Daya Rendah. Semua fitur tetap ada."
+    "animationsFooter": "Otomatis lebih ringan di iPhone lama dan saat Mode Daya Rendah. Semua fitur tetap ada.",
+  "continueReading": "Lanjut baca",
+  "startReading": "Mulai baca"
 }

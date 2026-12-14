@@ -383,5 +383,7 @@
     "updateProgressManualMarkRead": "Voortgang bijwerken wanneer gemarkeerd als gelezen",
     "downloadNextChaptersN": "{n, plural, one{Volgend hoofdstuk} other{Volgende {n} hoofdstukken}}",
     "noOfChapters": "{count, plural, one{{count} hoofdstuk} other{{count} hoofdstukken}}",
-    "noMoreChaptersAhead": "Er is geen volgend hoofdstuk"
+    "noMoreChaptersAhead": "Er is geen volgend hoofdstuk",
+  "continueReading": "Verder lezen",
+  "startReading": "Beginnen met lezen"
 }

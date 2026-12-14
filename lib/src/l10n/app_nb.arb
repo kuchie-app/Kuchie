@@ -511,5 +511,7 @@
     "offlineStorageUsage": "Lagringsbruk",
     "downloadNextChaptersN": "{n, plural, one{Neste kapittel} other{Neste {n} kapitler}}",
     "noOfChapters": "{count, plural, one{{count} kapittel} other{{count} kapitler}}",
-    "noMoreChaptersAhead": "Det finnes ikke flere kapittel"
+    "noMoreChaptersAhead": "Det finnes ikke flere kapittel",
+  "continueReading": "Fortsett å lese",
+  "startReading": "Begynn å lese"
 }

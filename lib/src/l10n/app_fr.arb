@@ -2617,5 +2617,7 @@
     "@autoRefreshOnTimeout": {
         "description": "Toggle automatic retry on timeout"
     },
-    "autoRefreshOnTimeoutDescription": "Retenter automatiquement les requêtes qui expirent"
+    "autoRefreshOnTimeoutDescription": "Retenter automatiquement les requêtes qui expirent",
+  "continueReading": "Continuer la lecture",
+  "startReading": "Commencer la lecture"
 }

@@ -712,7 +712,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                                 !selecting &&
                                                 firstUnreadChapter != null
                                             ? (
-                                                label: resumeLabel,
+                                                // In the page there is room
+                                                // to say it in full.
+                                                label: started
+                                                    ? context
+                                                          .l10n
+                                                          .continueReading
+                                                    : context.l10n.startReading,
                                                 chapter:
                                                     firstUnreadChapter.name,
                                                 open: openNextChapter,

@@ -4347,5 +4347,7 @@
                 "type": "String"
             }
         }
-    }
+    },
+  "continueReading": "Continua llegint",
+  "startReading": "Comença a llegir"
 }

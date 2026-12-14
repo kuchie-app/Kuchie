@@ -3184,5 +3184,7 @@
     "offlineRecoveryPagePosition": "頁面位置",
     "offlineRecoveryReadStatus": "閱讀狀態",
     "offlineRecoveryBookmark": "書籤",
-    "offlineRecoveryManualRead": "閱讀狀態已手動變更"
+    "offlineRecoveryManualRead": "閱讀狀態已手動變更",
+  "continueReading": "繼續閱讀",
+  "startReading": "開始閱讀"
 }

@@ -363,5 +363,7 @@
     "updateProgressManualMarkRead": "อัปเดตความคืบหน้าเมื่อทำเครื่องหมายว่าอ่านแล้ว",
     "downloadNextChaptersN": "{n, plural, other{{n} ตอนถัดไป}}",
     "noOfChapters": "{count, plural, other{{count} ตอน}}",
-    "noMoreChaptersAhead": "ไม่มีตอนต่อไป"
+    "noMoreChaptersAhead": "ไม่มีตอนต่อไป",
+  "continueReading": "อ่านต่อ",
+  "startReading": "เริ่มอ่าน"
 }

@@ -4700,5 +4700,13 @@
   "animationsFull": "Full",
   "animationsLight": "Light",
   "animationsOff": "Off",
-  "animationsFooter": "Automatic is lighter on older iPhones and in Low Power Mode. Every feature stays."
+  "animationsFooter": "Automatic is lighter on older iPhones and in Low Power Mode. Every feature stays.",
+  "continueReading": "Continue reading",
+  "@continueReading": {
+    "description": "Button on a series page that opens the next chapter, followed by its name"
+  },
+  "startReading": "Start reading",
+  "@startReading": {
+    "description": "Button on a series page that opens the first chapter, followed by its name"
+  }
 }

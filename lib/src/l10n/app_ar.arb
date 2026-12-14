@@ -1198,5 +1198,7 @@
     "migrationHideWithoutUpdates": "إخفاء الإدخالات بدون فصول أحدث",
     "offlineStorageUsage": "التخزين",
     "updateProgressManualMarkRead": "تحديث التقدم عند وضع علامة عليه كمقروء",
-    "noMoreChaptersAhead": "لا يوجدُ فصل تالي"
+    "noMoreChaptersAhead": "لا يوجدُ فصل تالي",
+  "continueReading": "متابعة القراءة",
+  "startReading": "ابدأ القراءة"
 }

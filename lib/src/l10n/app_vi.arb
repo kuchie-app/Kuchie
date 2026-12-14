@@ -1339,5 +1339,7 @@
     "offlineStorageUsage": "Số liệu sử dụng kho lưu trữ",
     "updateProgressManualMarkRead": "Cập nhật tiến trình khi được đánh dấu là đã đọc",
     "downloadNextChaptersN": "{n, plural, other{{n} Chương tiếp theo}}",
-    "noMoreChaptersAhead": "Không có chương tiếp theo"
+    "noMoreChaptersAhead": "Không có chương tiếp theo",
+  "continueReading": "Đọc tiếp",
+  "startReading": "Bắt đầu đọc"
 }

@@ -1067,5 +1067,7 @@
     "showUpdateProgressBanner": "Показувати оновлений банер прогресу",
     "offlineStorageUsage": "Використання сховища",
     "updateProgressManualMarkRead": "Оновити прогрес коли главу помічено прочитаною",
-    "noMoreChaptersAhead": "Наступної частини немає"
+    "noMoreChaptersAhead": "Наступної частини немає",
+  "continueReading": "Продовжити читання",
+  "startReading": "Почати читання"
 }

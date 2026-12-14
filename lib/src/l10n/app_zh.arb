@@ -3409,5 +3409,7 @@
     "italic": "斜体",
     "mangaThumbnailBackdrop": "漫画缩略图作为背景",
     "notes": "笔记",
-    "opdsBinaryFileSizeDescription": "显示文件大小时使用二进制（KiB、MiB、GiB）而非十进制（KB、MB、GB）"
+    "opdsBinaryFileSizeDescription": "显示文件大小时使用二进制（KiB、MiB、GiB）而非十进制（KB、MB、GB）",
+  "continueReading": "继续阅读",
+  "startReading": "开始阅读"
 }
