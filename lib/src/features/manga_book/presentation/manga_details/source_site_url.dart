@@ -57,10 +57,13 @@ Future<void> openSeriesSource(
       }
     }
     if (!context.mounted) return;
-    // Pushed, so back returns to the series.
     if (missing) {
-      await const BrowseExtensionRoute().push<void>(context);
+      // Not installed: Browse's Extensions tab, switched to as the tab bar
+      // does. Pushed from the series, Browse's own route switched the tab
+      // shell under it and left Browse blank (and stuck) afterwards.
+      const BrowseExtensionRoute().go(context);
     } else {
+      // Pushed, so back returns to the series.
       await SeriesSourceRoute(sourceId: sourceId).push<void>(context);
     }
   } finally {

@@ -1102,6 +1102,8 @@ abstract final class LocalReaderSession {
   static void closed() {
     if (_open > 0) _open--;
     _settle?.cancel();
+    // Nothing saved while reading: nothing to catch up on.
+    if (_pending == null) return;
     // Changing chapter closes one reader and opens the next right away.
     _settle = Timer(const Duration(milliseconds: 500), () {
       if (_open > 0) return;

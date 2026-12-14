@@ -9,9 +9,11 @@ class MoreRoute extends GoRouteData with $MoreRoute {
   @override
   Page<void> buildPage(context, state) => NoTransitionPage(
     child: Consumer(
-      // Local mode: this iPhone's settings.
+      // One More in both modes wherever Kuchie keeps its own library: a
+      // connected server's own settings, downloads and backup sit on its
+      // page under Sync. Elsewhere the server's settings.
       builder: (context, ref, _) {
-        final list = ref.watch(localLibraryActiveProvider)
+        final list = supportsLocalCollection
             ? const LocalMoreScreen()
             : const MoreScreen();
         // An iPad, or an iPhone on its side: the list and its page side by

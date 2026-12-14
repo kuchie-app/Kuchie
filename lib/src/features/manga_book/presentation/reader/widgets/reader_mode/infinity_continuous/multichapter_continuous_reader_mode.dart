@@ -852,12 +852,12 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             hasReachedEnd.value = true;
           }
         }
+        // The chapter before waits for a pull past the top (see
+        // edgeAwareList): reaching the first page, or the page settling as
+        // its image sizes, loaded it before the reader asked.
         if (scrollingUp && minIdx <= 0) {
           final pair = nextPrevChapterPair.value;
-          final prev = pair?.second;
-          if (prev != null) {
-            loadPreviousChapter(prev);
-          } else if (pair != null && !hasReachedStart.value) {
+          if (pair != null && pair.second == null && !hasReachedStart.value) {
             hasReachedStart.value = true;
           }
         }
@@ -1331,14 +1331,20 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // An earlier chapter is coming in above.
+                    // Room for the chapter before's spinner while there is
+                    // one, so the page doesn't move when it shows; it turns
+                    // only while that chapter loads, after a pull.
                     if (nextPrevChapterPair.value?.second != null &&
                         !hasReachedStart.value)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 16),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
                         child: SizedBox.square(
                           dimension: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                          child: loadingPrevious.value
+                              ? const CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                )
+                              : null,
                         ),
                       ),
                     InfinityContinuousChapterSeparator(
@@ -1439,9 +1445,30 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     );
 
     // Clamped drags emit no position change; use accumulated overscroll with cooldown to trigger boundary loads.
-    final edgeAwareList = NotificationListener<OverscrollNotification>(
-      onNotification: (n) {
+    final edgeAwareList = NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
         if (isAdjustingScroll.value || programmaticScroll.value) return false;
+        // iOS bounces at the edges and reports no overscroll: a drag that
+        // pulls the first page this far below the top asks for the chapter
+        // before.
+        if (notification is ScrollUpdateNotification &&
+            notification.dragDetails != null) {
+          final metrics = notification.metrics;
+          if (metrics.pixels < metrics.minScrollExtent - 56) {
+            final prev = nextPrevChapterPair.value?.second;
+            final now = DateTime.now();
+            if (prev != null &&
+                (lastEdgeAttemptAt.value == null ||
+                    now.difference(lastEdgeAttemptAt.value!) >=
+                        edgeAttemptCooldown)) {
+              lastEdgeAttemptAt.value = now;
+              loadPreviousChapter(prev);
+            }
+          }
+          return false;
+        }
+        if (notification is! OverscrollNotification) return false;
+        final n = notification;
         final now = DateTime.now();
         // A pause resets the pull: separate gestures don't add up.
         if (lastEdgeOverscrollAt.value == null ||
@@ -1451,10 +1478,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         }
         lastEdgeOverscrollAt.value = now;
         edgeOverscrollAccum.value += n.overscroll;
-        // Pulling down at the top starts the chapter before at once, under
-        // its spinner; the end still wants a deliberate pull.
-        final needed = edgeOverscrollAccum.value < 0 ? 8 : 48;
-        if (edgeOverscrollAccum.value.abs() < needed) return false;
+        // Both ends want a deliberate pull.
+        if (edgeOverscrollAccum.value.abs() < 48) return false;
         if (lastEdgeAttemptAt.value != null &&
             now.difference(lastEdgeAttemptAt.value!) < edgeAttemptCooldown) {
           return false;
