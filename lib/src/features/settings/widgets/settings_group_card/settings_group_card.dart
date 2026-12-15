@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -84,10 +86,22 @@ class SettingsChevron extends StatelessWidget {
 /// A row's current value at its end, as iOS Settings shows it: grey text and
 /// a chevron, or ⌃⌄ when the row opens a menu in place.
 class SettingsValue extends StatelessWidget {
-  const SettingsValue(this.value, {super.key, this.menu = false});
+  const SettingsValue(
+    this.value, {
+    super.key,
+    this.menu = false,
+    this.maxWidth = 170,
+  });
 
   final String value;
   final bool menu;
+
+  /// The widest the text gets; see [fitting].
+  final double maxWidth;
+
+  /// At most 170, and under half of a narrow row (the iPad's More list), so
+  /// the row's title keeps room and never wraps a letter per line.
+  static double fitting(double rowWidth) => math.min(170, rowWidth * .4);
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +110,7 @@ class SettingsValue extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 170),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Text(
             value,
             maxLines: 1,
@@ -134,12 +148,17 @@ class SettingsChoiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = this.value;
     if (IOSSettingsGroupScope.of(context)) {
-      return ListTile(
-        title: Text(title),
-        trailing: value == null
-            ? const SettingsChevron()
-            : SettingsValue(value),
-        onTap: onTap,
+      return LayoutBuilder(
+        builder: (context, constraints) => ListTile(
+          title: Text(title),
+          trailing: value == null
+              ? const SettingsChevron()
+              : SettingsValue(
+                  value,
+                  maxWidth: SettingsValue.fitting(constraints.maxWidth),
+                ),
+          onTap: onTap,
+        ),
       );
     }
     return ListTile(
@@ -434,6 +453,16 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
 
   @override
   Widget build(BuildContext context) {
+    if (value != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) =>
+            _tile(context, SettingsValue.fitting(constraints.maxWidth)),
+      );
+    }
+    return _tile(context, 170);
+  }
+
+  Widget _tile(BuildContext context, double valueWidth) {
     final tint = this.tint;
     final icon = this.icon;
     final colors = context.theme.colorScheme;
@@ -458,7 +487,9 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
                   : null,
             ),
       // A value brings its own chevron (or ⌃⌄) after it.
-      trailing: value == null ? trailing : SettingsValue(value, menu: menu),
+      trailing: value == null
+          ? trailing
+          : SettingsValue(value, menu: menu, maxWidth: valueWidth),
       selected: selected,
       selectedColor: colors.primary,
       selectedTileColor: colors.primary.withValues(alpha: .14),
