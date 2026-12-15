@@ -44,6 +44,7 @@ List<PreferenceMigration> preferenceMigrations({
   ),
   const PreferenceMigration('badges', migrateBadgePreferences),
   const PreferenceMigration('emptyCategoriesShown', _showEmptyCategoriesOn),
+  const PreferenceMigration('localShowNsfw', migrateLocalShowNsfw),
 ];
 
 /// Runs [migrations] in order. A failing step is reported and skipped so
@@ -123,4 +124,14 @@ Future<void> _requestTimeoutDefault(SharedPreferences prefs) async {
   );
   await prefs.setBool('autoRefreshOnTimeout', true);
   await prefs.setBool(migratedKey, true);
+}
+
+/// Local mode once kept its own NSFW switch, which nothing read. Its choice
+/// moves to the one switch Browse follows in both modes.
+Future<void> migrateLocalShowNsfw(SharedPreferences prefs) async {
+  const localKey = 'local.browse.showNsfw';
+  final local = prefs.getBool(localKey);
+  if (local == null) return;
+  if (!local) await prefs.setBool('showNSFW', false);
+  await prefs.remove(localKey);
 }

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/page_cache_names.dart';
 import '../../../utils/webui_meta/webui_meta_codec.dart';
+import '../../../utils/webui_meta/webui_settings.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
@@ -841,8 +842,15 @@ class LocalMangaBookRepository extends MangaBookRepository {
   }
 
   @override
-  Future<void> removeMangaFromLibrary(int mangaId) =>
-      _setInLibrary(mangaId, false);
+  Future<void> removeMangaFromLibrary(int mangaId) async {
+    await _setInLibrary(mangaId, false);
+    // Library → Remove from categories when removed, as a server does.
+    final metas = await _ref.read(webUiSettingsProvider.future);
+    final forget = readWebUiValue(metas, 'removeMangaFromCategories');
+    if (forget != null && decodeWebUiBool(forget)) {
+      await updateMangasCategories([mangaId], clearCategories: true);
+    }
+  }
 
   @override
   Future<List<CategoryDto>?> getMangaCategoryList({

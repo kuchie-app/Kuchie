@@ -42,6 +42,7 @@ import '../../security/security_settings_screen.dart';
 import '../../settings/data/backup/mihon_backup_codec.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
 import '../../settings/presentation/backup/widgets/mihon_backup/mihon_backup_section.dart';
+import '../../settings/presentation/browse/widgets/show_nsfw_switch/show_nsfw_switch.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
 import '../../settings/presentation/library/widgets/behavior/library_behavior_settings.dart';
 import '../../settings/presentation/library/widgets/default_category_tile.dart';
@@ -55,7 +56,6 @@ import '../../settings/widgets/webui_switch_tile.dart';
 import '../../storage/data/app_storage.dart';
 import '../../sync/controller/sync_engine_provider.dart';
 import '../data/local_backups.dart';
-import '../data/local_browse_preferences.dart';
 import '../data/local_catalog.dart';
 import '../data/local_collection_services.dart';
 import '../data/local_data_eraser.dart';
@@ -582,8 +582,6 @@ class _LocalBrowseSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final preferences = LocalBrowsePreferences.instance;
-    unawaited(preferences.load());
     return SettingsListPage(
       title: l10n.extensions,
       children: [
@@ -604,18 +602,8 @@ class _LocalBrowseSettings extends StatelessWidget {
                 _LocalSourceSettingsList(sources: services.sources),
               ),
             ),
-            ValueListenableBuilder<bool>(
-              valueListenable: preferences.showNsfw,
-              builder: (context, value, _) => SettingsGroupRow(
-                icon: FluentIcons.eye_off_24_regular,
-                title: l10n.nsfw,
-                trailing: CompactSwitch(
-                  value: value,
-                  onChanged: preferences.setShowNsfw,
-                ),
-                onTap: () => preferences.setShowNsfw(!value),
-              ),
-            ),
+            // The same switch as Server mode: Browse follows this one.
+            const ShowNSFWTile(),
             WebUiSwitchTile(
               icon: FluentIcons.library_24_regular,
               setting: 'hideLibraryEntries',

@@ -58,6 +58,8 @@ Clean page translation, combined sources, Mihon backups, the whole app in 41 lan
 - Back from a translation setup page returns to Translation.
 - Turning Liquid Glass off no longer turns Pure black off.
 - Opening and swiping back are smoother: list refreshes wait for the page to settle.
+- Local mode: turning NSFW off in More → Extensions now hides NSFW extensions and sources.
+- Local mode: "Remove from categories when removed" now applies when a series leaves the library.
 
 ## [2.4.1] - 2026-12-05
 
