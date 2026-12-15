@@ -8,6 +8,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/cover_cache/cover_cache.dart';
+import '../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_collection_providers.dart';
@@ -144,7 +145,7 @@ class RefreshLibraryCoversTile extends ConsumerWidget {
     return SettingsHighlightTarget(
       id: 'refreshLibraryCovers',
       child: ListTile(
-        leading: icon == null
+        leading: icon == null || IOSSettingsGroupScope.of(context)
             ? null
             : Icon(icon, color: context.theme.colorScheme.onSurfaceVariant),
         title: Text(l10n.refreshLibraryCovers),

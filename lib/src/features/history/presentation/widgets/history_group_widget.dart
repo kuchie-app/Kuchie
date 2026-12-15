@@ -10,12 +10,16 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../domain/history_group.dart';
 import '../../domain/history_item.dart';
-import 'history_item_tile.dart';
 
 class HistoryGroupWidget extends StatelessWidget {
-  const HistoryGroupWidget({super.key, required this.group});
+  const HistoryGroupWidget({
+    super.key,
+    required this.group,
+    required this.tileOf,
+  });
 
   final HistoryGroup group;
+  final Widget Function(HistoryItemDto item) tileOf;
 
   @override
   Widget build(BuildContext context) {
@@ -25,9 +29,7 @@ class HistoryGroupWidget extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HistoryGroupHeader(group: group),
-        ...group.items.map(
-          (HistoryItemDto item) => HistoryItemTile(item: item),
-        ),
+        ...group.items.map(tileOf),
         const SizedBox(height: 16),
       ],
     );

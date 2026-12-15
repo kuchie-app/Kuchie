@@ -21,17 +21,19 @@ class AppleGlassFloatingHeader extends InheritedWidget {
           ?.inset ??
       0;
 
+  /// [top] places the header lower, below a bar the content scrolls under.
   static Widget overlay({
     required PreferredSizeWidget header,
     required Widget child,
+    double top = 0,
   }) => Stack(
     fit: StackFit.expand,
     children: [
       AppleGlassFloatingHeader(
-        inset: header.preferredSize.height + 8,
+        inset: top + header.preferredSize.height + 8,
         child: child,
       ),
-      Positioned(top: 0, left: 0, right: 0, child: header),
+      Positioned(top: top, left: 0, right: 0, child: header),
     ],
   );
 

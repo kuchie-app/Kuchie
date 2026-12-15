@@ -30,6 +30,7 @@ enum DBKeys<T> {
   // Fresh installs are seeded dark by seedFirstRunPreferences.
   themeMode(ThemeMode.system),
   isTrueBlack(null),
+  animationsMode(AnimationsMode.automatic),
   // Null follows the device: on when it renders glass smoothly.
   liquidGlass(null),
   authType(AuthType.none),
@@ -53,14 +54,15 @@ enum DBKeys<T> {
   // Provider keys the user turned off; every source is on by default.
   disabledRecommendationSources(<String>[]),
   mangaThumbnailBackdrop(null),
-  downloadedBadge(false),
-  onDeviceBadge(true),
+  downloadedBadge(true),
+  onDeviceBadge(false),
   unreadBadgeMode(UnreadBadgeMode.count),
   readProgressBar(false),
   languageBadge(false),
   sourceBadge(false),
+  sourcesBadge(false),
   libraryGridStyle(LibraryGridStyle.uniform),
-  outlineOnCovers(true),
+  outlineOnCovers(false),
   // Persist LibraryBadge ids; badgeRightSide assigns physical top-right placement.
   badgeOrder(<String>[]),
   badgeRightSide(<String>['onDevice', 'language', 'source']),
@@ -89,9 +91,6 @@ enum DBKeys<T> {
   updatesDisplayMode(null),
   upcomingView(null),
   upcomingShowPastReleases(true),
-  historyFilterUnfinishedSeries(null),
-  historyFilterUnread(null),
-  historyFilterInLibrary(null),
   mangaSort(MangaSort.lastRead),
   // asc=true, dsc=false.
   mangaSortDirection(false),
@@ -114,6 +113,12 @@ enum DBKeys<T> {
   // Which translator: 'apple' (Apple Translation), 'google' (Google Cloud)
   // or 'ai' (AI Translate).
   pageTranslationEngine(null),
+  // Clean translation: erase the original text and letter the translation
+  // in its place (Google Cloud and AI Translate only).
+  pageTranslationClean(false),
+  // The drawing model clean translation uses: 'migan' (the default) or
+  // 'lama'.
+  pageTranslationCleanModel(null),
   // What translates after Google Cloud Vision reads: 'nmt' (Cloud
   // Translation, the default), 'llm' (Translation LLM) or 'ai' (AI
   // Translate), and the Google Cloud project Translation LLM runs in.
@@ -291,6 +296,8 @@ enum DBKeys<T> {
   // Slider ticks represent 100 ms.
   flashDuration(1),
   flashPageInterval(1),
+  // Pages after the one on screen loaded (and translated) ahead, 1..15.
+  readerPagesAhead(6),
   flashColor(FlashColor.black),
   customBrightness(false),
   // Negative values dim with an overlay; positive values require native window brightness.

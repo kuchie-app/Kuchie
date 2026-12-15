@@ -19,22 +19,34 @@ import '../../../widgets/shell/update_banner_state.dart';
 import '../../library/data/default_category.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../library/presentation/library/widgets/library_random_entry.dart';
+import '../../local_collection/data/local_library_bridge.dart';
+import '../../local_collection/presentation/local_ui.dart';
 import '../data/updates/updates_repository.dart';
 import '../presentation/manga_details/widgets/chapter_context_menu.dart';
 
+/// The More menu of Updates and, with [library], of the Library.
 class UpdateStatusPopupMenu extends ConsumerWidget {
   const UpdateStatusPopupMenu({
     super.key,
     this.getCategory,
-    this.showDuplicatesButton = false,
+    this.library = false,
+    this.onSelect,
   });
   final CategoryDto? Function()? getCategory;
-  final bool showDuplicatesButton;
+  final bool library;
+
+  /// Starts picking series; null where the list has nothing to pick.
+  final VoidCallback? onSelect;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final defaultId = ref.watch(settledDefaultCategoryIdProvider);
     final failedCount = ref.watch(failedUpdateCountProvider).value ?? 0;
+    final local = ref.watch(localLibraryActiveProvider);
     void update([int? categoryId]) {
+      if (local) {
+        ref.read(localLibraryActionsProvider).checkUpdates?.call(categoryId);
+        return;
+      }
       ref.read(updateOptimisticProvider.notifier).arm();
       ref.read(updatesRepositoryProvider).fetchUpdates(categoryId: categoryId);
     }
@@ -45,13 +57,13 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
     }) {
       final category = getCategory?.call();
       return [
-        if (showDuplicatesButton && !menuContext.usesDesktopShell)
+        if (onSelect case final select?)
           AppleGlassToolbarMenuItem(
-            id: 'random',
-            title: menuContext.l10n.openRandomEntry,
-            symbol: 'shuffle',
-            fallbackIcon: FluentIcons.arrow_shuffle_24_regular,
-            onSelected: randomLibraryEntryAction(menuContext, ref),
+            id: 'select',
+            title: menuContext.l10n.select,
+            symbol: 'checkmark.circle',
+            fallbackIcon: FluentIcons.checkbox_unchecked_24_regular,
+            onSelected: select,
           ),
         if (category != null && defaultId != null && category.id != defaultId)
           AppleGlassToolbarMenuItem(
@@ -70,14 +82,15 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
           fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
           onSelected: update,
         ),
-        AppleGlassToolbarMenuItem(
-          id: 'update-errors',
-          title: menuContext.l10n.libraryUpdateErrorsCount(failedCount),
-          symbol: 'exclamationmark.circle',
-          fallbackIcon: FluentIcons.error_circle_24_regular,
-          onSelected: () => const LibraryUpdateErrorsRoute().push(menuContext),
-        ),
-        if (showDuplicatesButton)
+        if (library && !menuContext.usesDesktopShell)
+          AppleGlassToolbarMenuItem(
+            id: 'random',
+            title: menuContext.l10n.openRandomEntry,
+            symbol: 'shuffle',
+            fallbackIcon: FluentIcons.arrow_shuffle_24_regular,
+            onSelected: randomLibraryEntryAction(menuContext, ref),
+          ),
+        if (library)
           AppleGlassToolbarMenuItem(
             id: 'duplicates',
             title: menuContext.l10n.scanForDuplicates,
@@ -85,6 +98,24 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
             fallbackIcon: FluentIcons.copy_24_regular,
             onSelected: () => const LibraryDuplicatesRoute().push(menuContext),
           ),
+        AppleGlassToolbarMenuItem(
+          id: 'update-errors',
+          title: menuContext.l10n.libraryUpdateErrorsCount(failedCount),
+          symbol: 'exclamationmark.circle',
+          fallbackIcon: FluentIcons.error_circle_24_regular,
+          onSelected: () => const LibraryUpdateErrorsRoute().push(menuContext),
+        ),
+        // Only this device's own library takes files.
+        if (library && local)
+          if (ref.read(localLibraryActionsProvider).importManga
+              case final import?)
+            AppleGlassToolbarMenuItem(
+              id: 'local-file-import',
+              title: localText(menuContext, 'Import manga', 'Impor manga'),
+              symbol: 'folder.badge.plus',
+              fallbackIcon: Icons.create_new_folder_outlined,
+              onSelected: import,
+            ),
       ];
     }
 

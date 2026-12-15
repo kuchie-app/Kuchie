@@ -63,7 +63,10 @@ void main() {
   testWidgets('Advanced switches what syncs', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await pump(tester, const SuwayomiAdvancedScreen());
-    final meta = find.widgetWithText(SwitchListTile, 'Rating, tags & notes');
+    final meta = find.widgetWithText(
+      SwitchListTile,
+      'Rating, tags, notes & edits',
+    );
     expect(tester.widget<SwitchListTile>(meta).value, isFalse);
     await tester.tap(meta);
     await tester.pump();

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:pub_semver/pub_semver.dart';
@@ -177,6 +178,15 @@ class LocalSourceManga {
       _runtimeManga?.coverHeaders ?? const {};
 }
 
+/// What a series' page shows of it, as its source last gave it.
+typedef LocalSeriesDetails = ({
+  String author,
+  String artist,
+  String description,
+  int status,
+  List<String> genres,
+});
+
 class LocalSourceChapter {
   const LocalSourceChapter._({
     required this.id,
@@ -237,7 +247,13 @@ class LocalSources {
   static const _maxInstalled = 512;
   static const _maxCacheEntries = 24;
   // Chapter lists kept for opening a series at once; the oldest go first.
-  static const _maxSavedChapterLists = 200;
+  // Room for a library of 10,000 and the series browsed besides: below the
+  // library's size, a library update pushed series out and each then waited
+  // for its site. Compressed, a few KB each (around 20 KB as plain JSON).
+  static const _maxSavedChapterLists = 15000;
+
+  /// Under 1 KB each compressed, so the same libraries fit.
+  static const _maxSavedDetails = 15000;
   static const _extensionFormats = {'kuchie.extension.v1', 'kuchie.mihon.v1'};
   static final _digestPattern = RegExp(r'^[a-f0-9]{64}$');
   static final _idPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$');
@@ -251,6 +267,11 @@ class LocalSources {
   final bool _allowInsecureLoopback;
   Future<void> _writes = Future.value();
   ({String file, Uint8List bytes})? _cachedApk;
+
+  /// APK files whose checksum already matched this session. Moving between
+  /// extensions reads the file again but need not hash it again: the hash
+  /// is slow and held up the screen.
+  final _verifiedApks = <String>{};
   File get _state => File('${_directory.path}/sources.json');
 
   void close() {
@@ -277,7 +298,10 @@ class LocalSources {
   /// The extension cache folder, for Storage.
   Directory get cacheDirectory => Directory('${_directory.path}/cache');
 
-  Future<void> clearCache() => _serial(() => discardFolder(cacheDirectory));
+  Future<void> clearCache() => _serial(() {
+    _cacheCounts.clear();
+    return discardFolder(cacheDirectory);
+  });
 
   /// Removes every extension with its settings, and every store.
   Future<void> clear() async {
@@ -288,6 +312,7 @@ class LocalSources {
     });
     await _serial(() async {
       _cachedApk = null;
+      _verifiedApks.clear();
       await discardFolder(Directory('${_directory.path}/mihon'));
     });
   }
@@ -669,6 +694,7 @@ class LocalSources {
         if (entry is File &&
             (keep == null || entry.path != _apkFile(id, keep).path)) {
           if (_cachedApk?.file == entry.path) _cachedApk = null;
+          _verifiedApks.remove(entry.path);
           await entry.delete();
         }
       }
@@ -688,8 +714,12 @@ class LocalSources {
       throw StateError('The extension APK is missing. Install it again.');
     }
     final bytes = await file.readAsBytes();
-    if (_sha256(bytes) != extension._manifest.apkFingerprint) {
-      throw const FormatException('The installed APK is damaged.');
+    if (!_verifiedApks.contains(file.path)) {
+      if (await _sha256InBackground(bytes) !=
+          extension._manifest.apkFingerprint) {
+        throw const FormatException('The installed APK is damaged.');
+      }
+      _verifiedApks.add(file.path);
     }
     _cachedApk = (file: file.path, bytes: bytes);
     return bytes;
@@ -768,6 +798,8 @@ class LocalSources {
     await file.parent.create(recursive: true);
     await _atomicWrite(file, bytes);
     _cachedApk = (file: file.path, bytes: bytes);
+    // Its fingerprint is the hash of these bytes.
+    _verifiedApks.add(file.path);
   }
 
   String _packageId(String id) => id.split(':').first;
@@ -1081,31 +1113,125 @@ class LocalSources {
     );
   }
 
+  /// The page of [manga] on the source's own site; null when it has none.
+  Future<Uri?> mangaPage(String id, LocalSourceManga manga) async {
+    final original = manga._runtimeManga;
+    final source = await _enabled(id);
+    _checkSelection(source, manga._sourceId, manga._sourceVersion);
+    if (original == null) return null;
+    return _runtime.mangaPage(
+      await _installedApk(source),
+      source._runtimeSource!,
+      original,
+    );
+  }
+
+  /// The page of [chapter] on the source's own site; null when it has none
+  /// or the chapter comes from a feed rather than an extension.
+  Future<Uri?> chapterPage(String id, LocalSourceChapter chapter) async {
+    final locator = chapter.runtimeLocator;
+    if (locator == null || locator.length > 32768) return null;
+    final source = await _enabled(id);
+    _checkSelection(source, chapter._sourceId, chapter._sourceVersion);
+    final runtimeSource = source._runtimeSource;
+    if (runtimeSource == null) return null;
+    return _runtime.chapterPage(
+      await _installedApk(source),
+      runtimeSource,
+      MihonRuntimeChapter(locator: locator, title: chapter.title),
+    );
+  }
+
+  File _savedDetailsFile(String seriesId) {
+    final key = _sha256(Uint8List.fromList(utf8.encode(seriesId)));
+    return File('${_directory.path}/cache/details/$key.json');
+  }
+
+  /// The details last saved for series [seriesId], so its page opens with them
+  /// at once, before its extension runs or without it; null when there are
+  /// none.
+  Future<LocalSeriesDetails?> savedDetails(String seriesId) async {
+    try {
+      final file = _savedDetailsFile(seriesId);
+      if (!await file.exists() || await file.length() > _maxFeedBytes) {
+        return null;
+      }
+      final data = jsonDecode(_unpack(await file.readAsBytes())) as Map;
+      if (data['v'] != 1 || data['series'] != seriesId) return null;
+      return (
+        author: data['author'] as String,
+        artist: data['artist'] as String,
+        description: data['description'] as String,
+        status: data['status'] as int,
+        genres: List<String>.from(data['genres'] as List),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> saveDetails(String seriesId, LocalSourceManga manga) async {
+    try {
+      final bytes = utf8.encode(
+        jsonEncode({
+          'v': 1,
+          'series': seriesId,
+          'author': manga.author,
+          'artist': manga.artist,
+          'description': manga.description,
+          'status': manga.status,
+          'genres': manga.genres,
+        }),
+      );
+      if (bytes.length > _maxFeedBytes) return;
+      await _writeCache(
+        _savedDetailsFile(seriesId),
+        _pack(bytes),
+        maxEntries: _maxSavedDetails,
+      );
+    } on Object {
+      // Only a head start for the next visit.
+    }
+  }
+
   File _savedChaptersFile(LocalExtension source, LocalSourceManga manga) {
     final key = _sha256(Uint8List.fromList(utf8.encode(manga.id)));
     return File('${_directory.path}/cache/chapters/${source.id}-$key.json');
   }
 
   /// The chapter list [chapters] last fetched for [manga], so a series opens
-  /// with it at once; null when there is none, or the extension has been
-  /// updated since (its chapters would no longer open).
+  /// with it at once; null when there is none. A list from before an
+  /// extension update still shows, as in Mihon; opening the series asks the
+  /// source again and replaces it.
   Future<List<LocalSourceChapter>?> savedChapters(
     String id,
     LocalSourceManga manga,
   ) async {
     try {
-      final source = await _enabled(id);
+      return await savedChaptersOf(await _enabled(id), manga);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// [savedChapters] of [source], an extension [sources] listed. A backup
+  /// asks for hundreds of series, and reading the extension state again for
+  /// each would take seconds.
+  Future<List<LocalSourceChapter>?> savedChaptersOf(
+    LocalExtension source,
+    LocalSourceManga manga,
+  ) async {
+    try {
+      if (!source.enabled) return null;
       _checkSelection(source, manga._sourceId, manga._sourceVersion);
       final file = _savedChaptersFile(source, manga);
       if (!await file.exists() || await file.length() > _maxFeedBytes) {
         return null;
       }
-      final data = jsonDecode(await file.readAsString()) as Map;
-      if (data['v'] != 1 ||
-          data['manga'] != manga.id ||
-          data['sourceVersion'] != source.version) {
-        return null;
-      }
+      final data = jsonDecode(_unpack(await file.readAsBytes())) as Map;
+      // Kept across extension updates: the series' chapters rarely move,
+      // and the source is asked again whenever the series opens.
+      if (data['v'] != 1 || data['manga'] != manga.id) return null;
       return [
         for (final raw in data['chapters'] as List)
           LocalSourceChapter._(
@@ -1123,7 +1249,7 @@ class LocalSources {
           ),
       ];
     } on Object {
-      // Unreadable or from another version: the source lists them again.
+      // Unreadable: the source lists them again.
       return null;
     }
   }
@@ -1155,7 +1281,7 @@ class LocalSources {
       if (bytes.length > _maxFeedBytes) return;
       await _writeCache(
         _savedChaptersFile(source, manga),
-        Uint8List.fromList(bytes),
+        _pack(bytes),
         maxEntries: _maxSavedChapterLists,
       );
     } on Object {
@@ -1163,21 +1289,26 @@ class LocalSources {
     }
   }
 
+  /// A feed that can't be reached answers with its kept copy, which
+  /// [onFreshness] tells; a Mihon extension throws.
   Future<List<LocalSourceChapter>> chapters(
     String id,
-    LocalSourceManga manga,
-  ) async {
+    LocalSourceManga manga, {
+    void Function(bool fromCache)? onFreshness,
+  }) async {
     final source = await _enabled(id);
     _checkSelection(source, manga._sourceId, manga._sourceVersion);
-    final listed = await _listChapters(source, manga);
-    unawaited(_saveChapters(source, manga, listed));
+    final listed = await _listChapters(source, manga, onFreshness: onFreshness);
+    // A source that lists nothing must not wipe the list kept from before.
+    if (listed.isNotEmpty) unawaited(_saveChapters(source, manga, listed));
     return listed;
   }
 
   Future<List<LocalSourceChapter>> _listChapters(
     LocalExtension source,
-    LocalSourceManga manga,
-  ) async {
+    LocalSourceManga manga, {
+    void Function(bool fromCache)? onFreshness,
+  }) async {
     if (source._runtimeSource case final runtimeSource?) {
       final runtimeManga = manga._runtimeManga!;
       final chapters = await _runtime.chapters(
@@ -1211,7 +1342,7 @@ class LocalSources {
         for (final value in _list(data, 'chapters', 5000))
           _chapter(source, manga._feed, _object(value), seen),
       ];
-    });
+    }, onFreshness: onFreshness);
   }
 
   LocalSourceChapter _chapter(
@@ -1285,7 +1416,8 @@ class LocalSources {
     LocalSourceChapter chapter,
   ) async {
     final data = _decode(await _download(chapter._feed, _maxFeedBytes));
-    final pages = _list(data, 'pages', 1000);
+    // As many as a Mihon chapter may have; long webtoons pass 1000.
+    final pages = _list(data, 'pages', 20000);
     if (pages.isEmpty) throw const FormatException('The chapter has no pages.');
     return [
       for (final entry in pages)
@@ -1741,25 +1873,95 @@ class LocalSources {
     Uint8List bytes, {
     int maxEntries = _maxCacheEntries,
   }) => _serial(() async {
-    await file.parent.create(recursive: true);
+    final folder = file.parent;
+    await folder.create(recursive: true);
+    final known = _cacheCounts[folder.path];
+    final existed = known != null && await file.exists();
     await _atomicWrite(file, bytes);
-    final entries = await file.parent
-        .list(followLinks: false)
-        .where((entry) => entry is File)
-        .cast<File>()
-        .toList();
-    if (entries.length <= maxEntries) return;
+    // Counted once, then kept: listing a folder of thousands on each write
+    // made a library update slower with every series it saved.
+    var count = known == null
+        ? (await _cacheFiles(folder)).length
+        : existed
+        ? known
+        : known + 1;
+    // Trimmed a tenth below the limit, so the folder is gone through once
+    // per many writes rather than at each one.
+    if (count > maxEntries) {
+      count = await _trimCache(folder, keep: maxEntries - maxEntries ~/ 10);
+    }
+    _cacheCounts[folder.path] = count;
+  });
+
+  @visibleForTesting
+  Future<void> writeCacheForTest(
+    File file,
+    List<int> bytes, {
+    required int maxEntries,
+  }) => _writeCache(file, Uint8List.fromList(bytes), maxEntries: maxEntries);
+
+  /// Files in each cache folder, as [_writeCache] last counted them.
+  final _cacheCounts = <String, int>{};
+
+  static Future<List<File>> _cacheFiles(Directory folder) => folder
+      .list(followLinks: false)
+      .where((entry) => entry is File)
+      .cast<File>()
+      .toList();
+
+  /// Deletes the oldest files of [folder] until [keep] are left; returns
+  /// how many there are then.
+  static Future<int> _trimCache(Directory folder, {required int keep}) async {
+    final entries = await _cacheFiles(folder);
+    if (entries.length <= keep) return entries.length;
     final modified = await Future.wait([
       for (final entry in entries) entry.lastModified(),
     ]);
     final byAge = List.generate(entries.length, (i) => i)
       ..sort((left, right) => modified[left].compareTo(modified[right]));
-    for (final index in byAge.take(entries.length - maxEntries)) {
+    for (final index in byAge.take(entries.length - keep)) {
       await entries[index].delete();
     }
-  });
+    return keep;
+  }
 
+  /// Saved lists and details are stored compressed: a few KB instead of
+  /// around 20.
+  static Uint8List _pack(List<int> json) =>
+      Uint8List.fromList(gzip.encode(json));
+
+  /// [_pack]ed bytes, or plain JSON saved before they were compressed.
+  static String _unpack(List<int> bytes) => utf8.decode(
+    bytes.length > 1 && bytes[0] == 0x1f && bytes[1] == 0x8b
+        ? gzip.decode(bytes)
+        : bytes,
+  );
+
+  /// The state file as last decoded, with the time and size it had then.
+  /// Every extension request reads the state; decoding the whole file each
+  /// time held up the screen.
+  ({DateTime modified, int size, _SourceState state})? _stateCache;
+
+  /// The saved state, shared: callers only read it. [_change] works on a
+  /// copy of its own.
   Future<_SourceState> _readState() async {
+    final stat = await _state.stat();
+    if (stat.type == FileSystemEntityType.notFound) {
+      _stateCache = null;
+      return _SourceState({}, {}, {}, {});
+    }
+    final cached = _stateCache;
+    if (cached != null &&
+        cached.modified == stat.modified &&
+        cached.size == stat.size) {
+      return cached.state;
+    }
+    final state = await _loadState();
+    _stateCache = (modified: stat.modified, size: stat.size, state: state);
+    return state;
+  }
+
+  Future<_SourceState> _loadState() async {
     final file = _state;
     if (!await file.exists()) return _SourceState({}, {}, {}, {});
     if (await file.length() > _maxStateBytes) {
@@ -1782,7 +1984,8 @@ class LocalSources {
 
   Future<T> _change<T>(FutureOr<T> Function(_SourceState state) update) =>
       _serial(() async {
-        final state = await _readState();
+        // A copy of its own: a failed change leaves the shared one as saved.
+        final state = await _loadState();
         final value = await update(state);
         final bytes = utf8.encode(
           jsonEncode({
@@ -1796,7 +1999,9 @@ class LocalSources {
           throw StateError('Local extension storage is full.');
         }
         await _directory.create(recursive: true);
+        _stateCache = null;
         await _atomicWrite(_state, bytes);
+        _stateCache = null;
         return value;
       });
 
@@ -1990,6 +2195,10 @@ String _sha256(Uint8List bytes) => SHA256Digest()
     .process(bytes)
     .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
     .join();
+
+/// [_sha256] off the screen's thread, for an APK of a few megabytes.
+Future<String> _sha256InBackground(Uint8List bytes) =>
+    Isolate.run(() => _sha256(bytes));
 
 String _mihonLocatorId(String locator) =>
     _sha256(Uint8List.fromList(utf8.encode(locator)));

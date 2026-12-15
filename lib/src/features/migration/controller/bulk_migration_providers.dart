@@ -17,6 +17,7 @@ import '../../auth/data/auth_credentials_store.dart';
 import '../../auth/data/auth_state.dart';
 import '../../browse_center/domain/source/source_model.dart';
 import '../../library/presentation/library/controller/library_manga_list.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
@@ -46,6 +47,10 @@ import '../domain/smart_search_engine.dart';
 part 'bulk_migration_providers.g.dart';
 
 bool Function() _captureSession(ProviderContainer container) {
+  // Local mode has no account: the run holds while Local mode stays on.
+  if (container.read(localLibraryActiveProvider)) {
+    return () => container.read(localLibraryActiveProvider);
+  }
   final auth = container.read(authCredentialsStoreProvider.notifier);
   final epoch = auth.sessionEpoch;
   final preferences = container.read(sharedPreferencesProvider);
@@ -57,9 +62,18 @@ bool Function() _captureSession(ProviderContainer container) {
       !controls.identityChanging;
 }
 
+/// The journal of Local mode's migrations, apart from any server account's.
+const _localJournalAccount = 'local';
+
 MigrationJournal _accountJournal(ProviderContainer container) {
   if (!_captureSession(container)()) {
     throw StateError('Account identity is not verified');
+  }
+  if (container.read(localLibraryActiveProvider)) {
+    return MigrationJournal(
+      container.read(sharedPreferencesProvider),
+      accountId: _localJournalAccount,
+    );
   }
   String? accountId;
   if (container.read(authTypeKeyProvider) == AuthType.uiLogin) {
@@ -123,6 +137,8 @@ Future<bool> bulkMigrationDirtyGate(
     } catch (_) {
       return false;
     }
+    // Local reads live on this iPhone; nothing waits to sync.
+    if (container.read(localLibraryActiveProvider)) return true;
     if (!container.read(offlineActiveProvider)) return true;
     final db = container.read(offlineDatabaseProvider);
     try {
@@ -316,7 +332,10 @@ BulkMigrationRunner buildBulkMigrationRunner({
 }) {
   final current = _captureSession(container);
   final journal = _accountJournal(container);
-  final repo = container.read(migrationRepositoryProvider);
+  // Held while the runner lives: Local mode's repository works through its
+  // provider, which would otherwise go away mid-run.
+  final repoHold = container.listen(migrationRepositoryProvider, (_, _) {});
+  final repo = repoHold.read();
   final mangaRepo = container.read(mangaBookRepositoryProvider);
   final searchTimeout = Duration(
     milliseconds:
@@ -374,5 +393,6 @@ BulkMigrationRunner buildBulkMigrationRunner({
     migrateLocalState: (fromId, toId, opts) => current()
         ? migrateOfflineLocalState(container, fromId, toId, opts)
         : Future.value(),
+    onDispose: repoHold.close,
   );
 }

@@ -22,12 +22,14 @@ import '../../../../utils/texture_limit.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../manga_book/presentation/reader/translation/page_translation_text.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
+import '../more/more_split_view.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
 import 'widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import 'widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
@@ -68,6 +70,27 @@ enum ReaderSettingsSection {
 
   final IconData icon;
 
+  /// iOS Settings' tile: a filled glyph on a colour.
+  IconData get filledIcon => switch (this) {
+    tapZones => FluentIcons.tap_single_24_filled,
+    toolbar => FluentIcons.options_24_filled,
+    sidePadding => FluentIcons.auto_fit_width_24_filled,
+    paged => FluentIcons.book_open_24_filled,
+    webtoon => FluentIcons.phone_24_filled,
+    translation => FluentIcons.translate_24_filled,
+    advanced => FluentIcons.settings_24_filled,
+  };
+
+  Color get tint => switch (this) {
+    tapZones => SettingsTint.pink,
+    toolbar => SettingsTint.blue,
+    sidePadding => SettingsTint.green,
+    paged => SettingsTint.orange,
+    webtoon => SettingsTint.purple,
+    translation => SettingsTint.mint,
+    advanced => SettingsTint.darkGray,
+  };
+
   String title(BuildContext context) => switch (this) {
     tapZones => context.l10n.readerSectionTapZones,
     toolbar => context.l10n.readerToolbar,
@@ -104,6 +127,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
     void Function(T?) setEnum<T>(Refreshable<dynamic> notifier) =>
         (v) => (ref.read(notifier) as dynamic).update(v);
 
+    final ios = settingsUseIOSGroups(context);
     List<Widget> mainPage() => [
       SettingsGroupCard(
         children: [
@@ -133,21 +157,49 @@ class ReaderSettingsScreen extends ConsumerWidget {
             // Page translation runs on Apple's on-device frameworks.
             if (page != ReaderSettingsSection.translation ||
                 translationOnThisPlatform)
-              SettingsGroupRow(
-                icon: page.icon,
-                title: page.title(context),
-                subtitle: page == ReaderSettingsSection.advanced
-                    ? context.l10n.readerGesturesAndDisplay
-                    : page == ReaderSettingsSection.translation
-                    ? translationRowSubtitle(context, ref)
-                    : page == ReaderSettingsSection.toolbar
-                    ? (enumOf(readerToolbarStyleKeyProvider) ??
+              if (ios)
+                // iOS Settings: a coloured tile, the state at the row's end.
+                SettingsGroupRow(
+                  icon: page.filledIcon,
+                  tint: page.tint,
+                  title: page.title(context),
+                  value: switch (page) {
+                    ReaderSettingsSection.translation
+                        when ref.watch(pageTranslationPossibleProvider) !=
+                            false =>
+                      translationRowSubtitle(context, ref),
+                    ReaderSettingsSection.toolbar =>
+                      (enumOf(readerToolbarStyleKeyProvider) ??
                               ReaderToolbarStyle.classic)
-                          .toLocale(context)
-                    : null,
-                trailing: const Icon(FluentIcons.chevron_right_24_regular),
-                onTap: () => ReaderSettingsRoute(section: page).push(context),
-              ),
+                          .toLocale(context),
+                    _ => null,
+                  },
+                  subtitle:
+                      page == ReaderSettingsSection.translation &&
+                          ref.watch(pageTranslationPossibleProvider) == false
+                      ? translationRowSubtitle(context, ref)
+                      : null,
+                  trailing: const SettingsChevron(),
+                  onTap: () => ReaderSettingsRoute(section: page).push(context),
+                )
+              else
+                SettingsGroupRow(
+                  icon: page.icon,
+                  title: page.title(context),
+                  subtitle: page == ReaderSettingsSection.advanced
+                      ? context.l10n.readerGesturesAndDisplay
+                      : page == ReaderSettingsSection.translation
+                      ? translationRowSubtitle(context, ref)
+                      : page == ReaderSettingsSection.toolbar
+                      ? (enumOf(readerToolbarStyleKeyProvider) ??
+                                ReaderToolbarStyle.classic)
+                            .toLocale(context)
+                      : null,
+                  trailing: page == ReaderSettingsSection.translation
+                      ? const TranslationRowTrailing()
+                      : const Icon(FluentIcons.chevron_right_24_regular),
+                  onTap: () => ReaderSettingsRoute(section: page).push(context),
+                ),
         ],
       ),
       SettingsGroupHeading(label: context.l10n.readerGroupDisplay),
@@ -229,6 +281,19 @@ class ReaderSettingsScreen extends ConsumerWidget {
       SettingsGroupHeading(label: context.l10n.readerGroupReading),
       SettingsGroupCard(
         children: [
+          SettingsHighlightTarget(
+            id: 'readerPagesAhead',
+            child: ReaderIntSliderTile(
+              title: context.l10n.readerPagesAhead,
+              value:
+                  ref.watch(readerPagesAheadProvider) ??
+                  DBKeys.readerPagesAhead.initial,
+              min: 1,
+              max: 15,
+              labelOf: (v) => context.l10n.flashEveryPages(v),
+              onChanged: ref.read(readerPagesAheadProvider.notifier).update,
+            ),
+          ),
           SettingsHighlightTarget(
             id: 'alwaysShowChapterTransition',
             child: ReaderBoolTile(
@@ -713,7 +778,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
       if (section == ReaderSettingsSection.toolbar)
         const ReaderToolbarSaveButton(),
     ];
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar
           ? null
           : detailNavigationAppBar(context, title: title, actions: actions),
@@ -767,20 +832,54 @@ bool get translationOnThisPlatform => !kIsWeb && Platform.isIOS;
 
 /// More › Translation, right under Reader in Server and Local mode alike:
 /// an important setting, not one to dig for.
-class TranslationSettingsRow extends ConsumerWidget {
-  const TranslationSettingsRow({super.key});
+class TranslationSettingsRow extends ConsumerWidget
+    implements SettingsTintedRow {
+  const TranslationSettingsRow({super.key, this.tinted = false});
+
+  /// iOS Settings' coloured icon, as on the More tab.
+  final bool tinted;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SettingsGroupRow(
-    key: const ValueKey('more-translation'),
-    icon: ReaderSettingsSection.translation.icon,
-    title: ReaderSettingsSection.translation.title(context),
-    subtitle: translationRowSubtitle(context, ref),
-    trailing: const Icon(FluentIcons.chevron_right_24_regular),
-    onTap: () => const ReaderSettingsRoute(
-      section: ReaderSettingsSection.translation,
-    ).push(context),
-  );
+  Color? get tint => tinted ? SettingsTint.mint : null;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = translationRowSubtitle(context, ref);
+    // iOS Settings shows a short state (Off, a language) at the row's end;
+    // the longer "needs" line stays under the title.
+    final atEnd = tinted && ref.watch(pageTranslationPossibleProvider) != false;
+    return SettingsGroupRow(
+      key: const ValueKey('more-translation'),
+      icon: tinted
+          ? FluentIcons.translate_24_filled
+          : ReaderSettingsSection.translation.icon,
+      tint: tint,
+      title: ReaderSettingsSection.translation.title(context),
+      subtitle: atEnd ? null : status,
+      value: atEnd ? status : null,
+      trailing: atEnd ? null : const TranslationRowTrailing(),
+      // More on a wide screen: beside the list, like the other rows.
+      selected: MoreSplitScope.selected(context, 'translation'),
+      onTap: () => openMorePage(
+        context,
+        'translation',
+        page: const ReaderSettingsScreen(
+          section: ReaderSettingsSection.translation,
+        ),
+        otherwise: () => const ReaderSettingsRoute(
+          section: ReaderSettingsSection.translation,
+        ).push(context),
+      ),
+    );
+  }
+}
+
+/// The chevron on a row that opens Translation.
+class TranslationRowTrailing extends StatelessWidget {
+  const TranslationRowTrailing({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SettingsChevron();
 }
 
 String translationRowSubtitle(BuildContext context, WidgetRef ref) {

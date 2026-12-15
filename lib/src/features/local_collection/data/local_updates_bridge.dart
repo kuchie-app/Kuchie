@@ -4,9 +4,11 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
+import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/updates/updates_filter.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
@@ -25,6 +27,9 @@ typedef LocalUpdatesState = ({
   bool running,
   DateTime? checkedAt,
   int failed,
+
+  /// Series whose source gave no answer the last time it was asked.
+  Set<String> unanswered,
 });
 
 /// A check this recent is shown again rather than asking every source.
@@ -34,19 +39,53 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
   @override
   LocalUpdatesState build() {
     _restored = false;
+    _restoring = null;
     _asked = {};
+    // A title without a known cover gets it once kept, as in the Library.
+    ref.listen(localCoverEpochProvider, (_, _) => _fillCovers());
     return (
       items: const [],
       progress: null,
       running: false,
       checkedAt: null,
       failed: 0,
+      unanswered: const {},
     );
   }
 
   static const _baseline = PreferencesUpdateBaseline();
 
   var _restored = false;
+  Future<void>? _restoring;
+
+  /// Shows what the last check found, once, before any source is asked. The
+  /// Updates page waits for it, so it never shows an empty list first.
+  Future<void> restoreSaved() => _restoring ??= _restoreSaved();
+
+  Future<void> _restoreSaved() async {
+    try {
+      final registry = ref.read(localChapterRegistryProvider);
+      final services = await ref.read(localCollectionServicesProvider.future);
+      final catalog = services.catalog;
+      await catalog.loadKeptCovers();
+      final books = await catalog.list();
+      if (_restored || !ref.mounted) return;
+      final last = await _restore(catalog, books, registry);
+      if (_restored || !ref.mounted) return;
+      _restored = true;
+      if (last != null) {
+        _asked = last.asked;
+        _set(
+          items: last.items,
+          checkedAt: last.checkedAt,
+          unanswered: last.unanswered,
+        );
+      }
+    } on Object {
+      // Nothing saved to show; the check lists what the sources say.
+      _restored = true;
+    }
+  }
 
   /// When each title's source last answered: a check cut short goes on where
   /// it stopped.
@@ -55,7 +94,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
 
   /// Shows what the last check found, then asks every source of the library
   /// for new chapters, unless that check is recent and [force] is false.
-  Future<void> check({bool force = false}) async {
+  /// [categoryId] asks only for the titles in that category.
+  Future<void> check({bool force = false, int? categoryId}) async {
     if (state.running) return;
     _set(running: true, failed: 0);
     final registry = ref.read(localChapterRegistryProvider);
@@ -73,15 +113,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       final catalog = services.catalog;
       await catalog.loadKeptCovers();
       final books = await catalog.list();
-      if (!_restored) {
-        final last = await _restore(catalog, books, registry);
-        if (discarded) return;
-        _restored = true;
-        if (last != null) {
-          _asked = last.asked;
-          _set(items: last.items, checkedAt: last.checkedAt);
-        }
-      }
+      await restoreSaved();
+      if (discarded) return;
       final preferences = LocalPreferences.instance;
       await preferences.load();
       final excluded = preferences.updateExcludedCategories.value;
@@ -89,8 +122,12 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       final skipUnread = preferences.skipUpdatingUnread.value;
       final library = [
         for (final book in books)
-          // A title in a left-out category stays out, as in Mihon.
-          if (book.inLibrary && !book.categories.any(excluded.contains)) book,
+          // A title in a left-out category stays out, as in Mihon, unless
+          // that category itself is checked.
+          if (book.inLibrary &&
+              (_inCategory(book, categoryId) ||
+                  !book.categories.any(excluded.contains)))
+            book,
       ];
       Future<Set<String>> readChapters(String seriesId) async => {
         for (final MapEntry(:key, :value) in (await catalog.chapterMarks(
@@ -127,14 +164,20 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         return;
       }
       final details = <LocalSeries, Future<void> Function()>{};
+      final unanswered = <String>{};
+      // Chapters Updates showed before this check are not new to the user.
+      final listedBefore = {
+        for (final item in state.items) '${item.mangaId}:${item.url}',
+      };
       final result = await loadLocalUpdates(
         services.sources,
         [
           for (final book in library)
-            if (!recent(switch (_asked[book.id]) {
-              final int time => DateTime.fromMillisecondsSinceEpoch(time),
-              null => null,
-            }))
+            if ((categoryId == null || _inCategory(book, categoryId)) &&
+                !recent(switch (_asked[book.id]) {
+                  final int time => DateTime.fromMillisecondsSinceEpoch(time),
+                  null => null,
+                }))
               book,
         ],
         baseline: _baseline,
@@ -143,11 +186,27 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
         },
         onUpdate: (update) {
           if (discarded) return;
-          _show(rows(update));
+          final shown = rows(update);
+          _show(shown);
           _save(catalog, registry);
+          final book = library.firstWhereOrNull(
+            (book) => book.id == update.seriesId,
+          );
+          if (book != null) {
+            _autoSaving = _autoSaving.then(
+              (_) => _autoDownload(
+                update,
+                book,
+                shown,
+                readChapters,
+                listedBefore,
+              ),
+            );
+          }
         },
         readChapters: readChapters,
         stopped: () => stopped,
+        onFailed: (book) => unanswered.add(book.id),
         onAnswered: (book, source, manga) {
           if (discarded) return;
           details[book] = () =>
@@ -182,12 +241,19 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       }
       // Cut short or without a connection: the next look checks again.
       final complete = !stopped && (details.isNotEmpty || result.failed == 0);
+      final kept = {for (final book in library) book.id};
       _set(
         running: false,
-        checkedAt: complete ? DateTime.now() : null,
+        checkedAt: complete && categoryId == null ? DateTime.now() : null,
         failed: result.failed,
+        // Without a connection nobody answers, which says nothing of a source.
+        unanswered: details.isEmpty
+            ? null
+            : {
+                ...state.unanswered.where(kept.contains),
+                ...unanswered,
+              }.difference({for (final book in details.keys) book.id}),
       );
-      final kept = {for (final book in library) book.id};
       _asked.removeWhere((id, _) => !kept.contains(id));
       _save(catalog, registry);
       if (preferences.refreshMetadata.value && !stopped) {
@@ -200,6 +266,66 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     }
   }
 
+  /// Auto-downloads run one title at a time, in the order checks find them.
+  Future<void> _autoSaving = Future.value();
+
+  /// Saves [update]'s chapters that came out since auto-download last looked
+  /// at the title, as the Download settings ask. Chapters it has seen once
+  /// never come back, so a download the user deletes stays deleted.
+  Future<void> _autoDownload(
+    LocalMangaUpdate update,
+    LocalSeries book,
+    List<ChapterWithMangaDto> rows,
+    Future<Set<String>> Function(String seriesId) readChapters,
+    Set<String> listedBefore,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = '$localAutoDownloadSeenPrefix${update.seriesId}';
+      // A title auto-download never looked at: everything it had at the
+      // first update check, and what Updates already listed, is old.
+      final mangaId = localLibraryId(update.seriesId);
+      final seen =
+          prefs.getStringList(key)?.toSet() ??
+          switch (await _baseline.read(update.seriesId)) {
+            final Set<String> known => {
+              ...known,
+              for (final id in update.chapterIds)
+                if (listedBefore.contains('$mangaId:$id')) id,
+            },
+            null => update.chapterIds.toSet(),
+          };
+      await prefs.setStringList(key, {...seen, ...update.chapterIds}.toList());
+      final preferences = LocalPreferences.instance;
+      if (!preferences.autoDownloadNew.value) return;
+      final picked = localAutoDownloadPick(
+        newestFirst: [for (final chapter in update.newChapters) chapter.id],
+        allIds: update.chapterIds,
+        seen: seen,
+        read: await readChapters(update.seriesId),
+        categories: book.categories.isEmpty
+            ? const {LocalPreferences.defaultCategoryKey}
+            : book.categories.toSet(),
+        wanted: preferences.autoDownloadCategories.value,
+        skipUnread: preferences.autoDownloadSkipUnread.value,
+        limit: preferences.autoDownloadLimit.value,
+      );
+      if (picked.isEmpty) return;
+      final ids = {for (final row in rows) row.url: row.id};
+      final save = ref.read(localLibraryActionsProvider).downloadChapters;
+      await save?.call([
+        for (final id in picked)
+          if (ids[id] case final int chapter) chapter,
+      ]);
+    } catch (_) {
+      // A failed auto-download leaves the chapters in Updates to save by hand.
+    }
+  }
+
+  static bool _inCategory(LocalSeries book, int? categoryId) =>
+      categoryId != null &&
+      book.categories.any((name) => localCategoryId(name) == categoryId);
+
   /// Null keeps what is there; a check that ends has no progress.
   void _set({
     List<ChapterWithMangaDto>? items,
@@ -207,12 +333,14 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     bool? running,
     DateTime? checkedAt,
     int? failed,
+    Set<String>? unanswered,
   }) => state = (
     items: items ?? state.items,
     progress: running == null ? progress ?? state.progress : null,
     running: running ?? state.running,
     checkedAt: checkedAt ?? state.checkedAt,
     failed: failed ?? state.failed,
+    unanswered: unanswered ?? state.unanswered,
   );
 
   /// Puts the titles' new chapters in the list, newest first. Chapters listed
@@ -235,6 +363,35 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       compare: (a, b) => int.parse(b.fetchedAt) - int.parse(a.fetchedAt),
     );
     _set(items: List.unmodifiable(items));
+  }
+
+  /// Fills in the covers of rows listed before their title's cover was
+  /// known. A row that has a cover keeps it, so no image reloads.
+  void _fillCovers() {
+    if (state.items.isEmpty) return;
+    final series = ref.read(localLibraryIndexProvider).value?.series;
+    final catalog = ref.read(localCollectionServicesProvider).value?.catalog;
+    if (series == null || catalog == null) return;
+    var changed = false;
+    final items = [
+      for (final item in state.items)
+        if ((item.manga.thumbnailUrl ?? '').isEmpty &&
+            series[item.mangaId] != null)
+          () {
+            final url = localSeriesCoverUrl(
+              series[item.mangaId]!,
+              catalog.keptCover,
+            );
+            if (url == null) return item;
+            changed = true;
+            return item.copyWith(
+              manga: item.manga.copyWith(thumbnailUrl: url),
+            );
+          }()
+        else
+          item,
+    ];
+    if (changed) _set(items: List.unmodifiable(items));
   }
 
   /// Shows what was read, bookmarked or saved since, so a chapter ticks off
@@ -282,6 +439,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     final json = jsonEncode({
       'checkedAt': state.checkedAt?.millisecondsSinceEpoch,
       'asked': _asked,
+      'unanswered': state.unanswered.toList(),
       'rows': [
         for (final item in state.items)
           {'series': registry[item.id]!.seriesId, 'row': item.toJson()},
@@ -304,6 +462,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
       List<ChapterWithMangaDto> items,
       DateTime? checkedAt,
       Map<String, int> asked,
+      Set<String> unanswered,
     })?
   >
   _restore(
@@ -355,6 +514,10 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
           _ => null,
         },
         asked: (data['asked'] as Map).cast<String, int>(),
+        unanswered: {
+          for (final id in data['unanswered'] as List? ?? const [])
+            if (library.containsKey(id)) id as String,
+        },
       );
     } on Object {
       // Unreadable: the sources are asked again.
@@ -376,7 +539,15 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
           state.running ||
           !ref.read(localLibraryActiveProvider),
     );
-    if (ref.mounted) ref.invalidate(localLibraryIndexProvider);
+    if (!ref.mounted) return;
+    ref.invalidate(localLibraryIndexProvider);
+    // Covers the sources just gave, for rows listed without one.
+    try {
+      await ref.read(localLibraryIndexProvider.future);
+    } on Object {
+      return;
+    }
+    if (ref.mounted) _fillCovers();
   }
 }
 
@@ -438,7 +609,14 @@ List<ChapterWithMangaDto> localUpdateRows(
       'sourceOrder': 0,
       'uploadDate': '${chapter.uploadDate?.millisecondsSinceEpoch ?? 0}',
       'url': chapter.id,
-      'meta': const <Object>[],
+      'meta': [
+        if (chapter.number == null)
+          {
+            '__typename': 'ChapterMetaType',
+            'key': unnumberedChapterMetaKey,
+            'value': 'true',
+          },
+      ],
       'manga': {
         '__typename': 'MangaType',
         'age': null,
@@ -478,4 +656,34 @@ String? localSeriesCoverUrl(
   if (book.customCover case final custom?) return custom.uri.toString();
   if (keptCover(book.id) case final kept?) return kept.uri.toString();
   return book.source?.cover?.toString();
+}
+
+/// Where auto-download keeps, per title, the chapters it has already seen.
+const localAutoDownloadSeenPrefix = 'local.downloads.autoNewSeen.';
+
+/// The chapters auto-download saves, oldest first: those in [newestFirst]
+/// it has not [seen], unless the title's [categories] are not [wanted]
+/// (empty wants all), or [skipUnread] and an older chapter is still unread.
+/// [limit] above 0 keeps only that many.
+List<String> localAutoDownloadPick({
+  required List<String> newestFirst,
+  required List<String> allIds,
+  required Set<String> seen,
+  required Set<String> read,
+  required Set<String> categories,
+  required Set<String> wanted,
+  required bool skipUnread,
+  required int limit,
+}) {
+  if (wanted.isNotEmpty && !categories.any(wanted.contains)) return const [];
+  final fresh = [
+    for (final id in newestFirst.reversed)
+      if (!seen.contains(id)) id,
+  ];
+  if (fresh.isEmpty) return const [];
+  if (skipUnread &&
+      allIds.any((id) => seen.contains(id) && !read.contains(id))) {
+    return const [];
+  }
+  return limit > 0 && fresh.length > limit ? fresh.sublist(0, limit) : fresh;
 }

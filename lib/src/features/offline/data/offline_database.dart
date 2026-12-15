@@ -41,6 +41,9 @@ class OfflineMangas extends Table {
   // JSON-encoded tags refine content warnings for MIXED sources.
   TextColumn get genre => text().nullable()();
   TextColumn get status => text().nullable()();
+  TextColumn get description => text().nullable()();
+  TextColumn get author => text().nullable()();
+  TextColumn get artist => text().nullable()();
   IntColumn get unreadCount => integer().withDefault(const Constant(0))();
   IntColumn get downloadCount => integer().withDefault(const Constant(0))();
   IntColumn get bookmarkCount => integer().withDefault(const Constant(0))();
@@ -172,7 +175,7 @@ class OfflineDatabase extends _$OfflineDatabase {
   OfflineDatabase(super.e);
 
   @override
-  int get schemaVersion => 21;
+  int get schemaVersion => 22;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -407,6 +410,11 @@ class OfflineDatabase extends _$OfflineDatabase {
           offlineChapters.failureReason,
         );
       }
+      if (from < 22 && await _hasTable(offlineMangas)) {
+        await _addColumnIfMissing(m, offlineMangas, offlineMangas.description);
+        await _addColumnIfMissing(m, offlineMangas, offlineMangas.author);
+        await _addColumnIfMissing(m, offlineMangas, offlineMangas.artist);
+      }
       if (from < 21 && await _hasTable(offlineCategories)) {
         await _addColumnIfMissing(
           m,
@@ -521,6 +529,9 @@ class OfflineDatabase extends _$OfflineDatabase {
     String? sourceContentWarning,
     String? genre,
     String? status,
+    String? description,
+    String? author,
+    String? artist,
     int unreadCount = 0,
     int downloadCount = 0,
     int bookmarkCount = 0,
@@ -548,6 +559,9 @@ class OfflineDatabase extends _$OfflineDatabase {
       sourceContentWarning: Value(sourceContentWarning),
       genre: Value(genre),
       status: Value(status),
+      description: Value(description),
+      author: Value(author),
+      artist: Value(artist),
       unreadCount: Value(unreadCount),
       downloadCount: Value(downloadCount),
       bookmarkCount: Value(bookmarkCount),

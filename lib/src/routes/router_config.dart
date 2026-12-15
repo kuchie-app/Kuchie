@@ -56,6 +56,7 @@ import '../features/settings/presentation/downloads/downloads_settings_screen.da
 import '../features/settings/presentation/general/general_screen.dart';
 import '../features/settings/presentation/library/library_settings_screen.dart';
 import '../features/settings/presentation/more/more_screen.dart';
+import '../features/settings/presentation/more/more_split_view.dart';
 import '../features/settings/presentation/notifications/notifications_settings_screen.dart';
 import '../features/settings/presentation/reader/reader_settings_screen.dart';
 import '../features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -103,9 +104,68 @@ final _quickOpenNavigatorKey = GlobalKey<NavigatorState>(
 /// covers the tab bar like a root page, and go_router routes opened from it
 /// stack on top of it in order. Routes opened from a root page land under it
 /// instead: they look like a dead tap, and back later shows them at random.
-NavigatorState detailNavigator(BuildContext context) =>
-    _quickOpenNavigatorKey.currentState ??
-    Navigator.of(context, rootNavigator: true);
+NavigatorState detailNavigator(BuildContext context) => uncoveredNavigator(
+  context,
+  // More on a wide screen: its pages open beside the list.
+  MoreSplitScope.navigatorFor(context) ??
+      // Settings pages live in the settings window's own navigator, which
+      // covers the Quick Open one: a page pushed there opened unseen behind
+      // the window and came up once it closed.
+      SettingsWindowScope.navigatorOf(context) ??
+      _quickOpenNavigatorKey.currentState ??
+      Navigator.of(context, rootNavigator: true),
+);
+
+/// [chosen], unless it sits in a page of [context]'s own navigator that
+/// another page covers (Settings › Translation pushed over the tab shell,
+/// from any entry): a page pushed there opened unseen, and the next back
+/// closed it and then Translation. Then the page goes on [context]'s own
+/// navigator, on top. Only a tap pays for the lookup.
+@visibleForTesting
+NavigatorState uncoveredNavigator(BuildContext context, NavigatorState chosen) {
+  final own = Navigator.maybeOf(context);
+  if (own == null || identical(own, chosen)) return chosen;
+  final host = ModalRoute.of(chosen.context);
+  if (host == null || host.isCurrent) return chosen;
+  return identical(host.navigator, own) ? own : chosen;
+}
+
+/// The page each [openDetailOnce] key has open; null while it is opening.
+final _openDetail = <Object, Route<dynamic>?>{};
+
+/// Opens [route] on the [detailNavigator] once for [key]: more taps while
+/// that page is opening or still open do nothing. A page that is slow to open
+/// the first time otherwise got pushed again for every tap, and the copies
+/// then came up one after another.
+Future<T?> openDetailOnce<T>(
+  BuildContext context,
+  Object key,
+  FutureOr<Route<T>?> Function() route,
+) async {
+  if (_openDetail.containsKey(key)) {
+    final open = _openDetail[key];
+    // A page whose navigator went away is no longer open.
+    if (open == null || open.isActive) return null;
+  }
+  _openDetail[key] = null;
+  Route<T>? next;
+  try {
+    next = await route();
+  } finally {
+    if (next == null) _openDetail.remove(key);
+  }
+  if (next == null) return null;
+  if (!context.mounted) {
+    _openDetail.remove(key);
+    return null;
+  }
+  _openDetail[key] = next;
+  try {
+    return await detailNavigator(context).push(next);
+  } finally {
+    if (identical(_openDetail[key], next)) _openDetail.remove(key);
+  }
+}
 
 final _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 final _browseNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'browse');
@@ -170,6 +230,9 @@ abstract class Routes {
   static const about = 'about';
   static const globalSearch = '/global-search';
   static const globalSearchSource = 'source/:sourceId';
+
+  /// A series' extension, opened from the series page.
+  static const seriesSource = '/series-source/:sourceId';
   static const recommends = '/recommends/:mangaId';
   static const recommendsBrowse = '/recommends/:mangaId/:providerName';
   static const local = '/local';
@@ -499,6 +562,7 @@ GoRouter routerConfig(Ref ref) {
           path: Routes.libraryUpdateErrors,
         ),
         TypedGoRoute<UpcomingRoute>(path: Routes.upcoming),
+        TypedGoRoute<SeriesSourceRoute>(path: Routes.seriesSource),
         TypedGoRoute<GlobalSearchRoute>(
           path: Routes.globalSearch,
           routes: [

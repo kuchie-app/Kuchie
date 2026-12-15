@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show InternetAddress;
-import 'dart:typed_data' show BytesBuilder;
+import 'dart:isolate';
+import 'dart:typed_data' show BytesBuilder, Uint8List;
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -278,6 +279,15 @@ class MihonRuntimeClient {
   static const _startTimeout = Duration(minutes: 3);
   static const _maxResponseBytes = 12 * 1024 * 1024;
   static const _maxApkBytes = 16 * 1024 * 1024;
+
+  /// What an open series page or chapter waits for. The runtime answers these
+  /// beside a chapter check or Browse, which can take half a minute.
+  static const _readingMethods = {
+    'getDetailsManga',
+    'getMangaUrl',
+    'getChapterUrl',
+    'getPageList',
+  };
   static final _sourceId = RegExp(r'^-?\d{1,19}$');
   static final _portSuffix = RegExp(r'\bport (\d+)$');
   static final _headerName = RegExp(r'^[A-Za-z0-9!#$%&\x27*+.^_`|~\-]+$');
@@ -424,11 +434,15 @@ class MihonRuntimeClient {
     MihonRuntimeSource source,
     MihonRuntimeManga manga,
   ) async {
-    final response = await _invoke(
-      apk,
-      'getDetailsManga',
-      source: source,
-      arguments: {'mangaData': _mangaPayload(manga)},
+    final response = await _oneAtATime(
+      source,
+      manga,
+      () => _invoke(
+        apk,
+        'getDetailsManga',
+        source: source,
+        arguments: {'mangaData': _mangaPayload(manga)},
+      ),
     );
     // Like Mihon, details refine the entry the reader opened: an extension
     // that leaves the URL or title empty keeps the ones from the listing.
@@ -437,6 +451,57 @@ class MihonRuntimeClient {
       response.endpoint,
       listed: manga,
     );
+  }
+
+  /// The page of [manga] on the source's own site, as the extension builds it;
+  /// null for a source without one.
+  Future<Uri?> mangaPage(
+    Uint8List apk,
+    MihonRuntimeSource source,
+    MihonRuntimeManga manga,
+  ) async {
+    final response = await _invoke(
+      apk,
+      'getMangaUrl',
+      source: source,
+      arguments: {'mangaData': _mangaPayload(manga)},
+    );
+    return _webPage(response.result);
+  }
+
+  /// The page of [chapter] on the source's own site, as the extension builds
+  /// it; null for a source without one.
+  Future<Uri?> chapterPage(
+    Uint8List apk,
+    MihonRuntimeSource source,
+    MihonRuntimeChapter chapter,
+  ) async {
+    final locator = _splitChapterLocator(chapter.locator);
+    final response = await _invoke(
+      apk,
+      'getChapterUrl',
+      source: source,
+      arguments: {
+        'chapterData': {
+          'name': chapter.title,
+          ...locator.fields,
+          'url': locator.url,
+        },
+      },
+    );
+    return _webPage(response.result);
+  }
+
+  static Uri? _webPage(Object? result) {
+    final page = Uri.tryParse(switch (result) {
+      final String address => address.trim(),
+      _ => '',
+    });
+    return page != null &&
+            (page.scheme == 'https' || page.scheme == 'http') &&
+            page.host.isNotEmpty
+        ? page
+        : null;
   }
 
   /// The source's settings with their current values; empty when the source
@@ -479,16 +544,46 @@ class MihonRuntimeClient {
       ?MihonPreference.tryParse(entry),
   ];
 
+  /// The last details or chapters request for each manga still running.
+  static final _mangaRequests = <String, Future<void>>{};
+
+  /// Extensions may refuse the details and chapters of one manga at once
+  /// ("getMangaUpdate must not be called concurrently for same manga"), so
+  /// [request] waits for the one before it.
+  static Future<T> _oneAtATime<T>(
+    MihonRuntimeSource source,
+    MihonRuntimeManga manga,
+    Future<T> Function() request,
+  ) async {
+    final key = '${source.id}/${manga.stableLocator}';
+    final before = _mangaRequests[key];
+    final done = Completer<void>();
+    _mangaRequests[key] = done.future;
+    try {
+      await before;
+      return await request();
+    } finally {
+      if (_mangaRequests[key] == done.future) {
+        unawaited(_mangaRequests.remove(key));
+      }
+      done.complete();
+    }
+  }
+
   Future<List<MihonRuntimeChapter>> chapters(
     Uint8List apk,
     MihonRuntimeSource source,
     MihonRuntimeManga manga,
   ) async {
-    final response = await _invoke(
-      apk,
-      'getChapterList',
-      source: source,
-      arguments: {'mangaData': _mangaPayload(manga)},
+    final response = await _oneAtATime(
+      source,
+      manga,
+      () => _invoke(
+        apk,
+        'getChapterList',
+        source: source,
+        arguments: {'mangaData': _mangaPayload(manga)},
+      ),
     );
     return [
       for (final value in _list(response.result, limit: 10000))
@@ -676,6 +771,7 @@ class MihonRuntimeClient {
       final cookies = site == null ? null : await _siteCookies?.call(site);
       final extraHeaders = {
         ...await _webViewHeaders?.call() ?? const {},
+        if (_readingMethods.contains(method)) 'Kuchie-Lane': 'reading',
         if (site != null && cookies != null && cookies.isNotEmpty) ...{
           'Cookie': cookies,
           'Source-Base-Url': site.origin,
@@ -760,7 +856,9 @@ class MihonRuntimeClient {
     final body = bytes.takeBytes();
     if (body.isEmpty && response.statusCode == 204) return null;
     try {
-      return jsonDecode(utf8.decode(body));
+      return body.length < _offMainDecodeBytes
+          ? _decodeJson(body)
+          : await _decodeJsonOffMain(body);
     } on FormatException {
       throw const MihonRuntimeException('The extension returned invalid data.');
     }
@@ -968,3 +1066,15 @@ class MihonRuntimeClient {
 }
 
 typedef _RuntimeEndpoint = ({Uri url, String? token});
+
+/// Replies at least this big are parsed off the UI isolate, as GraphQL ones
+/// are (`kOffMainDecodeBytes`).
+const _offMainDecodeBytes = 32 * 1024;
+
+Object? _decodeJson(Uint8List body) => jsonDecode(utf8.decode(body));
+
+/// A page of a source or a long chapter list parsed in a background isolate,
+/// so the reply landing does not drop frames. A top-level function, so the
+/// isolate gets only [body].
+Future<Object?> _decodeJsonOffMain(Uint8List body) =>
+    Isolate.run(() => _decodeJson(body));

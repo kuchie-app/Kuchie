@@ -10,9 +10,11 @@ import '../../../../../constants/app_constants.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/compact_switch.dart';
+import '../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../widgets/popup_widgets/multi_select_popup.dart';
 import '../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../../widgets/popup_widgets/text_field_popup.dart';
+import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../../domain/source_preference/source_preference.dart';
 
 class SourcePreferenceToWidget extends StatelessWidget {
@@ -95,10 +97,16 @@ class SourcePreferenceToWidget extends StatelessWidget {
         entries: List<String> entries,
         entryValues: List<String> entryValues,
       ) =>
-        ListTile(
+        _ChoiceRow(
           key: _keyFor(key),
-          title: Text(_titleFor(title, key)),
-          subtitle: currentValue.isNotBlank ? Text(currentValue!) : null,
+          title: _titleFor(title, key),
+          // The choice's name, not the value stored for it.
+          value: switch (entryValues.indexOf(
+            currentValue ?? defaultValue ?? '',
+          )) {
+            final at when at >= 0 && at < entries.length => entries[at],
+            _ => currentValue.isNotBlank ? currentValue : null,
+          },
           onTap: enabled
               ? () => showDialog(
                   context: context,
@@ -199,5 +207,32 @@ class SourcePreferenceToWidget extends StatelessWidget {
         title: Text(context.l10n.unsupportedPreference),
       ),
     };
+  }
+}
+
+/// A row that shows its current choice: grey at the row's end in an iOS
+/// settings group, under the title elsewhere.
+class _ChoiceRow extends StatelessWidget {
+  const _ChoiceRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = this.value;
+    final ios = IOSSettingsGroupScope.of(context);
+    return ListTile(
+      title: Text(title),
+      subtitle: ios || value == null ? null : Text(value),
+      trailing: ios && value != null ? SettingsValue(value, menu: true) : null,
+      onTap: onTap,
+    );
   }
 }

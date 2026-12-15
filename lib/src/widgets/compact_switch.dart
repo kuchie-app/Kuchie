@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/extensions/custom_extensions.dart';
+import 'ios/ios_settings_group_scope.dart';
 
 const double kDesktopSwitchScale = 0.75;
 
@@ -60,6 +61,14 @@ class CompactSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (IOSSettingsGroupScope.of(context)) {
+      // iOS Settings: the iOS switch in the theme's accent.
+      return Switch.adaptive(
+        value: value,
+        onChanged: onChanged,
+        activeTrackColor: activeTrackColor ?? context.theme.colorScheme.primary,
+      );
+    }
     final control = Switch(
       value: value,
       onChanged: onChanged,
@@ -113,6 +122,19 @@ class CompactSwitchListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (IOSSettingsGroupScope.of(context)) {
+      // iOS Settings: the iOS switch in the theme's accent, no icon.
+      return SwitchListTile.adaptive(
+        value: value,
+        onChanged: onChanged,
+        title: title,
+        subtitle: subtitle,
+        contentPadding: contentPadding,
+        dense: dense,
+        activeTrackColor: context.theme.colorScheme.primary,
+        controlAffinity: ListTileControlAffinity.trailing,
+      );
+    }
     if (!context.usesDesktopShell) {
       return SwitchListTile(
         value: value,

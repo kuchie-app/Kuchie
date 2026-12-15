@@ -18,14 +18,18 @@ class UpdatesGroupedEntry {
 }
 
 /// Joins a series' rows from the same day even when another series sits between them.
+/// [seriesOf] tells which series a combined one's rows belong to.
 List<UpdatesGroupedEntry> groupUpdatesForDisplay(
-  List<ChapterWithMangaDto> items,
-) {
+  List<ChapterWithMangaDto> items, {
+  int Function(int mangaId)? seriesOf,
+}) {
+  int series(ChapterWithMangaDto row) =>
+      seriesOf?.call(row.mangaId) ?? row.mangaId;
   final groups = <List<ChapterWithMangaDto>>[];
   for (final item in items) {
     var placed = false;
     for (final group in groups) {
-      if (group.first.mangaId == item.mangaId &&
+      if (series(group.first) == series(item) &&
           _sameFetchDay(group.first, item)) {
         group.add(item);
         placed = true;

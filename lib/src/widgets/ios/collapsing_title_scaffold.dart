@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -10,6 +9,8 @@ import '../pull_refresh_indicator.dart';
 import '../shell/detail_navigation_shell_screen.dart';
 import 'apple_glass_capability.dart';
 import 'apple_glass_floating_header.dart';
+import 'apple_glass_toolbar.dart';
+import 'scroll_edge_blur.dart';
 
 /// A browse screen with a large title that scrolls up into the navigation
 /// bar and a row of filters that stays pinned under it, as in iOS apps.
@@ -168,7 +169,9 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
             leading: widget.barSearch == null ? leading : null,
             automaticallyImplyLeading: widget.barSearch == null,
             centerTitle: widget.barSearch == null,
-            titleSpacing: widget.barSearch == null ? null : 16,
+            titleSpacing: widget.barSearch == null
+                ? null
+                : kAppleGlassSearchBarSpacing,
             elevation: 0,
             scrolledUnderElevation: 0,
             surfaceTintColor: Colors.transparent,
@@ -264,25 +267,16 @@ class _CollapsingTitleScaffoldState extends State<CollapsingTitleScaffold> {
                           barBottom + _headerHeight - offset,
                         ) +
                         widget.pinned.preferredSize.height;
+                    // The blur thins out downward and is gone by
+                    // the middle of the filters.
+                    final end = bottom - widget.pinned.preferredSize.height / 2;
                     return Positioned(
                       top: 0,
                       left: 0,
                       right: 0,
-                      height: bottom,
+                      height: end,
                       child: IgnorePointer(
-                        child: ClipRect(
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: 6 * covered,
-                              sigmaY: 6 * covered,
-                            ),
-                            child: ColoredBox(
-                              color: OnImage.shadow.withValues(
-                                alpha: .12 * covered,
-                              ),
-                            ),
-                          ),
-                        ),
+                        child: ScrollEdgeBlur(covered: covered, height: end),
                       ),
                     );
                   },

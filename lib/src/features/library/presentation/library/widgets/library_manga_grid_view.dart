@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -14,12 +13,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
-import '../../../../../global_providers/global_providers.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
@@ -30,6 +29,9 @@ import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../manga_book/presentation/manga_details/controller/resume_chapter.dart';
 import '../../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../controller/library_controller.dart';
+
+export '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart'
+    show iosAutoColumns;
 
 /// Leave a gap below the category track at rest and let covers scroll behind
 /// it; [inset] also clears a see-through title bar above the track.
@@ -47,10 +49,6 @@ class LibraryCoverInset extends InheritedWidget {
       oldWidget.inset != inset;
 }
 
-/// Columns when the reader picked none: cards about 190 wide, so two on any
-/// iPhone and more on wider screens, with titles that stay easy to read.
-int iosAutoColumns(double width) => max(2, (width / 190).floor());
-
 class LibraryMangaGridView extends StatelessWidget {
   const LibraryMangaGridView({
     super.key,
@@ -58,6 +56,7 @@ class LibraryMangaGridView extends StatelessWidget {
     required this.onOpen,
     this.onLongPress,
     this.selection = const {},
+    this.selecting = false,
     this.linkLocationFor,
   });
 
@@ -66,6 +65,9 @@ class LibraryMangaGridView extends StatelessWidget {
   final void Function(MangaDto manga)? onLongPress;
 
   final Set<int> selection;
+
+  /// Whether a tap picks, also while nothing is picked yet.
+  final bool selecting;
 
   final String? Function(MangaDto manga)? linkLocationFor;
 
@@ -84,6 +86,7 @@ class LibraryMangaGridView extends StatelessWidget {
             onOpen: onOpen,
             onLongPress: onLongPress,
             selection: selection,
+            selecting: selecting,
             linkLocationFor: linkLocationFor,
           ),
           const SliverBottomInset(),
@@ -101,6 +104,7 @@ class LibraryMangaSliver extends ConsumerWidget {
     required this.onOpen,
     this.onLongPress,
     this.selection = const {},
+    this.selecting = false,
     this.linkLocationFor,
   });
 
@@ -109,6 +113,9 @@ class LibraryMangaSliver extends ConsumerWidget {
   final void Function(MangaDto manga)? onLongPress;
 
   final Set<int> selection;
+
+  /// Whether a tap picks, also while nothing is picked yet.
+  final bool selecting;
 
   final String? Function(MangaDto manga)? linkLocationFor;
 
@@ -128,38 +135,21 @@ class LibraryMangaSliver extends ConsumerWidget {
         local?.fallbackOf(manga.id);
     final gridStyle =
         ref.watch(libraryGridStyleKeyProvider) ?? LibraryGridStyle.uniform;
-    final outlineOnCovers = ref.watch(outlineOnCoversProvider).ifNull(true);
+    final outlineOnCovers = ref.watch(outlineOnCoversProvider).ifNull(false);
     final limitTitleLines = ref.watch(limitTitleLinesProvider).ifNull(true);
     final listScale =
         ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial;
     final gridWidth =
         ref.watch(gridMinWidthProvider) ??
         DBKeys.gridMangaCoverMinWidth.initial;
-    final isLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
     final iosCoverGrid = supportsAppleGlass(context);
-    final fixedCols =
-        (isLandscape
-            ? ref.watch(libraryLandscapeColumnsProvider)
-            : ref.watch(libraryPortraitColumnsProvider)) ??
-        0;
-    final columns =
-        iosCoverGrid &&
-            fixedCols == 0 &&
-            !ref
-                .watch(sharedPreferencesProvider)
-                .containsKey(DBKeys.gridMangaCoverMinWidth.name)
-        ? context.isLandscapePhone
-              // Smaller covers, so a whole row fits the short screen.
-              ? (context.width / 160).floor()
-              : iosAutoColumns(context.width)
-        : fixedCols;
-    final spacing = iosCoverGrid ? 4.0 : 2.0;
+    final columns = coverGridColumns(context, ref);
+    final spacing = iosCoverGrid ? kCoverGridGap : 2.0;
 
     final showContinueReading = ref
         .watch(showContinueReadingButtonProvider)
         .ifNull(false);
-    final selecting = selection.isNotEmpty;
+    final selecting = this.selecting || selection.isNotEmpty;
     VoidCallback? continueReadingFor(MangaDto manga) {
       if (!showContinueReading || selecting) return null;
       final chapter = manga.user.firstUnreadChapter;
@@ -167,14 +157,17 @@ class LibraryMangaSliver extends ConsumerWidget {
       return () {
         unawaited(() async {
           // Warm chapters before opening so the reader has real data.
-          final chapterId = await loadResumeChapterId(
+          final resume = await loadResumeChapter(
             ref,
             manga.id,
             fallback: chapter.id,
           );
           if (!context.mounted) return;
           unawaited(
-            ReaderRoute(mangaId: manga.id, chapterId: chapterId).push(context),
+            ReaderRoute(
+              mangaId: resume.mangaId,
+              chapterId: resume.chapterId,
+            ).push(context),
           );
         }());
       };
@@ -195,12 +188,16 @@ class LibraryMangaSliver extends ConsumerWidget {
               crossAxisSpacing: spacing,
               mainAxisSpacing: spacing,
               titleExtent: titleExtent,
+              coverInset: 0,
+              aspectRatio: kCoverGridAspectRatio,
             )
           : MangaCoverGridDelegate(
               minCrossAxisExtent: gridWidth,
               crossAxisSpacing: spacing,
               mainAxisSpacing: spacing,
               titleExtent: titleExtent,
+              coverInset: 0,
+              aspectRatio: kCoverGridAspectRatio,
             );
     }
 
@@ -240,12 +237,13 @@ class LibraryMangaSliver extends ConsumerWidget {
           outlineOnCovers: outlineOnCovers,
           limitTitleLines: limitTitleLines,
           borderRadius: iosCoverGrid
-              ? const BorderRadius.all(Radius.circular(18))
+              ? const BorderRadius.all(Radius.circular(kCoverGridRadius))
               : null,
+          cardMargin: iosCoverGrid ? EdgeInsets.zero : null,
         );
       }
 
-      return switch (gridStyle) {
+      final Widget sliver = switch (gridStyle) {
         LibraryGridStyle.uniform => SliverGrid(
           gridDelegate: uniformDelegate(titleBelow: titleBelow),
           delegate: SliverChildBuilderDelegate(
@@ -269,6 +267,15 @@ class LibraryMangaSliver extends ConsumerWidget {
           crossAxisSpacing: spacing,
         ),
       };
+      // The page pads 8 on each side; covers sit kCoverGridEdge from it.
+      return iosCoverGrid && !context.usesDesktopShell
+          ? SliverPadding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: kCoverGridEdge - 8,
+              ),
+              sliver: sliver,
+            )
+          : sliver;
     }
 
     Widget scaled(Widget child) => MediaQuery(

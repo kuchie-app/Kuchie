@@ -6,12 +6,16 @@
 
 import 'dart:async';
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:gap/gap.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../widgets/kuchie_brush_loader.dart';
+import '../../../../../widgets/kuchie_character_motion.dart';
+import '../../../../../widgets/server_image.dart';
 
 /// How long a page may go without new data before the reader offers a retry.
 const kReaderPageTimeout = Duration(seconds: 20);
@@ -116,6 +120,59 @@ class _ReaderPageLoaderState extends State<ReaderPageLoader> {
                 child: Text(context.l10n.retry),
               ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A page that still failed after trying again by itself: the Kuchie error
+/// mark, the page number, and Retry, which tries every failed page of the
+/// reader again, so one tap mends a chapter after the connection returns.
+class ReaderPageError extends ConsumerWidget {
+  const ReaderPageError({super.key, this.pageNumber});
+
+  /// One-based page number, shown under the mark.
+  final int? pageNumber;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final canvas =
+        Scaffold.maybeOf(context)?.widget.backgroundColor ??
+        Theme.of(context).scaffoldBackgroundColor;
+    final foreground = readerCanvasForeground(canvas);
+    final caption = context.textTheme.labelSmall?.copyWith(
+      color: foreground.withValues(alpha: .6),
+    );
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const KuchieCharacterMotion(
+            phase: KuchieCharacterPhase.error,
+            width: 88,
+            play: false,
+          ),
+          const Gap(8),
+          Text(
+            [
+              if (pageNumber case final page?)
+                context.l10n.readerPageLabel(page),
+              context.l10n.readerPageFailed,
+            ].join(' · '),
+            style: caption,
+            textAlign: TextAlign.center,
+          ),
+          const Gap(4),
+          TextButton.icon(
+            onPressed: () => unawaited(retryFailedReaderPages(ref)),
+            style: TextButton.styleFrom(
+              foregroundColor: foreground.withValues(alpha: .9),
+            ),
+            icon: const Icon(FluentIcons.arrow_clockwise_24_regular, size: 18),
+            label: Text(context.l10n.retry),
+          ),
         ],
       ),
     );

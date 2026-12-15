@@ -94,6 +94,16 @@ DateTime? _modified(String path) {
 List<Directory> _readerCacheFolders(Directory temporary) =>
     _folders(temporary, startingWith: readerCachePrefix);
 
+/// Clears the page folders an earlier run left: the reader removes its own
+/// only while the app runs. Call at launch; the folders are listed at once,
+/// so one the reader opens after this call is kept.
+Future<void> discardEarlierReaderFolders({Directory? temporary}) {
+  final parent = temporary ?? Directory.systemTemp;
+  return _readerCacheFolders(
+    parent,
+  ).map((folder) => discardFolder(folder, temporary: parent)).wait;
+}
+
 List<Directory> _folders(Directory parent, {String startingWith = ''}) {
   try {
     return [

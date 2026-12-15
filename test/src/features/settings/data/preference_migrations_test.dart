@@ -34,7 +34,27 @@ void main() {
       'gridCover',
       'badges',
       'emptyCategoriesShown',
+      'localShowNsfw',
     ]);
+  });
+
+  test("Local mode's NSFW switch moves to the shared one", () async {
+    final off = await _prefs({'local.browse.showNsfw': false});
+    await _runAll(off);
+    expect(off.getBool('showNSFW'), isFalse);
+    expect(off.containsKey('local.browse.showNsfw'), isFalse);
+
+    final on = await _prefs({
+      'local.browse.showNsfw': true,
+      'showNSFW': false,
+    });
+    await _runAll(on);
+    expect(on.getBool('showNSFW'), isFalse, reason: 'on in Local only kept');
+    expect(on.containsKey('local.browse.showNsfw'), isFalse);
+
+    final never = await _prefs({});
+    await _runAll(never);
+    expect(never.containsKey('showNSFW'), isFalse);
   });
 
   test('empty categories show once; turning it off later sticks', () async {

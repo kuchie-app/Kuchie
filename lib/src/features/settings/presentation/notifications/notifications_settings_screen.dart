@@ -11,7 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/app_distribution.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/compact_switch.dart';
+import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../notifications/controller/notification_settings_providers.dart';
 import '../../../notifications/controller/notifications_controller.dart';
@@ -41,7 +43,7 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
 
     final topBar = showsMergedTopBar(context);
     final title = Text(l10n.notifications);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
         child: Center(
@@ -81,9 +83,7 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
                           enabled: newChapters,
                           title: Text(l10n.notificationsCheckInterval),
                           trailing: DropdownButton<int>(
-                            icon: const Icon(
-                              FluentIcons.caret_down_24_filled,
-                            ),
+                            icon: const Icon(FluentIcons.caret_down_24_filled),
                             value: interval,
                             onChanged: (v) async {
                               if (v == null) return;
@@ -223,7 +223,7 @@ class NotificationsSettingsScreen extends HookConsumerWidget {
                   ],
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.all(16).onDesktopPageLine(context),
                   child: Text(
                     l10n.notificationsReliabilityNote,
                     style: context.theme.textTheme.bodySmall?.copyWith(

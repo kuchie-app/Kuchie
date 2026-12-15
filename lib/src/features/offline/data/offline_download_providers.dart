@@ -42,6 +42,7 @@ import '../../manga_book/presentation/downloads/controller/downloads_controller.
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
 import '../../manga_book/presentation/manga_details/controller/scanlator_propagation.dart';
+import '../../manga_book/presentation/manga_details/controller/series_chapters.dart';
 import '../../manga_book/presentation/reader/utils/reader_progress_queue.dart';
 import '../../notifications/controller/notifications_controller.dart';
 import '../../settings/data/downloads/delete_chapters_settings_repository.dart';
@@ -570,8 +571,9 @@ Future<bool> recordReadState(
 // Device deletion follows local settings; server deletion cascades to device copies.
 
 /// Resolves slots behind the read chapter (1 = just read); null if unavailable or out of range.
+/// In a combined series that chapter may be another source's.
 @visibleForTesting
-Future<int?> whileReadingDeleteTarget(
+Future<({int mangaId, int chapterId})?> whileReadingDeleteTarget(
   ReadFn read,
   int mangaId,
   int readChapterId,
@@ -589,6 +591,23 @@ Future<int?> whileReadingDeleteTarget(
     chapters ??= await read(listProvider.future);
     if (chapters == null) return null;
 
+    final combined = read(
+      seriesChaptersProvider(
+        chapterListOf(mangaId, keepChapterId: readChapterId),
+      ),
+    );
+    if (combined.mixed.isNotEmpty) {
+      final rows = combined.chapters.value ?? const [];
+      final target = chapterIdToDeleteWhileReading(
+        rows,
+        true,
+        readChapterId,
+        slots,
+      );
+      final row = rows.where((row) => row.id == target).firstOrNull;
+      return row == null ? null : (mangaId: row.mangaId, chapterId: row.id);
+    }
+
     // Preserve the chapter being read even when its scanlator is hidden.
     final visible = preferred.isEmpty || showAll
         ? chapters
@@ -604,12 +623,13 @@ Future<int?> whileReadingDeleteTarget(
         final byOrder = a.sourceOrder.compareTo(b.sourceOrder);
         return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
       });
-    return chapterIdToDeleteWhileReading(
+    final target = chapterIdToDeleteWhileReading(
       inReadingOrder,
       true,
       readChapterId,
       slots,
     );
+    return target == null ? null : (mangaId: mangaId, chapterId: target);
   } catch (e) {
     logger.w('Offline: resolving the delete-while-reading target failed: $e');
     return null;
@@ -737,7 +757,11 @@ Future<void> _resolveReadDeletes(
         );
         if (!current()) return;
         if (target != null) {
-          pending.enqueue((mangaId: mangaId, chapterId: target, server: false));
+          pending.enqueue((
+            mangaId: target.mangaId,
+            chapterId: target.chapterId,
+            server: false,
+          ));
         }
       }
 
@@ -789,7 +813,11 @@ Future<void> _resolveReadDeletes(
       );
       if (!current()) return;
       if (target != null) {
-        pending.enqueue((mangaId: mangaId, chapterId: target, server: true));
+        pending.enqueue((
+          mangaId: target.mangaId,
+          chapterId: target.chapterId,
+          server: true,
+        ));
       }
     }
   } catch (e) {

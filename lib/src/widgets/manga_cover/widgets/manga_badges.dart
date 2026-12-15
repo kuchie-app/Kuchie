@@ -11,7 +11,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../constants/app_sizes.dart';
 import '../../../constants/enum.dart';
+import '../../../features/library/presentation/library/controller/source_groups.dart';
 import '../../../features/manga_book/domain/manga/manga_model.dart';
+import '../../../features/manga_book/domain/manga/source_group.dart';
 import '../../../features/offline/data/offline_download_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/language_flag.dart';
@@ -21,7 +23,27 @@ import '../providers/manga_cover_providers.dart';
 
 const double _kBadgeSlant = 6;
 
-const double _kBadgeRadius = 8;
+const double _kBadgeRadius = kCoverBadgeRadius;
+
+/// Cover badges as iOS library apps draw them: 15pt digits in a 20pt
+/// pill with 5pt corners, 4pt each side of the text.
+const double kCoverBadgeFontSize = 15;
+const double kCoverBadgeRadius = 5;
+const double kCoverBadgeTextInset = 4;
+
+/// SF Pro's own tracking at 15pt (see kOverlayTitleTracking).
+const double kCoverBadgeTracking = -0.23;
+
+/// Where cover badges sit on a grid cover.
+const EdgeInsets kCoverBadgeInsets = EdgeInsets.fromLTRB(8, 10, 8, 0);
+
+/// Text style of a cover badge's count.
+TextStyle coverBadgeText(Color color) => TextStyle(
+  color: color,
+  fontSize: kCoverBadgeFontSize,
+  letterSpacing: kCoverBadgeTracking,
+  height: 1,
+);
 
 /// Inverse line-height multiplier keeps the emoji line box exactly one strip tall.
 const double _kFlagFontRatio = .7;
@@ -91,7 +113,7 @@ class MangaBadgesRow extends ConsumerWidget {
     final sourceBadge = ref.watch(sourceBadgeProvider).ifNull(false);
     final onDevice =
         ref.watch(onDeviceBadgeMeaningfulProvider) &&
-        ref.watch(onDeviceBadgeProvider).ifNull(true) &&
+        ref.watch(onDeviceBadgeProvider).ifNull() &&
         (ref.watch(offlineDeviceMangaIdsProvider).value ?? const <int>{})
             .contains(manga.id);
 
@@ -100,8 +122,22 @@ class MangaBadgesRow extends ConsumerWidget {
     final langCode = source?.lang;
     final langFlag = isLocal ? null : languageFlagEmoji(langCode);
 
+    // A title kept from several sources, as one entry.
+    final sources =
+        sourceLinkOf(manga) == null || !ref.watch(sourcesBadgeProvider).ifNull()
+        ? null
+        : ref.watch(
+            sourceGroupsProvider.select(
+              (groups) => groups[manga.id]?.members.length,
+            ),
+          );
+
     _Segment? segmentFor(LibraryBadge badge) {
       switch (badge) {
+        case LibraryBadge.sources:
+          return sources == null
+              ? null
+              : _sourcesSegment(sources, scheme, height);
         case LibraryBadge.unread:
           if (!unreadMode.isVisible ||
               !manga.user.unreadCount.isGreaterThan(0)) {
@@ -231,7 +267,24 @@ _Segment _textSegment(String text, Color background, Color foreground) => (
   child: Text(
     text,
     textAlign: TextAlign.center,
-    style: TextStyle(color: foreground, fontSize: 12, height: 1),
+    style: coverBadgeText(foreground),
+  ),
+  fill: false,
+);
+
+_Segment _sourcesSegment(int count, ColorScheme scheme, double height) => (
+  decoration: BoxDecoration(color: scheme.inverseSurface),
+  child: Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(
+        FluentIcons.layer_24_filled,
+        color: scheme.onInverseSurface,
+        size: height * .6,
+      ),
+      const SizedBox(width: 3),
+      Text('$count', style: coverBadgeText(scheme.onInverseSurface)),
+    ],
   ),
   fill: false,
 );
@@ -321,17 +374,17 @@ class _BadgeStrip extends StatelessWidget {
     required bool isFirst,
     required bool isLast,
   }) {
-    final content = segment.fill ? 0.0 : 4.0;
+    final content = segment.fill ? 0.0 : kCoverBadgeTextInset;
     return DecoratedBox(
       decoration: segment.decoration,
       child: Padding(
         padding: EdgeInsets.only(
           left:
               (isFirst || segment.fill ? 0.0 : _kBadgeSlant) +
-              (segment.fill ? 0.0 : content + (isFirst ? 2 : 0)),
+              (segment.fill ? 0.0 : content),
           right:
               (isLast || segment.fill ? 0.0 : _kBadgeSlant) +
-              (segment.fill ? 0.0 : content + (isLast ? 2 : 0)),
+              (segment.fill ? 0.0 : content),
         ),
         child: Center(widthFactor: 1, child: segment.child),
       ),
@@ -529,12 +582,14 @@ class MangaBadgePreview extends StatelessWidget {
     required this.unread,
     required this.downloaded,
     this.onDevice = false,
+    this.sources = false,
     this.unreadAsDot = false,
   });
 
   final bool unread;
   final bool downloaded;
   final bool onDevice;
+  final bool sources;
   final bool unreadAsDot;
 
   @override
@@ -542,6 +597,7 @@ class MangaBadgePreview extends StatelessWidget {
     final scheme = context.theme.colorScheme;
     final height = _stripHeight(context);
     final counts = <_Segment>[
+      if (sources) _sourcesSegment(2, scheme, height),
       if (unread)
         unreadAsDot
             ? _plainSegment(scheme.primary, height)

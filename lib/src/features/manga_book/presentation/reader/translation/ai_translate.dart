@@ -90,6 +90,10 @@ const aiProviders = <AiProvider>[
     name: 'OpenRouter',
     baseUrl: 'https://openrouter.ai/api/v1',
     keyUrl: 'https://openrouter.ai/keys',
+    // The most natural lettering in a test of six models on EN, JA, KO and
+    // ZH pages, and the only one to keep names that are also words
+    // ("독자 씨" → "Dokja-ssi", not "reader"); about as fast as the rest.
+    modelHint: 'google/gemini-3.8-flash',
   ),
   AiProvider(
     id: 'groq',
@@ -141,6 +145,15 @@ class AiTranslateConfig {
       'ai|${normalizeBaseUrl(baseUrl)}|$model|${instructions.trim()}';
 
   Uri endpoint(String path) => Uri.parse('${normalizeBaseUrl(baseUrl)}/$path');
+
+  /// OpenRouter, chosen or typed as a custom address: it takes one setting
+  /// for every model's thinking.
+  bool get isOpenRouter =>
+      provider.id == 'openrouter' ||
+      (Uri.tryParse(
+            normalizeBaseUrl(baseUrl),
+          )?.host.endsWith('openrouter.ai') ??
+          false);
 
   Map<String, String> get headers => {
     'Content-Type': 'application/json',
@@ -212,6 +225,18 @@ class AiTranslator {
   /// How long one answer may take: thinking models are slow.
   static const answerTimeout = Duration(seconds: 90);
 
+  /// What OpenRouter is asked of a model's thinking, tried in turn: none,
+  /// then little (some models must think), then the model's own way.
+  /// Thinking made a page wait 5 to 100 s for lettering no better.
+  static const _thinking = <Map<String, Object>?>[
+    {'enabled': false},
+    {'effort': 'low'},
+    null,
+  ];
+
+  /// Per OpenRouter model, the step of [_thinking] it takes.
+  final _thinkingStep = <String, int>{};
+
   /// [texts] are one page's bubbles in reading order, translated with each
   /// other and the [previous] page's lines in mind.
   Future<List<String>> translate(
@@ -222,9 +247,14 @@ class AiTranslator {
     List<String> previous = const [],
   }) async {
     if (texts.isEmpty) return const [];
-    final body = jsonEncode({
+    final openRouter = config.isOpenRouter;
+    var step = openRouter
+        ? _thinkingStep[config.model] ?? 0
+        : _thinking.length - 1;
+    String body() => jsonEncode({
       'model': config.model,
       'stream': false,
+      'reasoning': ?_thinking[step],
       'messages': [
         {
           'role': 'system',
@@ -245,7 +275,20 @@ class AiTranslator {
         },
       ],
     });
-    final answer = await _post(config, 'chat/completions', body);
+    Object? answer;
+    while (true) {
+      try {
+        answer = await _post(config, 'chat/completions', body());
+        break;
+      } on AiTranslateException catch (error) {
+        // A model that refuses this thinking setting: the next one.
+        final refused =
+            error.failure == AiTranslateFailure.service &&
+            (error.detail?.toLowerCase().contains('reasoning') ?? false);
+        if (!openRouter || !refused || step >= _thinking.length - 1) rethrow;
+        _thinkingStep[config.model] = ++step;
+      }
+    }
     final content = _content(answer);
     final items = parseTranslations(content, texts.length);
     if (items == null) {
@@ -356,8 +399,10 @@ String aiTranslatePrompt({
         'tone and register, names kept as they are, consistent with the '
         'other items. Read the items together: a sentence may run across '
         'bubbles.',
-    'Sound effects get a short equivalent. Leave an item that is only a '
-        'name, number or symbol as it is.',
+    'Sound effects get a short equivalent. Leave an item as it is when it '
+        'is only a name, number, symbol, watermark or web address, or when '
+        'it is no real text: the items were read by OCR, which also picks up '
+        'stray letters from the drawings.',
     'Never explain, never add notes, never merge or split items.',
     if (extra.isNotEmpty) 'The reader asks: $extra',
     'Answer with only a JSON array of exactly $count strings, the '
@@ -534,6 +579,21 @@ AiTranslateConfig? aiTranslateConfig(Ref ref) {
     apiKey: key,
     instructions: ref.watch(aiTranslateInstructionsProvider) ?? '',
   );
+}
+
+/// The chosen translator's key is still being read from the keychain, as
+/// right after launch. Until then whether it is set up is not known.
+@riverpod
+bool pageTranslationKeyLoading(Ref ref) {
+  bool loading(AsyncValue<String?> key) => key.isLoading && !key.hasValue;
+  return switch (ref.watch(pageTranslationEngineProvider)) {
+    'ai' => loading(ref.watch(aiTranslateApiKeyProvider)),
+    'google' =>
+      loading(ref.watch(googleCloudApiKeyProvider)) ||
+          (ref.watch(googleCloudTranslatorChoiceProvider) == 'ai' &&
+              loading(ref.watch(aiTranslateApiKeyProvider))),
+    _ => false,
+  };
 }
 
 /// The AI Translate pages use: set up and chosen, or null for Apple

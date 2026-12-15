@@ -74,7 +74,10 @@ class KuchieShimmerIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = context.colorScheme.surface;
+    // Visible from the first frame: in the page's own colour the icon only
+    // showed as the highlight passed, so a short load looked like an empty
+    // page.
+    final baseColor = context.colorScheme.onSurface.withValues(alpha: .14);
     final icon = AssetImage(Assets.icons.darkIcon.path);
     if (context.reduceMotion) {
       return ImageIcon(icon, color: context.colorScheme.primary);

@@ -4,22 +4,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../constants/navigation_bar_data.dart';
 import '../../global_providers/global_providers.dart';
 
-/// A bottom tab of the app shell. [branch] is its index in the server shell's
-/// routes; on-device collections use [localSection].
+/// A bottom tab of the app shell. [branch] is its index in the shell's routes.
 enum AppTab {
-  library(0, 0),
-  updates(1, 1),
-  browse(3, 2),
-  history(2, 3),
-  downloads(4, null),
-  more(5, 4);
+  library(0),
+  updates(1),
+  browse(3),
+  history(2),
+  downloads(4),
+  more(5);
 
-  const AppTab(this.branch, this.localSection);
+  const AppTab(this.branch);
 
   final int branch;
-
-  /// The tab's section in the Local collection, or null when it has none.
-  final int? localSection;
 
   NavigationBarData get data => NavigationBarData.desktopNavList.firstWhere(
     (tab) => tab.motion.name == name,
@@ -58,12 +54,6 @@ class NavTabs {
   List<AppTab> get visible => [
     for (final tab in order)
       if (!hidden.contains(tab) || tab == AppTab.more) tab,
-  ];
-
-  /// The visible tabs a Local collection can show (it has no Downloads tab).
-  List<AppTab> get visibleLocal => [
-    for (final tab in visible)
-      if (tab.localSection != null) tab,
   ];
 
   NavTabs copyWith({List<AppTab>? order, Set<AppTab>? hidden, bool? labels}) =>
@@ -118,8 +108,7 @@ class NavTabsNotifier extends Notifier<NavTabs> {
       ..setBool(_labelsKey, next.labels);
   }
 
-  /// Applies a new order of [arranged], a subset of the tabs (the Local
-  /// collection leaves Downloads out); the other tabs keep their places.
+  /// Applies a new order of [arranged]; tabs not in it keep their places.
   void arrange(List<AppTab> arranged) {
     final queue = [...arranged];
     final order = [
@@ -167,9 +156,8 @@ class StartTabNotifier extends Notifier<AppTab?> {
     tab == null ? prefs.remove(_key) : prefs.setString(_key, tab.name);
   }
 
-  /// More is left out: a look at the settings isn't where reading goes on.
+  /// More counts too; it opens at its own root, not a settings page.
   void remember(AppTab tab) {
-    if (tab == AppTab.more) return;
     ref.read(sharedPreferencesProvider).setString(_lastKey, tab.name);
   }
 

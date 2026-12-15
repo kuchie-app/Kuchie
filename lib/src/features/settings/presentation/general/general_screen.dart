@@ -16,6 +16,7 @@ import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
@@ -80,12 +81,31 @@ class GeneralScreen extends ConsumerWidget {
         : null;
     final topBar = pageShowsMergedTopBar(context);
     final colors = context.theme.colorScheme;
-    final chevron = Icon(
-      FluentIcons.chevron_right_24_regular,
-      color: colors.primary,
-    );
+    final ios = settingsUseIOSGroups(context);
+    final Widget chevron = ios
+        ? const SettingsChevron()
+        : Icon(FluentIcons.chevron_right_24_regular, color: colors.primary);
+    final startTab = _startTabLabel(context, ref.watch(startTabProvider));
+    // With a server, Advanced is under Settings.
+    final advanced = <Widget>[
+      if (services != null)
+        SettingsGroupRow(
+          icon: ios ? FluentIcons.code_24_filled : FluentIcons.code_24_regular,
+          tint: ios ? SettingsTint.darkGray : null,
+          title: context.l10n.advanced,
+          subtitle: ios
+              ? null
+              : localText(
+                  context,
+                  'Network, cookies and crash log',
+                  'Jaringan, cookie, dan log error',
+                ),
+          trailing: chevron,
+          onTap: () => openLocalAdvancedSettings(context, services),
+        ),
+    ];
     final title = Text(context.l10n.general);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
         child: Center(
@@ -99,12 +119,17 @@ class GeneralScreen extends ConsumerWidget {
                   const DesktopPageLeadingGap(16),
                   SettingsGroupCard(
                     children: [
-                      const SettingsHighlightTarget(
+                      SettingsHighlightTarget(
                         id: 'appLanguage',
-                        child: AppLanguageTile(),
+                        child: AppLanguageTile(
+                          tint: ios ? SettingsTint.blue : null,
+                        ),
                       ),
-                      const AppThemeModeTile(
-                        icon: FluentIcons.dark_theme_24_regular,
+                      AppThemeModeTile(
+                        icon: ios
+                            ? FluentIcons.dark_theme_24_filled
+                            : FluentIcons.dark_theme_24_regular,
+                        tint: ios ? SettingsTint.darkGray : null,
                       ),
                     ],
                   ),
@@ -112,22 +137,28 @@ class GeneralScreen extends ConsumerWidget {
                   SettingsGroupCard(
                     children: [
                       SettingsGroupRow(
-                        icon: FluentIcons.home_24_regular,
+                        icon: ios
+                            ? FluentIcons.home_24_filled
+                            : FluentIcons.home_24_regular,
+                        tint: ios ? SettingsTint.orange : null,
                         title: localText(context, 'Default tab', 'Tab awal'),
-                        subtitle: _startTabLabel(
-                          context,
-                          ref.watch(startTabProvider),
-                        ),
+                        subtitle: ios ? null : startTab,
+                        value: ios ? startTab : null,
                         onTap: () => _chooseStartTab(context, ref),
                       ),
                       // Phones only: wide screens show every tab in a rail.
                       if (phone)
                         SettingsGroupRow(
-                          icon: FluentIcons.apps_list_24_regular,
+                          icon: ios
+                              ? FluentIcons.apps_list_24_filled
+                              : FluentIcons.apps_list_24_regular,
+                          tint: ios ? SettingsTint.indigo : null,
                           title: context.l10n.customizeTabs,
-                          subtitle: context.l10n.customizeTabsSubtitle,
+                          subtitle: ios
+                              ? null
+                              : context.l10n.customizeTabsSubtitle,
                           trailing: chevron,
-                          onTap: () => openCustomizeTabs(context, local: local),
+                          onTap: () => openCustomizeTabs(context),
                         ),
                     ],
                   ),
@@ -136,13 +167,18 @@ class GeneralScreen extends ConsumerWidget {
                     SettingsGroupCard(
                       children: [
                         SettingsGroupRow(
-                          icon: FluentIcons.storage_24_regular,
+                          icon: ios
+                              ? FluentIcons.storage_24_filled
+                              : FluentIcons.storage_24_regular,
+                          tint: ios ? SettingsTint.teal : null,
                           title: localText(context, 'Storage', 'Penyimpanan'),
-                          subtitle: localText(
-                            context,
-                            'See what takes space and free it',
-                            'Lihat yang memakan ruang dan legakan',
-                          ),
+                          subtitle: ios
+                              ? null
+                              : localText(
+                                  context,
+                                  'See what takes space and free it',
+                                  'Lihat yang memakan ruang dan legakan',
+                                ),
                           trailing: chevron,
                           onTap: () => openStorageSettings(context),
                         ),
@@ -162,22 +198,14 @@ class GeneralScreen extends ConsumerWidget {
                           id: 'quickSearch',
                           child: QuickSearchToggleTile(),
                         ),
-                      // With a server, Advanced is under Settings.
-                      if (services != null)
-                        SettingsGroupRow(
-                          icon: FluentIcons.code_24_regular,
-                          title: context.l10n.advanced,
-                          subtitle: localText(
-                            context,
-                            'Network, cookies and crash log',
-                            'Jaringan, cookie, dan log error',
-                          ),
-                          trailing: chevron,
-                          onTap: () =>
-                              openLocalAdvancedSettings(context, services),
-                        ),
+                      if (!ios) ...advanced,
                     ],
                   ),
+                  // iOS: Advanced opens a page, so it is a group of its own.
+                  if (ios && advanced.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    SettingsGroupCard(children: advanced),
+                  ],
                 ],
               ),
             ),

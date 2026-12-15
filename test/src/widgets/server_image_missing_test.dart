@@ -21,4 +21,16 @@ void main() {
     await pump(tester, const ServerImage(imageUrl: ''));
     expect(tester.getSize(find.byType(ServerImage)), const Size.square(24));
   });
+
+  testWidgets('a backdrop without its image stays blank', (tester) async {
+    await pump(
+      tester,
+      const ServerImage(imageUrl: '', size: Size(60, 80), showNoImage: false),
+    );
+    expect(tester.getSize(find.byType(ServerImage)), const Size(60, 80));
+    expect(find.byType(Icon), findsNothing);
+
+    await pump(tester, const ServerImage(imageUrl: '', showNoImage: false));
+    expect(find.byType(Icon), findsNothing);
+  });
 }

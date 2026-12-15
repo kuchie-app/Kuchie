@@ -7,6 +7,7 @@
 import 'dart:async';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +16,7 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/download_presets_menu.dart';
@@ -30,11 +32,13 @@ import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/data/downloads/downloads_repository.dart';
 import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/data/updates/updates_repository.dart';
 import '../../../manga_book/domain/chapter/chapter_download_presets.dart';
 import '../../../manga_book/domain/chapter/chapter_model.dart';
+import '../../../manga_book/domain/chapter/merged_chapters.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
 import '../../../manga_book/presentation/manga_details/widgets/edit_manga_category_dialog.dart';
@@ -52,9 +56,11 @@ import '../../../tracking/domain/track_progress_gate.dart';
 import 'controller/library_controller.dart';
 import 'controller/library_manga_list.dart';
 import 'controller/reload_server_library.dart';
+import 'controller/source_groups.dart';
 import 'library_navigation.dart';
 import 'widgets/edit_mangas_category_dialog.dart';
 import 'widgets/library_manga_grid_view.dart';
+import 'widgets/sources_sheet.dart';
 
 List<int> serverDownloadIds(
   List<ChapterDto>? chapters, {
@@ -74,6 +80,19 @@ List<int> serverDownloadIds(
         isDownloaded: chapter.user.isDownloaded,
       ),
   ], preset);
+}
+
+/// Picking series before the first one is held: the Library menu's Select.
+final librarySelectModeProvider =
+    NotifierProvider.autoDispose<LibrarySelectMode, bool>(
+      LibrarySelectMode.new,
+    );
+
+class LibrarySelectMode extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool selecting) => state = selecting;
 }
 
 class CategoryMangaList extends HookConsumerWidget {
@@ -98,8 +117,10 @@ class CategoryMangaList extends HookConsumerWidget {
     useEffect(() {
       // Effects run during build, when provider invalidation is forbidden.
       // Local mode reloads when the catalog changes instead.
+      // Waiting for the page swipe to settle keeps the regroup's grid
+      // rebuild out of the slide-in.
       if (!local && mangaList.isNotLoading) {
-        Future.microtask(() {
+        runAfterAnimations(() {
           if (context.mounted) refresh();
         });
       }
@@ -107,10 +128,17 @@ class CategoryMangaList extends HookConsumerWidget {
     }, []);
 
     final selection = useState<Set<int>>(const {});
-    final selecting = selection.value.isNotEmpty;
+    final selectMode = ref.watch(librarySelectModeProvider);
+    final selecting = selectMode || selection.value.isNotEmpty;
+    void clear() {
+      selection.value = const {};
+      ref.read(librarySelectModeProvider.notifier).set(false);
+    }
+
     void toggle(int id) {
       final next = {...selection.value};
       if (!next.add(id)) next.remove(id);
+      if (next.isEmpty) return clear();
       selection.value = next;
     }
 
@@ -132,10 +160,26 @@ class CategoryMangaList extends HookConsumerWidget {
           !context.mounted) {
         return;
       }
-      final ids = selection.value.toList();
-      selection.value = const {};
+      final picked = selection.value.toList();
+      clear();
+      // A combined series is marked in the list it shows, and cleared in
+      // every source mixed into it.
+      final combined = {
+        for (final MapEntry(:key, :value) in (await _combinedChapters(
+          ref,
+          picked,
+        )).entries)
+          key: read
+              ? [for (final chapter in value.chapters) chapter.id]
+              : value.versions.keys.toList(),
+      };
+      final ids = [
+        for (final id in picked)
+          if (!combined.containsKey(id)) id,
+      ];
+      if (!context.mounted) return;
       if (local) {
-        await _markLocal(context, ref, ids, read: read);
+        await _markLocal(context, ref, ids, combined: combined, read: read);
         return;
       }
       final repo = ref.read(mangaBookRepositoryProvider);
@@ -146,11 +190,16 @@ class CategoryMangaList extends HookConsumerWidget {
         listen: false,
       ).read;
       var allOk = true;
-      for (final id in ids) {
+      for (final id in picked) {
         List<int> cids;
         try {
-          final chapters = await repo.getChapterList(id);
-          cids = <int>[for (final c in chapters ?? const <ChapterDto>[]) c.id];
+          cids =
+              combined[id] ??
+              <int>[
+                for (final c
+                    in await repo.getChapterList(id) ?? const <ChapterDto>[])
+                  c.id,
+              ];
         } catch (_) {
           if (offlineDb == null) {
             allOk = false;
@@ -186,8 +235,8 @@ class CategoryMangaList extends HookConsumerWidget {
       }
       showAppNotice(
         read
-            ? 'Marked ${ids.length} series read'
-            : 'Marked ${ids.length} series unread',
+            ? 'Marked ${picked.length} series read'
+            : 'Marked ${picked.length} series unread',
       );
     }
 
@@ -238,6 +287,7 @@ class CategoryMangaList extends HookConsumerWidget {
           key: ValueKey(ref.watch(libraryQueryDebouncedProvider) ?? ''),
           items: items,
           selection: selection.value,
+          selecting: selecting,
           onOpen: open,
           onLongPress: (manga) => toggle(manga.id),
           linkLocationFor: (manga) =>
@@ -250,8 +300,13 @@ class CategoryMangaList extends HookConsumerWidget {
           // The spinner waits for the immediate re-read; update completion triggers another refresh.
           onRefresh: () async {
             if (local) {
+              // Unchanged since it was read: what shows is current.
+              if (!await localLibraryChanged(ref.read)) return;
               ref.invalidate(localLibraryIndexProvider);
-              await ref.read(localLibraryIndexProvider.future);
+              // The rebuilt Library lays out while the spinner still
+              // shows, not during the slide back, which it made stutter.
+              await ref.read(libraryMangaListProvider.future);
+              await SchedulerBinding.instance.endOfFrame;
               return;
             }
             // Only a user gesture may clear the offline pin, never the mount effect.
@@ -273,7 +328,7 @@ class CategoryMangaList extends HookConsumerWidget {
         return PopScope(
           canPop: !selecting,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) selection.value = const {};
+            if (!didPop) clear();
           },
           child: Stack(
             children: [
@@ -287,26 +342,31 @@ class CategoryMangaList extends HookConsumerWidget {
                     count: selection.value.length,
                     onSelectAll: () =>
                         selection.value = {for (final m in items) m.id},
-                    onClear: () => selection.value = const {},
+                    onClear: clear,
                     onMarkRead: () => markSelection(true),
                     onMarkUnread: () => markSelection(false),
-                    onKeepOffline: local
-                        ? () async {
+                    onDownloadHere: !local
+                        ? null
+                        : (preset) async {
                             final ids = selection.value.toList();
                             if (ids.length > 1 &&
                                 !await confirmBulkDownload(
                                   context,
                                   summary: '${ids.length} series',
                                   toDevice: true,
+                                  downloadDescription:
+                                      '${downloadPresetLabel(context, preset)}'
+                                      ' of each series downloads to this '
+                                      'device.',
                                 )) {
                               return;
                             }
-                            selection.value = const {};
+                            clear();
                             if (context.mounted) {
-                              await _downloadLocal(context, ref, ids);
+                              await _downloadLocal(context, ref, ids, preset);
                             }
-                          }
-                        : !canDownload
+                          },
+                    onKeepOffline: local || !canDownload
                         ? null
                         : () async {
                             final current = ref
@@ -360,7 +420,7 @@ class CategoryMangaList extends HookConsumerWidget {
                                   ) ??
                                   false;
                               if (!ok || !current()) return;
-                              selection.value = const {};
+                              clear();
                               for (final id in ids) {
                                 if (!current()) return;
                                 await removeKeepRuleAndDelete(ref, id);
@@ -381,7 +441,7 @@ class CategoryMangaList extends HookConsumerWidget {
                             if (picked.rule == OfflineKeepRule.off) {
                               // changeKeepRule also rewrites background work; bare setKeepRule leaves downloads scheduled.
                               if (!current()) return;
-                              selection.value = const {};
+                              clear();
                               for (final id in ids) {
                                 if (!current()) return;
                                 await changeKeepRule(
@@ -404,7 +464,7 @@ class CategoryMangaList extends HookConsumerWidget {
                               return;
                             }
                             if (!context.mounted || !current()) return;
-                            selection.value = const {};
+                            clear();
                             ref
                                 .read(accountPermissionGuardProvider)
                                 .require(Enum$UserPermission.DOWNLOAD_CHAPTERS);
@@ -476,15 +536,21 @@ class CategoryMangaList extends HookConsumerWidget {
                               return;
                             }
                             if (!context.mounted || !current()) return;
-                            selection.value = const {};
+                            clear();
                             final repo = ref.read(mangaBookRepositoryProvider);
                             final dl = ref.read(downloadsRepositoryProvider);
                             if (!context.mounted || !current()) return;
                             var queuedAny = false;
                             final result = await AsyncValue.guard(() async {
+                              final combined = await _combinedChapters(
+                                ref,
+                                ids,
+                              );
                               for (final id in ids) {
                                 if (!context.mounted || !current()) return;
-                                final chapters = await repo.getChapterList(id);
+                                final chapters =
+                                    combined[id]?.chapters ??
+                                    await repo.getChapterList(id);
                                 if (!context.mounted || !current()) return;
                                 final chapterIds = serverDownloadIds(
                                   chapters,
@@ -516,7 +582,7 @@ class CategoryMangaList extends HookConsumerWidget {
                           .where((m) => selection.value.contains(m.id))
                           .toList();
                       if (selected.isEmpty) return;
-                      selection.value = const {};
+                      clear();
                       await showDialog<void>(
                         context: context,
                         builder: (context) => selected.length == 1 && !local
@@ -529,15 +595,38 @@ class CategoryMangaList extends HookConsumerWidget {
                       );
                       refresh();
                     },
-                    // Local mode migrates from Browse → Migrate.
-                    onMigrate: local
+                    onCombine:
+                        selection.value.length < 2 &&
+                            !selection.value.any(
+                              ref.watch(sourceGroupsProvider).containsKey,
+                            )
                         ? null
-                        : () {
-                            final ids = selection.value.toList();
-                            if (ids.isEmpty) return;
-                            selection.value = const {};
-                            startMigration(context, mangaIds: ids);
+                        : () async {
+                            final picked = [
+                              for (final id in selection.value)
+                                ?items.where((m) => m.id == id).firstOrNull,
+                            ];
+                            final group = ref.read(
+                              sourceGroupsProvider,
+                            )[picked.firstOrNull?.id];
+                            final done = picked.length == 1 && group != null
+                                ? await editSources(context, group)
+                                : await combineSources(context, picked);
+                            if (done) clear();
                           },
+                    combineLabel: selection.value.length == 1
+                        ? localText(context, 'Edit sources', 'Edit source')
+                        : localText(
+                            context,
+                            'Combine sources',
+                            'Gabungkan source',
+                          ),
+                    onMigrate: () {
+                      final ids = selection.value.toList();
+                      if (ids.isEmpty) return;
+                      clear();
+                      startMigration(context, mangaIds: ids);
+                    },
                   ),
                 ),
             ],
@@ -556,9 +645,12 @@ class _SelectionBar extends StatelessWidget {
     required this.onClear,
     required this.onMarkRead,
     required this.onMarkUnread,
+    required this.onDownloadHere,
     required this.onKeepOffline,
     required this.onDownloadToServer,
     required this.onEditCategories,
+    required this.onCombine,
+    required this.combineLabel,
     required this.onMigrate,
   });
 
@@ -567,9 +659,12 @@ class _SelectionBar extends StatelessWidget {
   final VoidCallback onClear;
   final VoidCallback onMarkRead;
   final VoidCallback onMarkUnread;
+  final ValueChanged<DownloadPreset>? onDownloadHere;
   final VoidCallback? onKeepOffline;
   final ValueChanged<DownloadPreset>? onDownloadToServer;
   final VoidCallback onEditCategories;
+  final VoidCallback? onCombine;
+  final String combineLabel;
   final VoidCallback? onMigrate;
 
   PopupMenuItem<VoidCallback> _moreItem(
@@ -584,6 +679,7 @@ class _SelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final none = count == 0;
     return SelectionActionBar(
       leading: [
         IconButton(
@@ -597,19 +693,25 @@ class _SelectionBar extends StatelessWidget {
         IconButton(
           tooltip: 'Edit categories',
           icon: const Icon(FluentIcons.tag_24_regular),
-          onPressed: onEditCategories,
+          onPressed: none ? null : onEditCategories,
         ),
         IconButton(
           tooltip: 'Mark read',
           icon: const Icon(Icons.done_all_rounded),
-          onPressed: onMarkRead,
+          onPressed: none ? null : onMarkRead,
         ),
         IconButton(
           tooltip: 'Mark unread',
           icon: const Icon(Icons.remove_done_rounded),
-          onPressed: onMarkUnread,
+          onPressed: none ? null : onMarkUnread,
         ),
-        if (onDownloadToServer != null)
+        if (onDownloadHere != null && !none)
+          DownloadPresetsMenu(
+            onSelected: onDownloadHere,
+            onDevice: true,
+            tooltip: localText(context, 'Download', 'Unduh'),
+          ),
+        if (onDownloadToServer != null && !none)
           DownloadPresetsMenu(onSelected: onDownloadToServer),
         AppleGlassPopupButton<VoidCallback>(
           tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
@@ -621,13 +723,19 @@ class _SelectionBar extends StatelessWidget {
               context.l10n.selectAll,
               onSelectAll,
             ),
-            if (onKeepOffline != null)
+            if (onCombine != null)
+              _moreItem(FluentIcons.layer_24_regular, combineLabel, onCombine),
+            if (onKeepOffline != null && !none)
               _moreItem(
                 FluentIcons.arrow_circle_down_24_regular,
-                'Keep on device',
+                localText(
+                  context,
+                  'Download to this device',
+                  'Unduh ke perangkat ini',
+                ),
                 onKeepOffline,
               ),
-            if (onMigrate != null)
+            if (onMigrate != null && !none)
               _moreItem(
                 FluentIcons.arrow_swap_24_regular,
                 context.l10n.bulkMigrationTitle,
@@ -641,11 +749,28 @@ class _SelectionBar extends StatelessWidget {
   }
 }
 
-/// Marks the Local series [ids] read or unread, then reloads the library.
+/// The one chapter list of each combined series among [ids].
+Future<Map<int, MergedChapters>> _combinedChapters(
+  WidgetRef ref,
+  List<int> ids,
+) async {
+  final groups = ref.read(sourceGroupsProvider);
+  if (!ids.any(groups.containsKey)) return const {};
+  final known = await ref.read(combinedChaptersProvider.future);
+  return {
+    for (final id in ids)
+      if (groups[id] case final group?)
+        id: CombinedSeries(group, known).chapters,
+  };
+}
+
+/// Marks the Local series [ids] and the chapters of [combined] ones read or
+/// unread, then reloads the library.
 Future<void> _markLocal(
   BuildContext context,
   WidgetRef ref,
   List<int> ids, {
+  required Map<int, List<int>> combined,
   required bool read,
 }) async {
   final l10n = context.l10n;
@@ -657,38 +782,70 @@ Future<void> _markLocal(
       await markLocalSeriesRead(services, series, read: read);
     }
   }
+  for (final chapters in combined.values) {
+    await markLocalChaptersRead(
+      services,
+      ref.read(localChapterRegistryProvider),
+      chapters,
+      read: read,
+    );
+  }
+  final count = ids.length + combined.length;
   ref.read(localLibraryActionsProvider).changed?.call();
   ref.invalidate(localLibraryIndexProvider);
   showAppNotice(
-    read
-        ? '${l10n.markAsRead}: ${ids.length}'
-        : '${l10n.markAsUnread}: ${ids.length}',
+    read ? '${l10n.markAsRead}: $count' : '${l10n.markAsUnread}: $count',
   );
 }
 
-/// Saves every chapter of the Local series [ids] on this iPhone.
+/// Saves the chapters [preset] picks of each Local series [ids] on this
+/// iPhone.
 Future<void> _downloadLocal(
   BuildContext context,
   WidgetRef ref,
   List<int> ids,
+  DownloadPreset preset,
 ) async {
-  final index = await ref.read(localLibraryIndexProvider.future);
-  final download = ref.read(localLibraryActionsProvider).downloadSeries;
-  if (download == null) return;
+  final nothing = context.l10n.nothingToDownload;
+  final indonesian = Localizations.localeOf(context).languageCode == 'id';
+  final save = ref.read(localLibraryActionsProvider).downloadChapters;
+  if (save == null) return;
+  final repo = ref.read(mangaBookRepositoryProvider);
+  final combined = await _combinedChapters(ref, ids);
   var queued = 0;
   var failed = 0;
   for (final id in ids) {
-    final series = index.series[id];
-    if (series == null) continue;
     try {
-      queued += await download(series);
+      final chapters =
+          combined[id]?.chapters ?? await repo.getChapterList(id) ?? const [];
+      final picked = chaptersToQueueForPreset([
+        for (final chapter in chapters)
+          ChapterDownloadCandidate(
+            id: chapter.id,
+            chapterNumber: chapter.chapterNumber,
+            isRead: chapter.user.isRead,
+            isDownloaded: chapter.user.isDownloaded,
+          ),
+      ], preset);
+      final lost = await save(picked);
+      queued += picked.length - lost;
+      if (lost > 0) failed++;
     } on Object {
       failed++;
     }
   }
+  if (queued == 0 && failed == 0) {
+    showAppNotice(nothing);
+    return;
+  }
+  final saving = indonesian
+      ? 'Menyimpan $queued bab'
+      : 'Saving $queued ${queued == 1 ? 'chapter' : 'chapters'}';
   showAppNotice(
     failed == 0
-        ? 'Saving $queued chapters'
-        : 'Saving $queued chapters; $failed series could not be reached',
+        ? saving
+        : indonesian
+        ? '$saving; $failed seri tidak dapat dihubungi'
+        : '$saving; $failed series could not be reached',
   );
 }

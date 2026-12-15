@@ -9,11 +9,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../controller/server_controller.dart';
 import '../../search/settings_search_registry.dart';
 import 'widgets/automatic_backup/automatic_backup_section.dart';
 import 'widgets/backup_and_restore/backup_and_restore_section.dart';
+import 'widgets/mihon_backup/mihon_backup_section.dart';
 
 class BackupScreen extends ConsumerWidget {
   const BackupScreen({super.key});
@@ -22,9 +24,10 @@ class BackupScreen extends ConsumerWidget {
   Widget build(context, ref) {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.backup);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: RefreshIndicator(
+        edgeOffset: ScrollUnderScaffold.barBottomOf(context),
         onRefresh: () => ref.refresh(settingsProvider.future),
         child: ListTileTheme(
           data: ListTileThemeData(
@@ -41,6 +44,7 @@ class BackupScreen extends ConsumerWidget {
                   children: const [
                     BackupAndRestoreSection(),
                     AutomaticBackupSection(),
+                    MihonBackupFaq(server: true),
                   ],
                 ),
               ),

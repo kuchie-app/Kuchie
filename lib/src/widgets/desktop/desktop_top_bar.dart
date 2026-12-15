@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../features/settings/presentation/more/more_split_view.dart';
 import '../../features/settings/presentation/settings/settings_pane_scope.dart';
 import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -33,14 +34,21 @@ const double kTopBarSearchPreferredWidth = 320;
 
 /// Shared desktop-shell gate for merged bars, slots and page AppBar suppression.
 bool showsMergedTopBar(BuildContext context) =>
-    SettingsPaneScope.maybeOf(context) != null || context.usesDesktopShell;
+    !_inMorePane(context) &&
+    (SettingsPaneScope.maybeOf(context) != null || context.usesDesktopShell);
+
+/// A page on the right of More's split keeps its own bar there: the top bar
+/// belongs to the whole screen.
+bool _inMorePane(BuildContext context) =>
+    MoreSplitScope.maybeOf(context)?.list == false;
 
 /// [showsMergedTopBar] for a page that may also be pushed with Navigator.push
 /// onto the detail Navigator. There it covers the shell and its bar, so it
 /// needs its own app bar.
 bool pageShowsMergedTopBar(BuildContext context) =>
-    SettingsPaneScope.maybeOf(context) != null ||
-    (context.usesDesktopShell && ModalRoute.of(context)?.settings is Page);
+    !_inMorePane(context) &&
+    (SettingsPaneScope.maybeOf(context) != null ||
+        (context.usesDesktopShell && ModalRoute.of(context)?.settings is Page));
 
 /// Null outside a router.
 String? _matchedLocationOrNull(BuildContext context) {

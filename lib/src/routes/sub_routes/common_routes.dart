@@ -159,6 +159,23 @@ class GlobalSearchSourceRoute extends DetailShellRouteData
       );
 }
 
+/// The extension a series comes from, opened from the series page. It
+/// stays above the tabs, so back returns to the series and Browse keeps
+/// its own place; the Browse path switched the tab shell under the series
+/// and left Browse blank.
+class SeriesSourceRoute extends DetailShellRouteData with $SeriesSourceRoute {
+  const SeriesSourceRoute({required this.sourceId});
+  final String sourceId;
+
+  @override
+  Widget build(BuildContext context, GoRouterState state) =>
+      SourceMangaListScreen(
+        key: ValueKey('$sourceId-${SourceType.POPULAR}'),
+        sourceId: sourceId,
+        sourceType: SourceType.POPULAR,
+      );
+}
+
 // A detail page like the series page, on the navigator above the tab shell,
 // so its back button and back swipe work like theirs.
 class UpcomingRoute extends DetailShellRouteData with $UpcomingRoute {

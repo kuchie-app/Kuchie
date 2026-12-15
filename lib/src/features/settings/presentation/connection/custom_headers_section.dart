@@ -13,6 +13,7 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/fluent_expansion_tile.dart';
+import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../auth/data/custom_headers_store.dart';
 import '../../search/settings_search_registry.dart';
@@ -121,7 +122,10 @@ class CustomHeadersSection extends HookConsumerWidget {
               SettingsHighlightTarget(
                 id: 'customHeaders',
                 child: ListTile(
-                  leading: const Icon(FluentIcons.add_24_regular),
+                  leading: settingsLeading(
+                    context,
+                    Icon(FluentIcons.add_24_regular),
+                  ),
                   title: Text(context.l10n.customHeaderAdd),
                   onTap: () => addOrEdit(),
                 ),

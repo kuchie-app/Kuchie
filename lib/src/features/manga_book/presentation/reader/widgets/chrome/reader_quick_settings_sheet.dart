@@ -14,6 +14,7 @@ import '../../../../../settings/presentation/reader/widgets/reader_mode_tile/rea
 import '../../../../../settings/presentation/reader/widgets/reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_tap_zones/reader_tap_zones_editor.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/auto_webtoon.dart';
 import '../../controller/reader_settings_model.dart';
@@ -32,6 +33,7 @@ Future<void> showReaderQuickSettings({
   String? localSeriesId,
   ReaderFormatMetadata? localFormat,
   required ValueNotifier<bool> visibility,
+  ValueChanged<bool>? onKoReaderSync,
 }) => showAppBottomSheet<void>(
   context: context,
   builder: (sheet) => _ReaderQuickSettings(
@@ -48,6 +50,7 @@ Future<void> showReaderQuickSettings({
           localSeriesId: localSeriesId,
           localFormat: localFormat,
           visibility: visibility,
+          onKoReaderSync: onKoReaderSync,
         ),
       );
     },
@@ -78,7 +81,7 @@ class _ReaderQuickSettings extends ConsumerWidget {
     final autoScroll = ref.watch(autoScrollActiveProvider);
     final l10n = context.l10n;
     final globalMode =
-        ref.watch(readerModeKeyProvider) ?? DBKeys.readerMode.initial;
+        (ref.watch(readerModeKeyProvider) ?? DBKeys.readerMode.initial).appWide;
     final autoApplies =
         sessionAutoMode(
           ref,
@@ -107,6 +110,21 @@ class _ReaderQuickSettings extends ConsumerWidget {
             ? ref.watch(longStripNavigationLayoutKeyProvider)
             : ref.watch(pagedNavigationLayoutKeyProvider)) ??
         ReaderNavigationLayout.disabled;
+
+    // Scroll and page advance share the switch but keep their own speed.
+    final interval = paged
+        ? ref.watch(autoAdvanceIntervalSecondsProvider) ??
+              DBKeys.autoAdvanceIntervalSeconds.initial
+        : ref.watch(autoScrollIntervalSecondsProvider) ??
+              DBKeys.autoScrollIntervalSeconds.initial;
+    void setInterval(int value) {
+      final clamped = value.clamp(1, 30);
+      if (paged) {
+        ref.read(autoAdvanceIntervalSecondsProvider.notifier).update(clamped);
+      } else {
+        ref.read(autoScrollIntervalSecondsProvider.notifier).update(clamped);
+      }
+    }
 
     Future<void> pick<T>({
       required String title,
@@ -200,6 +218,29 @@ class _ReaderQuickSettings extends ConsumerWidget {
               value: autoScroll,
               onChanged: (_) =>
                   ref.read(autoScrollActiveProvider.notifier).toggle(),
+            ),
+            // Faster = shorter interval, so "-" lowers the seconds.
+            ListTile(
+              leading: const Icon(FluentIcons.timer_24_regular),
+              title: Text(l10n.autoScrollInterval),
+              subtitle: Text(l10n.autoScrollSeconds(interval)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(FluentIcons.subtract_24_regular),
+                    onPressed: interval > 1
+                        ? () => setInterval(interval - 1)
+                        : null,
+                  ),
+                  IconButton(
+                    icon: const Icon(FluentIcons.add_24_regular),
+                    onPressed: interval < 30
+                        ? () => setInterval(interval + 1)
+                        : null,
+                  ),
+                ],
+              ),
             ),
             ListTile(
               leading: const Icon(FluentIcons.code_24_regular),

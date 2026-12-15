@@ -13,6 +13,7 @@ import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/cover_cache/cover_cache.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../history/presentation/history_controller.dart';
@@ -33,7 +34,7 @@ class AdvancedScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.advanced);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
         child: Center(
@@ -59,8 +60,7 @@ class AdvancedScreen extends ConsumerWidget {
                               .emptyCache();
                           // Decoded covers stay in memory until restart otherwise.
                           PaintingBinding.instance.imageCache.clear();
-                          PaintingBinding.instance.imageCache
-                              .clearLiveImages();
+                          PaintingBinding.instance.imageCache.clearLiveImages();
                           if (context.mounted) {
                             ref
                                 .read(toastProvider)
@@ -72,81 +72,83 @@ class AdvancedScreen extends ConsumerWidget {
                     SettingsHighlightTarget(
                       id: 'removeCustomCovers',
                       child: ListTile(
-                      title: Text(context.l10n.removeCustomCovers),
-                      onTap: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (dialogContext) => AdaptiveAppAlert(
-                            title: Text(context.l10n.removeCustomCoversTitle),
-                            content: Text(context.l10n.removeCustomCoversBody),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.pop(dialogContext, false),
-                                child: Text(context.l10n.cancel),
+                        title: Text(context.l10n.removeCustomCovers),
+                        onTap: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AdaptiveAppAlert(
+                              title: Text(context.l10n.removeCustomCoversTitle),
+                              content: Text(
+                                context.l10n.removeCustomCoversBody,
                               ),
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.pop(dialogContext, true),
-                                child: Text(context.l10n.remove),
-                              ),
-                            ],
-                          ),
-                          animationStyle: context.motionStyle,
-                        );
-                        if (confirmed != true || !context.mounted) return;
-                        final toast = ref.read(toastProvider);
-                        // The offline-filtered library can omit series, so ask the server directly.
-                        final remote = await AsyncValue.guard(
-                          () => ref
-                              .read(categoryRepositoryProvider)
-                              .getAllLibraryMangas(withFirstUnread: false),
-                        );
-                        if (!context.mounted) return;
-                        final mangas = remote.value;
-                        if (remote.hasError || mangas == null) {
-                          toast?.showError(context.l10n.error);
-                          return;
-                        }
-                        final ids = mangas
-                            .where(
-                              (manga) => manga.meta.any(
-                                (entry) =>
-                                    entry.key ==
-                                        MangaMetaKeys.customCover.key &&
-                                    entry.value.trim().isNotEmpty,
-                              ),
-                            )
-                            .map((manga) => manga.id)
-                            .toList();
-                        if (ids.isNotEmpty) {
-                          final deleted = await AsyncValue.guard(
-                            () => ref
-                                .read(mangaBookRepositoryProvider)
-                                .deleteMangaMetas(
-                                  mangaIds: ids,
-                                  key: MangaMetaKeys.customCover.key,
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, false),
+                                  child: Text(context.l10n.cancel),
                                 ),
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, true),
+                                  child: Text(context.l10n.remove),
+                                ),
+                              ],
+                            ),
+                            animationStyle: context.motionStyle,
+                          );
+                          if (confirmed != true || !context.mounted) return;
+                          final toast = ref.read(toastProvider);
+                          // The offline-filtered library can omit series, so ask the server directly.
+                          final remote = await AsyncValue.guard(
+                            () => ref
+                                .read(categoryRepositoryProvider)
+                                .getAllLibraryMangas(withFirstUnread: false),
                           );
                           if (!context.mounted) return;
-                          if (deleted.hasError) {
+                          final mangas = remote.value;
+                          if (remote.hasError || mangas == null) {
                             toast?.showError(context.l10n.error);
                             return;
                           }
-                          for (final id in ids) {
-                            ref.invalidate(mangaWithIdProvider(mangaId: id));
+                          final ids = mangas
+                              .where(
+                                (manga) => manga.meta.any(
+                                  (entry) =>
+                                      entry.key ==
+                                          MangaMetaKeys.customCover.key &&
+                                      entry.value.trim().isNotEmpty,
+                                ),
+                              )
+                              .map((manga) => manga.id)
+                              .toList();
+                          if (ids.isNotEmpty) {
+                            final deleted = await AsyncValue.guard(
+                              () => ref
+                                  .read(mangaBookRepositoryProvider)
+                                  .deleteMangaMetas(
+                                    mangaIds: ids,
+                                    key: MangaMetaKeys.customCover.key,
+                                  ),
+                            );
+                            if (!context.mounted) return;
+                            if (deleted.hasError) {
+                              toast?.showError(context.l10n.error);
+                              return;
+                            }
+                            for (final id in ids) {
+                              ref.invalidate(mangaWithIdProvider(mangaId: id));
+                            }
                           }
-                        }
-                        if (!context.mounted) return;
-                        ref.invalidate(libraryMangaListProvider);
-                        ref.invalidate(upcomingLibraryMangasProvider);
-                        ref.invalidate(upcomingPastReleasesProvider);
-                        ref.invalidate(readingHistoryProvider);
-                        ref.invalidate(mangaReadingHistoryProvider);
-                        ref.read(customCoverRevisionProvider.notifier).bump();
-                        toast?.show(context.l10n.customCoversRemoved);
-                      },
-                    ),
+                          if (!context.mounted) return;
+                          ref.invalidate(libraryMangaListProvider);
+                          ref.invalidate(upcomingLibraryMangasProvider);
+                          ref.invalidate(upcomingPastReleasesProvider);
+                          ref.invalidate(readingHistoryProvider);
+                          ref.invalidate(mangaReadingHistoryProvider);
+                          ref.read(customCoverRevisionProvider.notifier).bump();
+                          toast?.show(context.l10n.customCoversRemoved);
+                        },
+                      ),
                     ),
                     const CopyCrashLogTile(),
                   ],

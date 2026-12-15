@@ -4,6 +4,64 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-15
+
+Clean page translation, combined sources, Mihon backups, the whole app in 41 languages, and settings in the iOS style.
+
+### Reader
+- **Clean translation**: the original text is erased and the translation is lettered in its place, inside the bubble and at one size. Text over art is redrawn with a drawing model, LaMa or MI-GAN, picked on its own page with samples. The model is downloaded only after you agree.
+- Translation is marked Beta. The page a chapter opens at is translated first. Translations of Local chapters are kept between visits.
+- Title logos keep their look: brushed letters stay brushed.
+- While a chapter loads, only a glass back button, the chapter's name and the page count show. The name sits in line with the chapter button and stays there once pages appear. The first page starts under the chapter's link, so the link never covers the art.
+- Pull up at the top of a chapter for the one before. It loads above you without moving the page you are on.
+- The chapter list is the chapter button's own iOS menu. The ... menu holds Share and Open in WebView, opening the chapter's own page.
+- A page that still fails after its retries shows Retry, and failed pages try again when the connection returns.
+- The webtoon strip draws pages two screens ahead, so a fast fling shows no blank page. Local chapters of up to 20,000 pages open.
+- A suggestion at the end of a series opens on top of the reader, and back returns to the suggestions.
+
+### Library and series
+- **Combine sources**: put several sources of a series into one library entry and read on across them. Updates and History list it once. Scan for duplicates can combine all at once, and it works in both modes.
+- **Series edit page**: title, alternative titles, author, artist, status, description, tags and cover. Notes show as a card and work in Local mode too.
+- A series' page opens with its saved details at once, with placeholders while new ones load.
+- Migrate from the series page through Global Search, also in Local mode.
+- Libraries of 10,000 titles stay quick: chapter lists are saved, and cover and update work is paced.
+- A chapter list is kept when a source suddenly lists nothing or an extension updates.
+- Items per row drives every cover grid: 2 upright and 5 sideways by default. Covers are drawn as iOS library apps draw them.
+- While selecting series or chapters the tab bar steps aside and comes back when the selection closes. The selection bar stays readable over bright covers.
+
+### Local mode
+- Tracking with MyAnimeList: sign in, search, bind, edit and upload progress, on the same screens as Server mode.
+- Auto-download new chapters after an update check, with the same options as the server.
+- Upcoming is predicted from the saved chapter lists.
+- Big replies from extensions are read off the UI thread, so scrolling keeps its frames.
+
+### Backup
+- **Mihon backups**: create and import .tachibk files in both modes, beside the built-in backup. Category order and chapter links are kept, also for series waiting for their extension.
+- The built-in backup keeps what was read and marked online.
+
+### Browse, Updates and History
+- Server Updates opens with the last list instead of loading from empty.
+- History has larger covers and its own search bar. Browse shows a red update badge and opens on Sources.
+- One More screen in both modes. A missing extension opens Extensions.
+
+### Settings and look
+- Settings in the iOS Settings style: plain rows, iOS switches, and pages with their own previews for Reading mode, Tap zones, Badges, Display mode, Storage and the Download Live Activity.
+- Appearance → Animations: Automatic, Full, Light or Off.
+- Content scrolls on under titles and tabs, blurring out.
+- On iPad and a sideways iPhone, More shows the list and the page side by side.
+- The whole app is translated into 41 languages.
+
+### Web
+- Links open in iOS's own Safari view. The in-app WebView gets Safari's page menu, with Translate Website, and says why a page failed.
+
+### Fixes
+- Back from a translation setup page returns to Translation.
+- Turning Liquid Glass off no longer turns Pure black off.
+- Opening and swiping back are smoother: list refreshes wait for the page to settle.
+- Local mode: turning NSFW off in More → Extensions now hides NSFW extensions and sources.
+- Local mode: "Remove from categories when removed" now applies when a series leaves the library.
+- Local mode: Download ahead is in Download settings and saves the next unread chapters while reading.
+
 ## [2.4.1] - 2026-12-05
 
 Google Cloud can translate with Translation LLM or with your AI service, and the iPad no longer freezes on the translation setup screens.

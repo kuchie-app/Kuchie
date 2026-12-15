@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
-import '../../../../../manga_book/presentation/reader/utils/reader_mode_kind.dart';
 import '../../../../../manga_book/presentation/reader/utils/tap_zones.dart';
 import '../reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
 import '../reader_paged_prefs/reader_paged_prefs.dart';
@@ -21,6 +20,7 @@ class ReaderTapZonesEditor extends ConsumerWidget {
   /// Off first, as it is the initial choice. "Default" is left out: it only
   /// stands for one of the others.
   static const _layouts = [
+    ReaderNavigationLayout.defaultNavigation,
     ReaderNavigationLayout.disabled,
     ReaderNavigationLayout.rightAndLeft,
     ReaderNavigationLayout.lShaped,
@@ -35,10 +35,9 @@ class ReaderTapZonesEditor extends ConsumerWidget {
             ? ref.watch(longStripNavigationLayoutKeyProvider)
             : ref.watch(pagedNavigationLayoutKeyProvider)) ??
         ReaderNavigationLayout.disabled;
+    // Default is Disabled in the reader, so it shows as Disabled here.
     final layoutNow = saved == ReaderNavigationLayout.defaultNavigation
-        ? defaultNavigationFor(
-            longStrip ? ReaderMode.webtoon : ReaderMode.singleHorizontalLTR,
-          )
+        ? ReaderNavigationLayout.disabled
         : saved;
     final invertNow =
         (longStrip
@@ -70,7 +69,7 @@ class ReaderTapZonesEditor extends ConsumerWidget {
               for (final layout in _layouts)
                 _TapZoneCard(
                   layout: layout,
-                  selected: layoutNow == layout,
+                  selected: saved == layout,
                   painter: TapZonePainter(
                     layout: layout,
                     invert: invertNow,

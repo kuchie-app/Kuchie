@@ -9,11 +9,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../../../constants/app_theme.dart';
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../app_theme_selector/app_theme_providers.dart';
+import '../is_true_black/is_true_black_tile.dart';
 
 part 'liquid_glass_tile.g.dart';
 
@@ -58,7 +61,24 @@ class LiquidGlassTile extends ConsumerWidget {
       ),
       // Locked off where the device cannot keep the effects smooth.
       onChanged: capable
-          ? ref.read(liquidGlassPreferenceProvider.notifier).update
+          ? (value) {
+              // Pure black defaults on with Liquid Glass: keep what the
+              // user sees now, so turning glass off never turns it off.
+              if (ref.read(isTrueBlackProvider) == null) {
+                ref
+                    .read(isTrueBlackProvider.notifier)
+                    .update(
+                      effectiveTrueBlack(
+                        saved: null,
+                        theme:
+                            ref.read(appThemeKeyProvider) ??
+                            AppTheme.indigoNight,
+                        appleGlass: appleGlassEnabled(context),
+                      ),
+                    );
+              }
+              ref.read(liquidGlassPreferenceProvider.notifier).update(value);
+            }
           : null,
     );
   }

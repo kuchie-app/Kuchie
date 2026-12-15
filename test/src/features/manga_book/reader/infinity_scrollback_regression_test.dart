@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:file/file.dart' as cache;
 import 'package:file/local.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +194,21 @@ Future<void> _pumpReaderOnChapter2(
   tester.view.physicalSize = const Size(800, 1600);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  // The reader listens for the connection coming back; tests have no
+  // connectivity plugin, so a quiet stand-in answers instead.
+  const connectivity = EventChannel(
+    'dev.fluttercommunity.plus/connectivity_status',
+  );
+  tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+    connectivity,
+    MockStreamHandler.inline(onListen: (_, _) {}),
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      connectivity,
+      null,
+    ),
+  );
 
   SharedPreferences.setMockInitialValues(const {});
   final prefs = await SharedPreferences.getInstance();
@@ -399,6 +415,31 @@ void main() {
     expect(requested(30), isTrue);
     expect(requested(35), isTrue);
     expect(requested(47), isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the name above the first page stays until it is scrolled away, '
+      'and loading the chapter before it moves no page', (tester) async {
+    final pages = _pages(2, 3);
+    await _pumpReaderOnChapter2(
+      tester,
+      chapterPages: pages,
+      prevPages: () async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        return _pages(1, 3);
+      },
+    );
+    final firstPage = find.byKey(ValueKey(pages.pages.first));
+    final top = tester.getTopLeft(firstPage).dy;
+    expect(find.text('Chapter 2'), findsWidgets);
+    expect(find.text('Current:'), findsOneWidget);
+    expect(top, greaterThan(tester.getBottomLeft(find.text('Current:')).dy));
+
+    await _dragUp(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Finished:'), findsOneWidget);
+    expect(tester.getTopLeft(firstPage).dy, moreOrLessEquals(top, epsilon: 1));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

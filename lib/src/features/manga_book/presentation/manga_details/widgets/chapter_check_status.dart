@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../controller/manga_details_controller.dart';
+import '../controller/series_chapters.dart';
 
 /// The line above a chapter list that says whether the source is being
 /// checked, had nothing new, or brought new chapters. Empty for null.
@@ -118,7 +119,7 @@ class ServerChapterCheckStatus extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ChapterCheckStatus(
-    check: ref.watch(mangaChapterCheckProvider(mangaId: mangaId)),
+    check: ref.watch(seriesChapterCheckProvider(mangaId)),
     padding: padding,
   );
 }

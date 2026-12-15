@@ -47,7 +47,7 @@ void main() {
               body: TextButton(
                 onPressed: () async {
                   toast = Toast(context);
-                  await launchUrlInWeb(
+                  await launchUrlExternally(
                     context,
                     url,
                     toast,

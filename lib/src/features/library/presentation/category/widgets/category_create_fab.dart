@@ -18,6 +18,30 @@ import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../controller/edit_category_controller.dart';
 import 'edit_category_dialog.dart';
 
+/// Asks for a new category's name and adds it.
+Future<void> showCreateCategory(
+  BuildContext context,
+  WidgetRef ref, {
+  ValueChanged<bool>? onSaving,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => EditCategoryDialog(
+    createCategory: (newCategory) async {
+      final controller = ref.read(categoryControllerProvider.notifier);
+      final toast = ref.read(toastProvider);
+      final errorLabel = context.l10n.errorSomethingWentWrong;
+      onSaving?.call(true);
+      try {
+        final result = await controller.createCategory(newCategory);
+        if (result.hasError && context.mounted) toast?.showError(errorLabel);
+      } finally {
+        onSaving?.call(false);
+      }
+    },
+  ),
+  animationStyle: context.motionStyle,
+);
+
 class CategoryCreateFab extends HookConsumerWidget {
   const CategoryCreateFab({super.key});
 
@@ -25,25 +49,12 @@ class CategoryCreateFab extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isLoading = useState(false);
     final label = context.l10n.addCategory;
-    void open() => showDialog<void>(
-      context: context,
-      builder: (_) => EditCategoryDialog(
-        createCategory: (newCategory) async {
-          final controller = ref.read(categoryControllerProvider.notifier);
-          final toast = ref.read(toastProvider);
-          final errorLabel = context.l10n.errorSomethingWentWrong;
-          isLoading.value = true;
-          try {
-            final result = await controller.createCategory(newCategory);
-            if (result.hasError && context.mounted) {
-              toast?.showError(errorLabel);
-            }
-          } finally {
-            if (context.mounted) isLoading.value = false;
-          }
-        },
-      ),
-      animationStyle: context.motionStyle,
+    Future<void> open() => showCreateCategory(
+      context,
+      ref,
+      onSaving: (saving) {
+        if (context.mounted) isLoading.value = saving;
+      },
     );
 
     if (supportsAppleGlass(context) && !isLoading.value) {

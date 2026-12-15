@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,12 +12,19 @@ import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_clean.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
+import 'package:kuchie/src/utils/page_cache_names.dart';
 
 class _FakeChannel extends PageTranslationChannel {
+  // No page files here: bubbles are taken as the reader gives them.
+  @override
+  Future<Uint8List> readFile(String path) async =>
+      throw const FileSystemException('no page files in tests');
+
   _FakeChannel(this.pages);
 
   /// What each file reads as.
@@ -88,8 +97,16 @@ final _english = _page(const [
   TextBlock('What are you doing here?', Rect.fromLTWH(0.3, 0.1, 0.4, 0.1)),
 ], language: 'en');
 
+/// An Indonesian page that the reader took for Malay.
+final _indonesianAsMalay = _page(const [
+  TextBlock(
+    'GAWAT! Kita harus pergi sekarang',
+    Rect.fromLTWH(0.3, 0.1, 0.4, 0.1),
+  ),
+], language: 'ms');
+
 final _unclear = _page(const [
-  TextBlock('Hmm', Rect.fromLTWH(0.3, 0.1, 0.2, 0.05)),
+  TextBlock('Ahh', Rect.fromLTWH(0.3, 0.1, 0.2, 0.05)),
 ]);
 
 PageTranslationRequest _request(
@@ -118,6 +135,49 @@ final _spinner = find.byWidgetPredicate(
 );
 
 void main() {
+  test('readings on the device run one at a time', () async {
+    final queue = OneAtATime(wait: const Duration(milliseconds: 50));
+    final log = <String>[];
+    final first = Completer<void>();
+    final a = queue.run(() async {
+      log.add('a starts');
+      await first.future;
+      log.add('a ends');
+    });
+    final b = queue.run(() async => log.add('b starts'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(log, ['a starts']);
+    first.complete();
+    await Future.wait([a, b]);
+    expect(log, ['a starts', 'a ends', 'b starts']);
+    // One that never ends holds the next back only for the wait.
+    unawaited(queue.run(() => Completer<void>().future));
+    expect(await queue.run(() async => 'c'), 'c');
+  });
+
+  test('a try again joins the work still running for its page', () async {
+    final running = <String, Future<int>>{};
+    var started = 0;
+    final answer = Completer<int>();
+    Future<int> start() {
+      started++;
+      return answer.future;
+    }
+
+    // The first try gave up waiting; its reading goes on natively.
+    final first = joinRunning(running, 'page 7', start);
+    final again = joinRunning(running, 'page 7', start);
+    answer.complete(42);
+    expect(await again, 42);
+    expect(await first, 42);
+    expect(started, 1);
+    // Done: the next reading of that page starts anew.
+    expect(running, isEmpty);
+    final next = joinRunning(running, 'page 7', () async => 7);
+    expect(running, hasLength(1));
+    expect(await next, 7);
+  });
+
   late _FakeChannel channel;
   late PageTranslationService service;
 
@@ -127,11 +187,13 @@ void main() {
       'ja2': _japanese,
       'en': _english,
       'unclear': _unclear,
+      'malay': _indonesianAsMalay,
     });
     service = PageTranslationService(
       channel: channel,
       cacheDirectory: () async => null,
       retryDelay: Duration.zero,
+      offScreenWait: Duration.zero,
     );
   });
 
@@ -177,9 +239,25 @@ void main() {
     final other = await service.translate(
       _request('unclear', target: 'id', series: 'en'),
     );
-    expect(other!.bubbles.single.text, 'id:Hmm');
+    expect(other!.bubbles.single.text, 'id:Ahh');
     expect(channel.translated.single.$1, 'en');
   });
+
+  test(
+    'an Indonesian page read as Malay stays as drawn for Indonesian',
+    () async {
+      final same = await service.translate(_request('malay', target: 'id'));
+      expect(same!.bubbles, isEmpty);
+      expect(channel.translated, isEmpty);
+
+      // To another language it goes out as the series' Indonesian.
+      final other = await service.translate(
+        _request('malay', target: 'en', series: 'id'),
+      );
+      expect(other!.bubbles.single.text, 'en:GAWAT! Kita harus pergi sekarang');
+      expect(channel.translated.single.$1, 'id');
+    },
+  );
 
   test('a page is read once; the next visit comes from memory', () async {
     await service.translate(_request('ja'));
@@ -190,6 +268,55 @@ void main() {
     // Another target language is another translation.
     await service.translate(_request('ja', target: 'id'));
     expect(channel.recognized, ['ja', 'ja']);
+  });
+
+  test('the waiting page nearest the screen goes first', () async {
+    channel.pages['far'] = _japanese;
+    final first = service.translate(_request('ja'));
+    final far = service.translate(_request('far')..distance = () => 900);
+    final shown = service.translate(_request('ja2')..distance = () => 0);
+    await Future.wait([first, far, shown]);
+    expect(channel.recognized, ['ja', 'ja2', 'far']);
+    expect(nearestPage([3.0, 1.0, 1.0, 2.0], (d) => d), 1.0);
+  });
+
+  test('a page off the screen waits a moment for the page shown', () async {
+    // A chapter opened in the middle: the page above is ready first.
+    final waiting = PageTranslationService(
+      channel: channel,
+      cacheDirectory: () async => null,
+      retryDelay: Duration.zero,
+      offScreenWait: const Duration(milliseconds: 300),
+    );
+    final above = waiting.translate(_request('ja')..distance = () => 400);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(channel.recognized, isEmpty);
+    final shown = waiting.translate(_request('ja2')..distance = () => -0.9);
+    await Future.wait([above, shown]);
+    expect(channel.recognized, ['ja2', 'ja']);
+  });
+
+  test('of two pages on the screen, the one filling more goes first', () {
+    const screen = Rect.fromLTWH(0, 0, 400, 800);
+    // The page being read, and the one before it peeking in at the top.
+    final read = screenDistance(screen, const Rect.fromLTWH(0, 20, 400, 900));
+    final peeking = screenDistance(
+      screen,
+      const Rect.fromLTWH(0, -880, 400, 900),
+    );
+    final below = screenDistance(
+      screen,
+      const Rect.fromLTWH(0, 1000, 400, 900),
+    );
+    final touching = screenDistance(
+      screen,
+      const Rect.fromLTWH(0, 800, 400, 900),
+    );
+    expect(read, closeTo(-780 / 800, 1e-9));
+    expect(peeking, closeTo(-20 / 800, 1e-9));
+    expect(below, 200);
+    expect(touching, 0);
+    expect(nearestPage([peeking, read, touching, below], (d) => d), read);
   });
 
   test('a page scrolled away before its turn is skipped', () async {
@@ -327,12 +454,16 @@ void main() {
     late String pageLocale;
     late PageTranslationService googleService;
     late String pagePath;
+    // Vision reads going on at once, and the most there were.
+    var reading = 0, mostReading = 0;
     const google = GoogleCloudConfig(apiKey: 'test-key');
 
     setUp(() async {
       calls = [];
       sources = [];
       sent = [];
+      reading = 0;
+      mostReading = 0;
       pageTexts = ['一緒に学校に行こう!', '待って!'];
       pageLocale = 'ja';
       final directory = await Directory.systemTemp.createTemp('gcloud');
@@ -394,6 +525,9 @@ void main() {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             final Object answer;
             if (request.url.host.startsWith('vision')) {
+              mostReading = math.max(mostReading, ++reading);
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+              reading--;
               for (final r in body['requests'] as List) {
                 final content = ((r as Map)['image'] as Map)['content'];
                 sent.add(img.decodeJpg(base64Decode(content as String))!);
@@ -475,6 +609,47 @@ void main() {
       google: google,
       ai: ai,
     );
+
+    test('pages are read a few at a time; a page asked twice, once', () async {
+      PageTranslationRequest page(int n) => PageTranslationRequest(
+        key: 'https://example.test/cloud$n',
+        filePath: pagePath,
+        target: 'id',
+        seriesLanguage: null,
+        google: google,
+      );
+      final gone = page(0);
+      final asked = [
+        googleService.translate(gone),
+        googleService.translate(page(0)),
+        for (var n = 1; n < 6; n++) googleService.translate(page(n)),
+      ];
+      // Scrolled away from by one view, still on screen in another.
+      gone.cancelled = true;
+      final results = await Future.wait(asked);
+      expect(results, everyElement(isNotNull));
+      expect(identical(results[0], results[1]), isTrue);
+      expect(calls.where((u) => u.host.startsWith('vision')), hasLength(6));
+      expect(mostReading, 3);
+    });
+
+    test('a page everyone scrolled away from is not read', () async {
+      PageTranslationRequest page() => PageTranslationRequest(
+        key: 'https://example.test/cloud-gone',
+        filePath: pagePath,
+        target: 'id',
+        seriesLanguage: null,
+        google: google,
+      )..cancelled = true;
+      expect(
+        await Future.wait([
+          googleService.translate(page()),
+          googleService.translate(page()),
+        ]),
+        [null, null],
+      );
+      expect(calls, isEmpty);
+    });
 
     test('reads and translates where the device can do neither', () async {
       channel
@@ -559,10 +734,23 @@ void main() {
 
     test('a line in another script is left for Google to detect', () async {
       channel.ocr = 'none';
-      pageTexts = ['Wait for me at the gate.', 'ドン'];
+      const english =
+          'Wait for me at the gate. I will be there soon, I promise.';
+      pageTexts = [english, 'ちょっと待って'];
       pageLocale = 'en';
       await googleService.translate(request());
-      expect(sources, ['en: Wait for me at the gate.', 'null: ドン']);
+      expect(sources, ['en: $english', 'null: ちょっと待って']);
+    });
+
+    test('a sound effect in another script is left as drawn', () async {
+      channel.ocr = 'none';
+      pageTexts = ['Wait for me at the gate.', 'ギョッ'];
+      pageLocale = 'en';
+      final result = await googleService.translate(request());
+      expect(sources, ['en: Wait for me at the gate.']);
+      expect(result!.bubbles.map((b) => b.text), [
+        'id:Wait for me at the gate.',
+      ]);
     });
 
     test('is kept apart from the other translators in the cache', () async {
@@ -607,6 +795,165 @@ void main() {
     expect(channel.recognized, ['ja']);
   });
 
+  group("Apple's reader", () {
+    Map<String, Object?> block(String text, double y, double h, [int? slice]) =>
+        {'text': text, 'x': 0.2, 'y': y, 'w': 0.6, 'h': h, 'slice': ?slice};
+
+    test('a bubble cut by a slice seam is lettered once', () {
+      final page = recognizedPageOf({
+        'language': 'en',
+        'paragraphs': true,
+        'width': 800,
+        'height': 8000,
+        'blocks': [
+          block('WE ALWAYS THOUGHT', 0.10, 0.02, 0),
+          {
+            ...block('THAT IF THE TWO OF US', 0.30, 0.01, 0),
+            'g': [
+              [0.2, 0.30, 0.6, 0.01],
+            ],
+          },
+          {
+            ...block(
+              'THAT IF THE TWO OF US CONTROLLED THE WHOLE GAME',
+              0.30,
+              0.03,
+              1,
+            ),
+            'g': [
+              [0.2, 0.30, 0.6, 0.01],
+              [0.2, 0.31, 0.6, 0.02],
+            ],
+          },
+          block('NOTHING COULD STOP US', 0.50, 0.02, 1),
+        ],
+      });
+      expect(page.blocks.map((b) => b.text), [
+        'WE ALWAYS THOUGHT',
+        'THAT IF THE TWO OF US CONTROLLED THE WHOLE GAME',
+        'NOTHING COULD STOP US',
+      ]);
+      // The bubble's line both slices read is erased once.
+      expect(page.blocks[1].letters, hasLength(2));
+    });
+
+    test("the words' boxes reach the bubble clean translation erases", () {
+      final page = recognizedPageOf({
+        'paragraphs': true,
+        'width': 800,
+        'height': 1000,
+        'blocks': [
+          {
+            'text': 'KOMIK INI\nDITERJEMAHKAN',
+            'x': 0.1,
+            'y': 0.1,
+            'w': 0.6,
+            'h': 0.2,
+            'g': [
+              [0.1, 0.1, 0.25, 0.08],
+              [0.4, 0.1, 0.2, 0.08],
+              [0.1, 0.2, 0.6, 0.1],
+              'not a box',
+            ],
+          },
+        ],
+      });
+      const words = [
+        Rect.fromLTWH(0.1, 0.1, 0.25, 0.08),
+        Rect.fromLTWH(0.4, 0.1, 0.2, 0.08),
+        Rect.fromLTWH(0.1, 0.2, 0.6, 0.1),
+      ];
+      expect(page.blocks.single.letters, words);
+      // The middle word's height: what clean translation measures by.
+      expect(page.blocks.single.letterSize, closeTo(0.08, 1e-9));
+      final bubble = groupBubbles(
+        page.blocks,
+        aspect: 0.8,
+        paragraphs: true,
+      ).single;
+      expect(bubble.letters, words);
+    });
+
+    test('letter size from word boxes, across columns too', () {
+      expect(wordLetterSize(const [], aspect: 0.5), isNull);
+      // Rows: the words' height.
+      expect(
+        wordLetterSize(const [
+          Rect.fromLTWH(0, 0, 0.3, 0.02),
+          Rect.fromLTWH(0, 0, 0.1, 0.03),
+          Rect.fromLTWH(0, 0, 0.5, 0.02),
+        ], aspect: 0.5),
+        0.02,
+      );
+      // Columns on a page twice as tall as wide: a word 0.1 of the width
+      // is 0.05 of the height.
+      expect(
+        wordLetterSize(const [
+          Rect.fromLTWH(0, 0, 0.1, 0.3),
+          Rect.fromLTWH(0, 0, 0.1, 0.4),
+        ], aspect: 0.5),
+        closeTo(0.05, 1e-9),
+      );
+    });
+
+    test('a block without word boxes is erased by its own box', () {
+      final page = recognizedPageOf({
+        'paragraphs': true,
+        'blocks': [block('HELLO THERE', 0.1, 0.05)],
+      });
+      expect(page.blocks.single.letters, isEmpty);
+      expect(page.blocks.single.letterSize, isNull);
+      final bubble = groupBubbles(
+        page.blocks,
+        aspect: 0.8,
+        paragraphs: true,
+      ).single;
+      expect(bubble.letters, [page.blocks.single.rect]);
+    });
+
+    test('a page read whole, or without slices, keeps every block', () {
+      for (final slice in [null, 0]) {
+        final page = recognizedPageOf({
+          'blocks': [
+            block('HELLO THERE MY FRIEND', 0.1, 0.05, slice),
+            block('HELLO THERE MY FRIEND', 0.12, 0.05, slice),
+          ],
+        });
+        expect(page.blocks, hasLength(2));
+      }
+    });
+  });
+
+  test('a page whose address moves is found again under its name', () async {
+    // Local mode downloads an online chapter into a new temporary folder on
+    // each visit; page 0 is still page 0.
+    final name = localPageCacheName('series', 'chapter-1', 0);
+    pageCacheNames['file:///tmp/kuchie-reader-a/00000.image'] = name;
+    pageCacheNames['file:///tmp/kuchie-reader-b/00000.image'] = name;
+    addTearDown(pageCacheNames.clear);
+    PageTranslationRequest visit(String folder) => PageTranslationRequest(
+      key: 'file:///tmp/$folder/00000.image',
+      filePath: 'ja',
+      target: 'en',
+      seriesLanguage: null,
+    );
+    await service.translate(visit('kuchie-reader-a'));
+    final again = await service.translate(visit('kuchie-reader-b'));
+    expect(again!.bubbles.first.text, 'en:なんでここにいるの？');
+    expect(channel.recognized, ['ja']);
+    expect(
+      service.cacheKeyOf(visit('kuchie-reader-a')),
+      service.cacheKeyOf(visit('kuchie-reader-b')),
+    );
+    // Another page of the chapter keeps its own result.
+    pageCacheNames['file:///tmp/kuchie-reader-b/00001.image'] =
+        localPageCacheName('series', 'chapter-1', 1);
+    expect(
+      service.cached('file:///tmp/kuchie-reader-b/00001.image', 'en'),
+      isNull,
+    );
+  });
+
   test('a spread shows its originals together and goes back together', () {
     final container = ProviderContainer();
     addTearDown(container.dispose);
@@ -643,7 +990,10 @@ void main() {
           ),
         );
 
-    ProviderContainer container({bool active = true}) {
+    ProviderContainer container({
+      bool active = true,
+      PageCleanService? cleaner,
+    }) {
       final container = ProviderContainer(
         overrides: [
           pageTranslationServiceProvider.overrideWithValue(service),
@@ -652,6 +1002,11 @@ void main() {
           pageTranslationSourceProvider.overrideWithValue(null),
           pageTranslationAiProvider.overrideWithValue(null),
           pageTranslationGoogleProvider.overrideWithValue(null),
+          pageCleanActiveProvider.overrideWithValue(cleaner != null),
+          if (cleaner != null) ...[
+            pageCleanServiceProvider.overrideWithValue(cleaner),
+            pageCleanModelProvider.overrideWith(_NoModel.new),
+          ],
         ],
       );
       addTearDown(container.dispose);
@@ -684,6 +1039,66 @@ void main() {
       scope.read(pageTranslationShowOriginalProvider.notifier).toggle();
       await tester.pump();
       expect(find.text('en:なんでここにいるの？'), findsNothing);
+    });
+
+    testWidgets('clean translation waits for the cleaned page, no boxes', (
+      tester,
+    ) async {
+      final cleaner = _SlowCleaner(service);
+      await tester.pumpWidget(overlay(container(cleaner: cleaner)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      // Translated, still cleaning: the page as it is, and the spinner.
+      expect(cleaner.asked, isTrue);
+      expect(find.text('en:なんでここにいるの？'), findsNothing);
+      expect(_spinner, findsOneWidget);
+      // The page could not be cleaned: the translation shows after all.
+      cleaner.done.complete(null);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+      expect(_spinner, findsNothing);
+    });
+
+    testWidgets('plain bubbles show first; text over art waits, unlabelled', (
+      tester,
+    ) async {
+      const plain = BubbleStyle(
+        flat: true,
+        ink: 0xFF111111,
+        rim: 0xFFFFFFFF,
+        paper: 0xFFFFFFFF,
+        erased: true,
+      );
+      final cleaner = _SlowCleaner(service)
+        ..draft = CleanedPage(
+          patches: const [],
+          styles: [plain, plain.copyWithArt(erased: false)],
+        );
+      await tester.pumpWidget(overlay(container(cleaner: cleaner)));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('en:なんでここにいるの？'), findsOneWidget);
+      // Its art is still being redrawn: no label over the original.
+      expect(find.text('en:お前を待っていたんだ'), findsNothing);
+      expect(_spinner, findsOneWidget);
+
+      cleaner.done.complete(
+        CleanedPage(
+          patches: const [],
+          styles: [plain, plain.copyWithArt(erased: true)],
+          basis: cleanBasis((await service.translate(_request('ja')))!.bubbles),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      // Lettered over the redrawn art, with an outline.
+      expect(find.text('en:お前を待っていたんだ'), findsWidgets);
+      expect(_spinner, findsNothing);
     });
 
     testWidgets('a failed page tries again, then offers a retry button', (
@@ -835,4 +1250,60 @@ void main() {
       expect(fitFontSize('anything', Size.zero), 9);
     });
   });
+}
+
+/// Cleans a page only when the test says so.
+class _SlowCleaner extends PageCleanService {
+  _SlowCleaner(super.translations);
+
+  final done = Completer<CleanedPage?>();
+  var asked = false;
+
+  @override
+  CleanedPage? cached(
+    PageTranslationRequest request, {
+    required bool inpaint,
+  }) => null;
+
+  /// The page with only its plain-paper text erased, sent while [done]
+  /// waits.
+  CleanedPage? draft;
+
+  @override
+  Future<CleanedPage?> clean(
+    PageTranslationRequest request,
+    PageTranslation translation, {
+    required bool inpaint,
+    ValueChanged<CleanedPage>? onDraft,
+  }) {
+    asked = true;
+    if (draft case final page?) {
+      // Later, as the plain pass answers: never while the page builds.
+      scheduleMicrotask(
+        () => onDraft?.call(
+          CleanedPage(
+            patches: page.patches,
+            styles: page.styles,
+            basis: cleanBasis(translation.bubbles),
+          ),
+        ),
+      );
+    }
+    return done.future;
+  }
+}
+
+class _NoModel extends PageCleanModel {
+  @override
+  CleanModelState build() => CleanModelState.missing;
+}
+
+extension on BubbleStyle {
+  BubbleStyle copyWithArt({required bool erased}) => BubbleStyle(
+    flat: false,
+    ink: ink,
+    rim: rim,
+    paper: 0xFF406080,
+    erased: erased,
+  );
 }

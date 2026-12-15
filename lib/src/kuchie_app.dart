@@ -46,6 +46,7 @@ import 'widgets/desktop/desktop_window_scaffold.dart';
 import 'widgets/ios/apple_glass_capability.dart';
 import 'widgets/ios/apple_glass_toolbar.dart';
 import 'widgets/kuchie_character_motion.dart';
+import 'widgets/shell/nav_tabs_preference.dart';
 import 'widgets/web_page_title.dart';
 
 class KuchieApp extends HookConsumerWidget {
@@ -83,10 +84,18 @@ class KuchieApp extends HookConsumerWidget {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _closePushedPages(ref),
       );
+      // Both show the same screens: stay on the open tab. Going to Library
+      // threw away the last-opened tab each launch, once the server check
+      // finished.
+      final branch = ref.read(navigationShellStateProvider).shell?.currentIndex;
+      final section = AppTab.values
+          .where((tab) => tab.branch == branch)
+          .firstOrNull
+          ?.name;
       routes.go(
         next
-            ? const LibraryRoute(categoryId: 0).location
-            : localCollectionLocation(),
+            ? serverCollectionLocation(section)
+            : localCollectionLocation(section),
       );
     });
 

@@ -11,6 +11,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import 'reader_orientation.dart';
 
 /// The reader's default rotation, the same setting as the reader's own
@@ -23,9 +24,9 @@ class ReaderOrientationTile extends ConsumerWidget {
     final orientation =
         ref.watch(readerOrientationKeyProvider) ??
         ReaderOrientation.defaultRotation;
-    return ListTile(
-      title: Text(context.l10n.readerSectionRotation),
-      subtitle: Text(orientation.toLocale(context)),
+    return SettingsChoiceTile(
+      title: context.l10n.readerSectionRotation,
+      value: orientation.toLocale(context),
       onTap: () => showAppDialog<void>(
         context: context,
         builder: (context) => RadioListPopup<ReaderOrientation>(

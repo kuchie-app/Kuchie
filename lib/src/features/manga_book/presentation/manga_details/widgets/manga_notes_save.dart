@@ -1,26 +1,28 @@
-import 'package:graphql/client.dart';
-import '../../../../../utils/webui_meta/webui_meta_repository.dart';
-import '../../../../offline/data/offline_database.dart';
+import '../../../../../utils/webui_meta/webui_meta_codec.dart';
+import '../../../data/manga_book/manga_book_repository.dart';
 
+/// Saves notes through the repository of the current mode, so they land in
+/// the local catalog or on the server alike.
 Future<bool> persistMangaNotes({
-  required GraphQLClient client,
+  required MangaBookRepository repository,
   required int mangaId,
   required String rawText,
-  required Map<String, String> existingMetas,
   required void Function() onSaved,
-  OfflineDatabase? offlineDb,
 }) async {
   final trimmed = rawText.trimRight();
   try {
-    await WebUiMetaRepository(
-      client,
-      readOfflineDb: () => offlineDb,
-    ).writeMangaValue(
-      mangaId,
-      'notes',
-      trimmed.isEmpty ? null : trimmed,
-      existingMetas,
-    );
+    if (trimmed.isEmpty) {
+      await repository.deleteMangaMeta(
+        mangaId: mangaId,
+        key: webUiKey('notes'),
+      );
+    } else {
+      await repository.patchMangaMeta(
+        mangaId: mangaId,
+        key: webUiKey('notes'),
+        value: trimmed,
+      );
+    }
   } catch (_) {
     return false;
   }

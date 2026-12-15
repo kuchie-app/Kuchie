@@ -10,7 +10,10 @@ class MigrationGlobalSearchRoute extends DetailShellRouteData
   Widget build(BuildContext context, GoRouterState state) {
     final extra = $extra;
     if (extra == null) return const _MigrationDataUnavailable();
-    return MigrationGlobalSearchScreen(sourceManga: extra.sourceManga);
+    return MigrationGlobalSearchScreen(
+      sourceManga: extra.sourceManga,
+      migrateHere: extra.migrateHere,
+    );
   }
 }
 

@@ -15,6 +15,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
+import '../../../../../../widgets/server_image.dart';
 import '../../../../../offline/data/offline_download_providers.dart';
 import '../../../../../settings/presentation/incognito/incognito_mode.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -22,14 +23,17 @@ import '../../../../../settings/presentation/reader/widgets/reader_mouse_scroll_
 import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../../../domain/chapter/chapter_model.dart';
-import '../../../../domain/chapter/missing_chapters.dart';
+import '../../../../domain/chapter/merged_chapters.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
+import '../../../manga_details/controller/series_chapters.dart';
 import '../../../recommends/end_of_series_suggestions.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_controller.dart';
 import '../../controller/reader_settings_model.dart';
+import '../../translation/page_translation_overlay.dart';
+import '../../translation/page_translation_settings.dart';
 import '../../utils/download_ahead.dart';
 import '../../utils/reader_initial_page.dart';
 import '../../utils/reader_progress.dart';
@@ -189,7 +193,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         useRef<({ChapterDto? first, ChapterDto? second})?>(null);
     nextPrevChapterPair.value = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
+        mangaId: currentVisibleChapter.value.mangaId,
         chapterId: currentVisibleChapter.value.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
@@ -204,7 +208,6 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
 
     final progress = useReaderProgress(
       ref,
-      mangaId: manga.id,
       readerScanlatorGroup: readerScanlatorGroup,
       loaded: loadedRef,
       openedChapterId: chapter.id,
@@ -249,7 +252,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         final base = pending.value ?? loadedRef.value;
         pending.value = [
           ...base,
-          (pages: pages, chapter: next, chapterId: next.id),
+          (pages: pages, chapter: ownChapterRow(ref, next), chapterId: next.id),
         ];
       } catch (_) {
         // Invalidate transient failures so the next gesture can retry.
@@ -289,7 +292,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         if (loadedRef.value.any((e) => e.chapterId == prev.id)) return;
         final base = pending.value ?? loadedRef.value;
         pending.value = [
-          (pages: pages, chapter: prev, chapterId: prev.id),
+          (pages: pages, chapter: ownChapterRow(ref, prev), chapterId: prev.id),
           ...base,
         ];
       } catch (_) {
@@ -366,19 +369,84 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       ],
     );
 
-    final firstLoadedId = loadedChapters.value.first.chapterId;
-    final lastLoadedId = loadedChapters.value.last.chapterId;
+    // With translation on, the pages ahead (Reader › Load pages ahead) are
+    // read and translated before they are reached, as in long strip.
+    final translating = ref.watch(pageTranslationActiveProvider);
+    final pagesAhead =
+        ref.watch(readerPagesAheadProvider) ?? DBKeys.readerPagesAhead.initial;
+    final preparedPages = useRef(<String, VoidCallback>{});
+    useEffect(
+      () => () {
+        for (final cancel in preparedPages.value.values) {
+          cancel();
+        }
+      },
+      const [],
+    );
+    useEffect(
+      () {
+        final pages = translating
+            ? loadedById(currentVisibleChapter.value.id)?.pages.pages
+            : null;
+        final rel = currentChapterPageIndex.value;
+        final wanted = <String, int>{
+          if (pages != null)
+            for (var i = rel; i < pages.length && i <= rel + pagesAhead; i++)
+              pages[i]: i - rel,
+        };
+        preparedPages.value.removeWhere((url, cancel) {
+          if (wanted.containsKey(url)) return false;
+          cancel();
+          return true;
+        });
+        for (final MapEntry(key: url, value: ahead) in wanted.entries) {
+          if (preparedPages.value.containsKey(url)) continue;
+          // Held until the file is there; a page dropped meanwhile is skipped.
+          preparedPages.value[url] = () {};
+          unawaited(
+            serverPageFilePath(ref, url)
+                .then((file) {
+                  if (!context.mounted ||
+                      !preparedPages.value.containsKey(url)) {
+                    return;
+                  }
+                  preparedPages.value[url] = prepareTranslatedPage(
+                    context,
+                    ref,
+                    imageUrl: url,
+                    file: file,
+                    ahead: ahead,
+                  );
+                })
+                .catchError((Object _) {
+                  preparedPages.value.remove(url);
+                }),
+          );
+        }
+        return null;
+      },
+      [
+        translating,
+        pagesAhead,
+        currentChapterPageIndex.value,
+        currentVisibleChapter.value.id,
+        loadedChapters.value,
+      ],
+    );
+
+    final firstLoaded = loadedChapters.value.first.chapter;
+    final lastLoaded = loadedChapters.value.last.chapter;
     final headAdjacency = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
-        chapterId: firstLoadedId,
+        mangaId: firstLoaded.mangaId,
+        chapterId: firstLoaded.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
     );
     final tailAdjacency = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
-        chapterId: lastLoadedId,
+        mangaId: lastLoaded.mangaId,
+        chapterId: lastLoaded.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
     );
@@ -399,13 +467,9 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
               chapterName: loadedChapters.value[index].chapter.name,
               hasGapBefore:
                   index > 0 &&
-                  chapterGap(
-                        higher:
-                            loadedChapters.value[index].chapter.chapterNumber,
-                        lower: loadedChapters
-                            .value[index - 1]
-                            .chapter
-                            .chapterNumber,
+                  chaptersBetween(
+                        loadedChapters.value[index - 1].chapter,
+                        loadedChapters.value[index].chapter,
                       ) >
                       0,
               mapping: buildSpreadMapping(
@@ -545,10 +609,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         note: t.isEnd && tailAdjacency != null && to == null
             ? context.l10n.noMoreChaptersAhead
             : null,
-        gapCount: chapterGap(
-          higher: to?.chapterNumber,
-          lower: from?.chapterNumber,
-        ),
+        gapCount: chaptersBetween(from, to),
         loadingNext: t.isEnd && to != null && loadingNext.value,
         suggestionsFor: t.isEnd && showSuggestions ? manga : null,
         onSuggestionTouched: controller.ignoreTap,

@@ -15,6 +15,7 @@ import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../controller/resume_chapter.dart';
 import 'manga_rating_bar.dart';
+import 'source_menu.dart';
 
 class SeriesAppBarTitle extends StatelessWidget {
   const SeriesAppBarTitle({super.key, required this.title});
@@ -83,6 +84,8 @@ class SeriesHeader extends ConsumerWidget {
         : null;
     final status = MangaStatus.fromJson(manga.status.name);
     final inLibrary = manga.user.inLibrary.ifNull();
+    final sourceName =
+        sourceCountLabel(context, ref, manga.id) ?? manga.source?.displayName;
     final resumeLabel = manga.user.lastReadChapter?.hasReadingProgress == true
         ? context.l10n.resume
         : context.l10n.start;
@@ -225,13 +228,13 @@ class SeriesHeader extends ConsumerWidget {
                                         status.toLocale(context),
                                         style: context.textTheme.bodySmall,
                                       ),
-                                    if (manga.source?.displayName != null) ...[
+                                    if (sourceName != null) ...[
                                       if (status != MangaStatus.unknown)
                                         const Text(' • '),
                                       InkWell(
                                         onTap: onSourcePressed,
                                         child: Text(
-                                          manga.source!.displayName,
+                                          sourceName,
                                           style: context.textTheme.bodySmall,
                                         ),
                                       ),

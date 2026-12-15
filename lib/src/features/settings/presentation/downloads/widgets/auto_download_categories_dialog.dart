@@ -18,12 +18,14 @@ import '../../../../library/presentation/category/controller/edit_category_contr
 /// Maps null and the generated $unknown value to the default state.
 Enum$IncludeOrExclude coerceInclude(Enum$IncludeOrExclude? v) =>
     v == Enum$IncludeOrExclude.INCLUDE || v == Enum$IncludeOrExclude.EXCLUDE
-        ? v!
-        : Enum$IncludeOrExclude.UNSET;
+    ? v!
+    : Enum$IncludeOrExclude.UNSET;
 
 /// Uses "All categories" when no include/exclude flags are set.
 String autoDownloadCategoriesSummary(
-    BuildContext context, List<CategoryDto> categories) {
+  BuildContext context,
+  List<CategoryDto> categories,
+) {
   final included = categories
       .where((c) => c.includeInDownload == Enum$IncludeOrExclude.INCLUDE)
       .map((c) => c.name);
@@ -51,7 +53,9 @@ class AutoDownloadCategoriesDialog extends ConsumerWidget {
     return categories.when(
       loading: () => const AdaptiveAppAlert(
         content: SizedBox(
-            height: 80, child: Center(child: CircularProgressIndicator())),
+          height: 80,
+          child: Center(child: CircularProgressIndicator()),
+        ),
       ),
       error: (_, _) => AdaptiveAppAlert(
         title: Text(context.l10n.autoDownloadCategories),
@@ -85,10 +89,10 @@ class _Body extends HookConsumerWidget {
     }
 
     bool? checkboxValue(Enum$IncludeOrExclude v) => switch (v) {
-          Enum$IncludeOrExclude.INCLUDE => true,
-          Enum$IncludeOrExclude.EXCLUDE => null,
-          _ => false,
-        };
+      Enum$IncludeOrExclude.INCLUDE => true,
+      Enum$IncludeOrExclude.EXCLUDE => null,
+      _ => false,
+    };
 
     Future<void> save() async {
       final controller = ref.read(categoryControllerProvider.notifier);
@@ -96,7 +100,9 @@ class _Body extends HookConsumerWidget {
         final next = state.value[c.id] ?? Enum$IncludeOrExclude.UNSET;
         if (next != coerceInclude(c.includeInDownload)) {
           await controller.editCategory(
-              c.id, CategoryUpdate(includeInDownload: next));
+            c.id,
+            CategoryUpdate(includeInDownload: next),
+          );
         }
       }
       ref.invalidate(categoryControllerProvider);
@@ -135,7 +141,8 @@ class _Body extends HookConsumerWidget {
                             tristate: true,
                             controlAffinity: ListTileControlAffinity.leading,
                             value: checkboxValue(
-                                state.value[c.id] ?? Enum$IncludeOrExclude.UNSET),
+                              state.value[c.id] ?? Enum$IncludeOrExclude.UNSET,
+                            ),
                             title: Text(c.name),
                             onChanged: (_) => cycle(c.id),
                           ),

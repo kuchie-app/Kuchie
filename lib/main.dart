@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'src/constants/brand_icons.dart';
+import 'src/constants/clean_translation_licenses.dart';
 import 'src/constants/enum.dart';
 import 'src/constants/inter_license.dart';
 import 'src/features/account/data/account_bootstrap.dart';
@@ -35,6 +36,7 @@ import 'src/features/auth/data/custom_headers_store.dart';
 import 'src/features/auth/data/secure_credentials_provider.dart';
 import 'src/features/local_collection/data/local_collection_platform.dart';
 import 'src/features/local_collection/data/local_reading_stats.dart';
+import 'src/features/manga_book/domain/manga/device_covers.dart';
 import 'src/features/notifications/data/background/notification_background_entry.dart';
 import 'src/features/offline/data/account_storage_recovery_state.dart';
 import 'src/features/offline/data/background/background_download_controller_shim.dart';
@@ -52,6 +54,7 @@ import 'src/features/settings/data/server_connection/basic_auth_credentials.dart
 import 'src/features/settings/data/server_connection/hosted_base_uri.dart';
 import 'src/features/settings/data/server_connection/server_port.dart';
 import 'src/features/settings/data/server_connection/server_url.dart';
+import 'src/features/storage/data/app_storage.dart';
 import 'src/features/tracking/data/tracker_oauth.dart';
 import 'src/features/tracking/data/tracker_oauth_browser_stub.dart'
     if (dart.library.js_interop) 'src/features/tracking/data/tracker_oauth_browser_web.dart';
@@ -131,6 +134,7 @@ Future<void> _startApp() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
   registerBrandIconsLicense();
   registerInterLicense();
+  registerCleanTranslationLicenses();
   await _setUpCrashReporting();
   // Initialize after the binding and before starting any download service.
   initForegroundTaskService();
@@ -154,12 +158,16 @@ Future<void> _startApp() async {
   );
   // Restore the desktop window before the first frame.
   await initDesktopWindow(sharedPreferences);
-  final legacyBoxBytes = await deleteLegacyGraphqlCacheBox();
+  final (legacyBoxBytes, _) = await (
+    deleteLegacyGraphqlCacheBox(),
+    DeviceCovers.initForApp(),
+  ).wait;
   if (legacyBoxBytes != null) {
     _logBoot('deleted legacy graphql cache box: $legacyBoxBytes bytes');
   }
 
   unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
+  unawaited(discardEarlierReaderFolders());
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
   final container = _createSessionContainer(packageInfo, sharedPreferences);

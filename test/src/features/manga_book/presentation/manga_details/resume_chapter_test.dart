@@ -57,8 +57,11 @@ void main() {
         child: MaterialApp(
           home: Consumer(
             builder: (context, ref, _) => TextButton(
-              onPressed: () async =>
-                  opened = await loadResumeChapterId(ref, 1, fallback: 1),
+              onPressed: () async => opened = (await loadResumeChapter(
+                ref,
+                1,
+                fallback: 1,
+              )).chapterId,
               child: const Text('continue'),
             ),
           ),
@@ -98,6 +101,12 @@ void main() {
   test('nothing read yet falls back to the first unread chapter', () {
     final first = _chapter(1);
     expect(resumeChapter([first, _chapter(2)], fallback: first)?.id, 1);
+  });
+
+  test('off the history, the page kept still resumes', () {
+    final first = _chapter(1);
+    final chapters = [first, _chapter(2, page: 3), _chapter(3, page: 1)];
+    expect(resumeChapter(chapters, fallback: first)?.id, 3);
   });
 
   test('the newest chapter finished stays the one to resume', () {

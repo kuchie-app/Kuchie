@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -186,6 +187,35 @@ void main() {
   );
 
   test(
+    'asks the extension for a chapter\'s own page, web links only',
+    () async {
+      var answer = '"  https://manga.example.com/work/chapter-1  "';
+      final client = MockClient((request) async {
+        if (request.url.path == '/capabilities') {
+          return http.Response(_capabilities, 200);
+        }
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['method'], 'getChapterUrl');
+        expect(body['chapterData']['url'], _chapter.locator);
+        expect(body['chapterData']['name'], _chapter.title);
+        return http.Response(answer, 200);
+      });
+      final runtime = MihonRuntimeClient(
+        client: client,
+        resolveEndpoint: () async => _endpoint,
+      );
+      final apk = Uint8List.fromList([1, 3, 7, 9]);
+      final page = await runtime.chapterPage(apk, _source, _chapter);
+      expect(page.toString(), 'https://manga.example.com/work/chapter-1');
+
+      answer = '"javascript:alert(1)"';
+      expect(await runtime.chapterPage(apk, _source, _chapter), isNull);
+      answer = '""';
+      expect(await runtime.chapterPage(apk, _source, _chapter), isNull);
+    },
+  );
+
+  test(
     'rejects runtime endpoints off loopback before sending APK data',
     () async {
       final client = MockClient((request) async {
@@ -229,6 +259,47 @@ void main() {
       page: 1,
     );
     expect(result.items, isEmpty);
+  });
+
+  test('a big page is parsed in the background and reads the same', () async {
+    const channel = MethodChannel('m_extension_server');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {'port': 34879, 'token': 'local-bridge-token'},
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var invalid = false;
+    final page = jsonEncode({
+      'mangas': [
+        for (var i = 0; i < 400; i++)
+          {'url': '/series/$i', 'title': 'Series $i ${'x' * 80}'},
+      ],
+      'hasNextPage': true,
+    });
+    expect(page.length, greaterThan(32 * 1024));
+    final client = MockClient((request) async {
+      if (request.url.path == '/capabilities') {
+        return http.Response(_capabilities, 200);
+      }
+      return http.Response(invalid ? '[${'x' * 40000}' : page, 200);
+    });
+    final runtime = MihonRuntimeClient(client: client);
+    Future<({List<MihonRuntimeManga> items, bool hasMore})> browse() =>
+        runtime.browse(
+          Uint8List.fromList([1]),
+          _source,
+          query: '',
+          latest: false,
+          page: 1,
+        );
+    final result = await browse();
+    expect(result.items, hasLength(400));
+    expect(result.items.last.title, startsWith('Series 399 '));
+
+    invalid = true;
+    await expectLater(browse(), throwsA(isA<MihonRuntimeException>()));
   });
 
   test('accepts empty URLs and blank names the way Mihon does', () async {
@@ -410,6 +481,62 @@ void main() {
       expect(requests.last['preferences'], [changed.single.toJson()]);
     },
   );
+
+  test('reads a chapter while its series is being checked, but asks one '
+      'series for one thing at a time', () async {
+    final apk = Uint8List.fromList([4, 2]);
+    final listing = Completer<void>();
+    final asked = <(String, String?)>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/capabilities') {
+        return http.Response(_capabilities, 200);
+      }
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final method = body['method'] as String;
+      asked.add((method, request.headers['Kuchie-Lane']));
+      switch (method) {
+        case 'getChapterList':
+          await listing.future;
+          return http.Response('{"error":"The site is down","code":500}', 500);
+        case 'getDetailsManga':
+          return http.Response('{"url":"/work","title":"Example"}', 200);
+        default:
+          return http.Response(
+            '[{"index":0,"imageUrl":"https://cdn.example/1.png"}]',
+            200,
+          );
+      }
+    });
+    addTearDown(client.close);
+    final runtime = MihonRuntimeClient(
+      client: client,
+      resolveEndpoint: () async => _endpoint,
+    );
+
+    final chapters = expectLater(
+      runtime.chapters(apk, _source, _manga),
+      throwsA(isA<MihonRuntimeException>()),
+    );
+    await pumpEventQueue();
+    final details = runtime.details(apk, _source, _manga);
+    await runtime.pages(apk, _source, _chapter);
+    await runtime.details(
+      apk,
+      _source,
+      const MihonRuntimeManga(locator: '/other', title: 'Other'),
+    );
+    expect(asked, [
+      ('getChapterList', null),
+      ('getPageList', 'reading'),
+      ('getDetailsManga', 'reading'),
+    ]);
+
+    // The details of the series being checked follow, even after it failed.
+    listing.complete();
+    await chapters;
+    await details;
+    expect(asked, hasLength(4));
+  });
 
   test(
     'sends UTF-8 JSON so non-Latin manga URLs reach the extension intact',

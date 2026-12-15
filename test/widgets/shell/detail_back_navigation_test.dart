@@ -299,11 +299,11 @@ void main() {
     await tester.longPress(find.text('Chapter 2'));
     await tester.pumpAndSettle();
     expect(find.byType(MultiChaptersActionsBottomAppBar), findsOneWidget);
-    final phoneSelectAll = find.descendant(
+    final phoneInvert = find.descendant(
       of: find.byType(AppBar),
-      matching: find.byIcon(FluentIcons.select_all_on_24_regular),
+      matching: find.byIcon(FluentIcons.arrow_swap_24_regular),
     );
-    final phoneNode = Focus.of(tester.element(phoneSelectAll));
+    final phoneNode = Focus.of(tester.element(phoneInvert));
     phoneNode.requestFocus();
     await tester.pump();
     expect(phoneNode.hasPrimaryFocus, isTrue);

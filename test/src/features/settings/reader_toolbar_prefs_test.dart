@@ -186,9 +186,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(layout.buttons[3], _bookmark);
 
-    // Shorten the seek bar by the badge on its right end, then lengthen it
+    // Shorten the seek bar by the grip on its right end, then lengthen it
     // again by the one on its left end.
-    expect(find.byIcon(kReaderToolbarResizeIcon), findsNWidgets(2));
+    expect(find.byKey(const ValueKey(('resize', false))), findsOneWidget);
+    expect(find.byKey(const ValueKey(('resize', true))), findsOneWidget);
     await tester.drag(
       find.byKey(const ValueKey(('resize', false))),
       const Offset(-70, 0),

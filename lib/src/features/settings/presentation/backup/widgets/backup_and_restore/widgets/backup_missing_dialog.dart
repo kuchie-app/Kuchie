@@ -12,10 +12,7 @@ import '../../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../../widgets/popup_widgets/pop_button.dart';
 
 class BackupMissingDialog extends StatelessWidget {
-  const BackupMissingDialog({
-    super.key,
-    required this.backupMissing,
-  });
+  const BackupMissingDialog({super.key, required this.backupMissing});
   final Set<String> backupMissing;
   @override
   Widget build(BuildContext context) {

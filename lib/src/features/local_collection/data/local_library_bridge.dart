@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/legacy.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
@@ -12,6 +13,7 @@ import '../../../utils/device_name.dart';
 import '../../../utils/versioned_file_image.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
+import '../../tracking/data/local/local_track_store.dart';
 import 'local_catalog.dart';
 import 'local_collection_platform.dart';
 import 'local_collection_providers.dart';
@@ -33,13 +35,23 @@ const localDefaultCategoryId = 0;
 /// A stable number for a Local id, as the Library screens key series and
 /// categories by number; never 0, which is the Default category.
 int localLibraryId(String key) {
+  final known = _localIds[key];
+  if (known != null) return known;
   final digest = SHA256Digest().process(Uint8List.fromList(utf8.encode(key)));
   var value = 0;
   for (var i = 0; i < 6; i++) {
     value = (value << 8) | digest[i];
   }
-  return value + 1;
+  // Bounded: a long History numbers many chapters. Room for a library of
+  // 10,000 (each series and its last read) plus History; at 20,000 such a
+  // library cleared it in every rebuild and hashed each series again.
+  if (_localIds.length >= 80000) _localIds.clear();
+  return _localIds[key] = value + 1;
 }
+
+/// Numbers already worked out. Every Library rebuild numbers each series,
+/// category and saved chapter again, and the hash is slow in Dart.
+final _localIds = <String, int>{};
 
 int localCategoryId(String name) => localLibraryId('category:$name');
 
@@ -107,16 +119,37 @@ class LocalLibraryIndex {
 
 var _waitedForExtensions = false;
 
+/// The catalog's write stamp each index was read at.
+final _readAt = Expando<int>();
+
+/// Whether the catalog changed since the Library on screen was read. A pull
+/// to refresh reads it again only then: rebuilding an unchanged Library of
+/// hundreds of series cost the UI thread two stalls of 30-45 ms on an
+/// iPhone 15, while the spinner showed.
+Future<bool> localLibraryChanged(
+  T Function<T>(ProviderListenable<T> provider) read,
+) async {
+  final index = read(localLibraryIndexProvider).value;
+  final readAt = index == null ? null : _readAt[index];
+  if (readAt == null) return true;
+  final services = await read(localCollectionServicesProvider.future);
+  return await services.catalog.writeStamp() != readAt;
+}
+
 final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   ref,
 ) async {
   final services = await ref.watch(localCollectionServicesProvider.future);
   final catalog = services.catalog;
+  // Taken before reading: a write during the read makes the next pull read
+  // again.
+  final stamp = await catalog.writeStamp();
   final all = await catalog.list();
   final names = await catalog.categories();
   final details = await catalog.libraryDetails();
   final preferences = LocalPreferences.instance;
   await preferences.load();
+  await LocalTrackStore.instance.load();
   final onlineReads = <String, DateTime>{};
   for (final read in await catalog.remoteHistory()) {
     final known = onlineReads[read.seriesId];
@@ -145,7 +178,7 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   final extensions = <String, LocalExtension>{
     for (final extension in listed) extension.id: extension,
   };
-  return buildLocalLibraryIndex(
+  final index = buildLocalLibraryIndex(
     series: [
       for (final book in all)
         if (book.inLibrary) book,
@@ -160,6 +193,8 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
     keptCover: catalog.keptCover,
     registry: ref.read(localChapterRegistryProvider),
   );
+  _readAt[index] = stamp;
+  return index;
 });
 
 /// Bumped as kept covers arrive, so covers repaint without rebuilding the
@@ -264,18 +299,39 @@ LocalLibraryIndex buildLocalLibraryIndex({
     for (final name in known) {
       counts[name] = (counts[name] ?? 0) + 1;
     }
-    mangas.add(
-      MangaDto.fromJson(
-        localMangaJson(
-          book,
-          id: id,
-          categoryIds: [for (final name in known) localCategoryId(name)],
-          details: details[book.id],
-          onlineRead: onlineReads[book.id],
-          extension: extensions[book.source?.sourceId],
-        ),
+    final extension = extensions[book.source?.sourceId];
+    final shown = (
+      details: details[book.id],
+      onlineRead: onlineReads[book.id],
+      extension: extension == null
+          ? null
+          : (
+              name: extension.name,
+              language: extension.language,
+              nsfw: extension.isNsfw,
+              icon: extension.icon,
+            ),
+      categories: known.join('\n'),
+    );
+    // The catalog hands back the same series object while it is unchanged,
+    // so its tile is built once, not again for each of thousands.
+    final built = _builtTiles[book];
+    if (built != null && built.shown == shown) {
+      mangas.add(built.manga);
+      continue;
+    }
+    final manga = MangaDto.fromJson(
+      localMangaJson(
+        book,
+        id: id,
+        categoryIds: [for (final name in known) localCategoryId(name)],
+        details: shown.details,
+        onlineRead: shown.onlineRead,
+        extension: extension,
       ),
     );
+    _builtTiles[book] = (shown: shown, manga: manga);
+    mangas.add(manga);
   }
   return LocalLibraryIndex(
     mangas: mangas,
@@ -308,6 +364,10 @@ LocalLibraryIndex buildLocalLibraryIndex({
     saved: saved,
   );
 }
+
+/// Each series' tile and what it was built from (see
+/// [buildLocalLibraryIndex]).
+final _builtTiles = Expando<({Object shown, MangaDto manga})>();
 
 /// The user's cover, the kept source cover, then the source's own link.
 ImageProvider? localSeriesCover(
@@ -441,6 +501,17 @@ Map<String, dynamic> localMangaJson(
           'key': 'flutter_tags',
           'value': jsonEncode(tags),
         },
+      // The reader's edits, under the keys Server mode keeps them in.
+      for (final MapEntry(:key, :value)
+          in (details?.edits ?? const <String, String>{}).entries)
+        {'__typename': 'MangaMetaType', 'key': key, 'value': value},
+      // Tells the cover editor a picked cover is in place.
+      if (book.customCover case final custom?)
+        {
+          '__typename': 'MangaMetaType',
+          'key': 'tsumiru_customCover',
+          'value': custom.uri.toString(),
+        },
     ],
     'realUrl': source?.webUrl?.toString(),
     'source': source == null
@@ -471,7 +542,10 @@ Map<String, dynamic> localMangaJson(
     },
     'trackRecords': {
       '__typename': 'TrackRecordNodeList',
-      'nodes': const <Object>[],
+      'nodes': [
+        for (final record in LocalTrackStore.instance.recordsFor(id))
+          record.toMangaNode(),
+      ],
     },
     'updateStrategy': 'ALWAYS_UPDATE',
     'url': source?.locator ?? '',
@@ -487,14 +561,14 @@ class LocalLibraryActions {
   /// Runs once the Library changed this iPhone's catalog.
   VoidCallback? changed;
 
-  /// The Local More menu: check sources for new chapters, import files,
-  /// add a category.
-  VoidCallback? checkUpdates;
+  /// The Library's More menu: check sources for new chapters, of one
+  /// category or all, and import files.
+  void Function([int? categoryId])? checkUpdates;
   VoidCallback? importManga;
-  VoidCallback? newCategory;
 
-  /// History: forgets every chapter read of the series.
-  Future<void> Function(String seriesId)? removeFromHistory;
+  /// History: forgets what was read since a time, or ever, of one series or
+  /// of all.
+  Future<void> Function({String? seriesId, DateTime? since})? clearHistory;
 
   /// Saves the numbered chapters on this iPhone; returns how many failed.
   Future<int> Function(Iterable<int> chapterIds)? downloadChapters;

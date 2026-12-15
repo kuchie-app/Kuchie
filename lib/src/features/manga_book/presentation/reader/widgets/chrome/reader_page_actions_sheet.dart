@@ -19,10 +19,10 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../../../../utils/avif/avif_codec.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../utils/launch_url_in_web.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/cover_cache/cover_cache.dart';
+import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/server_image.dart';
 import '../../../../../auth/data/auth_credentials_store.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
@@ -293,7 +293,11 @@ Future<void> showReaderImageActionsSheet({
             onTap: () {
               if (!current()) return;
               Navigator.pop(sheetContext);
-              launchUrlInWeb(context, openUrl, ref.read(toastProvider));
+              openInAppWebView(
+                context,
+                openUrl,
+                toast: ref.read(toastProvider),
+              );
             },
           ),
         ]);

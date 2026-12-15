@@ -150,6 +150,8 @@ Future<void> _openReader(
   _RecordingRepo? repo,
   VoidCallback? onChapterList,
   ChapterDto? chapter,
+  Future<ChapterDto?>? chapterFetch,
+  bool chapterListLoaded = false,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
@@ -179,7 +181,7 @@ Future<void> _openReader(
         ).overrideWith(() => _FakeMangaWithId(_manga(mode))),
         chapterProvider(
           chapterId: 1,
-        ).overrideWithBuild((ref, _) => chapter ?? _chapter()),
+        ).overrideWithBuild((ref, _) => chapterFetch ?? chapter ?? _chapter()),
         chapterPagesProvider(chapterId: 1).overrideWith(chapterPages),
         if (floating)
           mangaChapterListWithFilterProvider(
@@ -218,6 +220,14 @@ Future<void> _openReader(
       ),
     ),
   );
+  if (chapterListLoaded) {
+    // As after the details page: the series' chapter list is already there.
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('Open reader')),
+    );
+    container.listen(mangaChapterListProvider(mangaId: 1), (_, _) {});
+    await tester.pump();
+  }
   await tester.tap(find.text('Open reader'));
   if (settle) {
     await tester.pumpAndSettle();
@@ -544,7 +554,7 @@ void main() {
   });
 
   testWidgets(
-    'page loading keeps back visible and a failed fetch can be retried',
+    'page loading shows the loader and back; a failed fetch has back and retry',
     (tester) async {
       final firstFetch = Completer<ChapterPagesDto?>();
       var fetchCount = 0;
@@ -558,13 +568,19 @@ void main() {
       );
 
       expect(fetchCount, 1);
-      expect(find.byType(AppBar), findsOneWidget);
+      // The loader and the floating back button while the chapter loads.
+      expect(find.byType(AppBar), findsNothing);
       expect(find.byType(BackButton), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Cancel'), findsNothing);
+      // Pages turned one by one don't show the name, so neither does this.
+      expect(find.text('Current:'), findsNothing);
       expect(find.byType(PagedReaderViewport), findsNothing);
 
       firstFetch.completeError(Exception('Chapter is locked'));
       await tester.pumpAndSettle();
       expect(find.text('Exception: Chapter is locked'), findsOneWidget);
+      // No bar on an error either: only the floating back button.
+      expect(find.byType(AppBar), findsNothing);
       expect(find.byType(BackButton), findsOneWidget);
       expect(find.text('Refresh'), findsOneWidget);
 
@@ -579,13 +595,39 @@ void main() {
     },
   );
 
-  testWidgets('back leaves the reader while the page request is pending', (
+  testWidgets('the chapter name shows while the chapter itself loads', (
+    tester,
+  ) async {
+    final chapter = Completer<ChapterDto?>();
+    await _openReader(
+      tester,
+      chapterPages: (_) => _chapterPages(),
+      chapterFetch: chapter.future,
+      onChapterList: () {},
+      chapterListLoaded: true,
+      mode: ReaderMode.webtoon,
+      settle: false,
+    );
+
+    expect(find.text('Current:'), findsOneWidget);
+    expect(find.text('Chapter 1'), findsOneWidget);
+    chapter.complete(_chapter());
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // It stays above the first page.
+    expect(find.text('Current:'), findsOneWidget);
+  });
+
+  testWidgets('system back leaves the reader while pages are pending', (
     tester,
   ) async {
     final fetch = Completer<ChapterPagesDto?>();
     await _openReader(tester, chapterPages: (_) => fetch.future, settle: false);
 
-    await _goBack(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderScreen), findsNothing);
     expect(fetch.isCompleted, isFalse);
     fetch.complete(_emptyChapterPages());
     await tester.pumpAndSettle();
@@ -594,13 +636,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('cancel leaves the reader without waiting for page data', (
+  testWidgets('back leaves the reader without waiting for page data', (
     tester,
   ) async {
     final fetch = Completer<ChapterPagesDto?>();
     await _openReader(tester, chapterPages: (_) => fetch.future, settle: false);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(fetch.isCompleted, isFalse);
     expect(find.text('Open reader'), findsOneWidget);

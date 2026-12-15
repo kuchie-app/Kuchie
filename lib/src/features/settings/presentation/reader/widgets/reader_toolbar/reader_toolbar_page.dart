@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../../../../search/settings_highlight_target.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
@@ -29,7 +31,7 @@ class ReaderToolbarPage extends ConsumerWidget {
     final translation = ref.watch(pageTranslationPossibleProvider) ?? false;
 
     Widget caption(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(28, 8, 28, 8),
+      padding: EdgeInsets.fromLTRB(28, 8, 28, 8).onDesktopPageLine(context),
       child: Text(
         text,
         textAlign: TextAlign.center,
@@ -54,18 +56,44 @@ class ReaderToolbarPage extends ConsumerWidget {
       );
     }
 
+    final pick = ref.read(readerToolbarStyleKeyProvider.notifier).update;
+    // iOS: the toolbar first, then the styles as a check list.
+    final ios = settingsUseIOSGroups(context);
+    final styles = SettingsHighlightTarget(
+      id: 'readerToolbar',
+      child: ios
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SettingsGroupHeading(
+                  label: localText(context, 'Style', 'Gaya'),
+                ),
+                SettingsGroupCard(
+                  children: [
+                    for (final value in ReaderToolbarStyle.values)
+                      SettingsCheckRow(
+                        title: value.toLocale(context),
+                        subtitle: _styleNote(context, value),
+                        selected: value == style,
+                        onTap: () => pick(value),
+                      ),
+                  ],
+                ),
+              ],
+            )
+          : ReaderSettingSegments<ReaderToolbarStyle>(
+              values: ReaderToolbarStyle.values,
+              selected: style,
+              labelOf: (value) => value.toLocale(context),
+              onSelected: pick,
+            ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsHighlightTarget(
-          id: 'readerToolbar',
-          child: ReaderSettingSegments<ReaderToolbarStyle>(
-            values: ReaderToolbarStyle.values,
-            selected: style,
-            labelOf: (value) => value.toLocale(context),
-            onSelected: ref.read(readerToolbarStyleKeyProvider.notifier).update,
-          ),
-        ),
+        if (!ios) styles,
+        if (ios) const SizedBox(height: 8),
         ReaderToolbarPreview(
           onChanged: editing ? edit : null,
           translation: translation,
@@ -80,6 +108,7 @@ class ReaderToolbarPage extends ConsumerWidget {
             ReaderToolbarStyle.compact => ReaderToolbarLayout.compact,
           },
         ),
+        if (ios) ...[const SizedBox(height: 8), styles],
         if (editing) ...[
           caption(context.l10n.readerToolbarReorder),
           SettingsGroupHeading(label: context.l10n.readerToolbarButtons),
@@ -120,6 +149,25 @@ class ReaderToolbarPage extends ConsumerWidget {
     );
   }
 }
+
+String _styleNote(BuildContext context, ReaderToolbarStyle style) =>
+    switch (style) {
+      ReaderToolbarStyle.classic => localText(
+        context,
+        'Buttons on top, the page slider below.',
+        'Tombol di atas, slider halaman di bawah.',
+      ),
+      ReaderToolbarStyle.compact => localText(
+        context,
+        'One row: the slider and the main buttons.',
+        'Satu baris: slider dan tombol utama.',
+      ),
+      ReaderToolbarStyle.custom => localText(
+        context,
+        'Pick and arrange the buttons yourself.',
+        'Pilih dan atur tombolnya sendiri.',
+      ),
+    };
 
 /// Keeps the changes made to the Custom toolbar.
 class ReaderToolbarSaveButton extends ConsumerWidget {

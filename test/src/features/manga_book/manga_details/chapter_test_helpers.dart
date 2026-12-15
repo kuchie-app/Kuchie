@@ -8,6 +8,7 @@ import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generate
 
 Fragment$ChapterDto ch({
   required int id,
+  int mangaId = 1,
   required double number,
   String? name,
   String? scanlator,
@@ -16,9 +17,10 @@ Fragment$ChapterDto ch({
   bool isBookmarked = false,
   int lastPageRead = 0,
   int sourceOrder = 0,
+  String lastReadAt = '0',
 }) => Fragment$ChapterDto(
   id: id,
-  mangaId: 1,
+  mangaId: mangaId,
   name: name ?? 'Chapter $number',
   chapterNumber: number,
   sourceOrder: sourceOrder,
@@ -33,6 +35,6 @@ Fragment$ChapterDto ch({
     isBookmarked: isBookmarked,
     isDownloaded: isDownloaded,
     lastPageRead: lastPageRead,
-    lastReadAt: '0',
+    lastReadAt: lastReadAt,
   ),
 );

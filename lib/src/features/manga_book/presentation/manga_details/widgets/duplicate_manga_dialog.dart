@@ -6,7 +6,9 @@
 // The caller navigates after the dialog closes; [onOpenEntry] reports the target before openedEntry.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
@@ -17,6 +19,8 @@ import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/manga_cover/widgets/manga_badges.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../domain/manga/manga_model.dart';
 
 enum DuplicateDialogResult {
@@ -24,6 +28,7 @@ enum DuplicateDialogResult {
   cancel,
   openedEntry,
   migrated,
+  combine,
   allowAll,
   skipIt,
   skipAll,
@@ -31,7 +36,7 @@ enum DuplicateDialogResult {
 
 typedef MigrateDuplicate = Future<bool> Function(MangaDto duplicate);
 
-class DuplicateMangaDialog extends StatelessWidget {
+class DuplicateMangaDialog extends HookWidget {
   const DuplicateMangaDialog({
     super.key,
     required this.candidate,
@@ -39,6 +44,7 @@ class DuplicateMangaDialog extends StatelessWidget {
     required this.certainIds,
     required this.trackerNameOf,
     this.onMigrate,
+    this.onCombine,
     this.onOpenEntry,
     this.bulk = false,
   });
@@ -57,23 +63,22 @@ class DuplicateMangaDialog extends StatelessWidget {
   /// Null falls back to opening the entry instead of migrating.
   final MigrateDuplicate? onMigrate;
 
+  /// Reports what to combine the candidate with before popping combine; the
+  /// caller asks for the order after dismissal.
+  final ValueChanged<List<MangaDto>>? onCombine;
+
   /// Reports the target before popping openedEntry; the caller navigates after dismissal.
   final ValueChanged<MangaDto>? onOpenEntry;
 
   final bool bulk;
 
-  Future<void> _handleCardTap(BuildContext context, MangaDto duplicate) async {
-    if (onMigrate == null) {
-      onOpenEntry?.call(duplicate);
-      Navigator.of(context).pop(DuplicateDialogResult.openedEntry);
-      return;
-    }
+  Future<void> _migrate(BuildContext context, MangaDto duplicate) async {
     final migrated = await onMigrate!(duplicate);
     if (!context.mounted || !migrated) return;
     Navigator.of(context).pop(DuplicateDialogResult.migrated);
   }
 
-  void _handleCardLongPress(BuildContext context, MangaDto duplicate) {
+  void _open(BuildContext context, MangaDto duplicate) {
     onOpenEntry?.call(duplicate);
     Navigator.of(context).pop(DuplicateDialogResult.openedEntry);
   }
@@ -88,6 +93,14 @@ class DuplicateMangaDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // One match is what the buttons are about; of several, the ones picked.
+    final choosing =
+        duplicates.length > 1 && (onMigrate != null || onCombine != null);
+    final picked = useState({if (duplicates.isNotEmpty) duplicates.first.id});
+    final chosen = [
+      for (final duplicate in duplicates)
+        if (picked.value.contains(duplicate.id)) duplicate,
+    ];
     return AdaptiveAppAlert(
       title: Text(context.l10n.possibleDuplicatesTitle),
       content: SizedBox(
@@ -101,7 +114,13 @@ class DuplicateMangaDialog extends StatelessWidget {
               Text(candidate.title, style: context.textTheme.titleMedium),
               const Gap(4),
               Text(
-                context.l10n.possibleDuplicatesBody,
+                onCombine == null && onMigrate == null
+                    ? context.l10n.possibleDuplicatesBody
+                    : localText(
+                        context,
+                        'Your library already has a similar title.',
+                        'Library Anda sudah punya judul yang mirip.',
+                      ),
                 style: context.textTheme.bodyMedium,
               ),
               const Gap(12),
@@ -116,8 +135,14 @@ class DuplicateMangaDialog extends StatelessWidget {
                     candidate: candidate,
                     isCertain: certainIds.contains(duplicate.id),
                     trackerNameOf: trackerNameOf,
-                    onTap: () => _handleCardTap(context, duplicate),
-                    onLongPress: () => _handleCardLongPress(context, duplicate),
+                    selected: choosing && picked.value.contains(duplicate.id),
+                    onTap: !choosing
+                        ? () => _open(context, duplicate)
+                        : () =>
+                              picked.value = picked.value.contains(duplicate.id)
+                              ? ({...picked.value}..remove(duplicate.id))
+                              : {...picked.value, duplicate.id},
+                    onLongPress: () => _open(context, duplicate),
                   );
                 },
                 separatorBuilder: (_, _) => const Gap(8),
@@ -131,6 +156,23 @@ class DuplicateMangaDialog extends StatelessWidget {
         Wrap(
           alignment: WrapAlignment.center,
           children: [
+            if (onCombine case final onCombine?)
+              TextButton(
+                onPressed: chosen.isEmpty
+                    ? null
+                    : () {
+                        onCombine(chosen);
+                        _pop(context, DuplicateDialogResult.combine);
+                      },
+                child: Text(localText(context, 'Combine', 'Gabungkan')),
+              ),
+            if (onMigrate != null)
+              TextButton(
+                onPressed: chosen.length != 1
+                    ? null
+                    : () => _migrate(context, chosen.single),
+                child: Text(context.l10n.migrate),
+              ),
             TextButton(
               onPressed: () => _pop(context, DuplicateDialogResult.addAnyway),
               child: Text(context.l10n.actionAddAnyway),
@@ -166,12 +208,13 @@ class DuplicateMangaDialog extends StatelessWidget {
 
 const double _kCardWidth = 140;
 
-class _DuplicateCard extends StatelessWidget {
+class _DuplicateCard extends ConsumerWidget {
   const _DuplicateCard({
     required this.duplicate,
     required this.candidate,
     required this.isCertain,
     required this.trackerNameOf,
+    required this.selected,
     required this.onTap,
     required this.onLongPress,
   });
@@ -180,6 +223,7 @@ class _DuplicateCard extends StatelessWidget {
   final MangaDto candidate;
   final bool isCertain;
   final String? Function(int trackerId) trackerNameOf;
+  final bool selected;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -195,7 +239,8 @@ class _DuplicateCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final local = ref.watch(localLibraryActiveProvider);
     final status = MangaStatus.fromJson(duplicate.status.name);
     final author = duplicate.author;
     final artist = duplicate.artist;
@@ -220,21 +265,27 @@ class _DuplicateCard extends StatelessWidget {
               children: [
                 MangaCoverGridTile(
                   manga: duplicate,
+                  coverImage: local
+                      ? ref.watch(localLibraryCoversProvider)?.of(duplicate.id)
+                      : null,
+                  selected: selected,
                   showBadges: false,
                   showTitle: false,
                   showDarkOverlay: false,
                   onPressed: onTap,
                   onLongPress: onLongPress,
                 ),
-                Positioned(
-                  left: 4,
-                  top: 4,
-                  child: MangaBadge(
-                    text: '${duplicate.chapters.totalCount}',
-                    color: context.theme.colorScheme.secondary,
-                    textColor: context.theme.colorScheme.onSecondary,
+                // Local mode only counts the chapters on this device.
+                if (!local)
+                  Positioned(
+                    left: 4,
+                    top: 4,
+                    child: MangaBadge(
+                      text: '${duplicate.chapters.totalCount}',
+                      color: context.theme.colorScheme.secondary,
+                      textColor: context.theme.colorScheme.onSecondary,
+                    ),
                   ),
-                ),
                 if (duplicate.user.unreadCount > 0)
                   Positioned(
                     right: 4,

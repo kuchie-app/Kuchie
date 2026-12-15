@@ -44,11 +44,13 @@ import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/sign_in_action.dart';
 import '../../local_collection/data/local_collection_platform.dart';
 import '../../local_collection/presentation/local_ui.dart';
+import '../../security/security_settings_screen.dart';
 import '../../settings/data/server_connection/server_port.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../../settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
 import '../../settings/presentation/connection/custom_headers_section.dart';
 import '../../settings/widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
+import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../data/onboarding_complete.dart';
 import '../data/server_discovery.dart';
 import '../data/server_resolver.dart';
@@ -64,6 +66,7 @@ class ServerStepHost {
     required this.signedIn,
     this.stepLabel = true,
     this.intro,
+    this.iosHeader,
   });
 
   static const onboarding = ServerStepHost(
@@ -87,6 +90,11 @@ class ServerStepHost {
 
   /// A line under the title saying what connecting does.
   final String Function(BuildContext context)? intro;
+
+  /// On iOS, draws the title and intro its own way (Sync: a card with a
+  /// stage), and the step's fields and actions become iOS Settings groups.
+  final Widget Function(BuildContext context, String title, String? intro)?
+  iosHeader;
 }
 
 bool _onboardingSignedIn(SharedPreferences preferences) =>
@@ -1282,6 +1290,66 @@ class ServerStep extends HookConsumerWidget {
       return null;
     }, [activity]);
 
+    if (host.iosHeader case final header? when settingsUseIOSGroups(context)) {
+      return _iosServerStep(
+        context,
+        header: header(
+          context,
+          context.l10n.onboardingServerTitle,
+          host.intro?.call(context),
+        ),
+        busy: busy,
+        isWeb: isWeb,
+        state: state,
+        urlController: urlController,
+        userController: userController,
+        passController: passController,
+        onUrlChanged: (value) {
+          preferences.setString('${host.prefix}.urlDraft', value);
+          capabilityGeneration.value++;
+          serverAccountCapability.value = AccountCapability.unknown;
+          resetToIdle();
+        },
+        searchNetwork: searchNetwork,
+        testConnection: testConnection,
+        signIn: signIn,
+        authModes: authModes,
+        authChoice: authChoice.value,
+        selectAuth: selectAuth,
+        status: _buildTestStatus(
+          context,
+          cs,
+          state.value,
+          resolvedUrl.value,
+          version.value,
+          errorDetail.value,
+          validServerBaseUrl(urlController.text.trim()) != null &&
+              shouldSuggestHttps(urlController.text.trim()),
+          unsupportedFromNotFound.value,
+          ios: true,
+          typedUrl: urlController.text.trim(),
+        ),
+        credsRejected: credsRejected.value,
+        showAccountCodes: showAccountCodes,
+        openCodeDialog: openCodeDialog,
+        webLoginHint:
+            isWeb &&
+            !isSameOriginServer(
+              pageOrigin: pageOriginOrNull(),
+              serverAddress:
+                  (resolvedUrl.value != null && resolvedUrl.value!.isNotEmpty)
+                  ? resolvedUrl.value!
+                  : urlController.text.trim(),
+            ),
+        openHelp: () => launchUrlInWeb(
+          context,
+          AppUrls.serverHelp.url,
+          ref.read(toastProvider),
+        ),
+        headers: ref.watch(customHttpHeadersProvider).value?.length ?? 0,
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1527,9 +1595,16 @@ List<Widget> _buildTestStatus(
   String? version,
   String? errorDetail,
   bool suggestHttps,
-  bool unsupportedFromNotFound,
-) {
+  bool unsupportedFromNotFound, {
+  bool ios = false,
+  String? typedUrl,
+}) {
   final addr = (url != null && url.isNotEmpty) ? displayAddress(url) : null;
+  // iOS: the address row already shows where it was found, unless the
+  // server answered somewhere else.
+  final typed = validServerBaseUrl(typedUrl ?? '');
+  final showFoundAt =
+      !ios || typed == null || addr == null || displayAddress(typed) != addr;
   switch (state) {
     case _TestState.idle:
     case _TestState.testing:
@@ -1541,7 +1616,9 @@ List<Widget> _buildTestStatus(
       return [
         _StatusRow(
           color: BrandColors.of(context).success,
-          icon: FluentIcons.checkmark_circle_24_regular,
+          icon: ios
+              ? FluentIcons.checkmark_circle_16_filled
+              : FluentIcons.checkmark_circle_24_regular,
           text: (version != null && version.isNotEmpty)
               // The server version includes "v"; localization supplies its own prefix.
               ? context.l10n.onboardingConnected(
@@ -1549,7 +1626,7 @@ List<Widget> _buildTestStatus(
                 )
               : context.l10n.onboardingResolvedAddress(addr ?? ''),
         ),
-        if (addr != null) ...[
+        if (addr != null && showFoundAt) ...[
           const SizedBox(height: 6),
           _StatusRow(
             color: cs.onSurfaceVariant,
@@ -1626,6 +1703,278 @@ List<Widget> _buildTestStatus(
           ),
       ];
   }
+}
+
+/// The address step as iOS Settings groups (design: SyncFlow, Address):
+/// the address with Search and Test as rows, then the sign-in method and
+/// the connection's headers, then what the test found. Same fields and
+/// actions as the plain layout.
+Widget _iosServerStep(
+  BuildContext context, {
+  required Widget header,
+  required bool busy,
+  required bool isWeb,
+  required ValueNotifier<_TestState> state,
+  required TextEditingController urlController,
+  required TextEditingController userController,
+  required TextEditingController passController,
+  required ValueChanged<String> onUrlChanged,
+  required Future<void> Function() searchNetwork,
+  required Future<void> Function() testConnection,
+  required Future<void> Function() signIn,
+  required List<({AuthType value, String title})> authModes,
+  required AuthType authChoice,
+  required void Function(AuthType? mode) selectAuth,
+  required List<Widget> status,
+  required bool credsRejected,
+  required bool showAccountCodes,
+  required Future<void> Function(AccountCodeMode mode) openCodeDialog,
+  required bool webLoginHint,
+  required VoidCallback openHelp,
+  required int headers,
+}) {
+  final cs = context.theme.colorScheme;
+  final l10n = context.l10n;
+  final askLogin =
+      state.value == _TestState.needsLogin ||
+      state.value == _TestState.signingIn;
+  final connected = state.value == _TestState.connected;
+
+  Widget field(
+    TextEditingController controller, {
+    required String hint,
+    bool obscure = false,
+    TextInputType? type,
+    ValueChanged<String>? onChanged,
+    ValueChanged<String>? onSubmitted,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: TextField(
+      controller: controller,
+      enabled: !busy,
+      keyboardType: type,
+      autocorrect: false,
+      enableSuggestions: false,
+      obscureText: obscure,
+      style: const TextStyle(fontSize: 17),
+      decoration: InputDecoration(
+        hintText: hint,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      ),
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+    ),
+  );
+
+  Widget action(
+    String title,
+    VoidCallback? onTap, {
+    bool working = false,
+  }) => ListTile(
+    enabled: onTap != null,
+    title: Text(
+      title,
+      style: TextStyle(color: onTap == null ? cs.onSurfaceVariant : cs.primary),
+    ),
+    trailing: working
+        ? SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2, color: cs.primary),
+          )
+        : null,
+    onTap: onTap,
+  );
+
+  void pickAuth() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (page) => SettingsListPage(
+        title: l10n.onboardingAuthMode,
+        children: [
+          SettingsGroupCard(
+            children: [
+              // The server answered without one: that is the method now.
+              if (connected)
+                SettingsCheckRow(
+                  title: l10n.authTypeNone,
+                  selected: true,
+                  onTap: () => Navigator.of(page).pop(),
+                ),
+              for (final mode in authModes)
+                SettingsCheckRow(
+                  title: mode.title,
+                  selected: !connected && mode.value == authChoice,
+                  onTap: () {
+                    selectAuth(mode.value);
+                    // Chosen by hand: ask for the account.
+                    if (state.value == _TestState.connected) {
+                      state.value = _TestState.needsLogin;
+                    }
+                    Navigator.of(page).pop();
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void editHeaders() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SettingsListPage(
+        title: l10n.customHeaders,
+        children: const [CustomHeadersSection()],
+      ),
+    ),
+  );
+
+  final authTitle = connected
+      ? l10n.authTypeNone
+      : authModes.where((mode) => mode.value == authChoice).firstOrNull?.title;
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      header,
+      SettingsGroupHeading(label: l10n.serverUrl),
+      SettingsGroupCard(
+        children: [
+          Semantics(
+            label: l10n.serverUrl,
+            child: field(
+              urlController,
+              hint: 'http://192.168.0.10:4567',
+              type: TextInputType.url,
+              onChanged: onUrlChanged,
+            ),
+          ),
+          if (!isWeb)
+            action(
+              state.value == _TestState.searching
+                  ? l10n.onboardingSearching
+                  : l10n.onboardingSearchNetwork,
+              busy ? null : searchNetwork,
+              working: state.value == _TestState.searching,
+            ),
+          action(
+            state.value == _TestState.testing
+                ? l10n.onboardingCheckingConnection
+                : l10n.onboardingTestConnection,
+            busy ? null : testConnection,
+            working: state.value == _TestState.testing,
+          ),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(32, 7, 32, 0),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: '${l10n.onboardingServerPortHint} '),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: Semantics(
+                  link: true,
+                  child: GestureDetector(
+                    onTap: openHelp,
+                    child: Text(
+                      l10n.onboardingNoServerLink,
+                      style: TextStyle(fontSize: 13, color: cs.primary),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.35,
+            color: cs.onSurfaceVariant,
+          ),
+        ),
+      ),
+      const SizedBox(height: 24),
+      SettingsGroupCard(
+        children: [
+          if (connected || askLogin)
+            SettingsChoiceTile(
+              title: l10n.onboardingAuthMode,
+              value: authTitle,
+              onTap: busy ? null : pickAuth,
+            ),
+          // Proxy access headers, set before the test.
+          SettingsChoiceTile(
+            title: l10n.customHeaders,
+            value: headers == 0 ? null : '$headers',
+            onTap: editHeaders,
+          ),
+        ],
+      ),
+      if (askLogin) ...[
+        if (webLoginHint) SettingsGroupFooter(l10n.webUiLoginOnlyHint),
+        const SizedBox(height: 24),
+        SettingsGroupCard(
+          children: [
+            field(userController, hint: l10n.userName),
+            field(
+              passController,
+              hint: l10n.password,
+              obscure: true,
+              onSubmitted: (_) => signIn(),
+            ),
+            action(
+              state.value == _TestState.signingIn
+                  ? l10n.onboardingSigningIn
+                  : l10n.onboardingSignIn,
+              busy ? null : signIn,
+              working: state.value == _TestState.signingIn,
+            ),
+            if (showAccountCodes) ...[
+              action(
+                l10n.accountRegistrationTitle,
+                busy
+                    ? null
+                    : () => openCodeDialog(AccountCodeMode.registration),
+              ),
+              action(
+                l10n.accountRecoveryTitle,
+                busy ? null : () => openCodeDialog(AccountCodeMode.recovery),
+              ),
+            ],
+          ],
+        ),
+        if (credsRejected)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: _StatusRow(
+              color: cs.error,
+              icon: FluentIcons.error_circle_24_regular,
+              text: l10n.onboardingCredsRejected,
+            ),
+          ),
+      ],
+      if (status.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: DefaultTextStyle.merge(
+            style: const TextStyle(fontSize: 15),
+            child: KuchieMotionReveal(
+              key: ValueKey(state.value),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: status,
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 }
 
 class _StatusRow extends StatelessWidget {

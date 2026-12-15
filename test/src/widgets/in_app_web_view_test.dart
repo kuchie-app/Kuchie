@@ -6,9 +6,13 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/global_providers/package_info.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/launch_url_in_web.dart';
 import 'package:kuchie/src/widgets/in_app_web_view.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   testWidgets('WebView stays in the app until the browser action is tapped', (
@@ -19,9 +23,10 @@ void main() {
     const viewType = 'kuchie/in_app_web_view';
     const launcher = MethodChannel('plugins.flutter.io/url_launcher');
     final messenger = tester.binding.defaultBinaryMessenger;
-    final navigationRequests = <String>[];
     final launches = <String>[];
     final nativeUrls = <String>[];
+    Map<Object?, Object?>? creation;
+    String? viewChannel;
     messenger.setMockMethodCallHandler(launcher, (call) async {
       launches.add((call.arguments as Map)['url'] as String);
       return true;
@@ -38,6 +43,8 @@ void main() {
               )
               as Map;
       nativeUrls.add(parameters['url'] as String);
+      creation = parameters;
+      viewChannel = '$viewType/${arguments['id']}';
       final channel = MethodChannel('$viewType/${arguments['id']}');
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'state') {
@@ -48,7 +55,6 @@ void main() {
             'canGoForward': false,
           };
         }
-        navigationRequests.add(call.method);
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -60,14 +66,26 @@ void main() {
     });
 
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => openInAppWebView(context, initialPage),
-              child: const Text('Preview'),
+      ProviderScope(
+        overrides: [
+          packageInfoProvider.overrideWithValue(
+            PackageInfo(
+              appName: 'Kuchie',
+              packageName: 'app.kuchie',
+              version: '2.5.0',
+              buildNumber: '1',
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => openInAppWebView(context, initialPage),
+                child: const Text('Preview'),
+              ),
             ),
           ),
         ),
@@ -76,17 +94,134 @@ void main() {
     await tester.tap(find.text('Preview'));
     await tester.pumpAndSettle();
     expect(nativeUrls, [initialPage]);
-    expect(find.text('Chapter 1'), findsOneWidget);
-    expect(find.text('source.example'), findsOneWidget);
     expect(launches, isEmpty);
+    // The bars are native: Flutter hands them their words and the screen edges.
+    final labels = creation!['labels'] as Map;
+    expect(labels['close'], 'Close');
+    expect(labels['openInBrowser'], 'Open in browser');
+    expect(creation!['serverWebView'], false);
+    expect(creation!.containsKey('topPadding'), isTrue);
 
-    await tester.tap(find.byTooltip('Back'));
-    expect(navigationRequests, ['back']);
-    await tester.tap(find.byTooltip('Open in browser').first);
+    Future<void> nativeAction(String action) async {
+      await messenger.handlePlatformMessage(
+        viewChannel!,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('action', action),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // A page that fails says why; a page shown again takes the message away.
+    Future<void> nativeState(Map<String, Object?> state) async {
+      await messenger.handlePlatformMessage(
+        viewChannel!,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('stateChanged', state),
+        ),
+        (_) {},
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await nativeState({
+      'url': 'https://gone.example/',
+      'failed': true,
+      'failure': 'notFound',
+    });
+    expect(find.text("Couldn't load this page"), findsOneWidget);
+    expect(find.textContaining("gone.example wasn't found"), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    await nativeState({'url': landedPage, 'failed': false, 'failure': ''});
+    expect(find.text("Couldn't load this page"), findsNothing);
+
+    await nativeAction('openInBrowser');
     expect(launches, [landedPage]);
 
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
+    await nativeAction('reportIssue');
+    final issue = Uri.parse(launches.last);
+    expect(issue.path, endsWith('/issues/new'));
+    expect(issue.queryParameters['body'], contains('Page: $landedPage\n'));
+
+    await nativeAction('close');
     expect(find.text('Preview'), findsOneWidget);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+  testWidgets(
+    'web links open in the Safari view, even from a dialog that closes',
+    (tester) async {
+      const page = 'https://kuchie.example/changelog';
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final created = <String>[];
+      final opened = <Object?>[];
+      var canOpen = true;
+      const safari = MethodChannel('kuchie/safari_page');
+      messenger.setMockMethodCallHandler(safari, (call) async {
+        opened.add(call.arguments);
+        return canOpen;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        if (call.method != 'create') return null;
+        final arguments = call.arguments as Map;
+        final parameters =
+            const StandardMessageCodec().decodeMessage(
+                  ByteData.sublistView(arguments['params'] as Uint8List),
+                )
+                as Map;
+        created.add(parameters['url'] as String);
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(SystemChannels.platform_views, null);
+        messenger.setMockMethodCallHandler(safari, null);
+      });
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (dialog) => TextButton(
+                      onPressed: () {
+                        launchUrlInWeb(dialog, page);
+                        Navigator.pop(dialog);
+                      },
+                      child: const Text('Changelog'),
+                    ),
+                  ),
+                  child: const Text('Update'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Changelog'));
+      await tester.pumpAndSettle();
+      expect(find.text('Changelog'), findsNothing);
+      expect(opened, [
+        {'url': page, 'dark': false},
+      ]);
+      expect(created, isEmpty);
+
+      // Without one, the WebView opens it.
+      canOpen = false;
+      await tester.tap(find.text('Update'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Changelog'));
+      await tester.pumpAndSettle();
+      expect(created, [page]);
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+  );
 }

@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -44,6 +46,7 @@ import '../../../../domain/manga/manga_model.dart';
 import '../../../../widgets/download_status_icon.dart';
 import '../../../manga_details/controller/manga_details_controller.dart';
 import '../../../manga_details/controller/scanlator_dedup.dart';
+import '../../../manga_details/widgets/source_menu.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
 import '../../translation/page_translation_options.dart';
@@ -812,14 +815,15 @@ Future<void> showReaderChapterPicker({
         (items) => _ReaderChapterSheet(
           chapters: items ?? const [],
           currentChapterId: currentChapterId,
-          mangaId: mangaId,
           readerContext: readerContext,
           scrollController: scrollController,
           transVertical: transVertical,
           floating: floating,
-          refreshChapters: () async {
+          sourceLabel: (chapter) =>
+              chapterSourceLabel(context, ref, mangaId, chapter),
+          refreshChapters: (chapter) async {
             final reload = ref.refresh(
-              mangaChapterListProvider(mangaId: mangaId).future,
+              mangaChapterListProvider(mangaId: chapter.mangaId).future,
             );
             await reload;
           },
@@ -845,65 +849,158 @@ Future<void> showReaderChapterPicker({
   );
 }
 
+/// The reader's chapter list as the chapter button's own iOS menu, so the
+/// glass grows out of the button and folds back into it as system menus do.
+/// Empty until the chapters load; the button then opens the Flutter list.
+List<AppleGlassToolbarMenuItem> readerChapterMenu({
+  required BuildContext context,
+  required WidgetRef ref,
+  required int mangaId,
+  required int currentChapterId,
+  required String readerScanlatorGroup,
+  required bool transVertical,
+}) {
+  final chapters = ref
+      .watch(
+        mangaChapterListWithFilterProvider(
+          mangaId: mangaId,
+          keepChapterId: currentChapterId,
+          readerScanlatorGroup: readerScanlatorGroup,
+        ),
+      )
+      .value;
+  if (chapters == null || chapters.isEmpty) return const [];
+  AppleGlassToolbarMenuItem item(ChapterDto chapter) {
+    final current = chapter.id == currentChapterId;
+    final read = chapter.user.isRead.ifNull();
+    final lastPageRead = chapter.user.lastPageRead.getValueOnNullOrNegative();
+    final details = [
+      ?chapterSourceLabel(context, ref, mangaId, chapter),
+      if (lastPageRead > 0) context.l10n.page(lastPageRead + 1),
+    ];
+    return AppleGlassToolbarMenuItem(
+      id: 'chapter-${chapter.id}',
+      title: chapter.name,
+      subtitle: details.isEmpty ? null : details.join(' • '),
+      symbol: read ? 'checkmark.circle' : 'circle',
+      fallbackIcon: read
+          ? FluentIcons.checkmark_circle_24_regular
+          : FluentIcons.circle_24_regular,
+      selected: current,
+      onSelected: () {
+        if (current || !context.mounted) return;
+        ReaderRoute(
+          mangaId: chapter.mangaId,
+          chapterId: chapter.id,
+          readerScanlatorGroup: scanlatorGroupOf(chapter),
+          showReaderLayoutAnimation: true,
+          transVertical: transVertical,
+        ).pushReplacement(context);
+      },
+    );
+  }
+
+  final items = [for (final chapter in chapters) item(chapter)];
+  final currentIndex = chapters.indexWhere(
+    (chapter) => chapter.id == currentChapterId,
+  );
+  // A menu always opens at its top: a chapter far down the list also shows
+  // with its neighbours in a section above the full list.
+  if (currentIndex < 8) return items;
+  AppleGlassToolbarMenuItem section(
+    String id,
+    List<AppleGlassToolbarMenuItem> children,
+  ) => AppleGlassToolbarMenuItem(
+    id: id,
+    title: '',
+    symbol: '',
+    fallbackIcon: FluentIcons.list_24_regular,
+    inline: true,
+    children: children,
+  );
+  return [
+    section(
+      'chapters-near',
+      items.sublist(currentIndex - 2, min(items.length, currentIndex + 3)),
+    ),
+    section('chapters-all', items),
+  ];
+}
+
 Future<T?> showFloatingReaderChapterPicker<T>({
   required BuildContext context,
   required WidgetBuilder builder,
 }) {
   final glass = appleGlassEnabled(context);
-  final dim = context.reduceMotion
-      ? Duration.zero
-      : const Duration(milliseconds: 180);
+  final still = context.reduceMotion;
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.transparent,
-    transitionDuration: dim,
-    transitionBuilder: (context, animation, _, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-      child: child,
-    ),
-    pageBuilder: (context, _, _) => SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 5, left: 20, right: 20),
-          child: LayoutBuilder(
-            builder: (context, constraints) => ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: 286,
-                maxWidth: 286,
-                maxHeight: constraints.maxHeight * .67,
+    // Long enough for the glass to grow out of the chapter button and
+    // settle, as a Liquid Glass menu does; Reduce Motion only fades.
+    transitionDuration: still
+        ? const Duration(milliseconds: 150)
+        : const Duration(milliseconds: 380),
+    transitionBuilder: (context, animation, _, child) =>
+        still ? FadeTransition(opacity: animation, child: child) : child,
+    pageBuilder: (context, animation, _) {
+      // The list shows once the glass has room for it, and leaves first.
+      final content = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(.3, 1, curve: Curves.easeOut),
+        reverseCurve: const Interval(.5, 1, curve: Curves.easeIn),
+      );
+      Widget list(BuildContext context) => still
+          ? builder(context)
+          : _ChapterListReveal(closing: content, child: builder(context));
+      final panel = Theme(
+        data: ThemeData.dark(useMaterial3: true),
+        child: glass
+            ? AppleGlassSurface(
+                child: Material(
+                  color: ReaderOverlayColors.chapterPickerGlassTint,
+                  borderRadius: BorderRadius.circular(AppleGlassSurface.radius),
+                  clipBehavior: Clip.antiAlias,
+                  child: Builder(builder: list),
+                ),
+              )
+            : ClipRRect(
+                borderRadius: BorderRadius.circular(30),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: Material(
+                    color: ReaderOverlayColors.chapterPickerSurface,
+                    child: Builder(builder: list),
+                  ),
+                ),
               ),
-              child: Theme(
-                data: ThemeData.dark(useMaterial3: true),
-                child: glass
-                    ? AppleGlassSurface(
-                        child: Material(
-                          color: ReaderOverlayColors.chapterPickerGlassTint,
-                          borderRadius: BorderRadius.circular(
-                            AppleGlassSurface.radius,
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: builder(context),
-                        ),
-                      )
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(30),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                          child: Material(
-                            color: ReaderOverlayColors.chapterPickerSurface,
-                            child: builder(context),
-                          ),
-                        ),
+      );
+      return SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 5, left: 20, right: 20),
+            child: LayoutBuilder(
+              builder: (context, constraints) => ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: 286,
+                  maxWidth: 286,
+                  maxHeight: constraints.maxHeight * .67,
+                ),
+                child: still
+                    ? panel
+                    : _GrowFromChapterButton(
+                        animation: animation,
+                        child: panel,
                       ),
               ),
             ),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -911,7 +1008,7 @@ class _ReaderChapterSheet extends StatelessWidget {
   const _ReaderChapterSheet({
     required this.chapters,
     required this.currentChapterId,
-    required this.mangaId,
+    required this.sourceLabel,
     required this.readerContext,
     required this.scrollController,
     required this.transVertical,
@@ -921,11 +1018,11 @@ class _ReaderChapterSheet extends StatelessWidget {
 
   final List<ChapterDto> chapters;
   final int currentChapterId;
-  final int mangaId;
+  final String? Function(ChapterDto chapter) sourceLabel;
   final BuildContext readerContext;
   final ScrollController? scrollController;
   final bool transVertical;
-  final Future<void> Function() refreshChapters;
+  final Future<void> Function(ChapterDto chapter) refreshChapters;
   final bool floating;
 
   @override
@@ -935,7 +1032,7 @@ class _ReaderChapterSheet extends StatelessWidget {
       final isCurrent = chapter.id == currentChapterId;
       final lastPageRead = chapter.user.lastPageRead.getValueOnNullOrNegative();
       final details = [
-        if (chapter.scanlator.isNotBlank) chapter.scanlator!,
+        ?sourceLabel(chapter),
         if (lastPageRead > 0) context.l10n.page(lastPageRead + 1),
       ];
       final trailing = IconButtonTheme(
@@ -948,9 +1045,9 @@ class _ReaderChapterSheet extends StatelessWidget {
           ),
         ),
         child: DownloadStatusIcon(
-          updateData: refreshChapters,
+          updateData: () => refreshChapters(chapter),
           chapter: chapter,
-          mangaId: mangaId,
+          mangaId: chapter.mangaId,
           isDownloaded: chapter.user.isDownloaded.ifNull(),
         ),
       );
@@ -961,7 +1058,7 @@ class _ReaderChapterSheet extends StatelessWidget {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!readerContext.mounted) return;
           ReaderRoute(
-            mangaId: mangaId,
+            mangaId: chapter.mangaId,
             chapterId: chapter.id,
             readerScanlatorGroup: scanlatorGroupOf(chapter),
             showReaderLayoutAnimation: true,
@@ -1199,4 +1296,127 @@ class ReaderChapterPickerList extends StatelessWidget {
       itemBuilder: itemBuilder,
     );
   }
+}
+
+/// Grows the chapter list out of the chapter button under it, with the
+/// slight overshoot of a Liquid Glass menu, and folds it back on close.
+///
+/// The first frame of the panel builds the native glass and the list, which
+/// can take longer than the route's own animation, so the opening runs on its
+/// own clock from the frame after the panel first shows. Closing follows the
+/// route.
+class _GrowFromChapterButton extends StatefulWidget {
+  const _GrowFromChapterButton({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<_GrowFromChapterButton> createState() => _GrowFromChapterButtonState();
+}
+
+class _GrowFromChapterButtonState extends State<_GrowFromChapterButton>
+    with SingleTickerProviderStateMixin {
+  late final _open = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_open.forward());
+    });
+  }
+
+  @override
+  void dispose() {
+    _open.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final route = widget.animation;
+    return AnimatedBuilder(
+      animation: Listenable.merge([_open, route]),
+      // The chapter button is about 174 by 48 points.
+      builder: (context, child) {
+        final closing =
+            route.status == AnimationStatus.reverse ||
+            route.status == AnimationStatus.dismissed;
+        final grow = closing
+            ? Curves.easeInCubic.transform(route.value)
+            : const Cubic(.2, 1.25, .4, 1).transform(_open.value);
+        final shown = closing
+            ? Curves.easeIn.transform(((route.value - .4) / .6).clamp(0.0, 1.0))
+            : Curves.easeOut.transform((_open.value / .25).clamp(0.0, 1.0));
+        return Opacity(
+          opacity: shown,
+          child: Transform(
+            alignment: Alignment.topCenter,
+            transform: Matrix4.diagonal3Values(
+              lerpDouble(.6, 1, grow)!,
+              lerpDouble(.12, 1, grow)!,
+              1,
+            ),
+            child: child,
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// Fades the chapter names in once the glass has grown, and out first when
+/// it folds away.
+class _ChapterListReveal extends StatefulWidget {
+  const _ChapterListReveal({required this.closing, required this.child});
+
+  /// The route's animation, used while the panel closes.
+  final Animation<double> closing;
+  final Widget child;
+
+  @override
+  State<_ChapterListReveal> createState() => _ChapterListRevealState();
+}
+
+class _ChapterListRevealState extends State<_ChapterListReveal>
+    with SingleTickerProviderStateMixin {
+  late final _show = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      if (mounted) unawaited(_show.forward());
+    });
+  }
+
+  @override
+  void dispose() {
+    _show.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([_show, widget.closing]),
+    builder: (context, child) {
+      final closing = widget.closing.status == AnimationStatus.reverse;
+      return Opacity(
+        opacity: closing
+            ? widget.closing.value
+            : Curves.easeOut.transform(_show.value),
+        child: child,
+      );
+    },
+    child: widget.child,
+  );
 }

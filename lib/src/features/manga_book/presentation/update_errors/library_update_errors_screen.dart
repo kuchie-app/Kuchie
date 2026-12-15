@@ -16,6 +16,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
 import '../../data/updates/updates_repository.dart';
 
@@ -26,6 +27,10 @@ class LibraryUpdateErrorsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final failed = ref.watch(failedUpdatesProvider);
     final count = failed.value?.length;
+    // Local mode: the covers kept on this device.
+    final covers = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localLibraryCoversProvider)
+        : null;
     final topBar = showsMergedTopBar(context);
     final title = Text(
       count == null
@@ -56,6 +61,7 @@ class LibraryUpdateErrorsScreen extends ConsumerWidget {
                     final manga = mangas[index];
                     return MangaCoverListTile(
                       manga: manga,
+                      coverImage: covers?.of(manga.id),
                       onPressed: () =>
                           MangaRoute(mangaId: manga.id).push(context),
                       trailing: _MigrateButton(

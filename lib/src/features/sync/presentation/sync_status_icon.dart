@@ -26,11 +26,8 @@ String syncSummary(BuildContext context, SyncOverview overview) {
     SyncIdle() => name,
     SyncInProgress() ||
     SyncPending() => localText(context, 'Syncing…', 'Menyinkronkan…'),
-    SyncWaitingForServer() => localText(
-      context,
-      'Waiting for the server',
-      'Menunggu server',
-    ),
+    // Short, like the other states; the Sync page says what it waits for.
+    SyncWaitingForServer() => localText(context, 'Waiting', 'Menunggu'),
     SyncActionNeeded(reason: SyncActionReason.serverChanged) => localText(
       context,
       'A different server answers',

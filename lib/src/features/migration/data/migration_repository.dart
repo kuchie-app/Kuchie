@@ -20,6 +20,7 @@ import '../../manga_book/data/manga_book/__generated__/query.graphql.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
+import '../../manga_book/domain/manga/source_group.dart';
 import '../../offline/data/offline_database.dart';
 import '../../offline/data/offline_repository.dart';
 import '../../tracking/data/tracker_repository.dart';
@@ -29,7 +30,12 @@ import '../domain/migration_models.dart';
 part 'migration_repository.g.dart';
 
 // Rating and custom tags carry regardless of the reader-settings toggle.
-const _alwaysMetaKeys = {'flutter_rating', 'flutter_tags'};
+const _alwaysMetaKeys = {
+  'flutter_rating',
+  'flutter_tags',
+  // The new series takes the old one's place among combined sources.
+  sourceGroupMetaKey,
+};
 
 // Exclude source-specific scanlators and the obsolete navigation-invert key.
 const _readerMetaKeys = {

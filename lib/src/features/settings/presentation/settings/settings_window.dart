@@ -22,13 +22,32 @@ import '../server/server_sign_in_screen.dart';
 import 'settings_pane_scope.dart';
 import 'settings_screen.dart';
 
+/// Around the settings window's navigator, so what a settings page opens
+/// goes on top of it there (see `detailNavigator`).
+class SettingsWindowScope extends InheritedWidget {
+  const SettingsWindowScope({super.key, required super.child});
+
+  /// The navigator of the settings page [context] is on; null outside the
+  /// settings window.
+  static NavigatorState? navigatorOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SettingsWindowScope>() == null
+      ? null
+      : Navigator.maybeOf(context);
+
+  @override
+  bool updateShouldNotify(SettingsWindowScope oldWidget) => false;
+}
+
 class SettingsWindow extends StatelessWidget {
   const SettingsWindow({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      SettingsWindowScope(child: _window(context));
+
+  Widget _window(BuildContext context) {
     if (context.windowSizeClass < WindowSizeClass.expanded) return child;
     final router = GoRouter.of(context);
     void close() {
@@ -221,7 +240,10 @@ class _SettingsWindowPageListState
                 style: context.textTheme.bodySmall,
                 decoration: InputDecoration(
                   hintText: l.settingsSearchHint,
-                  prefixIcon: const Icon(FluentIcons.search_24_regular, size: 18),
+                  prefixIcon: const Icon(
+                    FluentIcons.search_24_regular,
+                    size: 18,
+                  ),
                   filled: true,
                   fillColor: cs.surface,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 10),
@@ -411,8 +433,8 @@ class _ServerTabs extends ConsumerWidget {
         indicator: index < 0 ? const BoxDecoration() : null,
         labelColor: index < 0
             ? tabTheme.unselectedLabelColor ??
-                tabTheme.unselectedLabelStyle?.color ??
-                theme.colorScheme.onSurfaceVariant
+                  tabTheme.unselectedLabelStyle?.color ??
+                  theme.colorScheme.onSurfaceVariant
             : null,
         labelStyle: index < 0
             ? tabTheme.unselectedLabelStyle ?? theme.textTheme.titleSmall

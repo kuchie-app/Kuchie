@@ -30,8 +30,13 @@ void usePruneSelection(
   });
 }
 
+/// How many [SelectionActionBar]s are on screen. The phone's tab bar hides
+/// while one is (the owner's choice: selecting needs the room) and comes back
+/// with the last one gone, whichever way the selection ended.
+final selectionBarsShown = ValueNotifier<int>(0);
+
 /// Read insets from FlutterView: shell/bottomSheet MediaQuery insets are zeroed.
-class SelectionActionBar extends StatelessWidget {
+class SelectionActionBar extends StatefulWidget {
   const SelectionActionBar({
     super.key,
     this.leading = const [],
@@ -46,6 +51,33 @@ class SelectionActionBar extends StatelessWidget {
   final bool clearsSystemNav;
 
   @override
+  State<SelectionActionBar> createState() => _SelectionActionBarState();
+}
+
+class _SelectionActionBarState extends State<SelectionActionBar> {
+  @override
+  void initState() {
+    super.initState();
+    // After the frame: the shell rebuilds on the change, which must not
+    // happen while this frame is still being built.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => selectionBarsShown.value++,
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => selectionBarsShown.value--,
+    );
+    super.dispose();
+  }
+
+  List<Widget> get leading => widget.leading;
+  List<Widget> get actions => widget.actions;
+  bool get clearsSystemNav => widget.clearsSystemNav;
+
+  @override
   Widget build(BuildContext context) {
     if (supportsAppleGlass(context)) {
       return Padding(
@@ -55,25 +87,29 @@ class SelectionActionBar extends StatelessWidget {
           12,
           8 + appleGlassBottomInset(context),
         ),
+        // Shaded as the reader's glass is, with the icons in full colour:
+        // clear glass over bright covers left the actions hard to see.
         child: AppleGlassSurface(
+          shade: context.theme.colorScheme.surface.withValues(
+            alpha: context.theme.brightness == Brightness.dark ? .45 : .55,
+          ),
           child: Material(
             type: MaterialType.transparency,
+            textStyle: TextStyle(color: context.theme.colorScheme.onSurface),
             borderRadius: const BorderRadius.all(
               Radius.circular(AppleGlassSurface.radius),
             ),
             clipBehavior: Clip.antiAlias,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  ...leading,
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(children: actions),
-                    ),
-                  ),
-                ],
+              child: IconTheme.merge(
+                data: IconThemeData(color: context.theme.colorScheme.onSurface),
+                child: Row(
+                  children: [
+                    ...leading,
+                    Expanded(child: _SpreadActions(actions)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -100,20 +136,33 @@ class SelectionActionBar extends StatelessWidget {
               : Row(
                   children: [
                     ...leading,
-                    Flexible(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        heightFactor: 1.0,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: actions),
-                        ),
-                      ),
-                    ),
+                    Expanded(child: _SpreadActions(actions)),
                   ],
                 ),
         ),
       ),
     );
   }
+}
+
+/// The actions over the whole width they are given, however few they are;
+/// more than fit scroll.
+class _SpreadActions extends StatelessWidget {
+  const _SpreadActions(this.actions);
+
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: actions,
+        ),
+      ),
+    ),
+  );
 }

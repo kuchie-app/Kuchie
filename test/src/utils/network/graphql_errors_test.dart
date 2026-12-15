@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:http/http.dart' as http;
@@ -98,5 +100,44 @@ void main() {
         );
       },
     );
+  });
+
+  group('kuchieHttpResponseDecoder', () {
+    String library(int count) => jsonEncode({
+      'data': {
+        'mangas': {
+          'nodes': [
+            for (var i = 0; i < count; i++) {'id': i, 'title': 'Series $i'},
+          ],
+        },
+      },
+    });
+
+    test('a small and a big body decode the same way', () async {
+      final small = library(3);
+      final big = library(4000);
+      expect(small.length, lessThan(kOffMainDecodeBytes));
+      expect(big.length, greaterThan(kOffMainDecodeBytes));
+      for (final body in [small, big]) {
+        final decoded = await kuchieHttpResponseDecoder(
+          http.Response(body, 200),
+        );
+        expect(decoded, jsonDecode(body));
+      }
+    });
+
+    test('a big non-JSON body still says which HTTP status came', () async {
+      final page = '<html>${'x' * kOffMainDecodeBytes}</html>';
+      await expectLater(
+        () async => kuchieHttpResponseDecoder(http.Response(page, 502)),
+        throwsA(
+          isA<ServerNotJsonException>().having(
+            (e) => e.statusCode,
+            'statusCode',
+            502,
+          ),
+        ),
+      );
+    });
   });
 }

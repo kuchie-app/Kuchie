@@ -9,18 +9,28 @@ class MoreRoute extends GoRouteData with $MoreRoute {
   @override
   Page<void> buildPage(context, state) => NoTransitionPage(
     child: Consumer(
-      // Local mode: this iPhone's settings.
-      builder: (context, ref, _) => ref.watch(localLibraryActiveProvider)
-          ? const LocalMoreScreen()
-          : const MoreScreen(),
+      // One More in both modes wherever Kuchie keeps its own library: a
+      // connected server's own settings, downloads and backup sit on its
+      // page under Sync. Elsewhere the server's settings.
+      builder: (context, ref, _) {
+        final list = supportsLocalCollection
+            ? const LocalMoreScreen()
+            : const MoreScreen();
+        // An iPad, or an iPhone on its side: the list and its page side by
+        // side, under the tabs.
+        return moreSplitLayout(context) ? MoreSplitView(list: list) : list;
+      },
     ),
   );
 }
 
 // Keep settings in the desktop window beneath the global-shortcut shell.
 
-class AboutRoute extends GoRouteData with $AboutRoute {
+class AboutRoute extends GoRouteData with $AboutRoute, MorePaneRoute {
   const AboutRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const AboutScreen();
 
@@ -32,8 +42,11 @@ class AboutRoute extends GoRouteData with $AboutRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class SettingsRoute extends GoRouteData with $SettingsRoute {
+class SettingsRoute extends GoRouteData with $SettingsRoute, MorePaneRoute {
   const SettingsRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const SettingsScreen();
 
@@ -45,11 +58,15 @@ class SettingsRoute extends GoRouteData with $SettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class LibrarySettingsRoute extends GoRouteData with $LibrarySettingsRoute {
+class LibrarySettingsRoute extends GoRouteData
+    with $LibrarySettingsRoute, MorePaneRoute {
   const LibrarySettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const LibrarySettingsScreen();
 
@@ -61,8 +78,12 @@ class LibrarySettingsRoute extends GoRouteData with $LibrarySettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class EditCategoriesRoute extends GoRouteData with $EditCategoriesRoute {
+class EditCategoriesRoute extends GoRouteData
+    with $EditCategoriesRoute, MorePaneRoute {
   const EditCategoriesRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const EditCategoryScreen();
 
@@ -74,7 +95,8 @@ class EditCategoriesRoute extends GoRouteData with $EditCategoriesRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ReaderSettingsRoute extends GoRouteData with $ReaderSettingsRoute {
+class ReaderSettingsRoute extends GoRouteData
+    with $ReaderSettingsRoute, MorePaneRoute {
   const ReaderSettingsRoute({this.section, this.highlight});
 
   /// Null opens the Reader page itself.
@@ -82,6 +104,9 @@ class ReaderSettingsRoute extends GoRouteData with $ReaderSettingsRoute {
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen =>
       ReaderSettingsScreen(section: section, highlight: highlight);
@@ -95,11 +120,14 @@ class ReaderSettingsRoute extends GoRouteData with $ReaderSettingsRoute {
 }
 
 class AppearanceSettingsRoute extends GoRouteData
-    with $AppearanceSettingsRoute {
+    with $AppearanceSettingsRoute, MorePaneRoute {
   const AppearanceSettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const AppearanceScreen();
 
@@ -111,11 +139,15 @@ class AppearanceSettingsRoute extends GoRouteData
       detailNavigationPage(context, state, _screen);
 }
 
-class GeneralSettingsRoute extends GoRouteData with $GeneralSettingsRoute {
+class GeneralSettingsRoute extends GoRouteData
+    with $GeneralSettingsRoute, MorePaneRoute {
   const GeneralSettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const GeneralScreen();
 
@@ -127,11 +159,15 @@ class GeneralSettingsRoute extends GoRouteData with $GeneralSettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class BrowseSettingsRoute extends GoRouteData with $BrowseSettingsRoute {
+class BrowseSettingsRoute extends GoRouteData
+    with $BrowseSettingsRoute, MorePaneRoute {
   const BrowseSettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const BrowseSettingsScreen();
 
@@ -143,8 +179,12 @@ class BrowseSettingsRoute extends GoRouteData with $BrowseSettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ExtensionStoreRoute extends GoRouteData with $ExtensionStoreRoute {
+class ExtensionStoreRoute extends GoRouteData
+    with $ExtensionStoreRoute, MorePaneRoute {
   const ExtensionStoreRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ExtensionStoreScreen();
 
@@ -156,11 +196,14 @@ class ExtensionStoreRoute extends GoRouteData with $ExtensionStoreRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class BackupRoute extends GoRouteData with $BackupRoute {
+class BackupRoute extends GoRouteData with $BackupRoute, MorePaneRoute {
   const BackupRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const BackupScreen();
 
@@ -172,8 +215,12 @@ class BackupRoute extends GoRouteData with $BackupRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ServerSettingsRoute extends GoRouteData with $ServerSettingsRoute {
+class ServerSettingsRoute extends GoRouteData
+    with $ServerSettingsRoute, MorePaneRoute {
   const ServerSettingsRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerScreen();
 
@@ -185,11 +232,15 @@ class ServerSettingsRoute extends GoRouteData with $ServerSettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ServerNetworkRoute extends GoRouteData with $ServerNetworkRoute {
+class ServerNetworkRoute extends GoRouteData
+    with $ServerNetworkRoute, MorePaneRoute {
   const ServerNetworkRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerNetworkScreen();
 
@@ -202,11 +253,14 @@ class ServerNetworkRoute extends GoRouteData with $ServerNetworkRoute {
 }
 
 class ServerWebInterfaceRoute extends GoRouteData
-    with $ServerWebInterfaceRoute {
+    with $ServerWebInterfaceRoute, MorePaneRoute {
   const ServerWebInterfaceRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerWebInterfaceScreen();
 
@@ -218,11 +272,14 @@ class ServerWebInterfaceRoute extends GoRouteData
       detailNavigationPage(context, state, _screen);
 }
 
-class ServerOpdsRoute extends GoRouteData with $ServerOpdsRoute {
+class ServerOpdsRoute extends GoRouteData with $ServerOpdsRoute, MorePaneRoute {
   const ServerOpdsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerOpdsScreen();
 
@@ -234,11 +291,15 @@ class ServerOpdsRoute extends GoRouteData with $ServerOpdsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ServerImagesRoute extends GoRouteData with $ServerImagesRoute {
+class ServerImagesRoute extends GoRouteData
+    with $ServerImagesRoute, MorePaneRoute {
   const ServerImagesRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerImagesScreen();
 
@@ -250,10 +311,14 @@ class ServerImagesRoute extends GoRouteData with $ServerImagesRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ServerSignInRoute extends GoRouteData with $ServerSignInRoute {
+class ServerSignInRoute extends GoRouteData
+    with $ServerSignInRoute, MorePaneRoute {
   const ServerSignInRoute({this.highlight});
 
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerSignInScreen();
 
@@ -265,11 +330,15 @@ class ServerSignInRoute extends GoRouteData with $ServerSignInRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ServerDatabaseRoute extends GoRouteData with $ServerDatabaseRoute {
+class ServerDatabaseRoute extends GoRouteData
+    with $ServerDatabaseRoute, MorePaneRoute {
   const ServerDatabaseRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerDatabaseScreen();
 
@@ -281,11 +350,14 @@ class ServerDatabaseRoute extends GoRouteData with $ServerDatabaseRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ServerLogsRoute extends GoRouteData with $ServerLogsRoute {
+class ServerLogsRoute extends GoRouteData with $ServerLogsRoute, MorePaneRoute {
   const ServerLogsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ServerLogsScreen();
 
@@ -297,11 +369,14 @@ class ServerLogsRoute extends GoRouteData with $ServerLogsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class SyncRoute extends GoRouteData with $SyncRoute {
+class SyncRoute extends GoRouteData with $SyncRoute, MorePaneRoute {
   const SyncRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const SyncScreen();
 
@@ -313,11 +388,14 @@ class SyncRoute extends GoRouteData with $SyncRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class AdvancedRoute extends GoRouteData with $AdvancedRoute {
+class AdvancedRoute extends GoRouteData with $AdvancedRoute, MorePaneRoute {
   const AdvancedRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const AdvancedScreen();
 
@@ -329,11 +407,15 @@ class AdvancedRoute extends GoRouteData with $AdvancedRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ImageProcessingRoute extends GoRouteData with $ImageProcessingRoute {
+class ImageProcessingRoute extends GoRouteData
+    with $ImageProcessingRoute, MorePaneRoute {
   const ImageProcessingRoute({this.type = 'download'});
 
   /// Which conversion map the editor opens: `download` or `serve`.
   final String type;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => ImageProcessingScreen(
     kind: type == 'serve'
@@ -349,7 +431,8 @@ class ImageProcessingRoute extends GoRouteData with $ImageProcessingRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class DownloadsSettingsRoute extends GoRouteData with $DownloadsSettingsRoute {
+class DownloadsSettingsRoute extends GoRouteData
+    with $DownloadsSettingsRoute, MorePaneRoute {
   const DownloadsSettingsRoute({this.highlight, this.tab});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
@@ -357,6 +440,9 @@ class DownloadsSettingsRoute extends GoRouteData with $DownloadsSettingsRoute {
 
   /// Kept for old links; the page no longer has tabs.
   final int? tab;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const DownloadsSettingsScreen();
 
@@ -368,8 +454,12 @@ class DownloadsSettingsRoute extends GoRouteData with $DownloadsSettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class OfflineSettingsRoute extends GoRouteData with $OfflineSettingsRoute {
+class OfflineSettingsRoute extends GoRouteData
+    with $OfflineSettingsRoute, MorePaneRoute {
   const OfflineSettingsRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const OfflineSettingsScreen();
 
@@ -382,11 +472,14 @@ class OfflineSettingsRoute extends GoRouteData with $OfflineSettingsRoute {
 }
 
 class NotificationsSettingsRoute extends GoRouteData
-    with $NotificationsSettingsRoute {
+    with $NotificationsSettingsRoute, MorePaneRoute {
   const NotificationsSettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const NotificationsSettingsScreen();
 
@@ -398,11 +491,14 @@ class NotificationsSettingsRoute extends GoRouteData
       detailNavigationPage(context, state, _screen);
 }
 
-class ConnectionRoute extends GoRouteData with $ConnectionRoute {
+class ConnectionRoute extends GoRouteData with $ConnectionRoute, MorePaneRoute {
   const ConnectionRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ConnectionScreen();
 
@@ -414,11 +510,15 @@ class ConnectionRoute extends GoRouteData with $ConnectionRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class TrackingSettingsRoute extends GoRouteData with $TrackingSettingsRoute {
+class TrackingSettingsRoute extends GoRouteData
+    with $TrackingSettingsRoute, MorePaneRoute {
   const TrackingSettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const TrackingSettingsScreen();
 
@@ -430,11 +530,15 @@ class TrackingSettingsRoute extends GoRouteData with $TrackingSettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class SyncYomiSettingsRoute extends GoRouteData with $SyncYomiSettingsRoute {
+class SyncYomiSettingsRoute extends GoRouteData
+    with $SyncYomiSettingsRoute, MorePaneRoute {
   const SyncYomiSettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const SyncScreen();
 
@@ -447,11 +551,14 @@ class SyncYomiSettingsRoute extends GoRouteData with $SyncYomiSettingsRoute {
 }
 
 class KoreaderSyncSettingsRoute extends GoRouteData
-    with $KoreaderSyncSettingsRoute {
+    with $KoreaderSyncSettingsRoute, MorePaneRoute {
   const KoreaderSyncSettingsRoute({this.highlight});
 
   /// Scroll to and pulse the matching SettingsHighlightTarget; null skips highlighting.
   final String? highlight;
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const SyncScreen();
 
@@ -463,8 +570,12 @@ class KoreaderSyncSettingsRoute extends GoRouteData
       detailNavigationPage(context, state, _screen);
 }
 
-class HotkeysSettingsRoute extends GoRouteData with $HotkeysSettingsRoute {
+class HotkeysSettingsRoute extends GoRouteData
+    with $HotkeysSettingsRoute, MorePaneRoute {
   const HotkeysSettingsRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const HotkeysSettingsScreen();
 
@@ -477,8 +588,11 @@ class HotkeysSettingsRoute extends GoRouteData with $HotkeysSettingsRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class AccountRoute extends GoRouteData with $AccountRoute {
+class AccountRoute extends GoRouteData with $AccountRoute, MorePaneRoute {
   const AccountRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ConnectionScreen();
 
@@ -490,8 +604,12 @@ class AccountRoute extends GoRouteData with $AccountRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class ManageUsersRoute extends GoRouteData with $ManageUsersRoute {
+class ManageUsersRoute extends GoRouteData
+    with $ManageUsersRoute, MorePaneRoute {
   const ManageUsersRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const ManageUsersScreen();
 
@@ -503,8 +621,12 @@ class ManageUsersRoute extends GoRouteData with $ManageUsersRoute {
       detailNavigationPage(context, state, _screen);
 }
 
-class AccountCodesRoute extends GoRouteData with $AccountCodesRoute {
+class AccountCodesRoute extends GoRouteData
+    with $AccountCodesRoute, MorePaneRoute {
   const AccountCodesRoute();
+
+  @override
+  Widget get morePaneScreen => _screen;
 
   Widget get _screen => const AccountCodesScreen();
 
@@ -542,8 +664,11 @@ class SettingsWindowShellRoute extends ShellRouteData {
 }
 
 class SettingsLibraryDuplicatesRoute extends GoRouteData
-    with $SettingsLibraryDuplicatesRoute {
+    with $SettingsLibraryDuplicatesRoute, MorePaneRoute {
   const SettingsLibraryDuplicatesRoute();
+
+  @override
+  Widget get morePaneScreen => const LibraryDuplicatesScreen();
 
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) =>

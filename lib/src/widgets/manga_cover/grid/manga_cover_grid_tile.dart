@@ -7,6 +7,7 @@
 import 'dart:math';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,27 +35,35 @@ const double _kTitleFontSize = 12;
 const double _kTitleLineFactor = 1.5;
 const double _kTitlePadding = 4;
 
-/// Title size on the cover for a card [width] wide: 12 on small cards, 13
-/// and 14 on the roomier ones (two columns on a phone are about 190 wide).
-double overlayTitleFontSize(double width) => width >= 170
-    ? 14
-    : width >= 130
-    ? 13
-    : 12;
+/// Title size on the cover: 15 on every grid, whatever the column count,
+/// as iOS library apps draw it; 12 only on tiny thumbnails.
+double overlayTitleFontSize(double width) =>
+    width >= kOverlayTitleMinCardWidth ? kOverlayTitleFontSize : 12;
 
-/// Eased rather than linear, so the fade shows no band where it starts and
-/// the text rows sit on 65 to 88 % black: white text stays above 7:1 even
-/// on a white cover.
+const kOverlayTitleFontSize = 15.0;
+const kOverlayTitleMinCardWidth = 100.0;
+
+/// SF Pro's own tracking at 15pt, which UIKit applies and Flutter does not;
+/// without it cover titles read wider than in native apps.
+const kOverlayTitleTracking = -0.23;
+
+/// Share of the cover the title's scrim covers, from the bottom up.
+const kOverlayScrimShare = .5;
+
+/// The shade behind a cover title, as iOS library apps draw it: it starts
+/// at half the cover's height and deepens evenly to 90 % black at the bottom
+/// edge, so the art stays bright above the title.
 const overlayTitleScrim = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
-  stops: [0, .22, .45, .7, 1],
+  stops: [0, .2, .4, .6, .8, 1],
   colors: [
     Color(0x00000000),
-    Color(0x40000000),
-    Color(0xA6000000),
-    Color(0xCC000000),
-    Color(0xE0000000),
+    Color(0x2B000000),
+    Color(0x52000000),
+    Color(0x80000000),
+    Color(0xB0000000),
+    Color(0xE6000000),
   ],
 );
 
@@ -84,6 +93,7 @@ class MangaCoverGridTile extends StatefulWidget {
     this.gridStyle = LibraryGridStyle.uniform,
     this.outlineOnCovers = false,
     this.borderRadius,
+    this.cardMargin,
     this.limitTitleLines = true,
     this.highlighted = false,
     this.linkLocation,
@@ -135,6 +145,10 @@ class MangaCoverGridTile extends StatefulWidget {
   final bool outlineOnCovers;
   final BorderRadius? borderRadius;
 
+  /// Null keeps the Card's own 4 on each side; the iPhone grids pass zero
+  /// and space covers with [kCoverGridGap] instead.
+  final EdgeInsetsGeometry? cardMargin;
+
   /// False uses the whole available title slot instead of a two-line cap.
   final bool limitTitleLines;
 
@@ -152,6 +166,19 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   var _focused = false;
   var _pointerFocused = false;
   late final _focusNode = FocusNode(onKeyEvent: _onKeyEvent);
+
+  /// The card is the costly part (cover image, badges). A library reload
+  /// hands every tile a fresh but equal series, so the card is kept while
+  /// nothing it draws has changed and only changed tiles rebuild.
+  Widget? _cachedCard;
+  Object? _cardInputs;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Theme or media changes reach the card through this context.
+    _cachedCard = null;
+  }
 
   @override
   void initState() {
@@ -192,11 +219,50 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   @override
   Widget build(BuildContext context) {
     final freeform = widget.gridStyle.isFreeform;
-    final card = _card(
-      context,
-      outline: widget.outlineOnCovers,
-      freeform: freeform,
-    );
+    // Every input but the tap callbacks: an extra key only costs a rebuild,
+    // a missing one would leave a stale card.
+    final inputs = [
+      widget.manga,
+      widget.coverImage,
+      widget.fallbackCoverImage,
+      widget.coverUrlOverride,
+      widget.coverVersionOverride,
+      widget.fallbackImageUrlOverride,
+      widget.fallbackCoverVersionOverride,
+      widget.titleOverride,
+      widget.badgeCountOverride,
+      widget.subtitle,
+      widget.subtitleSuffix,
+      widget.dimmed,
+      widget.onContinueReading != null,
+      widget.showCountBadges,
+      widget.showTitle,
+      widget.titleBelow,
+      widget.showBadges,
+      widget.showDarkOverlay,
+      widget.selected,
+      widget.showSelectedCheck,
+      widget.gridStyle,
+      widget.outlineOnCovers,
+      widget.borderRadius,
+      widget.cardMargin,
+      widget.limitTitleLines,
+      widget.highlighted,
+      _hovered,
+      _keyboardFocused,
+    ];
+    final cardInputs = _cardInputs;
+    if (_cachedCard == null ||
+        cardInputs is! List<Object?> ||
+        !listEquals(cardInputs, inputs)) {
+      _cardInputs = inputs;
+      _cachedCard = _card(
+        context,
+        outline: widget.outlineOnCovers,
+        freeform: freeform,
+      );
+    }
+    final card = _cachedCard!;
     return WebRouteLink(
       location: widget.linkLocation,
       builder: (context, openInNewTab) => InkResponse(
@@ -279,12 +345,16 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
     );
   }
 
+  /// Always the latest callback, so a kept card never calls a stale one.
+  void _continueReading() => widget.onContinueReading?.call();
+
   Widget _card(
     BuildContext context, {
     required bool outline,
     required bool freeform,
   }) {
     return Card(
+      margin: widget.cardMargin,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: widget.borderRadius ?? KBorderRadius.r12.radius,
@@ -310,6 +380,19 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
                 )
               : _cover(context, freeform: freeform),
           if (_overlayTitle)
+            const Positioned.fill(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  widthFactor: 1,
+                  heightFactor: kOverlayScrimShare,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(gradient: overlayTitleScrim),
+                  ),
+                ),
+              ),
+            ),
+          if (_overlayTitle)
             Positioned(
               left: 0,
               right: 0,
@@ -319,8 +402,8 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
           if (widget.badgeCountOverride != null &&
               widget.badgeCountOverride! > 0)
             Positioned(
-              top: 8,
-              left: 8,
+              top: kCoverBadgeInsets.top,
+              left: kCoverBadgeInsets.left,
               child: _CountBadge(count: widget.badgeCountOverride!),
             )
           else if (widget.showBadges && widget.manga != null)
@@ -331,6 +414,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
               child: MangaBadgesRow(
                 manga: widget.manga!,
                 showCountBadges: widget.showCountBadges,
+                padding: kCoverBadgeInsets,
               ),
             ),
           if (widget.selected && widget.showSelectedCheck)
@@ -350,9 +434,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
             Positioned(
               right: 6,
               bottom: 6,
-              child: ContinueReadingButton(
-                onPressed: widget.onContinueReading!,
-              ),
+              child: ContinueReadingButton(onPressed: _continueReading),
             ),
           if (widget.showBadges && widget.manga != null)
             Positioned(
@@ -366,42 +448,35 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
     );
   }
 
-  /// The title sits on its own scrim, the same on every cover and height:
-  /// it fades in above the text and is darkest under it, so white text keeps
-  /// its contrast on light art too. Larger cards get larger text.
+  /// The title over the bottom of the cover, on [overlayTitleScrim].
   Widget _overlayTitleBar(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final fontSize = overlayTitleFontSize(constraints.maxWidth);
-      return DecoratedBox(
-        decoration: const BoxDecoration(gradient: overlayTitleScrim),
-        child: Padding(
-          // The fade above the text.
-          padding: EdgeInsets.only(top: fontSize * 2.5),
-          child: ListTile(
-            contentPadding: const EdgeInsets.fromLTRB(10, 0, 8, 2),
-            dense: true,
-            title: Text(
-              _title,
-              overflow: TextOverflow.ellipsis,
-              maxLines: 2,
-              // Cover-art text stays white over a black scrim, independent of the theme.
-              style: TextStyle(
-                color: OnImage.text,
-                fontSize: fontSize,
-                fontWeight: FontWeight.w600,
-                height: 1.3,
-                shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
-              ),
-            ),
-            trailing: widget.onContinueReading != null
-                ? ContinueReadingButton(
-                    onPressed: widget.onContinueReading!,
-                    size: 28,
-                    iconSize: 16,
-                  )
-                : null,
+      return ListTile(
+        contentPadding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
+        dense: true,
+        title: Text(
+          _title,
+          overflow: TextOverflow.ellipsis,
+          maxLines: 2,
+          // Cover-art text stays white over a black scrim, independent of the theme.
+          style: TextStyle(
+            color: OnImage.text,
+            fontSize: fontSize,
+            letterSpacing: fontSize == kOverlayTitleFontSize
+                ? kOverlayTitleTracking
+                : 0,
+            height: 1.3,
+            shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
           ),
         ),
+        trailing: widget.onContinueReading != null
+            ? ContinueReadingButton(
+                onPressed: _continueReading,
+                size: 28,
+                iconSize: 16,
+              )
+            : null,
       );
     },
   );
@@ -599,21 +674,17 @@ class _CountBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = context.theme.colorScheme;
     return Container(
-      constraints: const BoxConstraints(minWidth: 22, minHeight: 20),
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      height: 20,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: kCoverBadgeTextInset),
       decoration: BoxDecoration(
         color: scheme.primary,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCoverBadgeRadius),
       ),
       child: Text(
         '$count',
         textAlign: TextAlign.center,
-        style: TextStyle(
-          color: scheme.onPrimary,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          height: 1,
-        ),
+        style: coverBadgeText(scheme.onPrimary),
       ),
     );
   }

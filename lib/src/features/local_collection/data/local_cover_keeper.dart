@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:http/http.dart' as http;
 
 import 'local_catalog.dart';
 import 'local_collection_services.dart';
+import 'local_library_bridge.dart';
 import 'local_sources.dart';
 
 /// Saves the source's cover for History and the library while the runtime
@@ -48,6 +51,7 @@ Future<bool> refreshLocalDetails(
   bool sameCover = false,
 }) async {
   final details = await services.sources.mangaDetails(extension.id, manga);
+  unawaited(services.sources.saveDetails(book.id, details));
   final known = book.source?.cover;
   final kept =
       (sameCover ||
@@ -122,4 +126,51 @@ Future<int> fillMissingLocalCovers(
 
   await Future.wait([for (var i = 0; i < parallel; i++) worker()]);
   return kept;
+}
+
+/// A series whose cover wasn't found is asked again after this long, not
+/// at every launch: a large library kept the extension runtime busy for
+/// the whole session, while the reader waited on it.
+const localCoverRetry = Duration(days: 3);
+
+/// Most series asked for a cover per launch.
+const localCoversPerLaunch = 150;
+
+/// Of [missing], the series to ask this launch: those not asked within
+/// [localCoverRetry], longest-waiting first, at most [localCoversPerLaunch].
+/// Notes them as asked in [attempts].
+Future<List<LocalSeries>> localCoversToAsk(
+  List<LocalSeries> missing,
+  File attempts, {
+  DateTime? now,
+}) async {
+  final at = now ?? DateTime.now();
+  var asked = <String, int>{};
+  try {
+    asked = Map<String, int>.from(
+      jsonDecode(await attempts.readAsString()) as Map,
+    );
+  } on Object {
+    // Never asked yet, or unreadable: every series is due.
+  }
+  final due = at.subtract(localCoverRetry).millisecondsSinceEpoch;
+  String key(LocalSeries book) => '${localLibraryId(book.id)}';
+  final chosen = [
+    for (final book in missing)
+      if ((asked[key(book)] ?? 0) <= due) book,
+  ]..sort((a, b) => (asked[key(a)] ?? 0).compareTo(asked[key(b)] ?? 0));
+  final batch = chosen.take(localCoversPerLaunch).toList();
+  // Only series still missing are worth remembering.
+  final keep = {for (final book in missing) key(book)};
+  asked.removeWhere((id, _) => !keep.contains(id));
+  for (final book in batch) {
+    asked[key(book)] = at.millisecondsSinceEpoch;
+  }
+  try {
+    await attempts.parent.create(recursive: true);
+    await attempts.writeAsString(jsonEncode(asked));
+  } on Object {
+    // Asked again next launch.
+  }
+  return batch;
 }

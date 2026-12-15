@@ -4,33 +4,539 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../search/settings_highlight_target.dart';
 
-class SettingsGroupRow extends StatelessWidget {
-  const SettingsGroupRow({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.subtitle,
-    this.trailing,
-    required this.onTap,
-  });
+/// Settings lists draw as iOS's own Settings app does on iPhone and iPad:
+/// rounded groups without a border, hairlines that start at the text, and
+/// small grey headings.
+bool settingsUseIOSGroups(BuildContext context) =>
+    !kIsWeb && Theme.of(context).platform == TargetPlatform.iOS;
+
+/// iOS Settings' row icon: a white glyph on a coloured rounded square.
+class SettingsIconTile extends StatelessWidget {
+  const SettingsIconTile({super.key, required this.icon, required this.color});
+
+  static const size = 30.0;
 
   final IconData icon;
-  final String title;
-  final String? subtitle;
-  final Widget? trailing;
-  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(7),
+    ),
+    alignment: Alignment.center,
+    child: Icon(icon, size: 19, color: Colors.white),
+  );
+}
+
+/// The colours of the More rows, as iOS Settings colours its own.
+abstract final class SettingsTint {
+  static const gray = Color(0xFF8E8E93);
+  static const darkGray = Color(0xFF636366);
+  static const blue = Color(0xFF0A84FF);
+  static const red = Color(0xFFFF3B30);
+  static const green = Color(0xFF34C759);
+  static const mint = Color(0xFF00C7BE);
+  static const cyan = Color(0xFF32ADE6);
+  static const orange = Color(0xFFFF9500);
+  static const purple = Color(0xFFAF52DE);
+  static const indigo = Color(0xFF5856D6);
+  static const pink = Color(0xFFFF2D55);
+  static const teal = Color(0xFF30B0C7);
+}
+
+/// Fixed colours of the small drawings on settings pages (a printed page
+/// with a speech bubble), the same in light and dark like iOS' own art.
+abstract final class SettingsArt {
+  static const paper = Color(0xFFE5E5EA);
+  static const ink = Color(0xFF1C1C1E);
+  static const bubble = Color(0xFFFFFFFF);
+}
+
+/// The chevron of a row that opens a page: small and grey on iOS.
+class SettingsChevron extends StatelessWidget {
+  const SettingsChevron({super.key});
+
+  @override
+  Widget build(BuildContext context) => settingsUseIOSGroups(context)
+      ? Icon(
+          FluentIcons.chevron_right_16_regular,
+          size: 18,
+          color: context.theme.colorScheme.onSurfaceVariant.withValues(
+            alpha: .6,
+          ),
+        )
+      : const Icon(FluentIcons.chevron_right_24_regular);
+}
+
+/// A row's current value at its end, as iOS Settings shows it: grey text and
+/// a chevron, or ⌃⌄ when the row opens a menu in place.
+class SettingsValue extends StatelessWidget {
+  const SettingsValue(
+    this.value, {
+    super.key,
+    this.menu = false,
+    this.maxWidth = 170,
+  });
+
+  final String value;
+  final bool menu;
+
+  /// The widest the text gets; see [fitting].
+  final double maxWidth;
+
+  /// At most 170, and under half of a narrow row (the iPad's More list), so
+  /// the row's title keeps room and never wraps a letter per line.
+  static double fitting(double rowWidth) => math.min(170, rowWidth * .4);
 
   @override
   Widget build(BuildContext context) {
+    final grey = context.theme.colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: grey, fontSize: 16),
+          ),
+        ),
+        const SizedBox(width: 6),
+        if (menu)
+          Icon(FluentIcons.chevron_up_down_16_regular, size: 16, color: grey)
+        else
+          const SettingsChevron(),
+      ],
+    );
+  }
+}
+
+/// A row that shows its current choice: under the title, or on iOS grey at
+/// the row's end with a chevron.
+class SettingsChoiceTile extends StatelessWidget {
+  const SettingsChoiceTile({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onTap,
+    this.leading,
+  });
+
+  final String title;
+  final String? value;
+  final VoidCallback? onTap;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = this.value;
+    if (IOSSettingsGroupScope.of(context)) {
+      return LayoutBuilder(
+        builder: (context, constraints) => ListTile(
+          title: Text(title),
+          trailing: value == null
+              ? const SettingsChevron()
+              : SettingsValue(
+                  value,
+                  maxWidth: SettingsValue.fitting(constraints.maxWidth),
+                ),
+          onTap: onTap,
+        ),
+      );
+    }
     return ListTile(
-      leading: Icon(icon, color: context.theme.colorScheme.onSurfaceVariant),
+      leading: leading,
       title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
+      subtitle: value == null ? null : Text(value),
+      onTap: onTap,
+    );
+  }
+}
+
+/// A row that does something at once, in the accent colour and without a
+/// chevron, as iOS Settings draws "Sign Out" or "Back Up Now".
+class SettingsActionRow extends StatelessWidget {
+  const SettingsActionRow({
+    super.key,
+    required this.title,
+    required this.onTap,
+    this.destructive = false,
+    this.busy = false,
+  });
+
+  final String title;
+  final VoidCallback? onTap;
+  final bool destructive;
+
+  /// Working: a small spinner at the row's end.
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    return ListTile(
+      title: Text(
+        title,
+        style: TextStyle(
+          color: busy
+              ? colors.onSurfaceVariant
+              // Not tappable yet: dimmed, like a disabled iOS button.
+              : onTap == null
+              ? colors.onSurface.withValues(alpha: 0.38)
+              : destructive
+              ? colors.error
+              : colors.primary,
+        ),
+      ),
+      trailing: busy
+          ? SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: colors.primary,
+              ),
+            )
+          : null,
+      onTap: onTap,
+    );
+  }
+}
+
+/// A text field as a row of a group, as iOS Settings draws one: no box, an
+/// optional label at the start, and room at the end for a small button.
+class SettingsTextFieldRow extends StatelessWidget {
+  const SettingsTextFieldRow({
+    super.key,
+    required this.controller,
+    this.fieldKey,
+    this.label,
+    this.hint,
+    this.obscure = false,
+    this.keyboardType,
+    this.onChanged,
+    this.onSubmitted,
+    this.trailing,
+    this.minLines,
+    this.maxLines = 1,
+    this.enabled = true,
+  });
+
+  final TextEditingController controller;
+  final Key? fieldKey;
+  final String? label;
+  final String? hint;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? trailing;
+  final int? minLines;
+  final int? maxLines;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = this.label;
+    final field = TextField(
+      key: fieldKey,
+      controller: controller,
+      enabled: enabled,
+      obscureText: obscure,
+      keyboardType: keyboardType,
+      autocorrect: false,
+      enableSuggestions: false,
+      minLines: minLines,
+      maxLines: obscure ? 1 : maxLines,
+      style: const TextStyle(fontSize: 17),
+      decoration: InputDecoration(
+        hintText: hint,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        filled: false,
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+      ),
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+    );
+    final row = Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: 16,
+        end: trailing == null ? 16 : 4,
+      ),
+      child: Row(
+        children: [
+          if (label != null) ...[
+            ExcludeSemantics(
+              child: Text(label, style: const TextStyle(fontSize: 17)),
+            ),
+            const SizedBox(width: 16),
+          ],
+          Expanded(
+            // The label is read with the field.
+            child: label == null
+                ? field
+                : Semantics(label: label, child: field),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+    return row;
+  }
+}
+
+/// A page's main action on iOS: a round, full-width button, flat.
+class SettingsPillButton extends StatelessWidget {
+  const SettingsPillButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.destructive = false,
+    this.child,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// Red, for an action that removes something for good.
+  final bool destructive;
+
+  /// Shown instead of [label], such as a spinner while it works.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      16,
+      16,
+      16,
+      0,
+    ).onDesktopPageLine(context),
+    child: FilledButton(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(50),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        elevation: 0,
+        backgroundColor: destructive ? context.theme.colorScheme.error : null,
+        foregroundColor: destructive ? context.theme.colorScheme.onError : null,
+      ),
+      onPressed: onPressed,
+      child: child ?? Text(label),
+    ),
+  );
+}
+
+/// One choice of several, ticked in the accent colour when picked, as iOS
+/// Settings lists them.
+class SettingsCheckRow extends StatelessWidget {
+  const SettingsCheckRow({
+    super.key,
+    required this.title,
+    required this.selected,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: selected
+        ? Icon(
+            FluentIcons.checkmark_20_filled,
+            color: context.theme.colorScheme.primary,
+          )
+        : null,
+    selected: false,
+    onTap: onTap,
+  );
+}
+
+/// Grey text under a group, where iOS Settings explains a switch.
+class SettingsGroupFooter extends StatelessWidget {
+  const SettingsGroupFooter(this.text, {super.key, this.color});
+
+  final String text;
+
+  /// Grey unless given, such as for a test's result.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(32, 7, 32, 0).onDesktopPageLine(context),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 13,
+        height: 1.35,
+        color: color ?? context.theme.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+/// A row widget that may draw iOS Settings' coloured tile, so the line under
+/// it starts where its text does.
+abstract interface class SettingsTintedRow {
+  Color? get tint;
+}
+
+class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
+  const SettingsGroupRow({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.value,
+    this.menu = false,
+    this.tint,
+    this.selected = false,
+    required this.onTap,
+  });
+
+  /// None: the text starts at the edge, as on iOS Settings' inner pages.
+  final IconData? icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  /// Shown grey at the end with a chevron; [menu] swaps that for ⌃⌄.
+  final String? value;
+  final bool menu;
+
+  /// Draws [icon] white on a square of this colour, as iOS Settings does.
+  @override
+  final Color? tint;
+  final VoidCallback onTap;
+
+  /// Its page is the one open beside the list (More on a wide screen).
+  final bool selected;
+
+  /// Where the text starts, so the line above the next row starts there too.
+  static double textStart(BuildContext context, Widget row) => switch (row) {
+    SettingsHighlightTarget(:final child) => textStart(context, child),
+    SettingsTintedRow(tint: _?) when settingsUseIOSGroups(context) =>
+      16 + SettingsIconTile.size + 14,
+    SettingsGroupRow(tint: _?) => 16 + SettingsIconTile.size + 14,
+    SettingsImageRow() => 16 + SettingsImageRow.imageSize + 14,
+    SettingsGroupRow(icon: null) => 16,
+    SettingsGroupRow() when settingsUseIOSGroups(context) => 16,
+    SettingsGroupRow() => 72,
+    _ => 16,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    if (value != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) =>
+            _tile(context, SettingsValue.fitting(constraints.maxWidth)),
+      );
+    }
+    return _tile(context, 170);
+  }
+
+  Widget _tile(BuildContext context, double valueWidth) {
+    final tint = this.tint;
+    final icon = this.icon;
+    final colors = context.theme.colorScheme;
+    final value = this.value;
+    return ListTile(
+      // iOS inner pages: only a coloured tile is drawn.
+      leading:
+          icon == null || (tint == null && IOSSettingsGroupScope.of(context))
+          ? null
+          : tint != null
+          ? SettingsIconTile(icon: icon, color: tint)
+          : Icon(icon, color: colors.onSurfaceVariant),
+      minLeadingWidth: tint != null ? 0 : null,
+      horizontalTitleGap: tint != null ? 14 : null,
+      title: Text(title),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: settingsUseIOSGroups(context)
+                  ? TextStyle(color: colors.onSurfaceVariant)
+                  : null,
+            ),
+      // A value brings its own chevron (or ⌃⌄) after it.
+      trailing: value == null
+          ? trailing
+          : SettingsValue(value, menu: menu, maxWidth: valueWidth),
+      selected: selected,
+      selectedColor: colors.primary,
+      selectedTileColor: colors.primary.withValues(alpha: .14),
+      onTap: onTap,
+    );
+  }
+}
+
+/// A row led by a picture instead of a glyph, such as a source's icon: as
+/// big as an icon tile and rounded like one, so it lines up with them.
+class SettingsImageRow extends StatelessWidget {
+  const SettingsImageRow({
+    super.key,
+    required this.image,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+  });
+
+  static const imageSize = 36.0;
+
+  final Widget image;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = this.subtitle;
+    return ListTile(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox.square(dimension: imageSize, child: image),
+      ),
+      minLeadingWidth: 0,
+      horizontalTitleGap: 14,
+      title: Text(title),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle,
+              style: TextStyle(
+                color: context.theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
       trailing: trailing,
       onTap: onTap,
     );
@@ -48,22 +554,50 @@ class SettingsGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ios = settingsUseIOSGroups(context);
+    final theme = context.theme;
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) rows.add(const Divider());
+      if (i > 0) {
+        rows.add(
+          ios
+              ? Divider(
+                  height: .5,
+                  thickness: .5,
+                  indent: SettingsGroupRow.textStart(context, children[i]),
+                  color: theme.colorScheme.onSurface.withValues(alpha: .14),
+                )
+              : const Divider(),
+        );
+      }
       rows.add(children[i]);
     }
     return Padding(
       padding: switch (inset) {
         final inset? => EdgeInsets.symmetric(horizontal: inset),
-        null => const EdgeInsets.symmetric(
-          horizontal: 12,
+        null => EdgeInsets.symmetric(
+          horizontal: ios ? 16 : 12,
         ).onDesktopPageLine(context),
       },
       child: Card(
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
-        child: Column(children: rows),
+        // iOS groups: rounder, and no outline.
+        shape: ios
+            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(26))
+            : null,
+        child: ios
+            // iOS: a grey press that fades on release, no ripple.
+            ? Theme(
+                data: theme.copyWith(
+                  splashFactory: NoSplash.splashFactory,
+                  highlightColor: theme.colorScheme.onSurface.withValues(
+                    alpha: .1,
+                  ),
+                ),
+                child: IOSSettingsGroupScope(child: Column(children: rows)),
+              )
+            : Column(children: rows),
       ),
     );
   }
@@ -83,20 +617,28 @@ class SettingsGroupHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ios = settingsUseIOSGroups(context);
+    final colors = context.theme.colorScheme;
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        28,
-        first ? 8 : 24,
+        ios ? 32 : 28,
+        first ? 8 : (ios ? 26 : 24),
         16,
-        8,
+        ios ? 7 : 8,
       ).onDesktopPageLine(context, top: first),
       child: Text(
         label,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w500,
-          color: context.theme.colorScheme.onSurface.withValues(alpha: 0.8),
-        ),
+        style: ios
+            ? TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurfaceVariant,
+              )
+            : TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: colors.onSurface.withValues(alpha: 0.8),
+              ),
       ),
     );
   }

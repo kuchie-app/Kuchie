@@ -20,9 +20,14 @@ import '../../../../library/domain/duplicate_matcher.dart';
 import '../../../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../../library/presentation/library/controller/source_groups.dart';
+import '../../../../library/presentation/library/widgets/sources_sheet.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/manga/manga_model.dart';
+import '../../../domain/manga/source_group.dart';
 import '../controller/manga_details_controller.dart';
 import 'duplicate_manga_dialog.dart';
 import 'migrate_duplicate.dart';
@@ -40,11 +45,38 @@ Future<bool> addMangaToLibraryWithCategory(
 }) async {
   // Capture the container so writes and invalidation survive details-page disposal.
   final container = ProviderScope.containerOf(context, listen: false);
+  // Without a Library page open nothing else keeps the list while it loads,
+  // and a list dropped halfway reads as one without duplicates.
+  final library = container.listen(libraryMangaListProvider, (_, _) {});
+  try {
+    return await _addToLibrary(
+      ref,
+      container,
+      context,
+      manga,
+      migrateDuplicate: migrateDuplicate,
+      openEntry: openEntry,
+    );
+  } finally {
+    library.close();
+  }
+}
+
+Future<bool> _addToLibrary(
+  WidgetRef ref,
+  ProviderContainer container,
+  BuildContext context,
+  MangaDto manga, {
+  Future<bool> Function(MangaDto from, MangaDto to)? migrateDuplicate,
+  void Function(BuildContext context, MangaDto manga)? openEntry,
+}) async {
   final repo = container.read(mangaBookRepositoryProvider);
   final mangaId = manga.id;
   // Load the categories while the duplicate check runs instead of after it.
   final categoriesFuture = _pickableCategories(container)..ignore();
 
+  // What it is combined with, when the reader chose that over adding it apart.
+  ({Map<int, SourceLink?> links, Map<int, SourceLink?> before})? combining;
   if (!await _passesDuplicateGate(
     ref,
     container,
@@ -52,10 +84,35 @@ Future<bool> addMangaToLibraryWithCategory(
     manga,
     migrateDuplicate: migrateDuplicate,
     openEntry: openEntry,
+    onCombine: (picked) => combining = picked,
   )) {
     return false;
   }
   if (!context.mounted) return false;
+  if (combining case (:final links, :final before)) {
+    final texts = sourcesCombinedTexts(context);
+    // Kept where the series it joins is kept.
+    final beside = links.keys.firstWhere((id) => id != mangaId);
+    await _writeLibraryChange(
+      container,
+      mangaId,
+      inLibrary: true,
+      write: () async {
+        await repo.addMangaToLibrary(mangaId);
+        final (defaultId, kept) = await (
+          container.read(defaultCategoryIdProvider.future),
+          repo.getMangaCategoryList(mangaId: beside),
+        ).wait;
+        for (final category in kept ?? const <CategoryDto>[]) {
+          if (category.id != defaultId) {
+            await repo.addMangaToCategory(mangaId, category.id);
+          }
+        }
+      },
+    );
+    await saveSourceLinks(container, links, before: before, texts: texts);
+    return true;
+  }
 
   final pref =
       container.read(libraryDefaultCategoryProvider) ??
@@ -116,17 +173,7 @@ Future<void> editMangaLibraryCategories(
   ).wait;
   if (!context.mounted) return;
 
-  Future<void> remove() => _writeLibraryChange(
-    container,
-    mangaId,
-    inLibrary: false,
-    write: () => removeMangaFromLibraryAndPurge(container, mangaId),
-  );
-
-  if (categories.isEmpty) {
-    if (await _confirmRemoval(context) && context.mounted) await remove();
-    return;
-  }
+  if (categories.isEmpty) return removeFromLibraryAsked(context, mangaId);
   final ids = {for (final c in categories) c.id};
   final before = {
     for (final c in current ?? const <CategoryDto>[])
@@ -141,7 +188,10 @@ Future<void> editMangaLibraryCategories(
     onEditCategories: () => const EditCategoriesRoute().push(context),
   );
   if (picked == null || !context.mounted) return;
-  if (picked.isEmpty) return remove();
+  if (picked.isEmpty) {
+    // Unchecking them all was the confirmation.
+    return removeFromLibraryAsked(context, mangaId, confirmed: true);
+  }
   final addTo = picked.difference(before).toList();
   final removeFrom = before.difference(picked).toList();
   if (addTo.isEmpty && removeFrom.isEmpty) return;
@@ -153,6 +203,29 @@ Future<void> editMangaLibraryCategories(
   container.invalidate(mangaCategoryListProvider(mangaId));
   container.invalidate(categoryControllerProvider);
   container.invalidate(libraryMangaListProvider);
+}
+
+/// Takes [mangaId] out of the library once the reader agrees; a combined
+/// series asks which of its sources go.
+Future<void> removeFromLibraryAsked(
+  BuildContext context,
+  int mangaId, {
+  bool confirmed = false,
+}) async {
+  final container = ProviderScope.containerOf(context, listen: false);
+  final group = container.read(sourceGroupsProvider)[mangaId];
+  if (group != null) {
+    final ids = await _pickSourcesToRemove(context, group);
+    if (ids != null) await removeCombinedSources(container, group, ids);
+    return;
+  }
+  if (!confirmed && !await _confirmRemoval(context)) return;
+  await _writeLibraryChange(
+    container,
+    mangaId,
+    inLibrary: false,
+    write: () => removeMangaFromLibraryAndPurge(container, mangaId),
+  );
 }
 
 /// Categories a series can be filed under; the default category is implicit.
@@ -195,12 +268,121 @@ Future<void> _writeLibraryChange(
   container.invalidate(libraryMangaListProvider);
 }
 
+/// Takes [ids] of a combined series out of the library. They stand alone
+/// first, so adding one back later never combines it again by itself.
+Future<void> removeCombinedSources(
+  ProviderContainer container,
+  SourceGroup group,
+  Set<int> ids,
+) async {
+  final repo = container.read(mangaBookRepositoryProvider);
+  for (final id in ids) {
+    await _writeLibraryChange(
+      container,
+      id,
+      inLibrary: false,
+      write: () async {
+        await repo.saveMangaMeta(
+          mangaId: id,
+          values: const {sourceGroupMetaKey: null},
+        );
+        await removeMangaFromLibraryAndPurge(container, id);
+      },
+    );
+  }
+  final left = group.mangaIds.toSet().difference(ids);
+  if (left.length == 1) {
+    await container.read(sourceLinkChangesProvider.notifier).save({
+      left.single: null,
+    });
+  }
+}
+
+bool _inLocalMode(BuildContext context) => ProviderScope.containerOf(
+  context,
+  listen: false,
+).read(localLibraryActiveProvider);
+
+/// Asks to take [count] series out of the library, and says what happens to
+/// their downloads: Local mode keeps them, Server mode deletes them.
+String removeFromLibraryPrompt(BuildContext context, int count) =>
+    _inLocalMode(context)
+    ? localText(
+        context,
+        'Remove ${context.l10n.localEntryCount(count)} from your library? '
+            'Downloaded chapters stay on this device.',
+        'Hapus $count entri dari perpustakaan? '
+            'Chapter yang diunduh tetap ada di perangkat ini.',
+      )
+    : context.l10n.duplicatesRemoveConfirm(count);
+
+/// Asks which sources of a combined series leave the library.
+Future<Set<int>?> _pickSourcesToRemove(
+  BuildContext context,
+  SourceGroup group,
+) => showDialog<Set<int>>(
+  context: context,
+  builder: (dialogContext) => AdaptiveAppAlert(
+    title: Text(context.l10n.removeFromLibrary),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _inLocalMode(context)
+                ? localText(
+                    context,
+                    'Downloaded chapters stay on this device.',
+                    'Chapter yang diunduh tetap ada di perangkat ini.',
+                  )
+                : localText(
+                    context,
+                    'This also deletes downloaded chapters on this device.',
+                    'Chapter yang diunduh di perangkat ini ikut dihapus.',
+                  ),
+          ),
+          const SizedBox(height: 8),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            title: Text(
+              localText(context, 'All sources', 'Semua source'),
+              style: TextStyle(color: context.theme.colorScheme.error),
+            ),
+            onTap: () =>
+                Navigator.of(dialogContext).pop(group.mangaIds.toSet()),
+          ),
+          for (final member in group.members)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              title: Text(
+                localText(
+                  context,
+                  'Only ${member.sourceName}',
+                  'Hanya ${member.sourceName}',
+                ),
+              ),
+              onTap: () => Navigator.of(dialogContext).pop({member.mangaId}),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(dialogContext).pop(),
+        child: Text(context.l10n.cancel),
+      ),
+    ],
+  ),
+  animationStyle: context.motionStyle,
+);
+
 Future<bool> _confirmRemoval(BuildContext context) async =>
     await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AdaptiveAppAlert(
         title: Text(context.l10n.removeFromLibrary),
-        content: Text(context.l10n.duplicatesRemoveConfirm(1)),
+        content: Text(removeFromLibraryPrompt(context, 1)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -224,22 +406,17 @@ Future<bool> _passesDuplicateGate(
   MangaDto manga, {
   Future<bool> Function(MangaDto from, MangaDto to)? migrateDuplicate,
   void Function(BuildContext context, MangaDto manga)? openEntry,
+  required ValueChanged<
+    ({Map<int, SourceLink?> links, Map<int, SourceLink?> before})
+  >
+  onCombine,
 }) async {
   // A library page that is open already holds the list; fetching all of it
   // again was what made the button feel slow.
-  final loaded = container.read(libraryMangaListProvider.exists)
-      ? container.read(libraryMangaListProvider).value
-      : null;
-  List<MangaDto>? libraryOrNull = loaded;
-  if (libraryOrNull == null) {
-    try {
-      libraryOrNull = await container.read(libraryMangaListProvider.future);
-    } catch (_) {
-      libraryOrNull = null;
-    }
-  }
+  final library =
+      container.read(libraryMangaListProvider).value ??
+      await loadLibraryMangaList(container);
   if (!context.mounted) return false;
-  final library = libraryOrNull;
   if (library == null) return true; // list unavailable ⇒ fail open
 
   final entries = library.map(dupEntryFromManga).toList();
@@ -270,16 +447,28 @@ Future<bool> _passesDuplicateGate(
       (BuildContext ctx, MangaDto target) =>
           MangaRoute(mangaId: target.id).push(ctx);
 
+  final groups = sourceGroupsOf(
+    library,
+    changes: container.read(sourceLinkChangesProvider),
+  );
   MangaDto? toOpen;
+  var toCombine = const <MangaDto>[];
   final result = await showDialog<DuplicateDialogResult>(
     context: context,
     barrierDismissible: true, // barrier tap ⇒ null ⇒ cancel (below)
     builder: (_) => DuplicateMangaDialog(
       candidate: manga,
-      duplicates: library.where((m) => hitIds.contains(m.id)).toList(),
+      duplicates: [
+        for (final m in library)
+          // A combined series is one match.
+          if (hitIds.contains(m.id) &&
+              !hitIds.contains(_earlierSource(groups[m.id], m.id, hitIds)))
+            m,
+      ],
       certainIds: trackerHits.map((e) => e.id).toSet(),
       trackerNameOf: (id) => trackerNames[id],
       onMigrate: (dup) => migrate(dup, manga),
+      onCombine: (duplicates) => toCombine = duplicates,
       onOpenEntry: (m) => toOpen = m,
     ),
     animationStyle: context.motionStyle,
@@ -290,8 +479,26 @@ Future<bool> _passesDuplicateGate(
     if (target != null) open(context, target);
     return false;
   }
+  if (result == DuplicateDialogResult.combine) {
+    final links = await pickSourceLinks(
+      context,
+      existing: toCombine,
+      manga: manga,
+      groups: groups,
+    );
+    if (links == null || !context.mounted) return false;
+    onCombine((links: links, before: currentLinks(links.keys, groups)));
+    return true;
+  }
   return result == DuplicateDialogResult.addAnyway;
 }
+
+/// The source of [group] before [mangaId] that is among [ids] too.
+int? _earlierSource(SourceGroup? group, int mangaId, Set<int> ids) => group
+    ?.mangaIds
+    .takeWhile((id) => id != mangaId)
+    .where(ids.contains)
+    .firstOrNull;
 
 /// A category the picker offers: a server category id or a local category name.
 typedef LibraryCategoryOption<T> = ({T id, String name});

@@ -27,7 +27,6 @@ DirectionalSwipeGestureHandler _realHandler(Axis axis) =>
         chapter: ChapterPagesChapterDto(id: 1, pageCount: 3),
         pages: const ['a', 'b', 'c'],
       ),
-      mangaId: 1,
       prevNextChapterPair: null,
       onTap: () {},
       onLongPressStart: (_) {},

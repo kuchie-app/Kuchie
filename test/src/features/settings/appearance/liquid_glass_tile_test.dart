@@ -37,9 +37,10 @@ void main() {
 
   Future<SharedPreferences> pumpTile(
     WidgetTester tester,
-    AppleGlassCapability capability,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
+    AppleGlassCapability capability, {
+    Map<String, Object> saved = const {},
+  }) async {
+    SharedPreferences.setMockInitialValues(saved);
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
       ProviderScope(
@@ -81,5 +82,32 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
     expect(prefs.getBool(DBKeys.liquidGlass.name), isNull);
+  });
+
+  testWidgets('turning glass off keeps an untouched Pure black on', (
+    tester,
+  ) async {
+    final prefs = await pumpTile(tester, AppleGlassCapability.capable);
+    expect(prefs.getBool(DBKeys.isTrueBlack.name), isNull);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool(DBKeys.liquidGlass.name), isFalse);
+    expect(prefs.getBool(DBKeys.isTrueBlack.name), isTrue);
+  });
+
+  testWidgets('turning glass off keeps a chosen Pure black as it was', (
+    tester,
+  ) async {
+    final prefs = await pumpTile(
+      tester,
+      AppleGlassCapability.capable,
+      saved: {DBKeys.isTrueBlack.name: false},
+    );
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool(DBKeys.liquidGlass.name), isFalse);
+    expect(prefs.getBool(DBKeys.isTrueBlack.name), isFalse);
   });
 }

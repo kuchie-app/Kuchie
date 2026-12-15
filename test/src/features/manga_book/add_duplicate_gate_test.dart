@@ -125,4 +125,29 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(repo.addedToLibrary, contains(76));
   });
+
+  testWidgets('a match shows also when no page holds the library', (
+    tester,
+  ) async {
+    final repo = _RecordingRepo();
+    final c = _container(
+      repo: repo,
+      // As the server's list does: dropped while loading, it has nothing.
+      library: (ref) async {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return ref.mounted ? [_manga(id: 4, title: 'Solo Leveling')] : null;
+      },
+    );
+    addTearDown(c.dispose);
+
+    await tester.pumpWidget(
+      _harness(c, _manga(id: 76, title: 'Solo leveling!')),
+    );
+    await tester.tap(find.text('add'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Combine'), findsOneWidget);
+    expect(repo.addedToLibrary, isEmpty);
+  });
 }

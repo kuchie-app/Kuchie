@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/count_badge.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
@@ -20,6 +21,7 @@ import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/touch_tab_pager.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -34,6 +36,7 @@ import '../extension/widgets/install_extension_file.dart';
 import '../source/controller/source_controller.dart' hide SourceLanguageFilter;
 import '../source/widgets/source_language_filter.dart';
 import 'browse_filter_panel.dart';
+import 'browse_reopened.dart';
 
 class BrowseScreen extends HookConsumerWidget {
   const BrowseScreen({
@@ -63,6 +66,15 @@ class BrowseScreen extends HookConsumerWidget {
       }
       return null;
     }, [currentIndex]);
+    // Opened from another tab: Sources at once, without the swipe there.
+    useEffect(() {
+      void reopened() {
+        if (tabController.index != 0) tabController.index = 0;
+      }
+
+      browseReopened.addListener(reopened);
+      return () => browseReopened.removeListener(reopened);
+    }, [tabController]);
 
     useEffect(() {
       if (currentIndex != tabController.index) {
@@ -79,6 +91,20 @@ class BrowseScreen extends HookConsumerWidget {
           ? tabController.index
           : tabController.animation!.value.round(),
     );
+    // Extensions and Migrate load once Browse has settled, so their first
+    // visit shows the list instead of a blank page while it loads.
+    final warm = useState(false);
+    useEffect(() {
+      runAfterAnimations(() {
+        if (context.mounted) warm.value = true;
+      });
+      return null;
+    }, const []);
+    if (warm.value) {
+      ref.listen(extensionProvider, (_, _) {});
+      ref.listen(librarySourceGroupsProvider, (_, _) {});
+    }
+
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
@@ -104,33 +130,24 @@ class BrowseScreen extends HookConsumerWidget {
     }
 
     final phoneSearch = phone && searching.value;
+    // One glass capsule on phones and tablets, like the other tabs' pages.
     final actions = <Widget>[
-      if (phone && !persistentBox)
-        AppleGlassToolbarButton(
-          id: 'search-browse',
-          symbol: 'magnifyingglass',
-          label: context.l10n.search,
-          onPressed: () => searching.value = true,
-          fallbackIcon: FluentIcons.search_24_regular,
-        ),
-      if (tabIndex == 0) ...[
-        if (desktop) BrowseFilterButton(tabIndex: tabIndex),
-      ],
-      if (tabIndex == 1) ...[
-        if (desktop) BrowseFilterButton(tabIndex: tabIndex),
-        AppleGlassToolbarButton(
-          id: 'extension-stores',
-          symbol: 'puzzlepiece.extension',
-          label: context.l10n.extensionStores,
-          onPressed: () => const ExtensionStoreRoute().push(context),
-          fallbackIcon: FluentIcons.puzzle_piece_24_regular,
-        ),
-        const InstallExtensionFile(),
-      ],
-      if (tabIndex != 2 && !desktop)
+      if (desktop) ...[
+        if (tabIndex != 2) BrowseFilterButton(tabIndex: tabIndex),
+        if (tabIndex == 1) const InstallExtensionFile(),
+      ] else
         AppleGlassToolbar(
           joined: true,
           actions: [
+            if (phone && !persistentBox)
+              AppleGlassToolbarAction(
+                id: 'search-browse',
+                symbol: 'magnifyingglass',
+                label: context.l10n.search,
+                onPressed: () => searching.value = true,
+                fallbackIcon: FluentIcons.search_24_regular,
+              ),
+            if (tabIndex == 1) installExtensionAction(context, ref),
             if (tabIndex == 0)
               AppleGlassToolbarAction(
                 id: 'filter-sources',
@@ -139,19 +156,20 @@ class BrowseScreen extends HookConsumerWidget {
                 onPressed: () => const SourceFilterRoute().push(context),
                 fallbackIcon: FluentIcons.filter_24_regular,
               ),
-            AppleGlassToolbarAction(
-              id: 'languages',
-              symbol: 'translate',
-              label: context.l10n.languages,
-              onPressed: () => showDialog(
-                context: context,
-                builder: (context) => tabIndex == 0
-                    ? const SourceLanguageFilter()
-                    : const ExtensionLanguageFilterDialog(),
-                animationStyle: context.motionStyle,
+            if (tabIndex != 2)
+              AppleGlassToolbarAction(
+                id: 'languages',
+                symbol: 'translate',
+                label: context.l10n.languages,
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (context) => tabIndex == 0
+                      ? const SourceLanguageFilter()
+                      : const ExtensionLanguageFilterDialog(),
+                  animationStyle: context.motionStyle,
+                ),
+                fallbackIcon: FluentIcons.translate_24_regular,
               ),
-              fallbackIcon: FluentIcons.translate_24_regular,
-            ),
           ],
         ),
     ];
@@ -189,6 +207,7 @@ class BrowseScreen extends HookConsumerWidget {
               extensionUpdates > 0 ? extensionUpdates : null,
               null,
             ],
+            alertCounts: true,
             selectedIndex: tabController.index,
             onSelected: tabController.animateTo,
             // Follows the pages while they are swiped.
@@ -198,8 +217,20 @@ class BrowseScreen extends HookConsumerWidget {
         : materialTabs;
     final floatingTabs =
         !desktop && !topBar && AppleGlassFloatingHeader.enabled(context);
-    final pager = TouchTabPager(controller: tabController, children: children);
-    final scaffold = Scaffold(
+    // A fresh pager each time Browse is opened from another tab: the old one
+    // would play its slide back to Sources once Browse shows again, because
+    // its animation can't run while Browse is hidden.
+    final reopenedCount = useValueListenable(browseReopened);
+    final pager = TouchTabPager(
+      key: ValueKey(reopenedCount),
+      controller: tabController,
+      children: children,
+    );
+    // With the tabs floating, lists scroll on under the bar and the tabs,
+    // blurring out by the tabs' bottom.
+    final scaffold = ScrollUnderScaffold(
+      scrollUnder: floatingTabs,
+      header: floatingTabs ? tabBar : null,
       appBar: topBar
           ? null
           : AppBar(
@@ -239,7 +270,7 @@ class BrowseScreen extends HookConsumerWidget {
               ],
             )
           : floatingTabs
-          ? AppleGlassFloatingHeader.overlay(header: tabBar, child: pager)
+          ? pager
           : pager,
     );
     return topBar

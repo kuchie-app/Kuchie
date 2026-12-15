@@ -38,6 +38,52 @@ void main() {
     expect(normalizeBaseUrl('https://a.test/v1/models/'), 'https://a.test/v1');
   });
 
+  test(
+    'OpenRouter models are asked not to think, or to think little',
+    () async {
+      final sent = <Map<String, Object?>>[];
+      final translator = AiTranslator(
+        client: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          sent.add(body);
+          final reasoning = body['reasoning'] as Map?;
+          if (reasoning?['enabled'] == false) {
+            return http.Response(
+              jsonEncode({
+                'error': {
+                  'message':
+                      'Reasoning is mandatory for this endpoint and cannot be '
+                      'disabled.',
+                },
+              }),
+              400,
+            );
+          }
+          return _answer('["Hi"]');
+        }),
+      );
+      final openRouter = _config(
+        provider: aiProviderById('openrouter'),
+        baseUrl: 'https://openrouter.ai/api/v1',
+      );
+      Future<List<String>> translate(AiTranslateConfig config) => translator
+          .translate(['やあ'], config: config, source: 'ja', target: 'en');
+      expect(await translate(openRouter), ['Hi']);
+      expect(sent.map((b) => b['reasoning']), [
+        {'enabled': false},
+        {'effort': 'low'},
+      ]);
+      // The model's setting is remembered: one request the next time.
+      sent.clear();
+      await translate(openRouter);
+      expect(sent.single['reasoning'], {'effort': 'low'});
+      // Other services get no setting they might not know.
+      sent.clear();
+      await translate(_config());
+      expect(sent.single.containsKey('reasoning'), isFalse);
+    },
+  );
+
   test('a page goes out as one chat request and comes back per item', () async {
     late http.Request sent;
     final translator = AiTranslator(

@@ -25,7 +25,6 @@ import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
-import '../../domain/manga/manga_model.dart';
 import 'controller/upcoming_controller.dart';
 import 'widgets/upcoming_calendar.dart';
 
@@ -223,15 +222,7 @@ class UpcomingScreen extends HookConsumerWidget {
             for (final series
                 in past.asData?.value[group.date] ?? <CalendarSeries>[])
               series.id: series,
-            for (final manga in group.mangas)
-              manga.id: (
-                id: manga.id,
-                title: manga.title,
-                thumbnailUrl: manga.thumbnailUrl,
-                displayCoverUrl: manga.displayCoverUrl,
-                coverVersion: manga.coverVersion,
-                thumbnailUrlLastFetched: manga.thumbnailUrlLastFetched,
-              ),
+            for (final manga in group.mangas) manga.id: calendarSeries(manga),
           }.values.toList(),
       };
       if (desktop) {

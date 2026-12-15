@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,6 +78,7 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
     LocalSourceManga manga,
   )?
   onAnswered,
+  void Function(LocalSeries book)? onFailed,
   bool savedOnly = false,
 }) async {
   if (library.isEmpty) return (items: <LocalMangaUpdate>[], failed: 0);
@@ -127,10 +130,17 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
       manga = catalog.where((item) => item.id == identity.mangaId).firstOrNull;
     }
     if (manga == null) return null;
+    var unreachable = false;
     final chapters = savedOnly
         ? await sources.savedChapters(source.id, manga)
-        : await sources.chapters(source.id, manga);
+        : await sources.chapters(
+            source.id,
+            manga,
+            onFreshness: (fromCache) => unreachable = fromCache,
+          );
     if (chapters == null) return null;
+    // A kept list is no answer: the title is asked again next time.
+    if (unreachable) throw const SocketException('The source did not answer.');
     onAnswered?.call(book, source, manga);
     final saved = book.chapters.map((chapter) => chapter.id).toSet();
     final ids = [for (final chapter in chapters) chapter.id];
@@ -172,7 +182,13 @@ Future<({List<LocalMangaUpdate> items, int failed})> loadLocalUpdates(
   final failed = await askLocalSources(
     books,
     (book) async {
-      final update = await loadBook(book);
+      final LocalMangaUpdate? update;
+      try {
+        update = await loadBook(book);
+      } on Object {
+        onFailed?.call(book);
+        rethrow;
+      }
       if (update != null) {
         updates.add(update);
         onUpdate?.call(update);
@@ -217,6 +233,40 @@ Future<List<LocalSeries>> _likelyUpdatedFirst(
   return [...books.where(listed), ...books.whereNot(listed)];
 }
 
+/// When the chapters in each title's saved list came out, by series. Asks no
+/// source, and leaves out titles never listed or without dates.
+Future<Map<String, List<DateTime>>> savedReleaseDates(
+  LocalSources sources,
+  Iterable<LocalSeries> library, {
+  bool Function()? stopped,
+}) async {
+  final installed = {
+    for (final source in await sources.sources()) source.id: source,
+  };
+  final releases = <String, List<DateTime>>{};
+  // One by one: a large library's lists take a while to read, and the screen
+  // has to stay smooth meanwhile.
+  for (final book in library) {
+    if (stopped?.call() ?? false) break;
+    final reference = book.source;
+    final source = installed[reference?.sourceId];
+    if (reference == null || source == null) continue;
+    try {
+      final chapters = await sources.savedChaptersOf(
+        source,
+        sources.restoreSeries(source, reference, book.title).manga,
+      );
+      final dates = [
+        for (final chapter in chapters ?? const []) ?chapter.uploadDate,
+      ];
+      if (dates.isNotEmpty) releases[book.id] = dates.cast<DateTime>();
+    } on Object {
+      // Disabled, or its saved address no longer fits: nothing known.
+    }
+  }
+  return releases;
+}
+
 /// Runs [ask] for every title; returns how many failed.
 ///
 /// A pool rather than fixed batches, so one slow title holds up only its own
@@ -229,30 +279,47 @@ Future<int> askLocalSources(
   void Function(int checked, int total)? onProgress,
   bool Function()? stopped,
 }) async {
+  String sourceOf(LocalSeries book) =>
+      parseLocalSourceSeriesId(book.id)?.sourceId ?? '';
+  final order = Map<LocalSeries, int>.identity();
+  for (var i = 0; i < books.length; i++) {
+    order.putIfAbsent(books[i], () => i);
+  }
   const total = 8;
   final busy = <String, int>{};
-  final waiting = [...books];
+  // One queue per source, in the order given: picking the next title looks
+  // at each source once, not at every title still waiting. Scanning a list
+  // of 10,000 at each pick held up the screen during a check.
+  final queues = <String, ListQueue<LocalSeries>>{};
+  for (final book in books) {
+    queues.putIfAbsent(sourceOf(book), ListQueue.new).add(book);
+  }
+  var left = books.length;
   var checked = 0;
   var failed = 0;
 
-  String sourceOf(LocalSeries book) =>
-      parseLocalSourceSeriesId(book.id)?.sourceId ?? '';
-
-  /// The next title whose source has a free slot.
+  /// The next title whose source has a free slot: of the sources with one,
+  /// the one whose next title came first in [books].
   LocalSeries? take() {
-    for (var i = 0; i < waiting.length; i++) {
-      final source = sourceOf(waiting[i]);
-      if ((busy[source] ?? 0) < perSource) {
-        busy[source] = (busy[source] ?? 0) + 1;
-        return waiting.removeAt(i);
+    String? pick;
+    int? at;
+    for (final MapEntry(:key, :value) in queues.entries) {
+      if (value.isEmpty || (busy[key] ?? 0) >= perSource) continue;
+      final position = order[value.first]!;
+      if (at == null || position < at) {
+        pick = key;
+        at = position;
       }
     }
-    return null;
+    if (pick == null) return null;
+    busy[pick] = (busy[pick] ?? 0) + 1;
+    left--;
+    return queues[pick]!.removeFirst();
   }
 
   final freed = StreamController<void>.broadcast();
   Future<void> worker() async {
-    while (waiting.isNotEmpty && !(stopped?.call() ?? false)) {
+    while (left > 0 && !(stopped?.call() ?? false)) {
       final book = take();
       if (book == null) {
         // Every waiting title's source is busy; wait for a slot.

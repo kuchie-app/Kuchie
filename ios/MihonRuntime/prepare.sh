@@ -58,12 +58,27 @@ cp "$archives/MExtensionServer-ios.jar" "$runtime/MExtensionServer.jar"
   "$source_dir/BytecodeOverlay.java" "$runtime/MExtensionServer.jar" "$runtime/ExtCompat.jar"
 "$java_home/bin/javac" --release 21 -proc:none -classpath "$runtime/MExtensionServer.jar" \
   -d "$work/bridge-classes" "$source_dir/ExtensionRuntime.java" "$source_dir/DexJarCache.java" \
-  "$source_dir/ConstructorRestorer.java"
+  "$source_dir/ConstructorRestorer.java" "$source_dir/InvocationLanes.java"
 "$java_home/bin/jar" --create --file "$runtime/KuchieExtensionRuntime.jar" \
   -C "$work/bridge-classes" .
 "$java_home/bin/javac" --release 21 --patch-module "java.logging=$source_dir/logging" \
   -d "$work/logging-classes" "$source_dir/logging/java/util/logging/"*.java
 "$java_home/bin/jar" --create --file "$runtime/JavaLogging.jar" -C "$work/logging-classes" .
+# Month, weekday, AM/PM and era names for every language: the runtime image
+# has java.base alone, which knows English names only. A full JDK writes
+# them out here and Kuchie's providers serve them through the public locale
+# SPI, so they do not depend on the runtime's own JDK version.
+date_classes="$work/date-names"
+mkdir -p "$date_classes/app/kuchie/locale" "$date_classes/META-INF/services"
+"$java_home/bin/java" "$source_dir/locale/DateNamesExport.java" \
+  "$date_classes/app/kuchie/locale/date-names.tsv"
+"$java_home/bin/javac" --release 21 -proc:none -d "$date_classes" \
+  "$source_dir/locale/src/app/kuchie/locale/"*.java
+echo app.kuchie.locale.KuchieCalendarNameProvider \
+  > "$date_classes/META-INF/services/java.util.spi.CalendarNameProvider"
+echo app.kuchie.locale.KuchieDateFormatSymbolsProvider \
+  > "$date_classes/META-INF/services/java.text.spi.DateFormatSymbolsProvider"
+"$java_home/bin/jar" --create --file "$runtime/DateNames.jar" -C "$date_classes" .
 cp "$source_dir/THIRD_PARTY_NOTICES.md" "$runtime/"
 cp "$archives/OpenJDK-LICENSE.txt" "$archives/MExtensionServer-LICENSE.txt" "$runtime/"
 

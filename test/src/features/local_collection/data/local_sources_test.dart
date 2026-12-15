@@ -162,6 +162,16 @@ void main() {
       requests.map((request) => request.url.path),
       isNot(contains('/catalog.json')),
     );
+
+    // Unreachable, the list kept from before is no answer.
+    online = false;
+    final unanswered = <String>[];
+    final offline = await loadLocalUpdates(sources, [
+      books.first,
+    ], onFailed: (book) => unanswered.add(book.id));
+    expect(offline.items, isEmpty);
+    expect(offline.failed, 1);
+    expect(unanswered, [books.first.id]);
   });
 
   test(
@@ -340,6 +350,26 @@ void main() {
       );
       expect(refreshed.single.url, pages.single.url);
       expect(refreshed.single.headers, pages.single.headers);
+
+      // A damaged APK is still caught the first time it is read.
+      final apkFile =
+          (await Directory(
+            '${root.path}/sources/mihon/$package',
+          ).list().toList()).whereType<File>().singleWhere(
+            (file) => file.path.endsWith('.apk'),
+          );
+      final original = await apkFile.readAsBytes();
+      await apkFile.writeAsBytes([
+        ...original.take(original.length - 1),
+        original.last ^ 1,
+      ]);
+      final fresh = LocalSources(root, client: responses, runtime: runtime);
+      await expectLater(
+        fresh.browsePage(second.id, query: 'kuchie', page: 2),
+        throwsFormatException,
+      );
+      await apkFile.writeAsBytes(original);
+
       await reopened.setEnabled(second.id, false);
       await expectLater(reopened.browse(second.id), throwsStateError);
       await reopened.uninstall(package);
@@ -396,6 +426,11 @@ void main() {
     }
     expect(saved?.map((c) => c.id), listed.map((c) => c.id));
     expect(saved?.single.title, 'Chapter 1');
+    final source = (await restored.sources()).single;
+    expect(
+      (await restored.savedChaptersOf(source, manga))?.map((c) => c.id),
+      listed.map((c) => c.id),
+    );
     // The saved chapter opens like the listed one.
     final before = requests.length;
     expect(await restored.pages('qa.sample', saved!.single), [
@@ -405,6 +440,86 @@ void main() {
     expect(requests.length, greaterThan(before));
     await restored.clearCache();
     expect(await restored.savedChapters('qa.sample', manga), isNull);
+  });
+
+  test(
+    'a full cache folder drops its oldest files a tenth at a time',
+    () async {
+      final folder = Directory('${root.path}/cache-test');
+      final start = DateTime.now().subtract(const Duration(hours: 1));
+      Future<List<String>> names() async => [
+        for (final entry in await folder.list().toList())
+          entry.path.split('/').last,
+      ]..sort();
+      for (var i = 0; i < 10; i++) {
+        final file = File('${folder.path}/$i');
+        await sources.writeCacheForTest(file, [i], maxEntries: 10);
+        await file.setLastModified(start.add(Duration(minutes: i)));
+      }
+      expect(await names(), hasLength(10));
+      // Writing a kept file again adds nothing.
+      await sources.writeCacheForTest(File('${folder.path}/9'), [
+        9,
+      ], maxEntries: 10);
+      expect(await names(), hasLength(10));
+      // One more: the two oldest go, leaving room for the next write.
+      await sources.writeCacheForTest(File('${folder.path}/new'), [
+        1,
+      ], maxEntries: 10);
+      expect(await names(), ['2', '3', '4', '5', '6', '7', '8', '9', 'new']);
+      await sources.writeCacheForTest(File('${folder.path}/next'), [
+        1,
+      ], maxEntries: 10);
+      expect(await names(), hasLength(10));
+    },
+  );
+
+  test('keeps the chapter list through an extension update', () async {
+    final repo = await sources.addRepository(index);
+    await sources.install(repo.packages.single);
+    final manga = (await sources.browse('qa.sample', query: 'lantern')).single;
+    final listed = await sources.chapters('qa.sample', manga);
+    final folder = Directory('${root.path}/sources/cache/chapters');
+    File? file;
+    for (var i = 0; i < 50 && file == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      if (await folder.exists()) {
+        file = (await folder.list().toList()).whereType<File>().firstOrNull;
+      }
+    }
+    // Saved by an older version of the extension.
+    final data =
+        jsonDecode(utf8.decode(gzip.decode(await file!.readAsBytes()))) as Map;
+    await file.writeAsBytes(
+      gzip.encode(utf8.encode(jsonEncode({...data, 'sourceVersion': '0.1.0'}))),
+    );
+    final saved = await LocalSources(
+      root,
+      client: client,
+    ).savedChapters('qa.sample', manga);
+    expect(saved?.map((c) => c.id), listed.map((c) => c.id));
+  });
+
+  test('keeps the details of a series for the next visit', () async {
+    final repo = await sources.addRepository(index);
+    await sources.install(repo.packages.single);
+    final manga = (await sources.browse('qa.sample', query: 'lantern')).single;
+    expect(await sources.savedDetails('series-1'), isNull);
+    await sources.saveDetails('series-1', manga);
+    // Neither the extension nor the site is needed to read them.
+    final restored = LocalSources(root, client: client);
+    await restored.setEnabled('qa.sample', false);
+    final before = requests.length;
+    final saved = await restored.savedDetails('series-1');
+    expect(saved?.description, manga.description);
+    expect(saved?.author, manga.author);
+    expect(saved?.artist, manga.artist);
+    expect(saved?.genres, manga.genres);
+    expect(saved?.status, manga.status);
+    expect(requests.length, before);
+    expect(await restored.savedDetails('series-2'), isNull);
+    await restored.clearCache();
+    expect(await restored.savedDetails('series-1'), isNull);
   });
 
   test(

@@ -22,6 +22,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
@@ -30,10 +31,12 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_face.dart';
+import '../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../widgets/paging_footer.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
-import '../../../library/presentation/library/controller/library_controller.dart';
+import '../../../../widgets/search_field.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -43,9 +46,11 @@ import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
+import '../../../settings/data/server_connection/server_url.dart';
 import '../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../data/updates/server_updates_snapshot.dart';
 import '../../data/updates/updates_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -57,6 +62,7 @@ import '../../widgets/update_status_popup_menu.dart';
 import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/widgets/chapter_selection_header.dart';
 import '../reader/controller/reader_controller.dart';
+import 'controller/combined_updates.dart';
 import 'controller/updates_filter_controller.dart';
 import 'controller/updates_grouping_controller.dart';
 import 'widgets/chapter_manga_grouped_tile.dart';
@@ -149,8 +155,15 @@ class _UpdatesPagedList extends StatefulWidget {
     required this.resetList,
     required this.refetchChapter,
     required this.lastUpdatedAboveList,
+    required this.combined,
+    this.titleQuery = '',
   });
 
+  /// Shows only the series whose title holds this text; empty shows all.
+  final String titleQuery;
+
+  /// Set when the library has combined series.
+  final CombinedUpdates? combined;
   final ServerPagingController<ChapterWithMangaDto> controller;
   final UpdatesGroupingMode groupingMode;
   final UpdatesDisplayMode displayMode;
@@ -170,6 +183,58 @@ class _UpdatesPagedList extends StatefulWidget {
 }
 
 class _UpdatesPagedListState extends State<_UpdatesPagedList> {
+  // The pages as combined series show in them, made once per page set.
+  List<List<ChapterWithMangaDto>>? _sourcePages;
+  CombinedUpdates? _sourceCombined;
+  List<List<ChapterWithMangaDto>>? _shownPages;
+
+  // The pages matching the title search, made once per page set and query.
+  List<List<ChapterWithMangaDto>>? _matchSource;
+  String _matchQuery = '';
+  List<List<ChapterWithMangaDto>>? _matchPages;
+
+  PagingState<int, ChapterWithMangaDto> _shown(
+    PagingState<int, ChapterWithMangaDto> state,
+  ) => _matching(_combinedShown(state));
+
+  PagingState<int, ChapterWithMangaDto> _matching(
+    PagingState<int, ChapterWithMangaDto> state,
+  ) {
+    final query = widget.titleQuery.trim().toLowerCase();
+    final pages = state.pages;
+    if (query.isEmpty || pages == null) return state;
+    if (!identical(_matchSource, pages) || _matchQuery != query) {
+      _matchSource = pages;
+      _matchQuery = query;
+      _matchPages = [
+        for (final page in pages)
+          [
+            for (final row in page)
+              if (row.manga.title.toLowerCase().contains(query)) row,
+          ],
+      ];
+    }
+    return state.copyWith(pages: _matchPages);
+  }
+
+  PagingState<int, ChapterWithMangaDto> _combinedShown(
+    PagingState<int, ChapterWithMangaDto> state,
+  ) {
+    final combined = widget.combined;
+    final pages = state.pages;
+    if (combined == null || pages == null) return state;
+    if (!identical(_sourcePages, pages) ||
+        !identical(_sourceCombined, combined)) {
+      final shown = combined.shown([for (final page in pages) ...page]);
+      _sourcePages = pages;
+      _sourceCombined = combined;
+      _shownPages = [
+        for (final page in pages) [for (final row in page) ?shown[row.id]],
+      ];
+    }
+    return state.copyWith(pages: _shownPages);
+  }
+
   // Cache by pages identity, not items (a fresh flattened list), to group once per page set rather than per row.
   List<List<ChapterWithMangaDto>>? _memoPages;
   List<ChapterWithMangaDto>? _memoItems;
@@ -198,7 +263,10 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
     final items = [
       for (final page in pages ?? <List<ChapterWithMangaDto>>[]) ...page,
     ];
-    final groups = groupUpdatesForDisplay(items);
+    final groups = groupUpdatesForDisplay(
+      items,
+      seriesOf: widget.combined?.seriesOf,
+    );
     final headIndex = headFlatIndexToDisplayIndex(items, groups);
     final headerIndices = dateHeaderIndices(items);
     final sections = {
@@ -237,6 +305,11 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
   }
 
   Future<void> _refreshManga(int mangaId) => _refreshMangas({mangaId});
+
+  Future<void> _refreshGroup(UpdatesGroupedEntry group) => _refreshMangas({
+    group.head.mangaId,
+    for (final row in group.tail) row.mangaId,
+  });
 
   Future<void> _refreshMangas(
     Set<int> mangaIds, {
@@ -340,7 +413,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
       tail: group.tail,
       updatePairFor: (chapter) =>
           () => _updatePair(chapter),
-      refreshManga: () => _refreshManga(group.head.mangaId),
+      refreshManga: () => _refreshGroup(group),
       refreshRowActions: (mangaIds) =>
           _refreshMangas(mangaIds, freshWins: true),
       isSelectedFor: (chapter) =>
@@ -360,7 +433,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
     List<ChapterWithMangaDto> items,
   ) => UpdatesGridCard(
     group: group,
-    refreshManga: () => _refreshManga(group.head.mangaId),
+    refreshManga: () => _refreshGroup(group),
     refreshRowActions: (mangaIds) => _refreshMangas(mangaIds, freshWins: true),
     isSelectedFor: (chapter) =>
         widget.selectedChapters.value.containsKey(chapter.id),
@@ -393,7 +466,8 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
   Widget build(BuildContext context) {
     return PagingListener(
       controller: widget.controller,
-      builder: (context, state, fetchNextPage) {
+      builder: (context, source, fetchNextPage) {
+        final state = _shown(source);
         final delegate = PagedChildBuilderDelegate<ChapterWithMangaDto>(
           firstPageProgressIndicatorBuilder: (context) =>
               const CenterKuchieShimmerIndicator(),
@@ -476,7 +550,7 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
                   !state.isLoading &&
                   state.error == null) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (mounted && widget.controller.value == state) {
+                  if (mounted && widget.controller.value == source) {
                     fetchNextPage();
                   }
                 });
@@ -666,7 +740,12 @@ class UpdatesScreen extends HookConsumerWidget {
     final lastUpdated = local
         ? localUpdates?.checkedAt?.millisecondsSinceEpoch.toString()
         : ref.watch(libraryLastUpdatedProvider).value;
+    final combined = ref.watch(combinedUpdatesProvider);
     final selectedChapters = useState<Map<int, ChapterDto>>({});
+    // Phones search Updates in place: the field takes the bar and the list
+    // keeps only matching series, as in History and the Library.
+    final searching = useState(false);
+    final titleQuery = useState('');
     final selectionAnchor = useState<int?>(null);
     final filter = ref.watch(updatesFilterProvider);
     final hasActiveFilters = ref.watch(updatesHasActiveFiltersProvider);
@@ -678,40 +757,77 @@ class UpdatesScreen extends HookConsumerWidget {
     final gridWidth =
         ref.watch(gridMinWidthProvider) ??
         DBKeys.gridMangaCoverMinWidth.initial;
-    final isLandscape =
-        MediaQuery.orientationOf(context) == Orientation.landscape;
-    final fixedColumns =
-        (isLandscape
-            ? ref.watch(libraryLandscapeColumnsProvider)
-            : ref.watch(libraryPortraitColumnsProvider)) ??
-        0;
+    // The Library's Items per row, so both grids match.
+    final fixedColumns = coverGridColumns(context, ref);
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
     // The fetcher is captured once; read current filters through a holder to avoid stale closures.
     final latestFilter = useRef(filter);
     latestFilter.value = filter;
-    final controller = useServerPagingController<ChapterWithMangaDto>(
+    // List resets invalidate replies from earlier generations.
+    final generation = useRef(0);
+    // Server mode opens with the first page this device saved last time;
+    // the server's answer replaces it, instead of loading from empty after
+    // every restart. One small file read once, one write per first page.
+    final savedPageTried = useRef(false);
+    late final ServerPagingController<ChapterWithMangaDto> controller;
+    Future<ServerPage<ChapterWithMangaDto>> serverPage(int pageKey) async {
+      final repository = ref.read(updatesRepositoryProvider);
+      final filter = latestFilter.value;
+      if (pageKey != 0) return _fetchPage(repository, pageKey, filter);
+      final saved = ref.read(serverUpdatesSnapshotProvider);
+      final key = serverUpdatesSnapshotKey(
+        ref.read(serverUrlProvider),
+        updatesFilterInput(filter).toJson(),
+      );
+      Future<ServerPage<ChapterWithMangaDto>> fresh() async {
+        final page = await _fetchPage(repository, 0, filter);
+        unawaited(saved.write(key, page.items));
+        return page;
+      }
+
+      if (!savedPageTried.value) {
+        savedPageTried.value = true;
+        final items = await saved.read(key);
+        if (items != null && items.isNotEmpty) {
+          final gen = generation.value;
+          unawaited(
+            fresh().then((page) {
+              if (context.mounted && gen == generation.value) {
+                controller.replaceFirstPage(
+                  page.items,
+                  hasNextPage: page.hasNextPage,
+                );
+              }
+            }, onError: (Object _) {}),
+          );
+          return (items: items, hasNextPage: false);
+        }
+      }
+      return fresh();
+    }
+
+    controller = useServerPagingController<ChapterWithMangaDto>(
       firstPageKey: 0,
       // Read the repository per request because endpoint switches dispose the captured client.
       fetchPage: (pageKey) async => ref.read(localLibraryActiveProvider)
           ? (
               items: pageKey == 0
                   ? filterLocalUpdates(
-                      ref.read(localUpdatesProvider).items,
+                      // The last check's list first: the page keeps its
+                      // loading look until then instead of showing empty.
+                      await ref
+                          .read(localUpdatesProvider.notifier)
+                          .restoreSaved()
+                          .then((_) => ref.read(localUpdatesProvider).items),
                       latestFilter.value,
                     )
                   : const <ChapterWithMangaDto>[],
               hasNextPage: false,
             )
-          : await _fetchPage(
-              ref.read(updatesRepositoryProvider),
-              pageKey,
-              latestFilter.value,
-            ),
+          : await serverPage(pageKey),
     );
-    // List resets invalidate replies from earlier generations.
-    final generation = useRef(0);
     final resetList = useCallback(() {
       generation.value++;
       selectedChapters.value = ({});
@@ -723,7 +839,12 @@ class UpdatesScreen extends HookConsumerWidget {
     final shownLocal = useRef(local);
     useEffect(() {
       if (local) {
-        Future.microtask(() => ref.read(localUpdatesProvider.notifier).check());
+        // The check's first rebuilds wait for the tab or page to settle.
+        runAfterAnimations(() {
+          if (context.mounted) {
+            unawaited(ref.read(localUpdatesProvider.notifier).check());
+          }
+        });
       }
       // A server connected, or went out of reach: this screen stays open
       // through the switch, still listing the other mode's chapters.
@@ -1005,13 +1126,10 @@ class UpdatesScreen extends HookConsumerWidget {
         Tooltip(message: updateState.label, child: buildUpdateBox(true))
       else
         buildUpdateBox(false),
-      // Upcoming predicts from the server's chapter history; phones hide it in
-      // Local mode too.
-      if (!local)
-        if (compact)
-          Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
-        else
-          buildUpcomingBox(false),
+      if (compact)
+        Tooltip(message: context.l10n.upcoming, child: buildUpcomingBox(true))
+      else
+        buildUpcomingBox(false),
       if (compact)
         Tooltip(message: context.l10n.filter, child: buildFilterBox(true))
       else
@@ -1027,41 +1145,21 @@ class UpdatesScreen extends HookConsumerWidget {
       ),
     ];
     final actions = <Widget>[
-      if (phone && !persistentBox)
-        const PhoneSearchEntry(origin: PhoneSearchOrigin.plain),
       if (desktop)
         ...desktopActions(false)
-      else if (local) ...[
+      else ...[
+        if (!local) SyncYomiSyncButton(onSynced: resetList),
         AppleGlassToolbar(
           joined: true,
           actions: [
-            AppleGlassToolbarAction(
-              id: 'filter-updates',
-              symbol: 'line.3.horizontal.decrease',
-              label: context.l10n.filter,
-              fallbackIcon: FluentIcons.filter_24_regular,
-              color: hasActiveFilters ? scheme.primary : null,
-              onPressed: () => showAppBottomSheet<void>(
-                context: context,
-                builder: (_) => const UpdatesFilterSheet(),
+            if (phone && !persistentBox)
+              AppleGlassToolbarAction(
+                id: 'search-updates',
+                symbol: 'magnifyingglass',
+                label: context.l10n.search,
+                fallbackIcon: FluentIcons.search_24_regular,
+                onPressed: () => searching.value = true,
               ),
-            ),
-            AppleGlassToolbarAction(
-              id: 'refresh-updates',
-              symbol: 'arrow.clockwise',
-              label: context.l10n.refresh,
-              fallbackIcon: FluentIcons.arrow_clockwise_24_regular,
-              onPressed: () => unawaited(
-                ref.read(localUpdatesProvider.notifier).check(force: true),
-              ),
-            ),
-          ],
-        ),
-      ] else ...[
-        SyncYomiSyncButton(onSynced: resetList),
-        AppleGlassToolbar(
-          joined: true,
-          actions: [
             AppleGlassToolbarAction(
               id: 'filter-updates',
               symbol: 'line.3.horizontal.decrease',
@@ -1089,7 +1187,9 @@ class UpdatesScreen extends HookConsumerWidget {
         ? ListenableBuilder(
             listenable: controller,
             builder: (context, _) {
-              final loadedChapters = controller.items ?? const <ChapterDto>[];
+              final rows = controller.items ?? const <ChapterWithMangaDto>[];
+              final loadedChapters =
+                  combined?.shown(rows).values.toList() ?? rows;
               return ChapterSelectionHeader(
                 selected: selectedChapters.value.values.toList(),
                 ordered: loadedChapters,
@@ -1117,13 +1217,27 @@ class UpdatesScreen extends HookConsumerWidget {
         lastUpdated != null &&
         !(desktop && selecting) &&
         (int.tryParse(lastUpdated) ?? 0) > 0;
-    final scaffold = Scaffold(
+    final phoneSearch = phone && !persistentBox && searching.value;
+    final scaffold = ScrollUnderScaffold(
       appBar: selecting && !desktop
           ? (topBar
                 ? null
                 : AppBar(leading: closeSelection, title: selectionTitle))
           : topBar
           ? null
+          : phoneSearch
+          ? AppBar(
+              automaticallyImplyLeading: false,
+              titleSpacing: kAppleGlassSearchBarSpacing,
+              title: SearchField(
+                initialText: titleQuery.value,
+                onChanged: (value) => titleQuery.value = value ?? '',
+                onClose: () {
+                  titleQuery.value = '';
+                  searching.value = false;
+                },
+              ),
+            )
           : AppBar(
               centerTitle: ApplePageTitle.centered(context),
               title: context.usesDesktopShell
@@ -1153,45 +1267,56 @@ class UpdatesScreen extends HookConsumerWidget {
         children: [
           ?selectionHeader,
           Expanded(
-            child: RefreshIndicator(
-              onRefresh: () async => local
-                  ? unawaited(
-                      ref
-                          .read(localUpdatesProvider.notifier)
-                          .check(force: true),
-                    )
-                  : resetList(),
-              child: CustomScrollView(
-                slivers: [
-                  // The list is already there; a check only adds to it.
-                  if (showLastUpdated)
+            child: Builder(
+              builder: (context) => RefreshIndicator(
+                // Below the bar the list scrolls under.
+                edgeOffset: MediaQuery.paddingOf(context).top,
+                onRefresh: () async => local
+                    ? unawaited(
+                        ref
+                            .read(localUpdatesProvider.notifier)
+                            .check(force: true),
+                      )
+                    : resetList(),
+                child: CustomScrollView(
+                  slivers: [
                     SliverToBoxAdapter(
-                      child: _lastUpdatedLine(
-                        context,
-                        lastUpdated,
-                        localUpdates?.progress,
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).top,
                       ),
-                    )
-                  else if (localUpdates?.progress case final progress?)
-                    SliverToBoxAdapter(
-                      child: _localCheckingLine(context, progress),
                     ),
-                  _UpdatesPagedList(
-                    controller: controller,
-                    groupingMode: groupingMode,
-                    displayMode: displayMode,
-                    gridWidth: gridWidth,
-                    fixedColumns: fixedColumns,
-                    selectedChapters: selectedChapters,
-                    selectionAnchor: selectionAnchor,
-                    getGeneration: () => generation.value,
-                    screenContext: screenContext,
-                    resetList: resetList,
-                    refetchChapter: (id) => refetchChapter(ref, id),
-                    lastUpdatedAboveList: showLastUpdated,
-                  ),
-                  const SliverBottomInset(),
-                ],
+                    // The list is already there; a check only adds to it.
+                    if (showLastUpdated)
+                      SliverToBoxAdapter(
+                        child: _lastUpdatedLine(
+                          context,
+                          lastUpdated,
+                          localUpdates?.progress,
+                        ),
+                      )
+                    else if (localUpdates?.progress case final progress?)
+                      SliverToBoxAdapter(
+                        child: _localCheckingLine(context, progress),
+                      ),
+                    _UpdatesPagedList(
+                      controller: controller,
+                      groupingMode: groupingMode,
+                      displayMode: displayMode,
+                      gridWidth: gridWidth,
+                      fixedColumns: fixedColumns,
+                      selectedChapters: selectedChapters,
+                      selectionAnchor: selectionAnchor,
+                      getGeneration: () => generation.value,
+                      screenContext: screenContext,
+                      resetList: resetList,
+                      refetchChapter: (id) => refetchChapter(ref, id),
+                      lastUpdatedAboveList: showLastUpdated,
+                      combined: combined,
+                      titleQuery: phoneSearch ? titleQuery.value : '',
+                    ),
+                    const SliverBottomInset(),
+                  ],
+                ),
               ),
             ),
           ),

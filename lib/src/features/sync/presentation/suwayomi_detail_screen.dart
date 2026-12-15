@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../security/security_settings_screen.dart';
 import '../../settings/data/server_connection/server_url.dart';
@@ -100,9 +102,12 @@ class SuwayomiDetailScreen extends ConsumerWidget {
           SettingsGroupCard(
             children: [
               ListTile(
-                leading: Icon(
-                  Icons.link_off_rounded,
-                  color: Theme.of(context).colorScheme.error,
+                leading: settingsLeading(
+                  context,
+                  Icon(
+                    Icons.link_off_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
                 ),
                 title: Text(
                   localText(context, 'Disconnect', 'Putuskan koneksi'),
@@ -153,7 +158,9 @@ class DownloadsTargetScreen extends ConsumerWidget {
     title: localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
     children: [
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.symmetric(
+          horizontal: 16,
+        ).onDesktopPageLine(context),
         child: DownloadsTargetChoice(
           value: ref.watch(downloadsTargetProvider),
           onChanged: (target) =>
@@ -179,8 +186,8 @@ class _SuwayomiAdvancedScreenState
   String _label(SyncDataKind kind) => switch (kind) {
     SyncDataKind.library => localText(
       context,
-      'Library & categories',
-      'Library & kategori',
+      'Library, categories & combined sources',
+      'Library, kategori & gabungan source',
     ),
     SyncDataKind.progress => localText(
       context,
@@ -199,8 +206,8 @@ class _SuwayomiAdvancedScreenState
     ),
     SyncDataKind.seriesMeta => localText(
       context,
-      'Rating, tags & notes',
-      'Rating, tag & catatan',
+      'Rating, tags, notes & edits',
+      'Rating, tag, catatan & hasil edit',
     ),
   };
 

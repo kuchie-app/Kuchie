@@ -15,12 +15,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/local_cover_image.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/web_route_link.dart';
+import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/local_history_bridge.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_reading_stats.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
+import '../../../manga_book/presentation/manga_details/controller/series_chapters.dart';
 import '../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../domain/history_item.dart';
 import 'history_row_menu.dart';
@@ -31,6 +34,15 @@ bool isHistoryChapterCompleted(HistoryItemDto item) {
       item.pageCount > 0 && item.user.lastPageRead >= (item.pageCount - 1);
   return isFullyRead || hasFinishedChapter;
 }
+
+/// A combined series' row says which source its chapter is from.
+String _chapterTitle(WidgetRef ref, HistoryItemDto item) => [
+  item.name,
+  ?ref
+      .watch(sourceGroupProvider(item.mangaId))
+      ?.member(item.mangaId)
+      ?.sourceName,
+].join(' · ');
 
 /// The page a reader resumes on, counted from 1; the server stores it from 0.
 int historyResumePage(HistoryItemDto item) => item.user.lastPageRead + 1;
@@ -69,11 +81,14 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
   final completer = Completer<void>();
   ProviderSubscription? subscription;
 
-  void navigateAndCleanup(int chapterId) {
+  void navigateAndCleanup(int chapterId, {int? mangaId}) {
     if (completer.isCompleted) return;
 
     if (context.mounted) {
-      ReaderRoute(mangaId: item.mangaId, chapterId: chapterId).push(context);
+      ReaderRoute(
+        mangaId: mangaId ?? item.mangaId,
+        chapterId: chapterId,
+      ).push(context);
     }
     subscription?.close();
     completer.complete();
@@ -89,7 +104,8 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
             chapterId: item.id,
           ),
         );
-        navigateAndCleanup(nextPrevChapterPair?.first?.id ?? item.id);
+        final next = nextPrevChapterPair?.first;
+        navigateAndCleanup(next?.id ?? item.id, mangaId: next?.mangaId);
       } else if (next is AsyncError) {
         navigateAndCleanup(item.id);
       }
@@ -114,23 +130,31 @@ Future<void> navigateToNextHistoryChapterAfterLoading(
 }
 
 class HistoryItemTile extends StatelessWidget {
-  const HistoryItemTile({super.key, required this.item, this.onTap});
+  const HistoryItemTile({
+    super.key,
+    required this.item,
+    this.onTap,
+    this.selected,
+  });
 
   final HistoryItemDto item;
   final VoidCallback? onTap;
 
+  /// Whether this row is picked; null while rows are not being picked.
+  final bool? selected;
+
   @override
-  Widget build(BuildContext context) {
-    if (!context.usesDesktopShell) return _PhoneTile(item: item, onTap: onTap);
-    return _DesktopTile(item: item, onTap: onTap);
-  }
+  Widget build(BuildContext context) => context.usesDesktopShell
+      ? _DesktopTile(item: item, onTap: onTap, selected: selected)
+      : _PhoneTile(item: item, onTap: onTap, selected: selected);
 }
 
 class _DesktopTile extends HookConsumerWidget {
-  const _DesktopTile({required this.item, this.onTap});
+  const _DesktopTile({required this.item, this.onTap, this.selected});
 
   final HistoryItemDto item;
   final VoidCallback? onTap;
+  final bool? selected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -175,7 +199,7 @@ class _DesktopTile extends HookConsumerWidget {
 
     final scheme = context.theme.colorScheme;
     return Material(
-      color: Colors.transparent,
+      color: _rowColor(scheme, selected),
       child: WebRouteLink(
         // Completed entries load the next chapter dynamically, so they have no fixed link.
         location: completed
@@ -207,13 +231,15 @@ class _DesktopTile extends HookConsumerWidget {
                         builder: (context, openMangaInNewTab) => InkWell(
                           onTap: () => WebRouteLink.handleTap(
                             openMangaInNewTab,
-                            () async {
-                              await MangaRoute(
-                                mangaId: item.mangaId,
-                              ).push(context);
-                              if (!context.mounted) return;
-                              await refreshHistory(ref);
-                            },
+                            selected != null
+                                ? onTap!
+                                : () async {
+                                    await MangaRoute(
+                                      mangaId: item.mangaId,
+                                    ).push(context);
+                                    if (!context.mounted) return;
+                                    await refreshHistory(ref);
+                                  },
                           ),
                           child: HistoryCover(
                             item: item,
@@ -229,7 +255,7 @@ class _DesktopTile extends HookConsumerWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            item.manga.title,
+                            item.manga.displayTitle,
                             style: context.theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w600,
                             ),
@@ -238,7 +264,7 @@ class _DesktopTile extends HookConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            item.name,
+                            _chapterTitle(ref, item),
                             style: context.theme.textTheme.bodyMedium?.copyWith(
                               color: scheme.onSurfaceVariant,
                             ),
@@ -263,73 +289,101 @@ class _DesktopTile extends HookConsumerWidget {
                         ),
                       ),
                     ),
-                    SizedBox(
-                      width: 64,
-                      child: IconButtonTheme(
-                        data: IconButtonThemeData(
-                          style: IconButton.styleFrom(
-                            iconSize: 20,
-                            padding: EdgeInsets.zero,
-                            visualDensity: VisualDensity.compact,
+                    if (selected case final picked?)
+                      SizedBox(width: 64, child: _PickMark(picked))
+                    else
+                      SizedBox(
+                        width: 64,
+                        child: IconButtonTheme(
+                          data: IconButtonThemeData(
+                            style: IconButton.styleFrom(
+                              iconSize: 20,
+                              padding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                            ),
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 32,
-                              child: !inLibrary && hovered.value
-                                  ? IconButton(
-                                      tooltip: context.l10n.addToLibrary,
-                                      onPressed: () async {
-                                        await addHistorySeriesToLibrary(
-                                          ref,
-                                          context,
-                                          item.mangaId,
-                                        );
-                                        if (!context.mounted) return;
-                                        await refreshHistory(ref);
-                                      },
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 32,
+                                child: !inLibrary && hovered.value
+                                    ? IconButton(
+                                        tooltip: context.l10n.addToLibrary,
+                                        onPressed: () async {
+                                          await addHistorySeriesToLibrary(
+                                            ref,
+                                            context,
+                                            item.mangaId,
+                                          );
+                                          if (!context.mounted) return;
+                                          await refreshHistory(ref);
+                                        },
+                                        icon: Icon(
+                                          FluentIcons.heart_24_regular,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              SizedBox(
+                                width: 32,
+                                child: Visibility(
+                                  visible:
+                                      hovered.value || optionsFocused.value,
+                                  maintainSize: true,
+                                  maintainState: true,
+                                  maintainAnimation: true,
+                                  child: Focus(
+                                    focusNode: optionsFocus,
+                                    onFocusChange: (v) =>
+                                        optionsFocused.value = v,
+                                    child: IconButton(
+                                      key: optionsKey,
+                                      tooltip: context.l10n.more,
+                                      onPressed: openOptions,
                                       icon: Icon(
-                                        FluentIcons.heart_24_regular,
+                                        FluentIcons.more_vertical_24_regular,
                                         color: scheme.onSurfaceVariant,
                                       ),
-                                    )
-                                  : null,
-                            ),
-                            SizedBox(
-                              width: 32,
-                              child: Visibility(
-                                visible: hovered.value || optionsFocused.value,
-                                maintainSize: true,
-                                maintainState: true,
-                                maintainAnimation: true,
-                                child: Focus(
-                                  focusNode: optionsFocus,
-                                  onFocusChange: (v) =>
-                                      optionsFocused.value = v,
-                                  child: IconButton(
-                                    key: optionsKey,
-                                    tooltip: context.l10n.more,
-                                    onPressed: openOptions,
-                                    icon: Icon(
-                                      FluentIcons.more_vertical_24_regular,
-                                      color: scheme.onSurfaceVariant,
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+Color _rowColor(ColorScheme scheme, bool? selected) => selected ?? false
+    ? scheme.primary.withValues(alpha: 0.12)
+    : Colors.transparent;
+
+class _PickMark extends StatelessWidget {
+  const _PickMark(this.picked);
+
+  final bool picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.theme.colorScheme;
+    return Semantics(
+      checked: picked,
+      child: Icon(
+        picked
+            ? FluentIcons.checkmark_circle_24_filled
+            : FluentIcons.circle_24_regular,
+        color: picked ? scheme.primary : scheme.onSurfaceVariant,
       ),
     );
   }
@@ -396,8 +450,14 @@ class HistoryCover extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final pageId = ref.watch(seriesPageIdProvider(item.mangaId));
     final localCover = ref.watch(localLibraryActiveProvider)
-        ? ref.watch(localHistoryIndexProvider).value?.covers[item.mangaId]
+        ? ref.watch(
+            localHistoryIndexProvider.select((index) {
+              final covers = index.value?.covers;
+              return covers?[pageId] ?? covers?[item.mangaId];
+            }),
+          )
         : null;
     if (localCover == null) {
       return ServerImage(
@@ -408,26 +468,16 @@ class HistoryCover extends ConsumerWidget {
         size: size,
       );
     }
-    return Image(
-      image: ResizeImage.resizeIfNeeded(
-        (size.width * MediaQuery.devicePixelRatioOf(context)).round(),
-        null,
-        localCover,
-      ),
-      width: size.width,
-      height: size.height,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) =>
-          SizedBox.fromSize(size: size, child: const Icon(Icons.book_outlined)),
-    );
+    return LocalCoverImage(image: localCover, size: size);
   }
 }
 
 class _PhoneTile extends ConsumerWidget {
-  const _PhoneTile({required this.item, this.onTap});
+  const _PhoneTile({required this.item, this.onTap, this.selected});
 
   final HistoryItemDto item;
   final VoidCallback? onTap;
+  final bool? selected;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -436,19 +486,27 @@ class _PhoneTile extends ConsumerWidget {
         ? ref.watch(localHistoryIndexProvider).value
         : null;
     final localSeries = local?.entryFor(item)?.book.id;
+    final group = ref.watch(sourceGroupProvider(item.mangaId));
     return HistoryRowView(
       cover: (size) => HistoryCover(item: item, size: size),
-      seriesTitle: item.manga.title,
-      chapterTitle: item.name,
+      seriesTitle: item.manga.displayTitle,
+      chapterTitle: _chapterTitle(ref, item),
       readAt: item.readAt,
-      readingTime: LocalReadingStats.instance.timeFor(
+      readingTime: [
         localSeries ?? serverReadingKey(item.mangaId),
-      ),
+        for (final id in group?.mangaIds ?? const <int>[])
+          if (id != item.mangaId)
+            localReadingKey(ProviderScope.containerOf(context), id) ??
+                serverReadingKey(id),
+      ].map(LocalReadingStats.instance.timeFor).reduce((a, b) => a + b),
       linkLocation: MangaRoute(mangaId: item.mangaId).location,
       // Like Tachimanga: the row opens the series; resuming is in the sheet.
       onTap: onTap ?? () => MangaRoute(mangaId: item.mangaId).push(context),
-      onLongPress: () =>
-          showHistoryActionsSheet(context: context, ref: ref, item: item),
+      selected: selected,
+      onLongPress: selected != null
+          ? onTap
+          : () =>
+                showHistoryActionsSheet(context: context, ref: ref, item: item),
       onMore: () =>
           showHistoryActionsSheet(context: context, ref: ref, item: item),
     );
@@ -471,6 +529,7 @@ class HistoryRowView extends StatelessWidget {
     this.onRemove,
     this.onMore,
     this.linkLocation,
+    this.selected,
   });
 
   /// Builds the cover at the given size.
@@ -489,21 +548,24 @@ class HistoryRowView extends StatelessWidget {
   final VoidCallback? onMore;
   final String? linkLocation;
 
-  static const coverSize = Size(64, 92);
+  /// Whether this row is picked; null while rows are not being picked.
+  final bool? selected;
+
+  static const coverSize = Size(84, 122);
 
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
-    final meta = context.textTheme.bodySmall?.copyWith(
+    final meta = context.textTheme.bodyMedium?.copyWith(
       color: cs.onSurfaceVariant,
     );
     final readAt = this.readAt;
     Widget metaRow(IconData icon, String text) => Padding(
-      padding: const EdgeInsets.only(top: 3),
+      padding: const EdgeInsets.only(top: 1),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: cs.onSurfaceVariant),
+          Icon(icon, size: 16, color: cs.onSurfaceVariant),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -521,70 +583,83 @@ class HistoryRowView extends StatelessWidget {
       builder: (context, openInNewTab) => InkWell(
         onTap: () => WebRouteLink.handleTap(openInNewTab, onTap),
         onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox.fromSize(
-                  size: coverSize,
-                  child: cover(coverSize),
+        borderRadius: BorderRadius.circular(16),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: _rowColor(cs, selected),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Padding(
+            // With the list's own margin, Tachimanga's 12 points to the cover.
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox.fromSize(
+                    size: coverSize,
+                    child: cover(coverSize),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      seriesTitle,
-                      style: context.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (chapterTitle.isNotEmpty)
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        chapterTitle,
-                        style: meta,
-                        maxLines: 1,
+                        seriesTitle,
+                        style: context.textTheme.titleMedium?.copyWith(
+                          height: 1.28,
+                        ),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    if (readingTime.inMinutes > 0)
-                      metaRow(
-                        FluentIcons.book_open_24_regular,
-                        formatReadingTime(readingTime),
-                      ),
-                    if (readAt != null)
-                      metaRow(
-                        FluentIcons.clock_24_regular,
-                        historyRelativeDay(context, readAt),
-                      ),
-                  ],
-                ),
-              ),
-              if (onRemove case final remove?)
-                IconButton(
-                  tooltip: context.l10n.delete,
-                  icon: Icon(
-                    FluentIcons.delete_24_regular,
-                    color: cs.onSurfaceVariant,
+                      if (chapterTitle.isNotEmpty)
+                        Text(
+                          chapterTitle,
+                          style: meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (readingTime.inMinutes > 0)
+                        metaRow(
+                          FluentIcons.book_open_24_regular,
+                          formatReadingTime(readingTime),
+                        ),
+                      if (readAt != null)
+                        metaRow(
+                          FluentIcons.clock_24_regular,
+                          historyRelativeDay(context, readAt),
+                        ),
+                    ],
                   ),
-                  onPressed: remove,
-                )
-              else if (onMore case final more?)
-                IconButton(
-                  tooltip: context.l10n.more,
-                  icon: Icon(
-                    FluentIcons.more_vertical_24_regular,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  onPressed: more,
                 ),
-            ],
+                if (selected case final picked?)
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: _PickMark(picked),
+                  )
+                else if (onRemove case final remove?)
+                  IconButton(
+                    tooltip: context.l10n.delete,
+                    icon: Icon(
+                      FluentIcons.delete_24_regular,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    onPressed: remove,
+                  )
+                else if (onMore case final more?)
+                  IconButton(
+                    tooltip: context.l10n.more,
+                    icon: Icon(
+                      FluentIcons.more_vertical_24_regular,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    onPressed: more,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

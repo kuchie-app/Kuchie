@@ -74,6 +74,20 @@ const kGridTitleExtent = 44.0;
 /// Flutter's default Card margin removes 4 px from each edge.
 const kMangaCoverCardInset = 8.0;
 
+/// iPhone and iPad cover grids (Library, Browse): covers sit this far from
+/// the screen edge, with no Card margin of their own.
+const kCoverGridEdge = 10.0;
+
+/// The gap between two covers of those grids, across and down.
+const kCoverGridGap = 6.0;
+
+/// Corner radius of a cover in those grids.
+const kCoverGridRadius = 12.0;
+
+/// Width over height of a cover in those grids: a little shorter than 2:3,
+/// as iOS library apps show them.
+const kCoverGridAspectRatio = .74;
+
 const kDescriptiveCoverWidth = 120.0;
 
 const kShortSearchCoverWidth = 144.0;
@@ -98,6 +112,7 @@ SliverGridRegularTileLayout _coverTileLayout(
   required double mainAxisSpacing,
   required double titleExtent,
   required double coverInset,
+  double aspectRatio = kMangaCoverAspectRatio,
 }) {
   final usableCrossAxisExtent = max(
     0.0,
@@ -106,7 +121,7 @@ SliverGridRegularTileLayout _coverTileLayout(
   final childCrossAxisExtent = usableCrossAxisExtent / crossAxisCount;
   final coverWidth = max(0.0, childCrossAxisExtent - coverInset);
   final childMainAxisExtent =
-      coverWidth / kMangaCoverAspectRatio + coverInset + titleExtent;
+      coverWidth / aspectRatio + coverInset + titleExtent;
   return SliverGridRegularTileLayout(
     crossAxisCount: crossAxisCount,
     mainAxisStride: childMainAxisExtent + mainAxisSpacing,
@@ -155,6 +170,7 @@ class MangaCoverGridDelegate extends SliverGridDelegate {
     this.crossAxisSpacing = 0.0,
     this.titleExtent = 0.0,
     this.coverInset = kMangaCoverCardInset,
+    this.aspectRatio = kMangaCoverAspectRatio,
   }) : assert(minCrossAxisExtent > 0),
        maxCrossAxisExtent = null;
 
@@ -164,6 +180,7 @@ class MangaCoverGridDelegate extends SliverGridDelegate {
     this.crossAxisSpacing = 0.0,
     this.titleExtent = 0.0,
     this.coverInset = kMangaCoverCardInset,
+    this.aspectRatio = kMangaCoverAspectRatio,
   }) : assert(maxCrossAxisExtent > 0),
        maxCrossAxisExtent = maxCrossAxisExtent,
        minCrossAxisExtent = 0;
@@ -176,6 +193,9 @@ class MangaCoverGridDelegate extends SliverGridDelegate {
 
   /// Zero when drawing the cover directly, without Card margins.
   final double coverInset;
+
+  /// Cover width over height.
+  final double aspectRatio;
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) => _coverTileLayout(
@@ -196,6 +216,7 @@ class MangaCoverGridDelegate extends SliverGridDelegate {
     mainAxisSpacing: mainAxisSpacing,
     titleExtent: titleExtent,
     coverInset: coverInset,
+    aspectRatio: aspectRatio,
   );
 
   @override
@@ -205,7 +226,8 @@ class MangaCoverGridDelegate extends SliverGridDelegate {
       oldDelegate.mainAxisSpacing != mainAxisSpacing ||
       oldDelegate.crossAxisSpacing != crossAxisSpacing ||
       oldDelegate.titleExtent != titleExtent ||
-      oldDelegate.coverInset != coverInset;
+      oldDelegate.coverInset != coverInset ||
+      oldDelegate.aspectRatio != aspectRatio;
 }
 
 class MangaCoverFixedCountGridDelegate extends SliverGridDelegate {
@@ -214,12 +236,20 @@ class MangaCoverFixedCountGridDelegate extends SliverGridDelegate {
     this.mainAxisSpacing = 0.0,
     this.crossAxisSpacing = 0.0,
     this.titleExtent = 0.0,
+    this.coverInset = kMangaCoverCardInset,
+    this.aspectRatio = kMangaCoverAspectRatio,
   }) : assert(crossAxisCount > 0);
 
   final int crossAxisCount;
   final double mainAxisSpacing;
   final double crossAxisSpacing;
   final double titleExtent;
+
+  /// Zero when the tiles have no Card margin.
+  final double coverInset;
+
+  /// Cover width over height.
+  final double aspectRatio;
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) => _coverTileLayout(
@@ -228,7 +258,8 @@ class MangaCoverFixedCountGridDelegate extends SliverGridDelegate {
     crossAxisSpacing: crossAxisSpacing,
     mainAxisSpacing: mainAxisSpacing,
     titleExtent: titleExtent,
-    coverInset: kMangaCoverCardInset,
+    coverInset: coverInset,
+    aspectRatio: aspectRatio,
   );
 
   @override
@@ -236,7 +267,9 @@ class MangaCoverFixedCountGridDelegate extends SliverGridDelegate {
       oldDelegate.crossAxisCount != crossAxisCount ||
       oldDelegate.mainAxisSpacing != mainAxisSpacing ||
       oldDelegate.crossAxisSpacing != crossAxisSpacing ||
-      oldDelegate.titleExtent != titleExtent;
+      oldDelegate.titleExtent != titleExtent ||
+      oldDelegate.coverInset != coverInset ||
+      oldDelegate.aspectRatio != aspectRatio;
 }
 
 /// Desktop scrollbar clearance: 10 px at maximum thumb width plus 4 px gap.

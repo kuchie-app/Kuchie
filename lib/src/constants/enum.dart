@@ -9,6 +9,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../abstracts/value_enum.dart';
+import '../features/local_collection/presentation/local_ui.dart';
 import '../utils/extensions/custom_extensions.dart';
 
 enum AuthType {
@@ -61,6 +62,10 @@ enum ReaderMode {
     ReaderMode.singleVertical => context.l10n.readerModeSingleVertical,
     ReaderMode.webtoon => context.l10n.readerModeWebtoon,
   };
+
+  /// The app-wide mode as the reader uses it: Settings' "Default" is
+  /// Webtoon, the app's own default.
+  ReaderMode get appWide => this == defaultReader ? webtoon : this;
 }
 
 enum ReaderNavigationLayout {
@@ -529,6 +534,7 @@ enum BadgeSide { left, right }
 
 /// Persisted by id, never enum index; inserting badges preserves saved layouts.
 enum LibraryBadge {
+  sources('sources'),
   unread('unread'),
   downloaded('downloaded'),
   onDevice('onDevice'),
@@ -546,6 +552,11 @@ enum LibraryBadge {
   }
 
   String toLocale(BuildContext context) => switch (this) {
+    LibraryBadge.sources => localText(
+      context,
+      'Number of sources',
+      'Jumlah source',
+    ),
     LibraryBadge.unread => context.l10n.unread,
     LibraryBadge.downloaded => context.l10n.downloaded,
     LibraryBadge.onDevice => context.l10n.onDevice,
@@ -673,4 +684,14 @@ enum UpdatesGroupingMode {
     UpdatesGroupingMode.collapsed => context.l10n.updatesGroupingModeCollapsed,
     UpdatesGroupingMode.expanded => context.l10n.updatesGroupingModeExpanded,
   };
+}
+
+/// How much the app moves. Automatic is lighter on low-memory iPhones and in
+/// Low Power Mode; every feature and flow stays the same at each level.
+enum AnimationsMode {
+  // Persisted by index: append only.
+  automatic,
+  full,
+  light,
+  off,
 }

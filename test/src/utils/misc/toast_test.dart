@@ -104,17 +104,35 @@ void main() {
     );
     copyWithFeedback(page, 'Futari Bus');
     await tester.pump();
-    expect(find.text('Copied to clipboard'), findsOneWidget);
+    // Says what was copied.
+    expect(find.text('“Futari Bus” copied'), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
     // As wide as its words, not a bar across the screen.
     final pill = tester.getSize(
       find.ancestor(
-        of: find.text('Copied to clipboard'),
+        of: find.text('“Futari Bus” copied'),
         matching: find.byType(BackdropFilter),
       ),
     );
     expect(pill.width, lessThan(800 - 48 - 100));
+    Toast(page).close();
+    await tester.pump(const Duration(seconds: 5));
+
+    // A long title is cut short in the toast only.
+    copyWithFeedback(page, 'Ore dake Level Up na Ken: Ragnarok no Sekai de');
+    await tester.pump();
+    expect(
+      find.text('“Ore dake Level Up na Ken: Ragnarok no…” copied'),
+      findsOneWidget,
+    );
+    Toast(page).close();
+    await tester.pump(const Duration(seconds: 5));
+
+    // Several lines: the first one names it.
+    Toast(page).showCopied('Kuchie 2.5.0\nServer: none');
+    await tester.pump();
+    expect(find.text('“Kuchie 2.5.0” copied'), findsOneWidget);
     Toast(page).close();
     await tester.pump(const Duration(seconds: 5));
   });

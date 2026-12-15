@@ -18,8 +18,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../../constants/app_sizes.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
-import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/cover_cache/cover_cache.dart';
+import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../auth/data/auth_credentials_store.dart';
 import '../../../offline/data/offline_download_providers.dart'
@@ -30,34 +30,28 @@ import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/widgets/edit_cover_picker.dart';
 import 'manga_thumbnail_viewer.dart';
 
-void openCoverViewer(BuildContext context, MangaDto manga) {
+/// Opens the full cover. On a phone it grows out of the cover the reader
+/// tapped ([from], the card's own context; [context] when left out) and
+/// shrinks back into it on close.
+void openCoverViewer(
+  BuildContext context,
+  MangaDto manga, {
+  BuildContext? from,
+}) {
   if (context.windowSizeClass == WindowSizeClass.compact) {
+    final navigator = Navigator.of(context);
     Navigator.push(
       context,
       PageRouteBuilder(
         fullscreenDialog: true,
         opaque: false,
-        pageBuilder: (context, _, _) => MangaThumbnailViewer(manga: manga),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          if (context.reduceMotion) {
-            return ReducedRouteTransition(animation: animation, child: child);
-          }
-
-          const begin = Offset(-1.0, 0.0);
-          const end = Offset.zero;
-          const curve = Curves.ease;
-
-          final tween = Tween(begin: begin, end: end);
-          final curvedAnimation = CurvedAnimation(
-            parent: animation,
-            curve: curve,
-          );
-
-          return SlideTransition(
-            position: tween.animate(curvedAnimation),
-            child: child,
-          );
-        },
+        transitionDuration: const Duration(milliseconds: 460),
+        reverseTransitionDuration: const Duration(milliseconds: 360),
+        pageBuilder: (_, animation, _) => MangaThumbnailViewer(
+          manga: manga,
+          animation: animation,
+          origin: coverOrigin(from ?? context, navigator),
+        ),
       ),
     );
     return;
@@ -66,6 +60,21 @@ void openCoverViewer(BuildContext context, MangaDto manga) {
     context: context,
     builder: (_) => _CoverDialog(manga: manga),
   );
+}
+
+/// Where the tapped cover card sits in [navigator], inside the card's margin;
+/// null when it is not laid out.
+@visibleForTesting
+Rect? coverOrigin(BuildContext card, NavigatorState navigator) {
+  final box = card.findRenderObject();
+  final page = navigator.context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize || page is! RenderBox) return null;
+  final margin = (CardTheme.of(card).margin ?? const EdgeInsets.all(4)).resolve(
+    Directionality.maybeOf(card) ?? TextDirection.ltr,
+  );
+  final rect = margin.deflateRect(Offset.zero & box.size);
+  if (rect.isEmpty) return null;
+  return MatrixUtils.transformRect(box.getTransformTo(page), rect);
 }
 
 bool _isShareSavePlatform() =>
@@ -209,88 +218,96 @@ List<Widget> coverShareSaveButtons(
   BuildContext context,
   WidgetRef ref,
   String imageUrl,
-  String? coverVersion, {
-  bool labeled = false,
-}) {
+  String? coverVersion,
+) {
   if (!_isShareSavePlatform()) return const [];
-  if (labeled) {
-    return [
-      TextButton.icon(
-        onPressed: () => _shareCover(context, ref, imageUrl, coverVersion),
-        icon: const Icon(FluentIcons.share_24_regular, size: 20),
-        label: Text(context.l10n.share),
-      ),
-      TextButton.icon(
-        onPressed: () => _saveCover(context, ref, imageUrl, coverVersion),
-        icon: const Icon(FluentIcons.save_24_regular, size: 20),
-        label: Text(context.l10n.save),
-      ),
-    ];
-  }
   return [
-    IconButton(
-      tooltip: context.l10n.share,
-      icon: const Icon(FluentIcons.share_24_regular),
+    TextButton.icon(
       onPressed: () => _shareCover(context, ref, imageUrl, coverVersion),
+      icon: const Icon(FluentIcons.share_24_regular, size: 20),
+      label: Text(context.l10n.share),
     ),
-    IconButton(
-      tooltip: context.l10n.save,
-      icon: const Icon(FluentIcons.save_24_regular),
+    TextButton.icon(
       onPressed: () => _saveCover(context, ref, imageUrl, coverVersion),
+      icon: const Icon(FluentIcons.save_24_regular, size: 20),
+      label: Text(context.l10n.save),
     ),
   ];
 }
 
-IconButton _coverActionButton(
-  String tooltip,
-  Widget icon,
-  VoidCallback onPressed,
-) {
-  return IconButton(tooltip: tooltip, icon: icon, onPressed: onPressed);
-}
-
-Widget coverEditButton(
+/// The cover's actions as the app's glass toolbar buttons, for the phone
+/// viewer: close, share and save, and for a series in the library edit and
+/// (with a custom cover) delete.
+List<AppleGlassToolbarAction> coverGlassActions(
   BuildContext context,
   WidgetRef ref,
   MangaDto manga, {
-  bool labeled = false,
+  required String imageUrl,
+  required String? coverVersion,
+  required String? custom,
+  required VoidCallback onClose,
 }) {
-  void open() => showEditCoverPicker(context, ref, manga);
-  if (labeled) {
-    return TextButton.icon(
-      onPressed: open,
+  final hasCustom = custom != null && custom.isNotEmpty;
+  return [
+    AppleGlassToolbarAction(
+      id: 'cover-close',
+      symbol: 'xmark',
+      label: context.l10n.close,
+      fallbackIcon: FluentIcons.dismiss_24_regular,
+      onPressed: onClose,
+    ),
+    if (_isShareSavePlatform()) ...[
+      AppleGlassToolbarAction(
+        id: 'cover-share',
+        symbol: 'square.and.arrow.up',
+        label: context.l10n.share,
+        fallbackIcon: FluentIcons.share_24_regular,
+        onPressed: () => _shareCover(context, ref, imageUrl, coverVersion),
+      ),
+      AppleGlassToolbarAction(
+        id: 'cover-save',
+        symbol: 'square.and.arrow.down',
+        label: context.l10n.save,
+        fallbackIcon: FluentIcons.save_24_regular,
+        onPressed: () => _saveCover(context, ref, imageUrl, coverVersion),
+      ),
+    ],
+    if (manga.user.inLibrary)
+      AppleGlassToolbarAction(
+        id: 'cover-edit',
+        symbol: 'pencil',
+        label: context.l10n.editCover,
+        fallbackIcon: FluentIcons.edit_24_regular,
+        onPressed: () => showEditCoverPicker(context, ref, manga),
+      ),
+    if (manga.user.inLibrary && hasCustom)
+      AppleGlassToolbarAction(
+        id: 'cover-delete',
+        symbol: 'trash',
+        label: context.l10n.delete,
+        fallbackIcon: FluentIcons.delete_24_regular,
+        onPressed: () => _deleteCover(context, ref, manga, custom),
+      ),
+  ];
+}
+
+Widget coverEditButton(BuildContext context, WidgetRef ref, MangaDto manga) =>
+    TextButton.icon(
+      onPressed: () => showEditCoverPicker(context, ref, manga),
       icon: const Icon(FluentIcons.edit_24_regular, size: 20),
       label: Text(context.l10n.editCover),
     );
-  }
-  return _coverActionButton(
-    context.l10n.editCover,
-    const Icon(FluentIcons.edit_24_regular),
-    open,
-  );
-}
 
 Widget coverDeleteButton(
   BuildContext context,
   WidgetRef ref,
   MangaDto manga,
-  String custom, {
-  bool labeled = false,
-}) {
-  void delete() => _deleteCover(context, ref, manga, custom);
-  if (labeled) {
-    return TextButton.icon(
-      onPressed: delete,
-      icon: const Icon(FluentIcons.delete_24_regular, size: 20),
-      label: Text(context.l10n.delete),
-    );
-  }
-  return _coverActionButton(
-    context.l10n.delete,
-    const Icon(FluentIcons.delete_24_regular),
-    delete,
-  );
-}
+  String custom,
+) => TextButton.icon(
+  onPressed: () => _deleteCover(context, ref, manga, custom),
+  icon: const Icon(FluentIcons.delete_24_regular, size: 20),
+  label: Text(context.l10n.delete),
+);
 
 class _CoverDialog extends ConsumerWidget {
   const _CoverDialog({required this.manga});
@@ -332,17 +349,10 @@ class _CoverDialog extends ConsumerWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ...coverShareSaveButtons(
-                  context,
-                  ref,
-                  imageUrl,
-                  coverVersion,
-                  labeled: true,
-                ),
-                if (manga.user.inLibrary)
-                  coverEditButton(context, ref, manga, labeled: true),
+                ...coverShareSaveButtons(context, ref, imageUrl, coverVersion),
+                if (manga.user.inLibrary) coverEditButton(context, ref, manga),
                 if (manga.user.inLibrary && custom != null && custom.isNotEmpty)
-                  coverDeleteButton(context, ref, manga, custom, labeled: true),
+                  coverDeleteButton(context, ref, manga, custom),
               ],
             ),
           ],

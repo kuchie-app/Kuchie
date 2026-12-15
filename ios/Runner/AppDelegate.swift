@@ -32,6 +32,9 @@ import workmanager_apple
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PageTranslationBridge") {
       PageTranslationBridge.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PageCleanBridge") {
+      PageCleanBridge.register(with: registrar)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleLiquidGlassTabBar") {
       AppleLiquidGlassTabBarFactory.register(with: registrar)
     }

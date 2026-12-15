@@ -104,6 +104,10 @@ abstract class MangaSearchResult with _$MangaSearchResult {
 abstract class MigrationRouteData with _$MigrationRouteData {
   const factory MigrationRouteData({
     required Fragment$MangaDto sourceManga,
+
+    /// From the series page: a tapped result opens the migrate dialog here
+    /// instead of returning the pick to the screen that opened the search.
+    @Default(false) bool migrateHere,
   }) = _MigrationRouteData;
 }
 

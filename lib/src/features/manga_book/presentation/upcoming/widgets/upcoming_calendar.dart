@@ -7,12 +7,15 @@
 import 'dart:math' as math;
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/ios/apple_glass_popover.dart';
+import '../../../../../widgets/local_cover_image.dart';
 import '../../../../../widgets/server_image.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../controller/upcoming_controller.dart';
 
 const _scrollbarGutter = 14.0;
@@ -593,7 +596,7 @@ class _MonthDay extends StatelessWidget {
   }
 }
 
-class UpcomingSeriesTile extends StatelessWidget {
+class UpcomingSeriesTile extends ConsumerWidget {
   const UpcomingSeriesTile({
     super.key,
     required this.series,
@@ -612,44 +615,52 @@ class UpcomingSeriesTile extends StatelessWidget {
   final int titleMaxLines;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    child: Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 4 : 16,
-        vertical: singleLine
-            ? 3
-            : compact
-            ? 4
-            : 6,
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: ServerImage(
-              imageUrl: series.displayCoverUrl,
-              fallbackImageUrl: series.thumbnailUrl,
-              coverVersion: series.coverVersion,
-              fallbackCoverVersion: series.thumbnailUrlLastFetched,
-              size: coverSize,
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Local mode: the cover kept on this device.
+    final localCover = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localLibraryCoversProvider)?.of(series.id)
+        : null;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 4 : 16,
+          vertical: singleLine
+              ? 3
+              : compact
+              ? 4
+              : 6,
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: localCover != null
+                  ? LocalCoverImage(image: localCover, size: coverSize)
+                  : ServerImage(
+                      imageUrl: series.displayCoverUrl,
+                      fallbackImageUrl: series.thumbnailUrl,
+                      coverVersion: series.coverVersion,
+                      fallbackCoverVersion: series.thumbnailUrlLastFetched,
+                      size: coverSize,
+                    ),
             ),
-          ),
-          SizedBox(width: compact ? 8 : 12),
-          Expanded(
-            child: Text(
-              series.title,
-              maxLines: singleLine ? 1 : titleMaxLines,
-              overflow: TextOverflow.ellipsis,
-              style:
-                  (compact
-                          ? context.textTheme.bodySmall
-                          : context.textTheme.bodyMedium)
-                      ?.copyWith(color: context.colorScheme.onSurface),
+            SizedBox(width: compact ? 8 : 12),
+            Expanded(
+              child: Text(
+                series.title,
+                maxLines: singleLine ? 1 : titleMaxLines,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    (compact
+                            ? context.textTheme.bodySmall
+                            : context.textTheme.bodyMedium)
+                        ?.copyWith(color: context.colorScheme.onSurface),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

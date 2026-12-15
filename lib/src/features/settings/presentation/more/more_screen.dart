@@ -20,27 +20,40 @@ import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_logo.dart';
 import '../../../../widgets/web_selection_area.dart';
+import '../../../about/presentation/about/about_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../account/presentation/sign_out_action.dart';
 import '../../../auth/data/auth_session_status.dart';
 import '../../../auth/data/auth_state.dart';
+import '../../../library/presentation/category/edit_category_screen.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
 import '../../../local_collection/presentation/local_settings.dart';
+import '../../../local_collection/presentation/local_ui.dart';
+import '../../../manga_book/presentation/downloads/downloads_screen.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
 import '../../../security/security_settings_screen.dart';
 import '../../../sync/presentation/sync_settings_screen.dart';
+import '../../../tracking/presentation/settings/tracking_settings_screen.dart';
 import '../../data/server_connection/server_port.dart';
 import '../../data/server_connection/server_url.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
+import '../appearance/appearance_screen.dart';
+import '../backup/backup_screen.dart';
+import '../browse/browse_settings_screen.dart';
 import '../connection/connection_status.dart';
+import '../general/general_screen.dart';
 import '../incognito/incognito_mode.dart';
+import '../library/library_settings_screen.dart';
 import '../library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../reader/reader_settings_screen.dart';
+import '../settings/settings_screen.dart';
+import 'more_split_view.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -57,17 +70,33 @@ class MoreScreen extends ConsumerWidget {
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
     final topBar = showsMergedTopBar(context);
-    const chevron = Icon(FluentIcons.chevron_right_24_regular);
-    Widget group(List<Widget> rows) =>
-        compactIOS ? Column(children: rows) : SettingsGroupCard(children: rows);
+    const chevron = SettingsChevron();
+    // Rounded groups, as iOS Settings draws them.
+    Widget group(List<Widget> rows) => SettingsGroupCard(children: rows);
 
-    Widget routeRow(IconData icon, String title, VoidCallback open) =>
-        SettingsGroupRow(
-          icon: icon,
-          title: title,
-          trailing: chevron,
-          onTap: open,
-        );
+    // On iOS each row has Settings' coloured icon.
+    final ios = settingsUseIOSGroups(context);
+    Widget routeRow(
+      IconData icon,
+      String title,
+      VoidCallback open, {
+      IconData? filled,
+      Color? tint,
+      Widget? page,
+    }) => SettingsGroupRow(
+      icon: ios && tint != null ? (filled ?? icon) : icon,
+      tint: ios ? tint : null,
+      title: title,
+      trailing: chevron,
+      // On a wide screen the row whose page is open beside the list.
+      selected: MoreSplitScope.selected(context, title),
+      onTap: page == null
+          ? () {
+              markMoreRow(context, title);
+              open();
+            }
+          : () => openMorePage(context, title, page: page, otherwise: open),
+    );
 
     final search = DesktopSearchField(
       query: ref.watch(unifiedSearchQueryProvider),
@@ -105,7 +134,10 @@ class MoreScreen extends ConsumerWidget {
           group([
             if (showAccount)
               SettingsGroupRow(
-                icon: FluentIcons.person_24_regular,
+                icon: ios
+                    ? FluentIcons.person_24_filled
+                    : FluentIcons.person_24_regular,
+                tint: ios ? SettingsTint.gray : null,
                 title: account?.username ?? context.l10n.accountTitle,
                 subtitle: compactIOS
                     ? statusLabel
@@ -115,7 +147,10 @@ class MoreScreen extends ConsumerWidget {
               )
             else
               SettingsGroupRow(
-                icon: FluentIcons.server_24_regular,
+                icon: ios
+                    ? FluentIcons.server_24_filled
+                    : FluentIcons.server_24_regular,
+                tint: ios ? SettingsTint.gray : null,
                 title: compactIOS || host.isEmpty
                     ? context.l10n.connection
                     : host,
@@ -140,7 +175,173 @@ class MoreScreen extends ConsumerWidget {
       );
     }
 
-    final scaffold = Scaffold(
+    final settingsRows = [
+      if (compactIOS)
+        routeRow(
+          FluentIcons.options_24_regular,
+          context.l10n.general,
+          () => const GeneralSettingsRoute().push(context),
+          filled: FluentIcons.options_24_filled,
+          tint: SettingsTint.gray,
+          page: const GeneralScreen(),
+        ),
+      routeRow(
+        FluentIcons.color_24_regular,
+        context.l10n.appearance,
+        () => const AppearanceSettingsRoute().push(context),
+        filled: FluentIcons.color_24_filled,
+        tint: SettingsTint.blue,
+        page: const AppearanceScreen(),
+      ),
+      if (compactIOS) ...[
+        routeRow(
+          FluentIcons.library_24_regular,
+          context.l10n.library,
+          () => const LibrarySettingsRoute().push(context),
+          filled: FluentIcons.library_24_filled,
+          tint: SettingsTint.red,
+          page: const LibrarySettingsScreen(),
+        ),
+        routeRow(
+          FluentIcons.book_open_24_regular,
+          context.l10n.reader,
+          () => const ReaderSettingsRoute().push(context),
+          filled: FluentIcons.book_open_24_filled,
+          tint: SettingsTint.green,
+          page: const ReaderSettingsScreen(),
+        ),
+        if (translationOnThisPlatform) TranslationSettingsRow(tinted: ios),
+        // iOS: Kuchie's own Sync page (pause, disconnect, what stays on this
+        // iPhone); elsewhere the server's sync.
+        routeRow(
+          FluentIcons.cloud_sync_24_regular,
+          context.l10n.sync,
+          supportsLocalCollection
+              ? () => openSyncSettings(context)
+              : () => const SyncRoute().push(context),
+          filled: FluentIcons.cloud_sync_24_filled,
+          tint: SettingsTint.cyan,
+        ),
+        routeRow(
+          FluentIcons.arrow_sync_24_regular,
+          context.l10n.tracking,
+          () => const TrackingSettingsRoute().push(context),
+          filled: FluentIcons.arrow_sync_24_filled,
+          tint: SettingsTint.orange,
+          page: const TrackingSettingsScreen(),
+        ),
+        routeRow(
+          FluentIcons.puzzle_piece_24_regular,
+          context.l10n.extensions,
+          () => const BrowseSettingsRoute().push(context),
+          filled: FluentIcons.puzzle_piece_24_filled,
+          tint: SettingsTint.purple,
+          page: const BrowseSettingsScreen(),
+        ),
+      ] else ...[
+        routeRow(
+          FluentIcons.tag_24_regular,
+          context.l10n.categories,
+          () => const EditCategoriesRoute().push(context),
+          page: const EditCategoryScreen(),
+        ),
+        if (translationOnThisPlatform) TranslationSettingsRow(tinted: ios),
+        // An iPad, or an iPhone without glass, has no other way to pause or
+        // disconnect.
+        if (supportsLocalCollection)
+          routeRow(
+            FluentIcons.cloud_sync_24_regular,
+            context.l10n.sync,
+            () => openSyncSettings(context),
+            filled: FluentIcons.cloud_sync_24_filled,
+            tint: SettingsTint.cyan,
+          ),
+      ],
+      routeRow(
+        FluentIcons.arrow_counterclockwise_24_regular,
+        context.l10n.backup,
+        () => const BackupRoute().push(context),
+        filled: FluentIcons.arrow_counterclockwise_24_filled,
+        tint: SettingsTint.indigo,
+        page: const BackupScreen(),
+      ),
+      routeRow(
+        FluentIcons.shield_lock_24_regular,
+        context.l10n.securityAndPrivacy,
+        () => openSecuritySettings(context),
+        filled: FluentIcons.shield_lock_24_filled,
+        tint: SettingsTint.blue,
+      ),
+    ];
+    final activityRows = [
+      routeRow(
+        FluentIcons.data_trending_24_regular,
+        context.l10n.readingInsights,
+        () => openReadingInsights(context),
+        filled: FluentIcons.data_trending_24_filled,
+        tint: SettingsTint.pink,
+      ),
+      routeRow(
+        FluentIcons.arrow_download_24_regular,
+        context.l10n.downloads,
+        () => const MoreDownloadsRoute().push(context),
+        filled: FluentIcons.arrow_download_24_filled,
+        tint: SettingsTint.teal,
+        page: const DownloadsScreen(),
+      ),
+    ];
+    final appRows = [
+      // Server, network and data settings; Local keeps these under General.
+      routeRow(
+        FluentIcons.settings_24_regular,
+        context.l10n.settings,
+        () => const SettingsRoute().push(context),
+        filled: FluentIcons.settings_24_filled,
+        tint: SettingsTint.gray,
+        page: const SettingsScreen(),
+      ),
+      routeRow(
+        FluentIcons.share_ios_24_regular,
+        context.l10n.share,
+        () => SharePlus.instance.share(
+          ShareParams(uri: Uri.parse(KuchieLinks.website), title: 'Kuchie'),
+        ),
+        filled: FluentIcons.share_ios_24_filled,
+        tint: SettingsTint.blue,
+      ),
+      routeRow(
+        FluentIcons.question_circle_24_regular,
+        context.l10n.help,
+        () => launchUrlInWeb(
+          context,
+          KuchieLinks.community,
+          ref.read(toastProvider),
+        ),
+        filled: FluentIcons.question_circle_24_filled,
+        tint: SettingsTint.orange,
+      ),
+      routeRow(
+        FluentIcons.chat_multiple_24_regular,
+        localText(context, 'Feedback & forum', 'Masukan & forum'),
+        () => launchUrlInWeb(
+          context,
+          KuchieLinks.community,
+          ref.read(toastProvider),
+        ),
+        filled: FluentIcons.chat_multiple_24_filled,
+        tint: SettingsTint.indigo,
+      ),
+      routeRow(
+        FluentIcons.info_24_regular,
+        context.l10n.about,
+        () => const AboutRoute().push(context),
+        filled: FluentIcons.info_24_filled,
+        tint: SettingsTint.gray,
+        page: const AboutScreen(),
+      ),
+    ];
+
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar
           ? null
           : AppBar(
@@ -167,163 +368,63 @@ class MoreScreen extends ConsumerWidget {
                   const PhoneSearchEntry(origin: PhoneSearchOrigin.plain),
               ],
             ),
-      body: WebSelectionArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: settingsPageConstraints(context),
-            child: ListView(
-              padding: compactIOS
-                  ? EdgeInsets.fromLTRB(
-                      0,
-                      8,
-                      0,
-                      MediaQuery.paddingOf(context).bottom + 16,
-                    )
-                  : null,
-              children: [
-                if (!compactIOS && !context.usesDesktopShell) ...[
-                  KuchieLogo(size: context.height * .2),
-                ],
-                // The server connection lives in Sync; only a signed-in
-                // account on a multi-user server shows here.
-                if (showAccount) accountSection(),
-                if (compactIOS)
-                  const Divider(height: 16)
-                else
-                  SettingsGroupHeading(label: context.l10n.library),
-                // The same order as the Local collection's More tab, so both
-                // collections read alike.
-                group([
-                  SettingsGroupRow(
-                    icon: FluentIcons.incognito_24_regular,
-                    title: context.l10n.incognitoMode,
-                    subtitle: context.l10n.incognitoModeDescription,
-                    trailing: CompactSwitch(
-                      value: incognito,
-                      onChanged: (value) =>
-                          ref.read(incognitoModeProvider.notifier).set(value),
-                    ),
-                    onTap: () => ref
-                        .read(incognitoModeProvider.notifier)
-                        .set(!incognito),
-                  ),
-                  if (compactIOS)
-                    routeRow(
-                      FluentIcons.options_24_regular,
-                      context.l10n.general,
-                      () => const GeneralSettingsRoute().push(context),
-                    ),
-                  routeRow(
-                    FluentIcons.color_24_regular,
-                    context.l10n.appearance,
-                    () => const AppearanceSettingsRoute().push(context),
-                  ),
-                  if (compactIOS) ...[
-                    routeRow(
-                      FluentIcons.library_24_regular,
-                      context.l10n.library,
-                      () => const LibrarySettingsRoute().push(context),
-                    ),
-                    routeRow(
-                      FluentIcons.book_open_24_regular,
-                      context.l10n.reader,
-                      () => const ReaderSettingsRoute().push(context),
-                    ),
-                    if (translationOnThisPlatform)
-                      const TranslationSettingsRow(),
-                    // iOS: Kuchie's own Sync page (pause, disconnect, what
-                    // stays on this iPhone); elsewhere the server's sync.
-                    routeRow(
-                      FluentIcons.cloud_sync_24_regular,
-                      context.l10n.sync,
-                      supportsLocalCollection
-                          ? () => openSyncSettings(context)
-                          : () => const SyncRoute().push(context),
-                    ),
-                    routeRow(
-                      FluentIcons.arrow_sync_24_regular,
-                      context.l10n.tracking,
-                      () => const TrackingSettingsRoute().push(context),
-                    ),
-                    routeRow(
-                      FluentIcons.puzzle_piece_24_regular,
-                      context.l10n.extensions,
-                      () => const BrowseSettingsRoute().push(context),
-                    ),
-                  ] else ...[
-                    routeRow(
-                      FluentIcons.tag_24_regular,
-                      context.l10n.categories,
-                      () => const EditCategoriesRoute().push(context),
-                    ),
-                    if (translationOnThisPlatform)
-                      const TranslationSettingsRow(),
-                    // An iPad, or an iPhone without glass, has no other way
-                    // to pause or disconnect.
-                    if (supportsLocalCollection)
-                      routeRow(
-                        FluentIcons.cloud_sync_24_regular,
-                        context.l10n.sync,
-                        () => openSyncSettings(context),
-                      ),
+      body: Builder(
+        builder: (context) => WebSelectionArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: settingsPageConstraints(context),
+              child: ListView(
+                padding: compactIOS
+                    ? EdgeInsets.fromLTRB(
+                        0,
+                        MediaQuery.paddingOf(context).top + 8,
+                        0,
+                        MediaQuery.paddingOf(context).bottom + 16,
+                      )
+                    : null,
+                children: [
+                  if (!compactIOS && !context.usesDesktopShell) ...[
+                    KuchieLogo(size: context.height * .2),
                   ],
-                  routeRow(
-                    FluentIcons.arrow_counterclockwise_24_regular,
-                    context.l10n.backup,
-                    () => const BackupRoute().push(context),
-                  ),
-                  routeRow(
-                    FluentIcons.shield_lock_24_regular,
-                    context.l10n.securityAndPrivacy,
-                    () => openSecuritySettings(context),
-                  ),
-                  routeRow(
-                    FluentIcons.data_trending_24_regular,
-                    context.l10n.readingInsights,
-                    () => openReadingInsights(context),
-                  ),
-                  routeRow(
-                    FluentIcons.arrow_download_24_regular,
-                    context.l10n.downloads,
-                    () => const MoreDownloadsRoute().push(context),
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                group([
-                  // Server, network and data settings; Local keeps these
-                  // under General.
-                  routeRow(
-                    FluentIcons.settings_24_regular,
-                    context.l10n.settings,
-                    () => const SettingsRoute().push(context),
-                  ),
-                  routeRow(
-                    FluentIcons.share_ios_24_regular,
-                    context.l10n.share,
-                    () => SharePlus.instance.share(
-                      ShareParams(
-                        uri: Uri.parse(KuchieLinks.project),
-                        title: 'Kuchie',
+                  // The server connection lives in Sync; only a signed-in
+                  // account on a multi-user server shows here.
+                  if (showAccount) accountSection(),
+                  if (compactIOS)
+                    const SizedBox(height: 16)
+                  else
+                    SettingsGroupHeading(label: context.l10n.library),
+                  // The same order as the Local collection's More tab, so both
+                  // collections read alike.
+                  group([
+                    SettingsGroupRow(
+                      icon: ios
+                          ? FluentIcons.incognito_24_filled
+                          : FluentIcons.incognito_24_regular,
+                      tint: ios ? SettingsTint.darkGray : null,
+                      title: context.l10n.incognitoMode,
+                      subtitle: context.l10n.incognitoModeDescription,
+                      trailing: CompactSwitch(
+                        value: incognito,
+                        onChanged: (value) =>
+                            ref.read(incognitoModeProvider.notifier).set(value),
                       ),
+                      onTap: () => ref
+                          .read(incognitoModeProvider.notifier)
+                          .set(!incognito),
                     ),
-                  ),
-                  routeRow(
-                    FluentIcons.question_circle_24_regular,
-                    context.l10n.help,
-                    () => launchUrlInWeb(
-                      context,
-                      AppUrls.serverHelp.url,
-                      ref.read(toastProvider),
-                    ),
-                  ),
-                  routeRow(
-                    FluentIcons.info_24_regular,
-                    context.l10n.about,
-                    () => const AboutRoute().push(context),
-                  ),
-                ]),
-                const SizedBox(height: 16),
-              ],
+                    if (!compactIOS) ...[...settingsRows, ...activityRows],
+                  ]),
+                  if (compactIOS) ...[
+                    const SizedBox(height: 16),
+                    group(settingsRows),
+                    const SizedBox(height: 16),
+                    group(activityRows),
+                  ],
+                  const SizedBox(height: 16),
+                  group(appRows),
+                  const SizedBox(height: 16),
+                ],
+              ),
             ),
           ),
         ),

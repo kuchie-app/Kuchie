@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
@@ -11,11 +12,12 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../../widgets/touch_tab_pager.dart';
+import '../controller/series_chapters.dart';
 import 'manga_chapter_display.dart';
 import 'manga_chapter_filter.dart';
 import 'manga_chapter_sort.dart';
 
-class MangaChapterOrganizer extends StatelessWidget {
+class MangaChapterOrganizer extends ConsumerWidget {
   const MangaChapterOrganizer({
     super.key,
     required this.mangaId,
@@ -25,7 +27,7 @@ class MangaChapterOrganizer extends StatelessWidget {
   final bool inSheet;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final labels = [
       context.l10n.filter,
       context.l10n.sort,
@@ -37,7 +39,11 @@ class MangaChapterOrganizer extends StatelessWidget {
     );
     final body = TouchTabPager(
       children: [
-        MangaChapterFilter(mangaId: mangaId, inSheet: inSheet),
+        // Scanlators belong to a source: the one shown, or the first.
+        MangaChapterFilter(
+          mangaId: ref.watch(pickedSourceProvider(mangaId))?.mangaId ?? mangaId,
+          inSheet: inSheet,
+        ),
         MangaChapterSort(mangaId: mangaId, inSheet: inSheet),
         MangaChapterDisplay(inSheet: inSheet),
       ],

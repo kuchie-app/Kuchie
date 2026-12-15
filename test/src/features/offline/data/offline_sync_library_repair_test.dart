@@ -9,6 +9,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/offline/data/offline_database.dart';
+import 'package:kuchie/src/features/offline/data/offline_dto_mappers.dart';
 import 'package:kuchie/src/features/offline/data/offline_sync.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 
@@ -63,6 +64,28 @@ void main() {
 
   setUp(() => db = testOfflineDatabase());
   tearDown(() => db.close());
+
+  test('the mirror keeps what the details page shows of a series', () async {
+    await OfflineSync(db).syncManga(
+      _serverManga(1, inLibraryAt: '1').copyWith(
+        description: 'A weed-puller.',
+        author: 'Writer',
+        artist: 'Painter',
+        genre: const ['Action'],
+      ),
+      fetchedAtGen: db.syncGeneration,
+    );
+    final offline = offlineMangaToDto(
+      (await db.mangaById(1))!,
+      chapterCount: 0,
+      offlineCategories: const [],
+    );
+    expect(offline.description, 'A weed-puller.');
+    expect(offline.author, 'Writer');
+    expect(offline.artist, 'Painter');
+    expect(offline.genre, ['Action']);
+    expect(offline.status, Enum$MangaStatus.ONGOING);
+  });
 
   group('pruneRemovedLibraryManga', () {
     test('repairs a stranded removed-sentinel stamp with the real server '

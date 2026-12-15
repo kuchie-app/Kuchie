@@ -57,9 +57,18 @@ AsyncValue<List<MigrationQuickSearchResults>> migrationGlobalSearchResults(
   Ref ref, {
   String? query,
   String? excludeSourceId,
+
+  /// Searches only the pinned sources, so the others are not asked at all.
+  bool pinnedOnly = false,
 }) {
   final sourcesData = ref.watch(searchableSourcesProvider);
-  final sourceList = sourcesData.value ?? const <SourceDto>[];
+  final pinnedIds = pinnedOnly
+      ? {for (final s in ref.watch(pinnedSourcesProvider)) s.id}
+      : null;
+  final sourceList = [
+    for (final source in sourcesData.value ?? const <SourceDto>[])
+      if (pinnedIds == null || pinnedIds.contains(source.id)) source,
+  ];
 
   final List<MigrationQuickSearchResults> sourceMangaListPairList = [];
   for (SourceDto source in sourceList) {

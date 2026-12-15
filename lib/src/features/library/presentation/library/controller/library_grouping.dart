@@ -11,6 +11,7 @@ import '../../../../../constants/enum.dart';
 import '../../../../../utils/misc/language_flag.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/mixin/state_provider_mixin.dart';
+import '../../../../manga_book/domain/manga/manga_edits.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../data/default_category.dart';
 import '../../../domain/category/category_model.dart';
@@ -18,6 +19,7 @@ import '../../../domain/library_group.dart';
 import '../../../domain/track_status.dart';
 import '../../category/controller/edit_category_controller.dart';
 import 'library_manga_list.dart';
+import 'source_groups.dart';
 
 part 'library_grouping.g.dart';
 
@@ -49,7 +51,10 @@ MangaProxy mangaToProxy(MangaDto m) => (
       .map((n) => (trackerId: n.trackerId, status: n.status))
       .toList(),
   // Use the same tag definition as the filter and tag: search.
-  tags: [...m.genre, ...(m.metaData.userTags ?? const <String>[])],
+  tags: mergedTags(
+    genres: m.genre,
+    userTags: m.metaData.userTags ?? const <String>[],
+  ),
 );
 
 CategoryProxy categoryToProxy(CategoryDto c) => (id: c.id, name: c.name);
@@ -339,11 +344,12 @@ Future<List<GroupedTab>> libraryGroupedTabs(Ref ref) async {
       ? ref.watch(settledDefaultCategoryIdProvider)
       : null;
   final allFuture = ref.watch(libraryMangaListProvider.future);
+  final entries = ref.watch(libraryEntriesProvider);
 
   final all = await allFuture;
   if (all == null) return const [];
 
-  final proxies = all.map(mangaToProxy).toList();
+  final proxies = entries(all).map(mangaToProxy).toList();
   return groupLibrary(
     proxies,
     groupType,

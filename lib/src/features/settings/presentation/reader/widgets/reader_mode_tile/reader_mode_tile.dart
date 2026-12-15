@@ -12,8 +12,11 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
+import 'reading_mode_page.dart';
 
 part 'reader_mode_tile.g.dart';
 
@@ -31,23 +34,26 @@ class ReaderModeTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final readerMode = ref.watch(readerModeKeyProvider);
-    return ListTile(
-      subtitle: readerMode != null ? Text(readerMode.toLocale(context)) : null,
-      title: Text(context.l10n.readerMode),
-      onTap: () => showAppDialog<void>(
-        context: context,
-        builder: (context) => RadioListPopup<ReaderMode>(
-          title: context.l10n.readerMode,
-          optionList: ReaderMode.displayOrder.sublist(1),
-          separatorBefore: ReaderMode.continuousHorizontalLTR,
-          getOptionTitle: (value) => value.toLocale(context),
-          value: readerMode ?? ReaderMode.singleHorizontalRTL,
-          onChange: (enumValue) async {
-            ref.read(readerModeKeyProvider.notifier).update(enumValue);
-            if (context.mounted) Navigator.pop(context);
-          },
-        ),
-      ),
+    return SettingsChoiceTile(
+      value: readerMode?.toLocale(context),
+      title: context.l10n.readerMode,
+      // iOS: its own page with a preview of the page turn.
+      onTap: IOSSettingsGroupScope.of(context)
+          ? () => openReadingModePage(context)
+          : () => showAppDialog<void>(
+              context: context,
+              builder: (context) => RadioListPopup<ReaderMode>(
+                title: context.l10n.readerMode,
+                optionList: ReaderMode.displayOrder,
+                separatorBefore: ReaderMode.continuousHorizontalLTR,
+                getOptionTitle: (value) => value.toLocale(context),
+                value: readerMode ?? ReaderMode.singleHorizontalRTL,
+                onChange: (enumValue) async {
+                  ref.read(readerModeKeyProvider.notifier).update(enumValue);
+                  if (context.mounted) Navigator.pop(context);
+                },
+              ),
+            ),
     );
   }
 }

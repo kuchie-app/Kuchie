@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/device_name.dart';
 import '../../../utils/misc/toast/toast.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../controller/extension_sync.dart';
@@ -173,7 +174,7 @@ class ServerLibraryWaitingCard extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     return Card(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      margin: EdgeInsets.fromLTRB(16, 16, 16, 0).onDesktopPageLine(context),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Column(

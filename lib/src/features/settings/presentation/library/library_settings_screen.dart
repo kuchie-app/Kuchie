@@ -20,6 +20,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
@@ -33,6 +34,7 @@ import '../../domain/settings/settings.dart';
 import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../../widgets/webui_switch_tile.dart';
+import '../more/more_split_view.dart';
 import '../server/widget/images/data/images_repository.dart';
 import 'data/library_settings_repository.dart';
 import 'widgets/behavior/library_behavior_settings.dart';
@@ -68,9 +70,10 @@ class LibrarySettingsScreen extends ConsumerWidget {
           color: context.theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      child: Scaffold(
+      child: ScrollUnderScaffold(
         appBar: topBar ? null : detailNavigationAppBar(context, title: title),
         body: RefreshIndicator(
+          edgeOffset: ScrollUnderScaffold.barBottomOf(context),
           onRefresh: () async {
             ref.invalidate(userSettingsProvider);
             ref.invalidate(settingsProvider);
@@ -342,9 +345,11 @@ class LibrarySettingsScreen extends ConsumerWidget {
                             id: 'duplicatedEntries',
                             child: ListTile(
                               title: Text(context.l10n.duplicatedEntries),
+                              // Beside More's list it opens on the right.
                               onTap: () =>
-                                  context.windowSizeClass >=
-                                      WindowSizeClass.expanded
+                                  MoreSplitScope.maybeOf(context) != null ||
+                                      context.windowSizeClass >=
+                                          WindowSizeClass.expanded
                                   ? const SettingsLibraryDuplicatesRoute().push(
                                       context,
                                     )

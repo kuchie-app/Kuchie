@@ -1,12 +1,20 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/constants/app_theme.dart';
+import 'package:kuchie/src/features/settings/presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
 import 'package:kuchie/src/features/settings/presentation/appearance/widgets/app_theme_selector/app_theme_selector.dart';
+import 'package:kuchie/src/features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Future<void> _pump(WidgetTester tester, ThemeSelector selector) async {
+Future<void> _pump(
+  WidgetTester tester,
+  ThemeSelector selector, {
+  bool glass = false,
+}) async {
   tester.view.physicalSize = const Size(375, 667);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -18,10 +26,13 @@ Future<void> _pump(WidgetTester tester, ThemeSelector selector) async {
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: selector,
+        home: AppleGlassScope(
+          available: glass,
+          child: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: selector,
+            ),
           ),
         ),
       ),
@@ -48,5 +59,21 @@ void main() {
     final row = tester.getRect(find.byType(ListView));
     expect(row.left, 24);
     expect(row.right, 351);
+  });
+
+  testWidgets('Pure black keeps its state when the theme changes', (
+    tester,
+  ) async {
+    // Untouched, it shows on for Indigo Night with glass.
+    await _pump(tester, const ThemeSelector(), glass: true);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ThemeSelector)),
+    );
+    expect(container.read(isTrueBlackProvider), isNull);
+    await tester.tap(find.text('Carbon'));
+    await tester.pumpAndSettle();
+    expect(container.read(appThemeKeyProvider), isNot(AppTheme.indigoNight));
+    // Kept on, and stays on when Indigo Night comes back.
+    expect(container.read(isTrueBlackProvider), isTrue);
   });
 }

@@ -7,6 +7,8 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../widgets/ios/ios_settings_group_scope.dart';
+
 class SliderSettingTile<T> extends StatelessWidget {
   const SliderSettingTile({
     super.key,
@@ -37,7 +39,9 @@ class SliderSettingTile<T> extends StatelessWidget {
     return ListTile(
       dense: false,
       isThreeLine: true,
-      leading: icon == null ? null : Icon(icon),
+      leading: icon == null || IOSSettingsGroupScope.of(context)
+          ? null
+          : Icon(icon),
       title: Text(title),
       trailing: IconButton(
         onPressed: () => onChanged(defaultValue),

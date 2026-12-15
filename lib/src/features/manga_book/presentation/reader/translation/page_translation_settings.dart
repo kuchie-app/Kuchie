@@ -68,6 +68,9 @@ String pageTranslationTarget(Ref ref) {
 bool? pageTranslationPossible(Ref ref) {
   final capabilities = ref.watch(pageTranslationCapabilitiesProvider).value;
   if (capabilities == null) return null;
+  // A chosen translator whose key is still coming from the keychain: pages
+  // wait for it, or they would go to Apple Translation meanwhile.
+  if (ref.watch(pageTranslationKeyLoadingProvider)) return null;
   if (capabilities.available) return true;
   // Google Cloud reads and translates the page itself.
   if (ref.watch(pageTranslationGoogleProvider) != null) return true;

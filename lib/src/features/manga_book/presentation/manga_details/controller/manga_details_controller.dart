@@ -27,7 +27,7 @@ import '../../../../offline/data/offline_types.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
-import '../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import '../../../../tracking/data/local/local_track_changes.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -37,6 +37,8 @@ import '../../upcoming/controller/upcoming_controller.dart';
 import 'chapter_list_entry.dart';
 import 'scanlator_dedup.dart';
 import 'scanlator_propagation.dart';
+import 'series_chapters.dart';
+import 'series_details_loading.dart';
 
 part 'manga_details_controller.g.dart';
 
@@ -47,20 +49,48 @@ class MangaWithId extends _$MangaWithId {
 
   @override
   Future<MangaDto?> build({required int mangaId}) async {
+    // A Local track record change shows here at once.
+    final trackChanges = ref
+        .read(localTrackChangesProvider)
+        .stream
+        .where((change) => change.mangaId == mangaId)
+        .listen((change) => showTrackRecords(change.records));
+    ref.onDispose(trackChanges.cancel);
     // Local mode: this iPhone's catalog, no server mirror to fall back on.
     if (ref.watch(localLibraryActiveProvider)) {
       final repository = ref.watch(mangaBookRepositoryProvider);
+      if (repository case final LocalMangaBookRepository local
+          when !local.hasDetails(mangaId)) {
+        local.wantDetails(mangaId);
+      }
+      // Opened from the Library: its copy fills the page at once.
+      if ((repository, _knownManga()) case (
+        final LocalMangaBookRepository local,
+        final known?,
+      )) {
+        state = AsyncData(
+          known.copyWith(thumbnailUrl: local.listedCoverUrl(mangaId)),
+        );
+      }
       final manga = await repository.getManga(mangaId: mangaId);
       if (!ref.mounted) return manga;
       ref.keepAlive();
       // The source's details (author, status, description) follow.
       if (repository case final LocalMangaBookRepository local
-          when manga != null && !local.hasDetails(mangaId)) {
-        unawaited(
-          local.loadDetails(mangaId).then((loaded) {
-            if (loaded && ref.mounted) ref.invalidateSelf();
-          }),
-        );
+          when manga != null) {
+        final loading = ref.read(localDetailsLoadingProvider.notifier);
+        if (local.hasDetails(mangaId)) {
+          loading.finish(mangaId);
+        } else {
+          loading.start(mangaId);
+          unawaited(
+            local.loadDetails(mangaId).then((loaded) {
+              if (!loaded) return loading.finish(mangaId);
+              // Placeholders stay until the page is built with the answer.
+              if (ref.mounted) ref.invalidateSelf();
+            }),
+          );
+        }
       }
       return manga;
     }
@@ -69,7 +99,7 @@ class MangaWithId extends _$MangaWithId {
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;
     // Opened from the Library: its copy fills the page while the server
-    // answers, like Local mode.
+    // answers.
     if (_knownManga() case final known?) state = AsyncData(known);
     // Capture before await; the provider may be disposed while fetching.
     final sync = ref.read(offlineSyncProvider);
@@ -130,15 +160,31 @@ class MangaWithId extends _$MangaWithId {
     }
     // Data only: a list still reloading may be another server's.
     return switch (ref.read(libraryMangaListProvider)) {
-      AsyncData(:final value?) => value.firstWhereOrNull(
-        (manga) => manga.id == mangaId,
-      ),
+      AsyncData(:final value?) =>
+        value.firstWhereOrNull((manga) => manga.id == mangaId)?.sourceRow,
       _ => null,
     };
   }
 
   Future<void> refresh() async {
     ref.invalidateSelf();
+  }
+
+  /// Shows meta the reader just saved, before the server confirms it: a
+  /// value sets its key, null removes it.
+  void showMeta(Map<String, String?> values) {
+    final manga = state.value;
+    if (manga == null || values.isEmpty) return;
+    state = AsyncData(manga.withMeta(values));
+  }
+
+  /// Shows the series' tracker records after a Local-mode change.
+  void showTrackRecords(List<Fragment$MangaDto$trackRecords$nodes> nodes) {
+    final manga = state.value;
+    if (manga == null) return;
+    state = AsyncData(
+      manga.copyWith(trackRecords: manga.trackRecords.copyWith(nodes: nodes)),
+    );
   }
 
   /// Shows a library change before the server confirms it; the next refetch
@@ -299,9 +345,14 @@ class MangaChapterList extends _$MangaChapterList {
             : repo.getStoredChapterList(mangaId),
       );
       if (!ref.mounted) return;
+      final now = result.value?.length;
+      final failed =
+          result.hasError ||
+          onlineFetch &&
+              repo is LocalMangaBookRepository &&
+              repo.chapterCheckFailed(mangaId);
       if (onlineFetch) {
-        final now = result.value?.length;
-        _reportCheck(switch ((result.hasError, before, now)) {
+        _reportCheck(switch ((failed, before, now)) {
           (true, _, _) => (state: ChapterCheckState.failed, count: 0),
           (_, final b?, final n?) when n > b => (
             state: ChapterCheckState.newChapters,
@@ -310,7 +361,10 @@ class MangaChapterList extends _$MangaChapterList {
           _ => (state: ChapterCheckState.upToDate, count: 0),
         });
       }
-      if (!result.hasError) state = result;
+      // Without the source fewer chapters may be known than are shown.
+      if (!result.hasError && !(failed && (now ?? 0) < (before ?? 0))) {
+        state = result;
+      }
       return;
     }
     final auth = ref.read(authCredentialsStoreProvider.notifier);
@@ -743,29 +797,29 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
   int? keepChapterId,
   String? readerScanlatorGroup,
 }) {
-  final chapterList = ref.watch(mangaChapterListProvider(mangaId: mangaId));
+  final chapterList = ref
+      .watch(
+        seriesChaptersProvider(
+          chapterListOf(
+            mangaId,
+            keepChapterId: keepChapterId,
+            readerScanlatorGroup: readerScanlatorGroup,
+          ),
+        ),
+      )
+      .chapters;
   final chapterFilterUnread = ref.watch(mangaChapterFilterUnreadProvider);
   final chapterFilterDownloaded = ref.watch(
     mangaChapterFilterDownloadedProvider,
   );
   final chapterFilterBookmark = ref.watch(mangaChapterFilterBookmarkedProvider);
+  final pageId = ref.watch(seriesPageIdProvider(mangaId));
   final ChapterSort sortedBy =
-      ref.watch(mangaChapterSortPreferenceProvider(mangaId: mangaId)) ??
+      ref.watch(mangaChapterSortPreferenceProvider(mangaId: pageId)) ??
       DBKeys.chapterSort.initial;
   final sortedDirection = ref
-      .watch(mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId))
+      .watch(mangaChapterSortDirectionPreferenceProvider(mangaId: pageId))
       .ifNull(true);
-
-  final preferredScanlators = ref.watch(
-    mangaPreferredScanlatorsProvider(mangaId: mangaId),
-  );
-  final showAllVersions = ref.watch(
-    mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
-  );
-  final filterScanlators = preferredScanlators.isNotEmpty && !showAllVersions;
-  final skipDuplicates = ref.watch(skipDuplicateChaptersProvider).ifNull(true);
-  final offline =
-      ref.watch(viewOfflineNowProvider) || ref.watch(serverUnreachableProvider);
 
   bool applyChapterFilter(ChapterDto chapter) {
     if (chapter.id == keepChapterId) return true;
@@ -789,23 +843,7 @@ AsyncValue<List<ChapterDto>?> mangaChapterListWithFilter(
   }
 
   return chapterList.copyWithData((data) {
-    var list = data ?? const <ChapterDto>[];
-    if (readerScanlatorGroup != null && skipDuplicates) {
-      list = applyReaderSessionScanlator(
-        list,
-        scanlatorGroup: readerScanlatorGroup,
-        preferred: preferredScanlators,
-        offline: offline,
-        keepChapterId: keepChapterId,
-      );
-    } else if (filterScanlators) {
-      list = filterPreferredScanlators(
-        list,
-        preferredScanlators,
-        keepChapterId: keepChapterId,
-      );
-    }
-    return [...list.where(applyChapterFilter)]..sort(
+    return [...?data?.where(applyChapterFilter)]..sort(
       (first, second) => _compareChapters(
         first,
         second,
@@ -848,17 +886,20 @@ AsyncValue<List<MangaChapterListEntry>?> mangaChapterListEntries(
   Ref ref, {
   required int mangaId,
 }) {
-  final allChapters = ref.watch(mangaChapterListProvider(mangaId: mangaId));
+  final allChapters = ref
+      .watch(
+        seriesChaptersProvider(chapterListOf(mangaId, everyScanlator: true)),
+      )
+      .chapters;
+  final pageId = ref.watch(seriesPageIdProvider(mangaId));
   final visibleChapters = ref.watch(
     mangaChapterListWithFilterProvider(mangaId: mangaId),
   );
   final sortedBy =
-      ref.watch(mangaChapterSortPreferenceProvider(mangaId: mangaId)) ??
+      ref.watch(mangaChapterSortPreferenceProvider(mangaId: pageId)) ??
       DBKeys.chapterSort.initial;
   final ascending =
-      ref.watch(
-        mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
-      ) ??
+      ref.watch(mangaChapterSortDirectionPreferenceProvider(mangaId: pageId)) ??
       DBKeys.chapterSortDirection.initial;
 
   return visibleChapters.copyWithData((visible) {
@@ -885,25 +926,15 @@ AsyncValue<List<MangaChapterListEntry>?> mangaChapterListEntries(
 AsyncValue<List<ChapterDto>?> mangaChapterListForBulkActions(
   Ref ref, {
   required int mangaId,
-}) {
-  final chapterList = ref.watch(mangaChapterListProvider(mangaId: mangaId));
-  final preferred = ref.watch(
-    mangaPreferredScanlatorsProvider(mangaId: mangaId),
-  );
-  final showAll = ref.watch(
-    mangaShowAllScanlatorVersionsProvider(mangaId: mangaId),
-  );
-  if (preferred.isEmpty || showAll) return chapterList;
-  return chapterList.copyWithData(
-    (data) => data == null ? null : filterPreferredScanlators(data, preferred),
-  );
-}
+}) => ref.watch(seriesChaptersProvider(chapterListOf(mangaId))).chapters;
 
 @riverpod
 ChapterDto? firstUnreadInFilteredChapterList(Ref ref, {required int mangaId}) {
   final isAscSorted =
       ref.watch(
-        mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
+        mangaChapterSortDirectionPreferenceProvider(
+          mangaId: ref.watch(seriesPageIdProvider(mangaId)),
+        ),
       ) ??
       DBKeys.chapterSortDirection.initial;
   final filteredList = ref
@@ -934,7 +965,9 @@ ChapterDto? firstUnreadInFilteredChapterList(Ref ref, {required int mangaId}) {
 }) {
   final isAscSorted =
       ref.watch(
-        mangaChapterSortDirectionPreferenceProvider(mangaId: mangaId),
+        mangaChapterSortDirectionPreferenceProvider(
+          mangaId: ref.watch(seriesPageIdProvider(mangaId)),
+        ),
       ) ??
       DBKeys.chapterSortDirection.initial;
   final filteredList = ref

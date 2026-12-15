@@ -80,10 +80,6 @@ Future<void> showChapterContextMenu({
     final read = chapter.user.isRead.ifNull();
     final bookmarked = chapter.user.isBookmarked.ifNull();
     final canDownload = canDownloadChapters(ref);
-    final offlineEnabled = ref.read(offlineEnabledProvider);
-    final onDevice =
-        ref.read(offlineChapterStateProvider(chapter.id)).value ==
-        OfflineDeviceState.downloaded;
     final downloaded = chapter.user.isDownloaded.ifNull();
     final index = orderedChapters.indexWhere((c) => c.id == chapter.id);
 
@@ -173,36 +169,7 @@ Future<void> showChapterContextMenu({
         label: context.l10n.selectAll,
       ),
     );
-    // Server series download on the server; the device copy can only go.
-    final PopupMenuItem<void>? keepOfflineItem = offlineEnabled && onDevice
-        ? PopupMenuItem(
-            enabled: !onDevice || canDownload,
-            onTap: () async {
-              if (onDevice) {
-                await confirmDeleteChapterFromDevice(ref, chapter.id);
-              } else {
-                try {
-                  await keepChapterOffline(ref, chapter.id);
-                } catch (_) {
-                  if (context.mounted) {
-                    ref
-                        .read(toastProvider)
-                        ?.showError(context.l10n.errorSomethingWentWrong);
-                  }
-                }
-              }
-              await refresh();
-            },
-            child: ChapterMenuRow(
-              icon: onDevice
-                  ? FluentIcons.checkmark_circle_24_filled
-                  : FluentIcons.arrow_circle_down_24_regular,
-              label: onDevice
-                  ? context.l10n.removeFromDevice
-                  : context.l10n.keepOffline,
-            ),
-          )
-        : null;
+    final keepOfflineItem = _deviceCopyItem(context, ref, chapter, refresh);
     final PopupMenuItem<void> downloadItem = PopupMenuItem(
       enabled: canDownload,
       onTap: () => queueServerDownload(
@@ -216,41 +183,8 @@ Future<void> showChapterContextMenu({
         label: context.l10n.download,
       ),
     );
-    // Sync on, server screens: a copy here for reading away from home.
-    final iphoneCopy = ref
-        .read(iphoneCopyProvider((chapter.mangaId, chapter.url)))
-        .state;
-    final PopupMenuItem<void>? iphoneItem =
-        !ref.read(saveToIphoneAvailableProvider) ||
-            iphoneCopy == IphoneCopy.saving
-        ? null
-        : PopupMenuItem(
-            onTap: () async {
-              if (iphoneCopy == IphoneCopy.saved) {
-                await removeChaptersFromIphone(ref, [chapter]);
-              } else {
-                await saveChaptersToIphone(context, ref, [chapter]);
-              }
-            },
-            child: ChapterMenuRow(
-              icon: iphoneCopy == IphoneCopy.saved
-                  ? onIphoneIcon
-                  : saveToIphoneIcon,
-              label: iphoneCopy == IphoneCopy.saved
-                  ? removeFromIphoneLabel(context)
-                  : saveToIphoneLabel(context),
-            ),
-          );
-    final PopupMenuItem<void>? browserItem =
-        chapterHasBrowserTarget(chapter, seriesUrl)
-        ? PopupMenuItem(
-            onTap: () => openChapterInBrowser(context, ref, chapter, seriesUrl),
-            child: ChapterMenuRow(
-              icon: FluentIcons.globe_24_regular,
-              label: context.l10n.openInBrowser,
-            ),
-          )
-        : null;
+    final iphoneItem = _iphoneCopyItem(context, ref, chapter);
+    final browserItem = _browserItem(context, ref, chapter, seriesUrl);
     final deleteItem = _DangerMenuItem(
       icon: FluentIcons.delete_24_regular,
       label: context.l10n.deleteFromServer,
@@ -347,28 +281,7 @@ Future<void> showChapterContextMenu({
       if (readItem != null) selectItem,
       bookmarkItem,
       markReadItem,
-      if (connected)
-        for (final push in [true, false])
-          PopupMenuItem(
-            enabled: koSyncOnline(ref),
-            onTap: () async {
-              await syncKoReaderChapter(
-                context: context,
-                ref: ref,
-                chapter: chapter,
-                push: push,
-              );
-              await refresh();
-            },
-            child: ChapterMenuRow(
-              icon: push
-                  ? FluentIcons.cloud_arrow_up_24_regular
-                  : FluentIcons.cloud_arrow_down_24_regular,
-              label: push
-                  ? context.l10n.pushKoReaderProgress
-                  : context.l10n.pullKoReaderProgress,
-            ),
-          ),
+      if (connected) ..._koReaderItems(context, ref, chapter, refresh),
       const PopupMenuDivider(),
       markPreviousItem,
       if (readItem == null) selectItem,
@@ -520,6 +433,159 @@ Future<void> showChapterContextMenu({
     popUpAnimationStyle: context.motionStyle,
   );
   refocus?.call();
+}
+
+/// What the selection bar's More holds: what its buttons don't do.
+List<PopupMenuEntry<void>> chapterSelectionMoreItems(
+  BuildContext context,
+  WidgetRef ref, {
+  required List<ChapterDto> chapters,
+  required String? seriesUrl,
+  required AsyncCallback refresh,
+}) {
+  final single = chapters.singleOrNull;
+  final someRead = chapters.any((chapter) => chapter.user.isRead.ifNull());
+  final allRead = chapters.every((chapter) => chapter.user.isRead.ifNull());
+  return [
+    // A selection read all over has this on the bar itself.
+    if (someRead && !allRead)
+      PopupMenuItem(
+        onTap: () => markChaptersRead(
+          context: context,
+          ref: ref,
+          chapters: chapters,
+          isRead: false,
+          refresh: (_) => refresh(),
+        ),
+        child: ChapterMenuRow(
+          icon: Icons.remove_done_rounded,
+          label: context.l10n.markAsUnread,
+        ),
+      ),
+    if (single != null) ...[
+      ?_browserItem(context, ref, single, seriesUrl),
+      if (koSyncOnline(ref) &&
+          (ref.read(koSyncStatusProvider).value?.isLoggedIn ?? false))
+        ..._koReaderItems(context, ref, single, refresh),
+      ?_deviceCopyItem(context, ref, single, refresh),
+      ?_iphoneCopyItem(context, ref, single),
+    ] else if (chapters.isNotEmpty && ref.read(saveToIphoneAvailableProvider))
+      PopupMenuItem(
+        onTap: () async {
+          await saveChaptersToIphone(context, ref, chapters);
+          await refresh();
+        },
+        child: ChapterMenuRow(
+          icon: saveToIphoneIcon,
+          label: saveToIphoneLabel(context),
+        ),
+      ),
+    if (chapters.any((chapter) => chapter.user.isDownloaded.ifNull()))
+      _DangerMenuItem(
+        icon: FluentIcons.delete_24_regular,
+        label: context.l10n.deleteFromServer,
+        onTap: () async {
+          final deleted = await deleteChaptersFromServerWithConfirm(
+            context: context,
+            ref: ref,
+            chapters: chapters,
+          );
+          if (deleted) await refresh();
+        },
+      ),
+  ];
+}
+
+PopupMenuItem<void>? _browserItem(
+  BuildContext context,
+  WidgetRef ref,
+  ChapterDto chapter,
+  String? seriesUrl,
+) => chapterHasBrowserTarget(chapter, seriesUrl)
+    ? PopupMenuItem(
+        onTap: () => openChapterInBrowser(context, ref, chapter, seriesUrl),
+        child: ChapterMenuRow(
+          icon: FluentIcons.globe_24_regular,
+          label: context.l10n.openInBrowser,
+        ),
+      )
+    : null;
+
+List<PopupMenuItem<void>> _koReaderItems(
+  BuildContext context,
+  WidgetRef ref,
+  ChapterDto chapter,
+  AsyncCallback refresh,
+) => [
+  for (final push in [true, false])
+    PopupMenuItem(
+      enabled: koSyncOnline(ref),
+      onTap: () async {
+        await syncKoReaderChapter(
+          context: context,
+          ref: ref,
+          chapter: chapter,
+          push: push,
+        );
+        await refresh();
+      },
+      child: ChapterMenuRow(
+        icon: push
+            ? FluentIcons.cloud_arrow_up_24_regular
+            : FluentIcons.cloud_arrow_down_24_regular,
+        label: push
+            ? context.l10n.pushKoReaderProgress
+            : context.l10n.pullKoReaderProgress,
+      ),
+    ),
+];
+
+/// Server series download on the server; the device copy can only go.
+PopupMenuItem<void>? _deviceCopyItem(
+  BuildContext context,
+  WidgetRef ref,
+  ChapterDto chapter,
+  AsyncCallback refresh,
+) =>
+    ref.read(offlineEnabledProvider) &&
+        ref.read(offlineChapterStateProvider(chapter.id)).value ==
+            OfflineDeviceState.downloaded
+    ? PopupMenuItem(
+        onTap: () async {
+          await confirmDeleteChapterFromDevice(ref, chapter.id);
+          await refresh();
+        },
+        child: ChapterMenuRow(
+          icon: FluentIcons.checkmark_circle_24_filled,
+          label: context.l10n.removeFromDevice,
+        ),
+      )
+    : null;
+
+/// Sync on, server screens: a copy here for reading away from home.
+PopupMenuItem<void>? _iphoneCopyItem(
+  BuildContext context,
+  WidgetRef ref,
+  ChapterDto chapter,
+) {
+  final copy = ref
+      .read(iphoneCopyProvider((chapter.mangaId, chapter.url)))
+      .state;
+  if (!ref.read(saveToIphoneAvailableProvider) || copy == IphoneCopy.saving) {
+    return null;
+  }
+  final saved = copy == IphoneCopy.saved;
+  return PopupMenuItem(
+    onTap: () => saved
+        ? removeChaptersFromIphone(ref, [chapter])
+        : saveChaptersToIphone(context, ref, [chapter]),
+    child: ChapterMenuRow(
+      icon: saved ? onIphoneIcon : saveToIphoneIcon,
+      label: saved
+          ? removeFromIphoneLabel(context)
+          : saveToIphoneLabel(context),
+    ),
+  );
 }
 
 class ChapterMenuRow extends StatelessWidget {

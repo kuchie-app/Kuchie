@@ -33,6 +33,7 @@ import '../../category/controller/edit_category_controller.dart';
 import 'category_library_options.dart';
 import 'library_grouping.dart';
 import 'library_manga_list.dart';
+import 'source_groups.dart';
 
 part 'library_controller.g.dart';
 
@@ -41,9 +42,21 @@ part 'library_controller.g.dart';
 int randomKey(int id, int seed) => ((id ^ seed) * 2654435761) & 0x7fffffff;
 
 /// Case/accent-insensitive fold; locale-specific collation such as Swedish å is not supported.
-int compareTitlesFolded(String a, String b) => removeDiacritics(
-  a.toLowerCase(),
-).compareTo(removeDiacritics(b.toLowerCase()));
+int compareTitlesFolded(String a, String b) =>
+    _foldTitle(a).compareTo(_foldTitle(b));
+
+/// Folded titles, so a sort folds each title once instead of at every
+/// comparison.
+final _foldedTitles = <String, String>{};
+
+String _foldTitle(String title) {
+  final known = _foldedTitles[title];
+  if (known != null) return known;
+  // Above any library's size: at 4096 a library of 10,000 cleared it in the
+  // middle of every sort, folding each title again at each comparison.
+  if (_foldedTitles.length >= 65536) _foldedTitles.clear();
+  return _foldedTitles[title] = removeDiacritics(title.toLowerCase());
+}
 
 List<MangaDto> applyLibraryFilterSort(
   List<MangaDto> input, {
@@ -169,17 +182,20 @@ List<MangaDto> applyLibraryFilterSort(
         return false;
       }
     }
-    final includedTrackers = trackerFilters.entries
-        .where((e) => e.value == true);
+    final includedTrackers = trackerFilters.entries.where(
+      (e) => e.value == true,
+    );
     bool hasTracker(int id) =>
         manga.trackRecords.nodes.any((n) => n.trackerId == id);
-    if (trackerFilters.entries
-        .any((e) => e.value == false && hasTracker(e.key))) {
+    if (trackerFilters.entries.any(
+      (e) => e.value == false && hasTracker(e.key),
+    )) {
       return false;
     }
-    if (includedTrackers.isNotEmpty && !(trackerFilterMode == 'OR'
-        ? includedTrackers.any((e) => hasTracker(e.key))
-        : includedTrackers.every((e) => hasTracker(e.key)))) {
+    if (includedTrackers.isNotEmpty &&
+        !(trackerFilterMode == 'OR'
+            ? includedTrackers.any((e) => hasTracker(e.key))
+            : includedTrackers.every((e) => hasTracker(e.key)))) {
       return false;
     }
     if (!searchQuery.matches(fields, fuzzy: fuzzySearch)) return false;
@@ -288,10 +304,11 @@ bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
 Future<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) async {
   final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
   final allFuture = ref.watch(libraryMangaListProvider.future);
+  final entries = ref.watch(libraryEntriesProvider);
   final defaultId = await defaultIdFuture;
   final all = await allFuture;
   if (all == null) return null;
-  return all.where((m) {
+  return entries(all).where((m) {
     final ids = m.categories.nodes.map((c) => c.id).toList();
     return ids.contains(categoryId) || (categoryId == defaultId && ids.isEmpty);
   }).toList();
@@ -339,8 +356,7 @@ class CategoryMangaListWithQueryAndFilter
     final filterTagsExclude =
         (ref.watch(libraryFilterTagsExcludeProvider) ?? const <String>[])
             .toSet();
-    final MangaSort sortedBy =
-        options.sort!;
+    final MangaSort sortedBy = options.sort!;
     final sortedDirection = options.ascending!;
     final seed =
         ref.watch(librarySortRandomSeedProvider) ??
@@ -380,8 +396,9 @@ class CategoryMangaListWithQueryAndFilter
                 trackerScales: ref.watch(libraryTrackerScalesProvider),
                 trackerFilters: options.trackers!,
                 trackerFilterMode: options.trackerMode!,
-                pinZeroUnreadLast:
-                    !ref.watch(useCategoryLibraryOptionsProvider),
+                pinZeroUnreadLast: !ref.watch(
+                  useCategoryLibraryOptionsProvider,
+                ),
                 trackerNames: ref.watch(libraryTrackerNamesProvider),
               ),
       ),
@@ -505,7 +522,9 @@ List<String>? _validCategoryFilter(
       ref.read(serverUnreachableProvider)) {
     return selected;
   }
-  final ids = categories.value!.map((category) => category.id.toString()).toSet();
+  final ids = categories.value!
+      .map((category) => category.id.toString())
+      .toSet();
   final valid = selected.where(ids.contains).toList();
   if (valid.length == selected.length) return selected;
   ref.read(sharedPreferencesProvider).setStringList(key.name, valid);
@@ -792,6 +811,7 @@ class GroupedMangaListWithQueryAndFilter
       }
     }
     final allAsync = ref.watch(libraryMangaListProvider);
+    final entries = ref.watch(libraryEntriesProvider);
     final query = ref.watch(libraryQueryDebouncedProvider);
     final mangaFilterUnread = ref.watch(libraryMangaFilterUnreadProvider);
     final mangaFilterDownloaded = ref.watch(
@@ -836,7 +856,7 @@ class GroupedMangaListWithQueryAndFilter
         e.value == null
             ? null
             : applyLibraryFilterSort(
-                e.value!,
+                entries(e.value!),
                 mangaIds: mangaIds,
                 query: query,
                 ignoreFilters: ref.watch(webUiBoolProvider('ignoreFilters')),

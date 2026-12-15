@@ -14,11 +14,14 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
+import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../history/presentation/history_controller.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_reading_stats.dart';
 import '../../../offline/data/offline_download_providers.dart';
@@ -31,7 +34,10 @@ import '../../../settings/presentation/reader/widgets/reader_keep_screen_on_tile
 import '../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import '../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
 import '../../domain/chapter/chapter_model.dart';
+import '../../domain/chapter/chapter_resume.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
+import '../../domain/manga/graphql/__generated__/fragment.graphql.dart';
+import '../../domain/manga/manga_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/controller/scanlator_dedup.dart';
 import 'controller/auto_webtoon.dart';
@@ -40,6 +46,7 @@ import 'controller/reader_controller.dart';
 import 'translation/page_translation_overlay.dart';
 import 'utils/download_ahead.dart';
 import 'widgets/chrome/reader_chrome.dart';
+import 'widgets/reader_mode/infinity_continuous/infinity_continuous_feedback.dart';
 import 'widgets/reader_mode/infinity_continuous/multichapter_continuous_reader_mode.dart';
 import 'widgets/reader_mode/multichapter_paged_reader_mode.dart';
 import 'widgets/reader_page_loader.dart';
@@ -65,9 +72,25 @@ class ReaderScreen extends HookConsumerWidget {
     final chapterProviderWithIndex = chapterProvider(chapterId: chapterId);
     ref.watch(localKoSyncProgressProvider(chapterId: chapterId));
     final chapterPages = ref.watch(chapterPagesProvider(chapterId: chapterId));
-    final manga = ref.watch(mangaProvider);
+    // A combined series is read under its first source's name, whichever
+    // source the open chapter is from.
+    final group = ref.watch(sourceGroupProvider(mangaId));
+    final pageId = group?.main.mangaId ?? mangaId;
+    final listed = group == null
+        ? const <int, MangaDto>{}
+        : ref.watch(librarySeriesProvider('$mangaId,$pageId'));
+    final main = pageId == mangaId ? null : listed[pageId]?.withEdits();
+    final loaded = ref.watch(mangaProvider);
+    final AsyncValue<MangaDto?> known =
+        loaded.value == null && listed[mangaId] != null
+        ? AsyncData(listed[mangaId])
+        : loaded;
+    final AsyncValue<MangaDto?> manga = known.whenData((manga) {
+      final own = manga?.withEdits();
+      return main == null ? own : own?.copyWith(title: main.title);
+    });
     final chapter = ref.watch(chapterProviderWithIndex);
-    final defaultReaderMode = ref.watch(readerModeKeyProvider);
+    final defaultReaderMode = ref.watch(readerModeKeyProvider)?.appWide;
     final ignoreSafeArea = ref.watch(readerIgnoreSafeAreaProvider).ifNull();
     final providerContainer = ProviderScope.containerOf(context, listen: false);
     final incognitoMode = ref.watch(incognitoModeProvider);
@@ -78,7 +101,7 @@ class ReaderScreen extends HookConsumerWidget {
 
     // Pin auto-detection inputs so a metadata reload cannot switch viewer engines mid-read.
     final mangaData = manga.value;
-    final autoSource = _usePinned(mangaData, mangaId);
+    final autoSource = _usePinned(main ?? mangaData, mangaId);
     final autoReaderMode = mangaData == null || autoSource == null
         ? null
         : sessionAutoReaderMode(
@@ -94,7 +117,7 @@ class ReaderScreen extends HookConsumerWidget {
     // Reading time for Reading Insights, shared with the Local collection.
     final readingTitle = useRef<(String, String?)?>(null);
     if (mangaData != null) {
-      readingTitle.value = (mangaData.title, mangaData.thumbnailUrl);
+      readingTitle.value = (mangaData.title, (main ?? mangaData).thumbnailUrl);
     }
     final reading = useMemoized(() => Stopwatch()..start());
     void recordReading() {
@@ -105,8 +128,8 @@ class ReaderScreen extends HookConsumerWidget {
       unawaited(
         LocalReadingStats.instance.add(
           // Local mode keeps time by the series' own id, as before.
-          localReadingKey(providerContainer, mangaId) ??
-              serverReadingKey(mangaId),
+          localReadingKey(providerContainer, pageId) ??
+              serverReadingKey(pageId),
           titled.$1,
           elapsed,
           cover: titled.$2,
@@ -172,15 +195,46 @@ class ReaderScreen extends HookConsumerWidget {
         ? chapterPages
         : AsyncData<ChapterPagesDto?>(pinnedChapterPages);
 
-    final readerTitle =
-        pinnedChapter?.name ?? mangaData?.title ?? context.l10n.reader;
-    Widget readerStatus(Widget body) => Scaffold(
-      appBar: AppBar(
-        title: Text(readerTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
-      body: SafeArea(top: false, child: body),
-    );
+    // Before the chapter itself has loaded: the row of the series' chapter
+    // list, when the details page or history already has it. Read, not
+    // watched, so a list refresh never rebuilds the reader.
+    final listProvider = mangaChapterListProvider(mangaId: mangaId);
+    final opening =
+        pinnedChapter ??
+        (ref.read(listProvider.exists)
+            ? ref
+                  .read(listProvider)
+                  .value
+                  ?.where((c) => c.id == chapterId)
+                  .firstOrNull
+            : null);
+    // Only where the strip goes on to show the name above its first page;
+    // elsewhere it would flash and be gone.
+    final nameStays =
+        opening != null &&
+        mangaData != null &&
+        !openAtEnd &&
+        switch (autoReaderMode ?? defaultReaderMode) {
+          ReaderMode.webtoon || ReaderMode.continuousVertical => true,
+          _ => false,
+        } &&
+        chapterResumePage(
+              isRead: opening.user.isRead,
+              lastPageRead: opening.user.lastPageRead,
+              pageCount: opening.pageCount,
+            ) ==
+            null;
+    final openingMode = switch (autoReaderMode ?? defaultReaderMode) {
+      null || ReaderMode.defaultReader => switch (defaultReaderMode) {
+        null || ReaderMode.defaultReader => ReaderMode.singleHorizontalRTL,
+        final mode => mode,
+      },
+      final mode => mode,
+    };
     final loadingChapter = _ReaderChapterLoading(
+      chapterName: nameStays ? opening.name : null,
+      modeLabel: openingMode.toLocale(context),
+      pageCount: (opening?.pageCount ?? 0) > 0 ? opening!.pageCount : null,
       // Times out like a page does; Retry asks for the chapter again.
       onRetry: () {
         providerContainer.invalidate(chapterProviderWithIndex);
@@ -189,6 +243,25 @@ class ReaderScreen extends HookConsumerWidget {
         );
       },
     );
+    // No bar: loading and errors get the glass back button floating at the
+    // top, as on the details page.
+    Widget readerStatus(Widget body) {
+      final back = detailNavigationBackButton(context);
+      return Scaffold(
+        body: Stack(
+          children: [
+            SafeArea(child: body),
+            if (back != null)
+              SafeArea(
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: SizedBox(height: kToolbarHeight, child: back),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) async {
@@ -207,13 +280,20 @@ class ReaderScreen extends HookConsumerWidget {
             unawaited(flushPendingReadDeletes(providerContainer));
             // Re-reconcile with the normal (not +1) deleteWhileReading slots
             // so the boundary buffer from the last chapter boundary is released.
-            unawaited(reconcileMangaContainer(providerContainer, mangaId));
-            // Defer post-write invalidation past the pop build phase.
-            WidgetsBinding.instance.addPostFrameCallback((_) {
+            // Reading may have gone on into another source.
+            final sources = group?.mangaIds ?? [mangaId];
+            for (final id in sources) {
+              unawaited(reconcileMangaContainer(providerContainer, id));
+            }
+            // Refetch once the pop has finished: invalidating in the next
+            // frame rebuilt the series page while it slid back in.
+            runAfterAnimations(() {
               providerContainer.invalidate(chapterProviderWithIndex);
-              providerContainer.invalidate(
-                mangaChapterListProvider(mangaId: mangaId),
-              );
+              for (final id in sources) {
+                providerContainer.invalidate(
+                  mangaChapterListProvider(mangaId: id),
+                );
+              }
               providerContainer.invalidate(readingHistoryProvider);
               providerContainer.invalidate(libraryMangaListProvider);
               providerContainer.invalidate(categoryMangaListProvider);
@@ -496,12 +576,27 @@ class ReaderScreen extends HookConsumerWidget {
   }
 }
 
-/// Shown while a chapter's pages are fetched: the muted Kuchie brush mark,
-/// which keeps moving while it waits, and a retry once it times out.
+/// Shown while a chapter's pages are fetched: the chapter's name on top, the
+/// muted Kuchie brush mark, which keeps moving while it waits, and a retry
+/// once it times out. The glass back button and the back gesture leave.
 class _ReaderChapterLoading extends StatefulWidget {
-  const _ReaderChapterLoading({required this.onRetry});
+  const _ReaderChapterLoading({
+    required this.onRetry,
+    required this.modeLabel,
+    this.chapterName,
+    this.pageCount,
+  });
 
   final VoidCallback onRetry;
+
+  /// The reading mode it opens in, shown at the bottom as the reader will.
+  final String modeLabel;
+
+  /// Known before the pages are: shown as 1 / n.
+  final int? pageCount;
+
+  /// Null until known, and where the reader won't keep it on screen.
+  final String? chapterName;
 
   @override
   State<_ReaderChapterLoading> createState() => _ReaderChapterLoadingState();
@@ -528,27 +623,55 @@ class _ReaderChapterLoadingState extends State<_ReaderChapterLoading> {
 
   @override
   Widget build(BuildContext context) {
-    final route = ModalRoute.of(context);
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: [
-            AnimatedOpacity(
+    final name = widget.chapterName;
+    return Stack(
+      children: [
+        if (name != null)
+          Align(
+            alignment: Alignment.topCenter,
+            child: AnimatedOpacity(
               opacity: _visible ? 1 : 0,
               duration: const Duration(milliseconds: 200),
-              child: ReaderPageLoader(size: 56, onRetry: widget.onRetry),
+              child: ReaderChapterStartLabel(chapterName: name),
             ),
-            if (route?.impliesAppBarDismissal ?? false)
-              TextButton(
-                onPressed: () => Navigator.maybePop(context),
-                child: Text(context.l10n.cancel),
-              ),
-          ],
+          ),
+        Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: ReaderPageLoader(size: 56, onRetry: widget.onRetry),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
+        // Where the reader shows them once the pages are in.
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: AnimatedOpacity(
+              opacity: _visible ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  ReaderOverlayBadge(text: widget.modeLabel, dark: true),
+                  if (widget.pageCount case final count?)
+                    ReaderOverlayBadge(text: '1 / $count', dark: true),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

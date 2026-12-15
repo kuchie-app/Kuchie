@@ -4,6 +4,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:graphql/client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -18,8 +21,11 @@ import '../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../offline/data/offline_database.dart';
 import '../../../offline/data/offline_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
+import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
+import '../../domain/manga/device_covers.dart';
+import '../../domain/manga/manga_edits.dart';
 import '../../domain/manga/manga_model.dart';
 import '../downloads/downloads_repository.dart';
 import '__generated__/query.graphql.dart';
@@ -216,7 +222,9 @@ class MangaBookRepository {
     required String key,
     required dynamic value,
   }) async {
-    if (key == 'webUI_sortBy' || key == 'webUI_reverse') {
+    if (key == 'webUI_sortBy' ||
+        key == 'webUI_reverse' ||
+        key == webUiKey('notes')) {
       await WebUiMetaRepository(
         client,
         readOfflineDb: readOfflineDb,
@@ -254,11 +262,106 @@ class MangaBookRepository {
     value: coverUrl,
   );
 
-  Future<void> clearCustomCover({required int mangaId}) =>
-      deleteMangaMeta(mangaId: mangaId, key: MangaMetaKeys.customCover.key);
+  /// Removes the link and the photo cover, so the source's cover shows.
+  /// [photo] is the photo's file name, deleted from this device after.
+  Future<void> clearCustomCover({required int mangaId, String? photo}) async {
+    await deleteMangaMetaKeys(
+      mangaId: mangaId,
+      keys: [MangaMetaKeys.customCover.key, photoCoverMetaKey],
+    );
+    if (photo != null) unawaited(DeviceCovers.instance.remove(photo));
+  }
+
+  /// Removes only the photo cover, e.g. when a link replaces it.
+  Future<void> clearPhotoCover({required int mangaId, String? photo}) async {
+    await deleteMangaMeta(mangaId: mangaId, key: photoCoverMetaKey);
+    if (photo != null) unawaited(DeviceCovers.instance.remove(photo));
+  }
+
+  /// A cover from Photos or Files. The server takes no uploads, so the image
+  /// stays on this device; other devices keep the link or source cover.
+  Future<void> setCoverFromFile({
+    required int mangaId,
+    required File image,
+    String? previousPhoto,
+  }) async {
+    final name = await DeviceCovers.instance.add(image);
+    try {
+      await patchMangaMeta(
+        mangaId: mangaId,
+        key: photoCoverMetaKey,
+        value: name,
+      );
+    } on Object {
+      await DeviceCovers.instance.remove(name);
+      rethrow;
+    }
+    if (previousPhoto != null && previousPhoto != name) {
+      unawaited(DeviceCovers.instance.remove(previousPhoto));
+    }
+  }
+
+  /// Writes several meta keys of one series: a value sets its key, null
+  /// deletes it. Pass only keys that change.
+  Future<void> saveMangaMeta({
+    required int mangaId,
+    required Map<String, String?> values,
+  }) async {
+    final deletes = [
+      for (final MapEntry(:key, :value) in values.entries)
+        if (value == null) key,
+    ];
+    await Future.wait([
+      for (final MapEntry(:key, :value) in values.entries)
+        if (value != null)
+          patchMangaMeta(mangaId: mangaId, key: key, value: value),
+      if (deletes.isNotEmpty)
+        deleteMangaMetaKeys(mangaId: mangaId, keys: deletes),
+    ]);
+  }
+
+  Future<void> deleteMangaMetaKeys({
+    required int mangaId,
+    required List<String> keys,
+  }) => client
+      .mutate$DeleteMangaMetas(
+        Options$Mutation$DeleteMangaMetas(
+          variables: Variables$Mutation$DeleteMangaMetas(
+            input: Input$DeleteMangaMetasInput(
+              items: [
+                Input$DeleteMangaMetasItemInput(
+                  mangaIds: [mangaId],
+                  keys: keys,
+                ),
+              ],
+            ),
+          ),
+        ),
+      )
+      .getData<Object>((data) => null)
+      .then((_) async {
+        for (final key in keys) {
+          await mirrorMangaMeta(readOfflineDb, mangaId, key);
+        }
+      });
 
   /// Removes a per-series meta override so the app-wide default applies again.
   Future<void> deleteMangaMeta({
+    required int mangaId,
+    required String key,
+  }) async {
+    if (key == webUiKey('notes')) {
+      // Long notes are split over several keys; the codec removes them all.
+      await WebUiMetaRepository(
+        client,
+        readOfflineDb: readOfflineDb,
+      ).writeMangaValue(mangaId, 'notes', null);
+      return;
+    }
+    await _deleteMangaMeta(mangaId: mangaId, key: key);
+  }
+
+  Future<void> _deleteMangaMeta({
     required int mangaId,
     required String key,
   }) async => client
@@ -335,6 +438,46 @@ class MangaBookRepository {
         ),
       )
       .getData((data) => data.chapters.nodes);
+
+  /// The known chapters of [mangaIds] by series, without asking a source:
+  /// numbers and marks only, enough to count and match them.
+  Future<Map<int, List<ChapterDto>>> getKnownChapters(
+    List<int> mangaIds,
+  ) async {
+    final nodes = await client
+        .query$GetCombinedChapters(
+          Options$Query$GetCombinedChapters(
+            variables: Variables$Query$GetCombinedChapters(mangaIds: mangaIds),
+          ),
+        )
+        .getData((data) => data.chapters.nodes);
+    final chapters = {for (final id in mangaIds) id: <ChapterDto>[]};
+    if (nodes == null) return chapters;
+    for (final node in nodes) {
+      chapters[node.mangaId]?.add(
+        Fragment$ChapterDto(
+          id: node.id,
+          mangaId: node.mangaId,
+          name: node.name,
+          chapterNumber: node.chapterNumber,
+          sourceOrder: node.sourceOrder,
+          fetchedAt: node.fetchedAt,
+          pageCount: 0,
+          uploadDate: '0',
+          url: '',
+          meta: const [],
+          user: Fragment$ChapterDto$user(
+            isBookmarked: node.user.isBookmarked,
+            isDownloaded: node.user.isDownloaded,
+            isRead: node.user.isRead,
+            lastPageRead: node.user.lastPageRead,
+            lastReadAt: node.user.lastReadAt,
+          ),
+        ),
+      );
+    }
+    return chapters;
+  }
 
   /// Reads stored server chapters without contacting the source.
   Future<List<ChapterDto>?> getStoredChapterList(int mangaId) async => client

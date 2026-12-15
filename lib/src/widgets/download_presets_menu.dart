@@ -22,24 +22,41 @@ String downloadPresetLabel(BuildContext context, DownloadPreset preset) =>
       DownloadPreset.all => context.l10n.downloadAllChapters,
     };
 
+/// The download choices every menu offers, in this order.
+const shownDownloadPresets = [
+  DownloadPreset.nextChapter,
+  DownloadPreset.next5,
+  DownloadPreset.next10,
+  DownloadPreset.unread,
+  DownloadPreset.all,
+];
+
 class DownloadPresetsMenu extends StatelessWidget {
   const DownloadPresetsMenu({
     super.key,
     required this.onSelected,
     this.enabled = true,
     this.tooltip,
+    this.onDevice = false,
   });
 
   final ValueChanged<DownloadPreset>? onSelected;
   final bool enabled;
   final String? tooltip;
 
+  /// Saves on this device rather than on the server.
+  final bool onDevice;
+
   @override
   Widget build(BuildContext context) {
     final canDownload = enabled && onSelected != null;
     return AppleGlassPopupButton<DownloadPreset>(
       enabled: canDownload,
-      icon: const Icon(FluentIcons.cloud_arrow_down_24_regular),
+      icon: Icon(
+        onDevice
+            ? FluentIcons.arrow_download_24_regular
+            : FluentIcons.cloud_arrow_down_24_regular,
+      ),
       tooltip:
           tooltip ??
           (canDownload
@@ -47,7 +64,7 @@ class DownloadPresetsMenu extends StatelessWidget {
               : context.l10n.accountPermissionDenied),
       onSelected: onSelected,
       itemBuilder: (context) => [
-        for (final preset in DownloadPreset.values)
+        for (final preset in shownDownloadPresets)
           PopupMenuItem(
             value: preset,
             child: Text(downloadPresetLabel(context, preset)),

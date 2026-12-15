@@ -7,6 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
+import '../../../utils/motion/motion_tier.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../widgets/server_image.dart';
 import '../../local_collection/data/local_backups.dart';
 import '../../local_collection/data/local_collection_providers.dart';
@@ -31,7 +34,7 @@ void openStorageSettings(BuildContext context) => unawaited(
   ).push(MaterialPageRoute<void>(builder: (_) => const StorageScreen())),
 );
 
-const _chevron = Icon(FluentIcons.chevron_right_24_regular);
+const _chevron = SettingsChevron();
 
 /// What Kuchie keeps on this device and how to free it, in either mode.
 class StorageScreen extends ConsumerStatefulWidget {
@@ -170,18 +173,11 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     );
   }
 
-  String _chapterCount(int chapters) => localText(
-    context,
-    chapters == 1 ? '1 chapter' : '$chapters chapters',
-    '$chapters chapter',
-  );
+  String _chapterCount(int chapters) =>
+      context.l10n.seriesMigrateChapterCount(chapters);
 
   String _summary(int titles, int chapters) {
-    final count = localText(
-      context,
-      titles == 1 ? '1 title' : '$titles titles',
-      '$titles judul',
-    );
+    final count = context.l10n.localTitleCount(titles);
     return '$count · ${_chapterCount(chapters)}';
   }
 
@@ -256,7 +252,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
           ),
           localText(
             context,
-            '${chapters == 1 ? '1 chapter you have read is' : '$chapters chapters you have read are'} '
+            '${context.l10n.localReadChapterCount(chapters)} '
                 'removed, which frees $size. Bookmarked chapters and reading '
                 'progress stay.',
             '$chapters chapter yang sudah dibaca dihapus dan melegakan $size. '
@@ -328,7 +324,32 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     return SettingsListPage(
       title: localText(context, 'Storage', 'Penyimpanan'),
       children: [
-        _Overview(total: usage?.total, device: _device),
+        if (settingsUseIOSGroups(context) && usage != null)
+          _IOSOverview(
+            total: usage.total,
+            parts: [
+              (context.l10n.downloads, downloadBytes ?? 0, _Shade.downloads),
+              (
+                localText(context, 'Imported files', 'File impor'),
+                importedBytes,
+                _Shade.imported,
+              ),
+              (
+                localText(context, 'Covers', 'Cover'),
+                usage.covers,
+                _Shade.covers,
+              ),
+              (localText(context, 'Cache', 'Cache'), usage.cache, _Shade.cache),
+              (context.l10n.backup, usage.backups, _Shade.backups),
+              (
+                localText(context, 'App data', 'Data aplikasi'),
+                usage.other + elsewhere,
+                _Shade.app,
+              ),
+            ],
+          )
+        else
+          _Overview(total: usage?.total, device: _device),
         if (finishedBytes > 0 || (usage?.cache ?? 0) > 0 || canMove) ...[
           SettingsGroupHeading(
             label: localText(context, 'Free up space', 'Legakan ruang'),
@@ -350,6 +371,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                   ),
                 ),
               _SizeRow(
+                shade: _Shade.cache,
                 icon: FluentIcons.broom_24_regular,
                 title: localText(context, 'Cache', 'Cache'),
                 detail: localText(context, 'Safe to clear', 'Aman dihapus'),
@@ -392,6 +414,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
         SettingsGroupCard(
           children: [
             _SizeRow(
+              shade: _Shade.downloads,
               icon: FluentIcons.arrow_download_24_regular,
               title: context.l10n.downloads,
               detail: downloads.isEmpty
@@ -405,6 +428,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             ),
             if (imported.isNotEmpty)
               _SizeRow(
+                shade: _Shade.imported,
                 icon: FluentIcons.folder_24_regular,
                 title: localText(context, 'Imported files', 'File impor'),
                 bytes: importedBytes,
@@ -413,6 +437,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
               ),
             if (elsewhere > 0)
               _SizeRow(
+                shade: _Shade.app,
                 icon: FluentIcons.server_24_regular,
                 title: localText(
                   context,
@@ -427,6 +452,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 bytes: elsewhere,
               ),
             _SizeRow(
+              shade: _Shade.covers,
               icon: FluentIcons.image_multiple_24_regular,
               title: localText(context, 'Covers', 'Cover'),
               bytes: usage?.covers,
@@ -434,6 +460,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             ),
             if ((usage?.backups ?? 0) > 0)
               _SizeRow(
+                shade: _Shade.backups,
                 icon: FluentIcons.arrow_counterclockwise_24_regular,
                 title: context.l10n.backup,
                 bytes: usage?.backups,
@@ -441,6 +468,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 onTap: _manageBackups,
               ),
             _SizeRow(
+              shade: _Shade.app,
               icon: FluentIcons.settings_24_regular,
               title: localText(context, 'App data', 'Data aplikasi'),
               detail: localText(
@@ -482,7 +510,7 @@ class _Overview extends StatelessWidget {
     final others = colors.onSurfaceVariant.withValues(alpha: 0.7);
     final free = colors.onSurfaceVariant.withValues(alpha: 0.28);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 8, 28, 8),
+      padding: EdgeInsets.fromLTRB(28, 8, 28, 8).onDesktopPageLine(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -583,6 +611,7 @@ class _Legend extends StatelessWidget {
 /// and actions line up down the page.
 class _SizeRow extends StatelessWidget {
   const _SizeRow({
+    this.shade,
     required this.icon,
     required this.title,
     required this.bytes,
@@ -592,6 +621,9 @@ class _SizeRow extends StatelessWidget {
   });
 
   final IconData icon;
+
+  /// Its colour in the iOS bar: a dot instead of the icon there.
+  final Color? shade;
   final String title;
 
   /// Null while it is being measured.
@@ -604,6 +636,35 @@ class _SizeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.theme.colorScheme;
     final bytes = this.bytes;
+    final shade = this.shade;
+    if (shade != null && IOSSettingsGroupScope.of(context)) {
+      // iPhone Storage: a dot in the bar's colour, the size at the end.
+      return ListTile(
+        leading: Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(color: shade, shape: BoxShape.circle),
+        ),
+        minLeadingWidth: 0,
+        horizontalTitleGap: 14,
+        title: Text(title),
+        subtitle: detail == null ? null : Text(detail!),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              bytes == null ? '…' : formatStorage(bytes),
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 16),
+            ),
+            if (trailing case final trailing?) ...[
+              const SizedBox(width: 4),
+              trailing,
+            ],
+          ],
+        ),
+        onTap: onTap,
+      );
+    }
     return ListTile(
       leading: Icon(icon, color: colors.onSurfaceVariant),
       title: Text(title),
@@ -620,6 +681,123 @@ class _SizeRow extends StatelessWidget {
       ),
       trailing: trailing,
       onTap: onTap,
+    );
+  }
+}
+
+/// The bar's colours, iPhone Storage's own, each kept for one kind of file.
+abstract final class _Shade {
+  static const downloads = SettingsTint.blue;
+  static const imported = SettingsTint.orange;
+  static const covers = SettingsTint.teal;
+  static const cache = SettingsTint.gray;
+  static const backups = SettingsTint.indigo;
+  static const app = SettingsTint.darkGray;
+}
+
+/// iPhone Storage's card: what Kuchie uses, as one bar split by kind. The bar
+/// grows in when the page opens and shrinks a part when it is cleared.
+class _IOSOverview extends StatelessWidget {
+  const _IOSOverview({required this.total, required this.parts});
+
+  final int total;
+  final List<(String, int, Color)> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    final shown = [
+      for (final part in parts)
+        if (part.$2 > 0) part,
+    ];
+    final sum = shown.fold(0, (sum, part) => sum + part.$2);
+    final duration = context.motionDuration(const Duration(milliseconds: 700));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 0).onDesktopPageLine(context),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.theme.cardTheme.color ?? colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(26),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                localText(context, 'Kuchie uses', 'Dipakai Kuchie'),
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 15),
+              ),
+              // Counts to the new size when a part is cleared.
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: total.toDouble()),
+                duration: duration,
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => Text(
+                  formatStorage(value.round()),
+                  style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              RepaintBoundary(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: SizedBox(
+                    height: 12,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: duration,
+                      curve: Curves.easeOutCubic,
+                      builder: (context, grow, _) => LayoutBuilder(
+                        builder: (context, box) {
+                          // Even a small share stays visible; the rest share
+                          // what is left, so the parts always fit.
+                          final room = box.maxWidth - 1.5 * shown.length;
+                          final raw = [
+                            for (final part in shown)
+                              sum == 0
+                                  ? 0.0
+                                  : (room * part.$2 / sum).clamp(3.0, room),
+                          ];
+                          final total = raw.fold(0.0, (a, b) => a + b);
+                          final scale = total > room ? room / total : 1.0;
+                          return Row(
+                            children: [
+                              for (final (index, (_, _, color))
+                                  in shown.indexed)
+                                AnimatedContainer(
+                                  duration: duration,
+                                  curve: Curves.easeOutCubic,
+                                  width: raw[index] * scale * grow,
+                                  margin: const EdgeInsetsDirectional.only(
+                                    end: 1.5,
+                                  ),
+                                  color: color,
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                children: [
+                  for (final (label, _, color) in shown)
+                    _Legend(color: color, label: label),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

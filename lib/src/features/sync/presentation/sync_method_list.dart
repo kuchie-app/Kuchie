@@ -1,16 +1,13 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/coming_soon_badge.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../domain/diagram/sync_methods.dart';
-import '../domain/diagram/sync_scene.dart';
-import 'diagram/sync_diagram.dart';
 import 'sync_hero_card.dart';
 
-/// Every method, with "Coming soon" ones that open a preview (design 3.2).
+/// Every method; "Coming soon" ones are shown disabled, like the mockup.
 class SyncMethodList extends StatelessWidget {
   const SyncMethodList({
     super.key,
@@ -46,11 +43,9 @@ class SyncMethodList extends StatelessWidget {
                       )
                     : serverAddress!
               : syncCopy(context, method.description),
-          onTap: method.available
-              ? onSelect == null
-                    ? null
-                    : () => onSelect!(method.kind)
-              : () => showSyncMethodPreview(context, method),
+          onTap: method.available && onSelect != null
+              ? () => onSelect!(method.kind)
+              : null,
         ),
     ],
   );
@@ -98,71 +93,3 @@ class _MethodRow extends StatelessWidget {
     );
   }
 }
-
-/// A short sheet with [method]'s diagram while it syncs, what it syncs, and
-/// "Coming soon", so the difference is clear before it can be chosen.
-Future<void> showSyncMethodPreview(
-  BuildContext context,
-  SyncMethodSpec method,
-) => showAppBottomSheet<void>(
-  context: context,
-  builder: (sheet) {
-    final theme = Theme.of(sheet);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSheetHeader(title: syncCopy(sheet, method.name)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SyncDiagram(scene: sceneFor(method, SyncStatusKind.syncing)),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: Text(
-            syncCopy(sheet, method.copy[SyncStatusKind.syncing]!.explain),
-            style: theme.textTheme.bodyMedium,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final item in method.legend)
-                Chip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: Text(item.synced ? '✓' : '–'),
-                  label: Text(
-                    [
-                      syncCopy(sheet, item.label),
-                      if (item.note != null) syncCopy(sheet, item.note!),
-                    ].join(' · '),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            16,
-            20,
-            16 + MediaQuery.paddingOf(sheet).bottom,
-          ),
-          child: Text(
-            localText(
-              sheet,
-              'Coming soon. Kuchie syncs with Suwayomi for now.',
-              'Segera hadir. Untuk sekarang Kuchie menyinkronkan lewat Suwayomi.',
-            ),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ],
-    );
-  },
-);

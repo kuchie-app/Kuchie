@@ -80,5 +80,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(chapterFetches, 1);
     expect(pageFetches, 1);
+    // The library's connection check runs on a zero timer; let it fire.
+    await tester.pump(Duration.zero);
   });
 }

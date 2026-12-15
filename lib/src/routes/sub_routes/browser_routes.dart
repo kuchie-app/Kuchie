@@ -90,8 +90,7 @@ class SourceTypeRoute extends GoRouteData with $SourceTypeRoute {
   );
 
   @override
-  Widget build(context, state) =>
-      DetailNavigationShellScreen(child: _screen);
+  Widget build(context, state) => DetailNavigationShellScreen(child: _screen);
 
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) =>
@@ -105,17 +104,20 @@ class SourceFilterRoute extends DetailShellRouteData with $SourceFilterRoute {
   Widget build(context, state) => const SourceFilterScreen();
 }
 
-class SourcePreferenceRoute extends GoRouteData with $SourcePreferenceRoute {
+class SourcePreferenceRoute extends GoRouteData
+    with $SourcePreferenceRoute, MorePaneRoute {
   const SourcePreferenceRoute({required this.sourceId});
 
   static final $parentNavigatorKey = _quickOpenNavigatorKey;
   final String sourceId;
 
+  @override
+  Widget get morePaneScreen => _screen;
+
   Widget get _screen => SourcePreferenceScreen(sourceId: sourceId);
 
   @override
-  Widget build(context, state) =>
-      DetailNavigationShellScreen(child: _screen);
+  Widget build(context, state) => DetailNavigationShellScreen(child: _screen);
 
   @override
   Page<void> buildPage(BuildContext context, GoRouterState state) =>

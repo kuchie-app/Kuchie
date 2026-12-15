@@ -22,7 +22,7 @@ Future<bool> confirmBulkDownload(
         context: context,
         builder: (ctx) => AppDialogPanel(
           title: toDevice
-              ? 'Keep $summary on this device?'
+              ? 'Download $summary to this device?'
               : 'Download $summary to the server?',
           content: Text(
             downloadDescription ??

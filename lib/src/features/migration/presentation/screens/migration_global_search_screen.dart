@@ -18,6 +18,7 @@ import '../../../browse_center/presentation/source/controller/source_controller.
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../controller/migration_controller.dart';
 import '../widgets/migration_source_short_search.dart';
+import '../widgets/series_migrate_dialog.dart';
 
 class MigrationGlobalSearchScreen extends HookConsumerWidget {
   const MigrationGlobalSearchScreen({
@@ -25,21 +26,40 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
     required this.sourceManga,
     this.onSelected,
     this.onClose,
+    this.migrateHere = false,
   });
 
   final MangaDto sourceManga;
   final ValueChanged<MangaDto>? onSelected;
   final VoidCallback? onClose;
 
+  /// A tapped result opens the migrate dialog; once moved, the screen closes
+  /// with the new series' id.
+  final bool migrateHere;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final query = useState<String?>(sourceManga.title);
+    final pinnedOnly = useState(false);
     final migrationSearchResult = ref.watch(
       migrationGlobalSearchResultsProvider(
         query: query.value,
         excludeSourceId: sourceManga.sourceId,
+        pinnedOnly: pinnedOnly.value,
       ),
     );
+    final ValueChanged<MangaDto>? onPicked = migrateHere
+        ? (manga) async {
+            final movedTo = await showSeriesMigrateDialog(
+              context,
+              from: sourceManga,
+              to: manga,
+            );
+            if (movedTo != null && context.mounted) {
+              Navigator.of(context).pop(movedTo);
+            }
+          }
+        : onSelected;
 
     useEffect(() {
       final initialQuery = sourceManga.title;
@@ -57,12 +77,24 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
         width: context.windowSizeClass >= WindowSizeClass.expanded
             ? context.widthScale(scale: .5)
             : null,
-        child: Padding(
-          padding: KEdgeInsets.h16v4.size,
-          child: SearchField(
-            initialText: query.value,
-            onSubmitted: (value) => query.value = value,
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: KEdgeInsets.h16v4.size,
+              child: SearchField(
+                initialText: query.value,
+                onSubmitted: (value) => query.value = value,
+              ),
+            ),
+            CheckboxListTile(
+              dense: true,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: pinnedOnly.value,
+              title: Text(context.l10n.onlyPinnedSources),
+              onChanged: (value) => pinnedOnly.value = value ?? false,
+            ),
+          ],
         ),
       ),
     );
@@ -80,7 +112,7 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
               itemBuilder: (context, index) {
                 return MigrationSourceShortSearch(
                   source: data[index].source,
-                  onSelected: onSelected,
+                  onSelected: onPicked,
                   mangaList: data[index].mangaList,
                   query: query.value,
                 );
@@ -100,12 +132,8 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
                     ),
               title: title,
               bottom: PreferredSize(
-                preferredSize: kCalculateAppBarBottomSize([true]),
-                child: Column(
-                  children: [
-                    searchBox,
-                  ],
-                ),
+                preferredSize: kCalculateAppBarBottomSize([true, true]),
+                child: Column(children: [searchBox]),
               ),
             ),
       body: topBar

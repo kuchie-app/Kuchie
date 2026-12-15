@@ -65,6 +65,14 @@ class SourceBadge extends _$SourceBadge with SharedPreferenceClientMixin<bool> {
   bool? build() => initialize(DBKeys.sourceBadge);
 }
 
+/// How many sources a combined series has.
+@riverpod
+class SourcesBadge extends _$SourcesBadge
+    with SharedPreferenceClientMixin<bool> {
+  @override
+  bool? build() => initialize(DBKeys.sourcesBadge);
+}
+
 @riverpod
 class OutlineOnCovers extends _$OutlineOnCovers
     with SharedPreferenceClientMixin<bool> {
@@ -116,7 +124,11 @@ List<BadgePlacement> libraryBadgeLayout(Ref ref) {
     for (final id in savedOrder) ?LibraryBadge.fromId(id),
   ];
   for (final badge in LibraryBadge.values) {
-    if (!ordered.contains(badge)) ordered.add(badge);
+    if (ordered.contains(badge)) continue;
+    // It led the corner before it could be moved.
+    badge == LibraryBadge.sources
+        ? ordered.insert(0, badge)
+        : ordered.add(badge);
   }
 
   return [

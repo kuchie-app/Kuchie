@@ -3,6 +3,7 @@ import 'dart:io' show HttpException, SocketException;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../l10n/local_text.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
@@ -12,9 +13,12 @@ import '../data/local_sources.dart';
 /// Says "iPad" instead of "iPhone" on an iPad. Kuchie's own copy (Sync,
 /// Local mode) names the device the reader holds.
 String localText(BuildContext context, String english, String indonesian) {
-  final text = Localizations.localeOf(context).languageCode == 'id'
-      ? indonesian
-      : english;
+  final locale = Localizations.localeOf(context);
+  final text = switch (locale.languageCode) {
+    'id' => indonesian,
+    'en' => english,
+    _ => translateLocalText(locale, english, indonesian),
+  };
   return deviceText(text);
 }
 

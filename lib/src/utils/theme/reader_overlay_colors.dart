@@ -9,10 +9,9 @@ abstract final class ReaderOverlayColors {
   static const selectedChapterFill = Color(0x23FFFFFF);
   static const chapterPickerButtonSurface = Colors.black54;
 
-  /// Dims the clear glass over a page. White icons stay readable on a white
-  /// page, and the artwork shows through. The real glass comes out lighter than
-  /// this colour blended over the page, so it is darker than the sum asks for.
-  static const glassShade = Color(0xA6000000);
+  /// Dims the clear glass over a page: a light grey on a white page, as iOS's
+  /// own reader buttons look, with white icons still readable (3:1).
+  static const glassShade = Color(0x73000000);
   static const pageCounterSurface = Color(0xB8000000);
   static const toolbarPreviewPage = Color(0xFFE3E4EA);
   static const toolbarPreviewBadge = Color(0xFF1B1C1E);

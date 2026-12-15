@@ -1392,6 +1392,10 @@
     }
   },
   "flashEvery": "Flash every",
+  "readerPagesAhead": "Load pages ahead",
+  "@readerPagesAhead": {
+    "description": "Reader setting: how many pages after the one on screen are loaded, and translated, before they are reached"
+  },
   "flashEveryPages": "{count, plural, =1{1 page} other{{count} pages}}",
   "@flashEveryPages": {
     "placeholders": {
@@ -1781,30 +1785,6 @@
   "filterOptionNotBookmarked": "Not bookmarked",
   "@filterOptionNotBookmarked": {
     "description": "Bookmarks filter chip: only entries with no bookmarked chapter"
-  },
-  "filterHeaderSeries": "Series",
-  "@filterHeaderSeries": {
-    "description": "Section label for the series-progress filter chip row"
-  },
-  "filterOptionUnfinished": "Unfinished",
-  "@filterOptionUnfinished": {
-    "description": "Series filter chip: only series with chapters left to read"
-  },
-  "filterOptionFinished": "Finished",
-  "@filterOptionFinished": {
-    "description": "Series filter chip: only series with every chapter read"
-  },
-  "filterHeaderLibrary": "Library",
-  "@filterHeaderLibrary": {
-    "description": "Section label for the library-membership filter chip row"
-  },
-  "filterOptionInLibrary": "In library",
-  "@filterOptionInLibrary": {
-    "description": "Library filter chip: only entries saved to the library"
-  },
-  "filterOptionNotInLibrary": "Not in library",
-  "@filterOptionNotInLibrary": {
-    "description": "Library filter chip: only entries not saved to the library"
   },
   "filterShortDownloaded": "Downloaded",
   "@filterShortDownloaded": {
@@ -2258,6 +2238,14 @@
       "name": {"type": "String"}
     }
   },
+  "noChaptersMissingExtensionKept": "{name} isn't installed. {count, plural, =1{Your read chapter stays} other{Your {count} read chapters stay}} saved until you install it.",
+  "@noChaptersMissingExtensionKept": {
+    "description": "Under \"No chapters found\" when the title's extension is not installed and read marks of the title are kept",
+    "placeholders": {
+      "name": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
   "noDownloads": "No downloads",
   "noMangaFound": "No manga found",
   "noOfChapters": "{count} chapters",
@@ -2403,6 +2391,14 @@
   "openSourceInBrowser": "Open source page",
   "openInBrowser": "Open in browser",
   "openServerWebView": "Open server WebView",
+  "webViewStop": "Stop loading",
+  "webViewPageMenu": "Page menu",
+  "webViewPageZoom": "Page Zoom",
+  "webViewZoomIn": "Zoom in",
+  "webViewZoomOut": "Zoom out",
+  "webViewFindOnPage": "Find on Page",
+  "webViewRequestDesktop": "Request Desktop Website",
+  "webViewRequestMobile": "Request Mobile Website",
   "webPageLoadFailed": "Couldn't load this page",
   "openOnServer": "Open on server",
   "or": "or",
@@ -4567,6 +4563,10 @@
     }
   },
   "readerPageSlow": "Taking longer than usual",
+  "readerPageFailed": "Page didn't load",
+  "@readerPageFailed": {
+    "description": "Under a reader page that failed after its automatic retries; Retry tries every failed page again"
+  },
   "recommendationSources": "Recommendation sources",
   "@recommendationSources": {
     "description": "Heading over one switch per site recommendations come from"
@@ -4618,5 +4618,112 @@
   "skipDuplicateChaptersSubtitle": "When several groups release the same chapter, read it once. Your preferred groups come first.",
   "floatingStartButton": "Floating start button",
   "floatingStartButtonSubtitle": "Keeps Start or Resume on screen while you scroll a series page.",
-  "readerGesturesAndDisplay": "Gestures, seek bar and E-Ink"
+  "readerGesturesAndDisplay": "Gestures, seek bar and E-Ink",
+  "editInfo": "Edit info",
+  "mangaEditChangeCover": "Change cover",
+  "mangaEditCoverPhotos": "Choose from Photos",
+  "mangaEditCoverFiles": "Choose from Files",
+  "mangaEditCoverSearch": "Search online",
+  "mangaEditCoverOriginal": "Use original cover",
+  "mangaEditCoverFailed": "That image can't be used",
+  "mangaEditTitle": "Title",
+  "mangaEditAltTitles": "Alternative titles",
+  "mangaEditAddAltTitle": "Add a title",
+  "mangaEditAuthor": "Author",
+  "mangaEditArtist": "Artist",
+  "mangaEditStatus": "Status",
+  "mangaEditDescription": "Description",
+  "mangaEditRemovedGenres": "Removed from source",
+  "mangaEditFromSource": "Source: {value}",
+  "@mangaEditFromSource": {"placeholders": {"value": {"type": "String"}}},
+  "mangaEditSourceEmpty": "Source: empty",
+  "mangaEditUseSource": "Use source value",
+  "mangaEditRestoreAll": "Restore source data",
+  "mangaEditRestoreTitle": "Restore source data?",
+  "mangaEditRestoreMessage": "Title, alternative titles, author, artist, status, description and cover go back to the source's. {count, plural, =0{} =1{Your 1 tag is deleted.} other{Your {count} tags are deleted.}}",
+  "@mangaEditRestoreMessage": {"placeholders": {"count": {"type": "int"}}},
+  "mangaEditRestore": "Restore",
+  "mangaEditRestored": "Restored to source data",
+  "mangaEditSaveFailed": "Couldn't save your changes",
+  "mangaEditDiscardTitle": "Discard changes?",
+  "mangaEditDiscard": "Discard",
+  "mangaEditKeepEditing": "Keep editing",
+  "mangaEditTitleRequired": "Title can't be empty",
+  "mangaEditFaqRefreshQ": "Will refreshing undo my edits?",
+  "mangaEditFaqRefreshA": "No. Refresh only updates what you didn't change. Tap ↺ beside a field to use the source's value again.",
+  "mangaEditFaqSyncQ": "Do my edits sync?",
+  "mangaEditFaqSyncA": "Yes. They stay on your Suwayomi server and sync between Local and Server mode, like rating and notes. Other apps still show the source's data.",
+  "mangaEditFaqPhotoQ": "Why isn't my photo cover on my other devices?",
+  "mangaEditFaqPhotoA": "The server can't store uploaded images, so a cover from Photos or Files stays on this device. A cover found online shows everywhere.",
+  "mangaEditFaqTagsQ": "Where did my own tags go?",
+  "mangaEditFaqTagsA": "Your tags and the source's genres are one list now. Remove a genre to hide it; bring it back under Removed from source.",
+  "mangaEditDiscardMessage": "Your edits to this series aren't saved yet.",
+  "mangaEditTags": "Edit tags",
+  "seriesMigrateTitle": "Migrate series?",
+  "seriesMigrateShowEntry": "Show entry",
+  "seriesMigrateChapters": "Chapters",
+  "seriesMigrateChaptersSubtitle": "Read progress and bookmarks",
+  "seriesMigrateOriginalHeader": "Original series",
+  "seriesMigrateKeepOriginal": "Keep it in the Library",
+  "seriesMigrateDeleteDownloads": "Delete its downloads",
+  "seriesMigrateDownloadedCount": "{count, plural, =1{1 chapter downloaded} other{{count} chapters downloaded}}",
+  "@seriesMigrateDownloadedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesMigrateChecking": "Checking chapters…",
+  "seriesMigrateChapterCount": "{count, plural, =1{1 chapter} other{{count} chapters}}",
+  "@seriesMigrateChapterCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesMigrateSummaryMove": "The original leaves the Library.",
+  "seriesMigrateSummaryCopy": "The original stays in the Library.",
+  "seriesMigrateSummaryDownloads": "{count, plural, =1{Its 1 downloaded chapter is deleted.} other{Its {count} downloaded chapters are deleted.}}",
+  "@seriesMigrateSummaryDownloads": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesMigrateDownloadsNotDeleted": "Migrated, but the old downloads could not be deleted",
+  "onlyPinnedSources": "Only pinned sources",
+  "animations": "Animations",
+  "animationsAutomatic": "Automatic",
+  "animationsFull": "Full",
+  "animationsLight": "Light",
+  "animationsOff": "Off",
+  "animationsFooter": "Automatic is lighter on older iPhones and in Low Power Mode. Every feature stays.",
+  "continueReading": "Continue reading",
+  "@continueReading": {
+    "description": "Button on a series page that opens the next chapter, followed by its name"
+  },
+  "startReading": "Start reading",
+  "@startReading": {
+    "description": "Button on a series page that opens the first chapter, followed by its name"
+  },
+  "copiedText": "“{text}” copied",
+  "@copiedText": {
+    "description": "Toast after copying a title or author; text is what was copied",
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+    "localChaptersLeft": "{count, plural, =1{1 chapter left} other{{count} chapters left}}",
+    "@localChaptersLeft": {"placeholders": {"count": {"type": "int"}}},
+    "localTitleCount": "{count, plural, =1{1 title} other{{count} titles}}",
+    "@localTitleCount": {"placeholders": {"count": {"type": "int"}}},
+    "localChangeCount": "{count, plural, =1{1 change} other{{count} changes}}",
+    "@localChangeCount": {"placeholders": {"count": {"type": "int"}}},
+    "localEntryCount": "{count, plural, =1{1 entry} other{{count} entries}}",
+    "@localEntryCount": {"placeholders": {"count": {"type": "int"}}},
+    "localReadChapterCount": "{count, plural, =1{1 read chapter} other{{count} read chapters}}",
+    "@localReadChapterCount": {"placeholders": {"count": {"type": "int"}}}
 }

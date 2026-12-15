@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_translate.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
 
 const _config = GoogleCloudConfig(apiKey: 'test-key');
 
@@ -191,6 +192,151 @@ void main() {
     expect(blocks.last.rect, const Rect.fromLTRB(0.5, 0.5, 0.75, 0.55));
   });
 
+  group('a paragraph laid out as a list', () {
+    Map<String, Object?> box(num l, num t, num r, num b) => {
+      'vertices': [
+        {'x': l, 'y': t},
+        {'x': r, 'y': t},
+        {'x': r, 'y': b},
+        {'x': l, 'y': b},
+      ],
+    };
+    // A word with its box, its letters side by side in it.
+    Map<String, Object?> word(
+      String text,
+      List<num> r, [
+      String breakAfter = 'SPACE',
+    ]) {
+      final step = (r[2] - r[0]) / text.length;
+      return {
+        'boundingBox': box(r[0], r[1], r[2], r[3]),
+        'symbols': [
+          for (var i = 0; i < text.length; i++)
+            {
+              'text': text[i],
+              'boundingBox': box(
+                r[0] + step * i,
+                r[1],
+                r[0] + step * (i + 1),
+                r[3],
+              ),
+              if (i == text.length - 1)
+                'property': {
+                  'detectedBreak': {'type': breakAfter},
+                },
+            },
+        ],
+      };
+    }
+
+    List<TextBlock> read(List<Map<String, Object?>> words) {
+      final page = _onePage(400, 800);
+      return visionParagraphs(
+        {
+          'fullTextAnnotation': {
+            'pages': [
+              {
+                'width': 400,
+                'height': 800,
+                'blocks': [
+                  {
+                    'paragraphs': [
+                      {'boundingBox': box(0, 0, 400, 300), 'words': words},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        page,
+        page.tiles.single,
+      );
+    }
+
+    test('each item of a credits list keeps its own place', () {
+      final blocks = read([
+        // A title across from a name, then roles with a name under each.
+        word('Credits', [10, 10, 80, 30]),
+        word('SHINIGAMI', [250, 10, 350, 30], 'EOL_SURE_SPACE'),
+        word('Translator', [10, 60, 100, 80], 'EOL_SURE_SPACE'),
+        word('Shinigami', [10, 84, 90, 100], 'EOL_SURE_SPACE'),
+        word('Proofreader', [10, 140, 110, 160], 'EOL_SURE_SPACE'),
+        word('Shinigami', [10, 164, 90, 180], 'EOL_SURE_SPACE'),
+      ]);
+      expect(blocks.map((b) => b.text), [
+        'Credits',
+        'SHINIGAMI',
+        'Translator\nShinigami',
+        'Proofreader\nShinigami',
+      ]);
+      expect(blocks[2].rect, const Rect.fromLTRB(0.025, 0.075, 0.25, 0.125));
+      expect(blocks[2].letters, hasLength(2));
+    });
+
+    test('a title over a much smaller byline is two items', () {
+      final blocks = read([
+        word('Eleceed', [10, 10, 200, 60], 'EOL_SURE_SPACE'),
+        word('By', [10, 64, 30, 80]),
+        word('Son', [36, 64, 70, 80]),
+        word('Jeho', [76, 64, 120, 80]),
+      ]);
+      expect(blocks.map((b) => b.text), ['Eleceed', 'By Son Jeho']);
+    });
+
+    test('a bubble of dialogue stays one text', () {
+      final blocks = read([
+        word('I', [100, 100, 110, 120]),
+        word("DON'T", [118, 100, 200, 120], 'EOL_SURE_SPACE'),
+        word('KNOW!', [120, 126, 190, 146]),
+      ]);
+      expect(blocks.map((b) => b.text), ["I DON'T\nKNOW!"]);
+    });
+
+    test('a line Vision ran across two columns is cut at the gutter', () {
+      // "WORTHLESS THE" of a small column, "TEACH" of a big one beside it,
+      // read as one line at the big letters' height.
+      final blocks = read([
+        word('WORTHLESS', [100, 100, 171, 120]),
+        word('THE', [173, 100, 197, 120]),
+        word('TEACH', [218, 100, 287, 120], 'EOL_SURE_SPACE'),
+      ]);
+      expect(blocks.map((b) => b.text), ['WORTHLESS THE', 'TEACH']);
+    });
+
+    test('two bubbles side by side, read as one paragraph, stay apart', () {
+      // The right bubble, then the left one's lines, with no line break
+      // where Vision ran on from "LATER." to "WAIT".
+      final blocks = read([
+        word('MEET', [200, 100, 240, 110]),
+        word('ME', [246, 100, 290, 110], 'EOL_SURE_SPACE'),
+        word('BY', [205, 114, 250, 124]),
+        word('THE', [256, 114, 270, 124]),
+        word('OLD', [276, 114, 300, 124], 'EOL_SURE_SPACE'),
+        word('BRIDGE', [205, 128, 290, 138], 'EOL_SURE_SPACE'),
+        word('LATER.', [220, 142, 270, 152]),
+        word('WAIT', [120, 121, 140, 131]),
+        word('FOR', [146, 121, 186, 131], 'EOL_SURE_SPACE'),
+        word('ME', [122, 135, 142, 145]),
+        word('THERE,', [148, 135, 186, 145], 'EOL_SURE_SPACE'),
+        word('OKAY?', [124, 149, 184, 159]),
+      ]);
+      expect(blocks.map((b) => b.text), [
+        'MEET ME\nBY THE OLD\nBRIDGE\nLATER.',
+        'WAIT FOR\nME THERE,\nOKAY?',
+      ]);
+    });
+
+    test('a bubble whose line break Vision missed stays one text', () {
+      final blocks = read([
+        word('I', [100, 100, 110, 120]),
+        word("DON'T", [118, 100, 200, 120]),
+        word('KNOW!', [120, 126, 190, 146]),
+      ]);
+      expect(blocks.map((b) => b.text), ["I DON'T KNOW!"]);
+    });
+  });
+
   test('a block in a slice\'s overlap is left to the next slice', () {
     const page = GoogleCloudTiles(
       width: 100,
@@ -222,6 +368,176 @@ void main() {
     expect(read(5), isEmpty); // centre at 110 on the page
     expect(read(60), ['A']); // centre at 165
     expect(read(135), isEmpty); // centre at 240
+  });
+
+  test('a line two slices group differently is kept once', () {
+    // "KONDISINYA" over "PARAH." on the seam: the upper slice reads both as
+    // one paragraph whose centre is past its core; the lower one reads
+    // them apart, and "KONDISINYA" is short of its core.
+    const page = GoogleCloudTiles(
+      width: 100,
+      height: 300,
+      scaledWidth: 100,
+      scaledHeight: 300,
+      tiles: [],
+    );
+    final upper = GoogleCloudTile(
+      jpeg: Uint8List(0),
+      top: 0,
+      height: 200,
+      coreTop: 0,
+      coreBottom: 150,
+    );
+    final lower = GoogleCloudTile(
+      jpeg: Uint8List(0),
+      top: 100,
+      height: 200,
+      coreTop: 150,
+      coreBottom: 300,
+    );
+    List<Map<String, int>> box(int top, int bottom) => [
+      {'x': 10, 'y': top},
+      {'x': 60, 'y': bottom},
+    ];
+    final spare = <TextBlock>[];
+    final blocks = [
+      ...visionParagraphs(
+        _vision(100, 200, [
+          (box(140, 162), [_symbol('K'), _symbol('P')]),
+        ]),
+        page,
+        upper,
+        spare: spare,
+      ),
+      ...visionParagraphs(
+        _vision(100, 200, [
+          (box(40, 48), [_symbol('K')]),
+          (box(52, 62), [_symbol('P')]),
+        ]),
+        page,
+        lower,
+        spare: spare,
+      ),
+    ];
+    expect(blocks.map((b) => b.text), ['P']);
+    expect(spare.map((b) => b.text), ['KP', 'K']);
+    addSpareParagraphs(blocks, spare);
+    expect(blocks.map((b) => b.text), ['K', 'P']);
+  });
+
+  test('a paragraph cut by a slice\'s edge is no spare', () {
+    const page = GoogleCloudTiles(
+      width: 100,
+      height: 300,
+      scaledWidth: 100,
+      scaledHeight: 300,
+      tiles: [],
+    );
+    final tile = GoogleCloudTile(
+      jpeg: Uint8List(0),
+      top: 100,
+      height: 150,
+      coreTop: 125,
+      coreBottom: 225,
+    );
+    List<String> spareAt(int top, int bottom) {
+      final spare = <TextBlock>[];
+      visionParagraphs(
+        _vision(100, 150, [
+          (
+            [
+              {'x': 10, 'y': top},
+              {'x': 50, 'y': bottom},
+            ],
+            [_symbol('A')],
+          ),
+        ]),
+        page,
+        tile,
+        spare: spare,
+      );
+      return spare.map((b) => b.text).toList();
+    }
+
+    expect(spareAt(0, 10), isEmpty); // runs on above the slice
+    expect(spareAt(5, 15), ['A']);
+    expect(spareAt(140, 150), isEmpty); // runs on below
+    expect(spareAt(130, 140), ['A']);
+  });
+
+  group('a bubble cut by a slice seam', () {
+    TextBlock block(String text, double top, double bottom) =>
+        TextBlock(text, Rect.fromLTRB(0.1, top, 0.6, bottom));
+
+    test('is joined where one slice\'s lines end and the next begin', () {
+      // The upper slice reads the first lines, the lower one the rest; the
+      // lines both saw are lettered once.
+      final blocks = joinSliceSeams([
+        [
+          block('BEFORE.', 0.1, 0.2),
+          block('KITA SELALU MENGIRA\nJIKA KEDUA BELAH PIHAK', 0.40, 0.45),
+          block(
+            'KITALAH YANG MENGENDALIKAN\nSELURUH PERMAINANNYA, DENGAN',
+            0.45,
+            0.50,
+          ),
+        ],
+        [
+          block(
+            'JIKA KEDUA BELAH PIHAK\nKITALAH YANG MENGENDALIKAN\n'
+            'SELURUH PERMAINANNYA, DENGAN\nSEGALANYA BERJALAN SESUAI\n'
+            'DUGAAN KITA,',
+            0.43,
+            0.56,
+          ),
+          block('AFTER.', 0.8, 0.9),
+        ],
+      ]);
+      expect(blocks.map((b) => b.text.replaceAll('\n', ' ')), [
+        'BEFORE.',
+        'KITA SELALU MENGIRA JIKA KEDUA BELAH PIHAK KITALAH YANG '
+            'MENGENDALIKAN SELURUH PERMAINANNYA, DENGAN SEGALANYA BERJALAN '
+            'SESUAI DUGAAN KITA,',
+        'AFTER.',
+      ]);
+      expect(blocks[1].rect, const Rect.fromLTRB(0.1, 0.40, 0.6, 0.56));
+    });
+
+    test('a line both slices read whole is kept once', () {
+      final blocks = joinSliceSeams([
+        [block('WHO SENT YOU?', 0.40, 0.45)],
+        [block('Who sent you', 0.41, 0.46)],
+      ]);
+      expect(blocks.map((b) => b.text), ['WHO SENT YOU?']);
+    });
+
+    test('Chinese is joined by characters', () {
+      final blocks = joinSliceSeams([
+        [block('真是个聪明的', 0.40, 0.45)],
+        [block('个聪明的女人。', 0.42, 0.50)],
+      ]);
+      expect(blocks.map((b) => b.text), ['真是个聪明的女人。']);
+    });
+
+    test('two bubbles apart, or texts that only touch, stay two', () {
+      final apart = joinSliceSeams([
+        [block('HAH!', 0.40, 0.45)],
+        [block('HAH!', 0.60, 0.65)],
+      ]);
+      expect(apart.map((b) => b.text), ['HAH!', 'HAH!']);
+      final touching = joinSliceSeams([
+        [block('WAIT FOR ME', 0.40, 0.46)],
+        [block('I AM COMING', 0.45, 0.52)],
+      ]);
+      expect(touching.map((b) => b.text), ['WAIT FOR ME', 'I AM COMING']);
+    });
+
+    test('blocks of one slice are never joined', () {
+      final blocks = joinSliceSeams([
+        [block('SO TONIGHT', 0.40, 0.45), block('SO TONIGHT', 0.41, 0.46)],
+      ]);
+      expect(blocks, hasLength(2));
+    });
   });
 
   test('Cloud Vision gets the key in a header, never in the address', () async {

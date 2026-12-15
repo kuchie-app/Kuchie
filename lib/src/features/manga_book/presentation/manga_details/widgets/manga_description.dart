@@ -4,8 +4,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'dart:ui' show ImageFilter;
 
+import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -24,20 +27,27 @@ import '../../../../../utils/source_page_url.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
-import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/in_app_web_view.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/server_image.dart';
+import '../../../../library/presentation/library/controller/library_manga_list.dart';
+import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
+import '../../../../local_collection/data/local_manga_book_repository.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
+import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../manga_thumbnail_viewer/cover_viewer.dart';
 import '../controller/manga_details_controller.dart';
 import '../controller/next_update_controller.dart';
+import '../controller/series_chapters.dart';
+import '../controller/series_details_loading.dart';
+import '../manga_edit_screen.dart';
 import '../manga_notes_screen.dart';
 import '../server_web_url.dart';
 import '../source_site_url.dart';
@@ -46,13 +56,15 @@ import 'chapter_download_presets_button.dart';
 import 'edit_manga_category_dialog.dart';
 import 'manga_action_button.dart';
 import 'manga_cover_hero.dart';
-import 'manga_user_tags_row.dart';
+import 'series_details_skeleton.dart';
 import 'series_header.dart';
 import 'series_info_column.dart';
 import 'series_personal_section.dart';
+import 'source_menu.dart';
 import 'tag_actions_menu.dart';
 
-MarkdownStyleSheet _markdownStyleSheetFromTheme(ThemeData theme) {
+/// Markdown styles for series text: description and notes.
+MarkdownStyleSheet markdownStyleSheetFromTheme(ThemeData theme) {
   return MarkdownStyleSheet(
     a: TextStyle(color: theme.colorScheme.primary),
     p: theme.textTheme.bodyMedium,
@@ -130,29 +142,64 @@ class MangaDescription extends HookConsumerWidget {
   final AsyncCallback editLibraryCategories;
   final AsyncCallback addMangaToLibrary;
 
-  /// Opens the series on its source's site. The server's own page is only for
-  /// series without a site, like Suwayomi's Local source.
+  /// Opens the page of [manga] on its source's site. A combined series has
+  /// one per source: that of [source], else of the one shown on its own.
+  /// The server's own page is only for series without a site, like Suwayomi's
+  /// Local source.
   static Future<void> openWebView(
     BuildContext context,
     WidgetRef ref,
-    MangaDto manga,
-  ) async {
-    final homeUrl = manga.realUrl.isBlank
+    MangaDto manga, {
+    int? source,
+  }) async {
+    final wanted = source ?? ref.read(pickedSourceProvider(manga.id))?.mangaId;
+    if (wanted != null && wanted != manga.id) {
+      final row = ref
+          .read(libraryMangaListProvider)
+          .value
+          ?.firstWhereOrNull((row) => row.id == wanted);
+      // Only a row without its link needs the series itself.
+      final other = row != null && row.realUrl.isNotBlank
+          ? row
+          : await ref.read(mangaWithIdProvider(mangaId: wanted).future) ?? row;
+      if (other == null || !context.mounted) return;
+      manga = other;
+    }
+    final realUrl = manga.realUrl.isBlank
+        ? await _askSeriesPage(ref, manga.id)
+        : manga.realUrl;
+    final homeUrl = realUrl.isBlank
         ? await sourceHomeUrl(ref, manga.source?.id)
         : null;
     if (!context.mounted) return;
     final url =
-        sourcePageUrl(
-          realUrl: manga.realUrl,
-          url: manga.url,
-          homeUrl: homeUrl,
-        ) ??
+        sourcePageUrl(realUrl: realUrl, url: manga.url, homeUrl: homeUrl) ??
         homeUrl ??
         // Local ids mean nothing to a server.
         (ref.read(localLibraryActiveProvider)
             ? null
             : serverMangaWebUrl(ref, manga.id));
     await openInAppWebView(context, url ?? '', toast: ref.read(toastProvider));
+  }
+
+  /// The site's own address of a series nothing here knows it of yet: from
+  /// the extension in Local, from the server's fetch of the details else.
+  static Future<String?> _askSeriesPage(WidgetRef ref, int mangaId) async {
+    final repository = ref.read(mangaBookRepositoryProvider);
+    try {
+      if (repository is LocalMangaBookRepository) {
+        final page = await repository
+            .webPage(mangaId)
+            .timeout(const Duration(seconds: 5));
+        return page?.toString();
+      }
+      await repository
+          .getMangaAndChapterList(mangaId)
+          .timeout(const Duration(seconds: 8));
+      return (await repository.getManga(mangaId: mangaId))?.realUrl;
+    } on Object {
+      return null;
+    }
   }
 
   /// With no source realUrl, opens the server WebUI directly; otherwise offers both.
@@ -164,7 +211,7 @@ class MangaDescription extends HookConsumerWidget {
     final toast = ref.read(toastProvider);
     final serverUrl = serverMangaWebUrl(ref, manga.id);
     if (manga.realUrl.isBlank) {
-      if (serverUrl != null) launchUrlInWeb(context, serverUrl, toast);
+      if (serverUrl != null) openInAppWebView(context, serverUrl, toast: toast);
       return;
     }
     showAppBottomSheet<void>(
@@ -183,7 +230,11 @@ class MangaDescription extends HookConsumerWidget {
                   title: Text(sheetContext.l10n.openSourceInBrowser),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    launchUrlInWeb(context, manga.realUrl ?? '', toast);
+                    openInAppWebView(
+                      context,
+                      manga.realUrl ?? '',
+                      toast: toast,
+                    );
                   },
                 ),
                 ListTile(
@@ -192,7 +243,7 @@ class MangaDescription extends HookConsumerWidget {
                   onTap: () {
                     Navigator.pop(sheetContext);
                     if (serverUrl != null) {
-                      launchUrlInWeb(context, serverUrl, toast);
+                      openInAppWebView(context, serverUrl, toast: toast);
                     }
                   },
                 ),
@@ -225,6 +276,7 @@ class MangaDescription extends HookConsumerWidget {
     final moreKey = useMemoized(
       () => GlobalKey<PopupMenuButtonState<String>>(),
     );
+    final webSources = webViewSources(ref, manga.id);
     // Shown on the button while categories load or a change is saved.
     final libraryBusy = useState(false);
     Future<void> toggleLibrary() async {
@@ -299,6 +351,8 @@ class MangaDescription extends HookConsumerWidget {
           );
 
     final notes = manga.webUiNotes;
+    final detailsLoading = ref.watch(seriesDetailsLoadingProvider(manga.id));
+    final tags = manga.genre.where((e) => e.isNotBlank).toList();
     Widget descriptionSection(bool expanded, bool showToggle) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -330,13 +384,20 @@ class MangaDescription extends HookConsumerWidget {
                   launchUrlInWeb(context, url, ref.read(toastProvider)),
             ),
           ),
+        if (detailsLoading && manga.description.isBlank)
+          const SeriesDescriptionSkeleton(),
+        if (detailsLoading && tags.isEmpty) const SeriesTagsSkeleton(),
         SeriesTagsSection(
-          tags: manga.genre.where((e) => e.isNotBlank).toList(),
-          leading: twoColumn ? AddUserTagChip(mangaId: manga.id) : null,
+          // The source's genres and the reader's tags, as one list.
+          tags: tags,
           expanded: expanded,
           onExpand: toggleExpanded,
-          onTagTap: (chipContext, tag) =>
-              showTagActionsMenu(chipContext, ref, tag: tag),
+          onTagTap: (chipContext, tag) => showTagActionsMenu(
+            chipContext,
+            ref,
+            tag: tag,
+            onEdit: inLibrary ? () => openMangaEdit(context, manga.id) : null,
+          ),
         ),
       ],
     );
@@ -351,12 +412,16 @@ class MangaDescription extends HookConsumerWidget {
       coverVersion: manga.coverVersion,
       fallbackCoverVersion: manga.thumbnailUrlLastFetched,
       fit: BoxFit.cover,
+      showNoImage: false,
     );
     final lightHero =
         compactGlass && showBackdrop && manga.displayCoverUrl.isNotBlank;
 
     final sourceId = manga.source?.id;
-    final openSource = sourceId.isBlank
+    final sources = ref.watch(sourceGroupProvider(manga.id));
+    final openSource = sources != null
+        ? () => openEditSources(context, sources, title: manga.title)
+        : sourceId.isBlank
         ? null
         : () => openSeriesSource(context, ref, manga);
     final compactCoverHeader = Padding(
@@ -369,12 +434,14 @@ class MangaDescription extends HookConsumerWidget {
         child: MangaCoverDescriptiveListTile(
           manga: manga,
           showBadges: false,
-          onCoverPressed: () => openCoverViewer(context, manga),
+          onCoverPressed: (cover) =>
+              openCoverViewer(context, manga, from: cover),
           onTitleClicked: (query) => openGlobalSearch(context, query: query),
           belowStatus: soonWidget,
           // Long titles stop at two lines; a tap still copies all of it.
           titleMaxLines: 2,
           onSourcePressed: openSource,
+          sourceNameOverride: sourceCountLabel(context, ref, manga.id),
         ),
       ),
     );
@@ -541,11 +608,9 @@ class MangaDescription extends HookConsumerWidget {
                       ),
                       if (!twoColumn)
                         Expanded(
-                          child: MangaActionButton(
-                            icon: const Icon(FluentIcons.globe_24_regular),
-                            label: context.l10n.webView,
+                          child: _WebViewButton(
+                            manga: manga,
                             horizontal: compactGlass,
-                            onPressed: () => openWebView(context, ref, manga),
                           ),
                         ),
                       if (twoColumn && !manga.isLocalSource)
@@ -580,6 +645,13 @@ class MangaDescription extends HookConsumerWidget {
                                   await onMigrate();
                                 case 'web':
                                   await openWebView(context, ref, manga);
+                                case _ when value.startsWith('web:'):
+                                  await openWebView(
+                                    context,
+                                    ref,
+                                    manga,
+                                    source: int.parse(value.substring(4)),
+                                  );
                               }
                             },
                             itemBuilder: (context) => [
@@ -597,13 +669,24 @@ class MangaDescription extends HookConsumerWidget {
                                   label: context.l10n.migrate,
                                 ),
                               ),
-                              PopupMenuItem(
-                                value: 'web',
-                                child: ChapterMenuRow(
-                                  icon: FluentIcons.globe_24_regular,
-                                  label: context.l10n.webView,
+                              if (webSources.isEmpty)
+                                PopupMenuItem(
+                                  value: 'web',
+                                  child: ChapterMenuRow(
+                                    icon: FluentIcons.globe_24_regular,
+                                    label: context.l10n.webView,
+                                  ),
                                 ),
-                              ),
+                              for (final source in webSources)
+                                PopupMenuItem(
+                                  value: 'web:${source.mangaId}',
+                                  child: ChapterMenuRow(
+                                    icon: FluentIcons.globe_24_regular,
+                                    label:
+                                        '${context.l10n.webView} · '
+                                        '${webViewSourceLabel(webSources, source)}',
+                                  ),
+                                ),
                             ],
                             child: MangaActionButton(
                               icon: const Icon(
@@ -641,9 +724,7 @@ class MangaDescription extends HookConsumerWidget {
               ),
             ],
           ),
-        if (twoColumn)
-          MangaUserTagsRow(mangaId: manga.id)
-        else
+        if (!twoColumn)
           _ServerPersonalSection(manga: manga, notes: notes ?? ''),
       ],
     );
@@ -660,7 +741,6 @@ class _ServerPersonalSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rating = mangaRatingProvider(mangaId: manga.id);
-    final tags = mangaUserTagsProvider(mangaId: manga.id);
     return SeriesPersonalSection(
       rating: ref.watch(rating),
       onRate: (next) => ref.read(rating.notifier).update(next),
@@ -677,11 +757,6 @@ class _ServerPersonalSection extends ConsumerWidget {
           ),
         ),
       ),
-      tags: ref.watch(tags),
-      onAddTag: () => showAddUserTagDialog(context, ref, manga.id),
-      onRemoveTag: (tag) => ref.read(tags.notifier).remove(tag),
-      onTagTap: (chipContext, tag) =>
-          showTagActionsMenu(chipContext, ref, tag: tag),
     );
   }
 }
@@ -711,7 +786,7 @@ class MangaDescriptionBody extends StatelessWidget {
     final textStyle = DefaultTextStyle.of(context).style;
     final fontSize = textStyle.fontSize ?? 14;
     final lineHeight = fontSize * (textStyle.height ?? 1.4);
-    final styleSheet = _markdownStyleSheetFromTheme(context.theme).copyWith(
+    final styleSheet = markdownStyleSheetFromTheme(context.theme).copyWith(
       p: textStyle,
       a: textStyle.copyWith(color: context.theme.colorScheme.primary),
     );
@@ -879,6 +954,8 @@ class SeriesTagsSection extends StatelessWidget {
   }
 }
 
+/// Collapsed tags: as many as fit in one row, then a "+N" capsule that
+/// shows the rest.
 class CollapsedSeriesTags extends StatelessWidget {
   const CollapsedSeriesTags({
     super.key,
@@ -893,120 +970,204 @@ class CollapsedSeriesTags extends StatelessWidget {
   final VoidCallback onExpand;
   final void Function(BuildContext, String) onTagTap;
 
+  static const _spacing = 8.0;
+  static const _lines = 1;
+
+  /// The add-your-own-tag chip before the tags.
+  static const _leadingWidth = 30.0;
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final style = DefaultTextStyle.of(
-        context,
-      ).style.copyWith(fontSize: 12, fontWeight: FontWeight.w600);
-      double textWidth(String text) {
+      final style = SeriesGenreChip.textStyle(context);
+      double chipWidth(String text) {
         final painter = TextPainter(
           text: TextSpan(text: text, style: style),
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
         )..layout();
         final width = painter.width;
         painter.dispose();
-        return width;
+        return math.min(
+          width + SeriesGenreChip.padding.horizontal,
+          constraints.maxWidth,
+        );
+      }
+
+      // Each tag measured once, not again at every count tried below.
+      final tagWidths = [for (final tag in tags) chipWidth(tag)];
+
+      // Lays the chips out as the Wrap below does and counts the lines.
+      bool fits(int count) {
+        final widths = [
+          if (leading != null) _leadingWidth,
+          ...tagWidths.take(count),
+          if (count < tags.length)
+            chipWidth(context.l10n.seriesTagsMore(tags.length - count)),
+        ];
+        var line = 1;
+        var x = 0.0;
+        for (final width in widths) {
+          final next = x == 0 ? width : x + _spacing + width;
+          if (next <= constraints.maxWidth) {
+            x = next;
+          } else {
+            line++;
+            if (line > _lines) return false;
+            x = width;
+          }
+        }
+        return true;
       }
 
       var count = tags.length;
-      while (count > 0) {
-        final moreWidth = count < tags.length
-            ? 8 +
-                  textWidth(context.l10n.seriesTagsMore(tags.length - count)) +
-                  30
-            : 0;
-        final width =
-            (leading == null ? 0 : 38) +
-            tags
-                .take(count)
-                .fold<double>(0, (sum, tag) => sum + 8 + textWidth(tag) + 30) +
-            moreWidth;
-        if (width <= constraints.maxWidth) break;
+      while (count > 0 && !fits(count)) {
         count--;
       }
-      return Row(
+      return Wrap(
+        spacing: _spacing,
+        runSpacing: _spacing,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ?leading,
-          for (final (index, tag) in tags.take(count).indexed) ...[
-            if (leading != null || index > 0) const SizedBox(width: 8),
+          for (final tag in tags.take(count))
             Builder(
               builder: (chipContext) => SeriesGenreChip(
                 label: tag,
                 onTap: () => onTagTap(chipContext, tag),
               ),
             ),
-          ],
-          if (count < tags.length) ...[
-            const SizedBox(width: 8),
-            Flexible(
-              child: Material(
-                color: context.colorScheme.onSurface.withValues(alpha: .06),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(
-                    color: context.colorScheme.onSurface.withValues(alpha: .18),
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: onExpand,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 7,
-                    ),
-                    child: Text(
-                      context.l10n.seriesTagsMore(tags.length - count),
-                      style: style,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ),
+          if (count < tags.length)
+            SeriesGenreChip(
+              label: context.l10n.seriesTagsMore(tags.length - count),
+              muted: true,
+              onTap: onExpand,
             ),
-          ],
         ],
       );
     },
   );
 }
 
+/// A tag as a quiet grey capsule, so the cover keeps the colour.
 class SeriesGenreChip extends StatelessWidget {
-  const SeriesGenreChip({super.key, required this.label, required this.onTap});
+  const SeriesGenreChip({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.muted = false,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.struck = false,
+    this.tooltip,
+  });
 
   final String label;
   final VoidCallback onTap;
 
+  /// Grey text, such as for "+N".
+  final bool muted;
+
+  /// Small icons inside the capsule, such as + to add and × to remove.
+  final IconData? leadingIcon;
+  final IconData? trailingIcon;
+
+  /// Struck through, for a genre taken off.
+  final bool struck;
+  final String? tooltip;
+
+  static const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 6);
+
+  static TextStyle textStyle(BuildContext context) => DefaultTextStyle.of(
+    context,
+  ).style.copyWith(fontSize: 13, fontWeight: FontWeight.w500, height: 1.25);
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return HoverTapTarget(
-      builder: (context, hovered) => Stack(
-        children: [
-          BrandChip(label: label),
-          Positioned.fill(
-            child: AnimatedContainer(
-              duration: Duration(milliseconds: context.reduceMotion ? 0 : 120),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                color: cs.onSurface.withValues(alpha: hovered ? 0.08 : 0),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: onTap,
-              ),
-            ),
-          ),
-        ],
+    final color = muted ? cs.onSurfaceVariant : cs.onSurface;
+    final chip = Material(
+      color: cs.onSurface.withValues(alpha: .14),
+      // A hairline so the capsule holds its shape on a dark page.
+      shape: StadiumBorder(
+        side: BorderSide(color: cs.onSurface.withValues(alpha: .12)),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: padding,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (leadingIcon case final icon?) ...[
+                Icon(icon, size: 14, color: color),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textStyle(context).copyWith(
+                    color: color,
+                    decoration: struck ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+              if (trailingIcon case final icon?) ...[
+                const SizedBox(width: 4),
+                Icon(icon, size: 14, color: cs.onSurfaceVariant),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    final tooltip = this.tooltip;
+    return tooltip == null ? chip : Tooltip(message: tooltip, child: chip);
+  }
+}
+
+/// Opens the series' page; a combined series asks whose right at the button.
+class _WebViewButton extends HookConsumerWidget {
+  const _WebViewButton({required this.manga, required this.horizontal});
+
+  final MangaDto manga;
+  final bool horizontal;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sources = webViewSources(ref, manga.id);
+    final menu = useMemoized(GlobalKey<PopupMenuButtonState<int>>.new);
+    final button = MangaActionButton(
+      icon: const Icon(FluentIcons.globe_24_regular),
+      label: context.l10n.webView,
+      horizontal: horizontal,
+      onPressed: () => sources.isEmpty
+          ? MangaDescription.openWebView(context, ref, manga)
+          : menu.currentState?.showButtonMenu(),
+    );
+    if (sources.isEmpty) return button;
+    return AppleGlassPopupButton<int>(
+      key: menu,
+      tooltip: localText(context, 'Choose source', 'Pilih source'),
+      position: PopupMenuPosition.under,
+      popUpAnimationStyle: context.motionStyle,
+      onSelected: (source) =>
+          MangaDescription.openWebView(context, ref, manga, source: source),
+      itemBuilder: (context) => [
+        for (final source in sources)
+          PopupMenuItem(
+            value: source.mangaId,
+            child: ChapterMenuRow(
+              icon: FluentIcons.globe_24_regular,
+              label: webViewSourceLabel(sources, source),
+            ),
+          ),
+      ],
+      child: button,
     );
   }
 }

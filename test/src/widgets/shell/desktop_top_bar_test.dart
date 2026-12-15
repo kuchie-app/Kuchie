@@ -224,7 +224,7 @@ void main() {
                               icon: const Icon(Icons.sync),
                             ),
                             const UpdateStatusPopupMenu(
-                              showDuplicatesButton: true,
+                              library: true,
                             ),
                           ],
                         ),

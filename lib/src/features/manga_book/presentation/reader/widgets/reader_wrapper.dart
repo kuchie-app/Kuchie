@@ -34,7 +34,7 @@ import '../../../../settings/presentation/reader/widgets/reader_volume_tap_inver
 import '../../../../settings/presentation/reader/widgets/reader_volume_tap_tile/reader_volume_tap_tile.dart';
 import '../../../../settings/presentation/reader/widgets/tap_zones_overlay/tap_zones_overlay.dart';
 import '../../../domain/chapter/chapter_model.dart';
-import '../../../domain/chapter/missing_chapters.dart';
+import '../../../domain/chapter/merged_chapters.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
@@ -253,7 +253,7 @@ class ReaderWrapper extends HookConsumerWidget {
     }, [chapter.id, conflict, localConflict, pulledChapter]);
     final nextPrevChapterPair = ref.watch(
       getNextAndPreviousChaptersProvider(
-        mangaId: manga.id,
+        mangaId: chapter.mangaId,
         chapterId: chapter.id,
         readerScanlatorGroup: readerScanlatorGroup,
       ),
@@ -310,7 +310,7 @@ class ReaderWrapper extends HookConsumerWidget {
         ReaderNavigationLayout.defaultNavigation;
     const TapInvert? mangaTapInvert = null;
 
-    final defaultReaderMode = ref.watch(readerModeKeyProvider);
+    final defaultReaderMode = ref.watch(readerModeKeyProvider)?.appWide;
 
     final settingsResolvedReaderMode = useMemoized(
       () => LastPageSwipeUtils.resolveActualReaderMode(
@@ -460,12 +460,8 @@ class ReaderWrapper extends HookConsumerWidget {
       bool visualTransitionShown = false,
     }) {
       if (gapConfirmationPending.value) return;
-      final (higher, lower) = forward
-          ? (target.chapterNumber, chapter.chapterNumber)
-          : (chapter.chapterNumber, target.chapterNumber);
-      final count = visualTransitionShown
-          ? 0
-          : chapterGap(higher: higher, lower: lower);
+      final (higher, lower) = forward ? (target, chapter) : (chapter, target);
+      final count = visualTransitionShown ? 0 : chaptersBetween(lower, higher);
       if (count == 0) {
         navigate();
         return;
@@ -491,7 +487,7 @@ class ReaderWrapper extends HookConsumerWidget {
       navigateWithGapConfirmation(
         target,
         () => ReaderRoute(
-          mangaId: manga.id,
+          mangaId: target.mangaId,
           chapterId: target.id,
           transVertical: transVertical,
           toPrev: toPrev,
@@ -515,7 +511,7 @@ class ReaderWrapper extends HookConsumerWidget {
       navigateWithGapConfirmation(
         target,
         () => ReaderRoute(
-          mangaId: manga.id,
+          mangaId: target.mangaId,
           chapterId: target.id,
           transVertical: transVertical,
           toPrev: toPrev,
@@ -795,7 +791,6 @@ class ReaderWrapper extends HookConsumerWidget {
                             visibility.value = !visibility.value;
                           },
                           scrollDirection: scrollDirection,
-                          mangaId: manga.id,
                           readerScanlatorGroup: readerScanlatorGroup ?? '',
                           onNext: onAdvanceNext,
                           onPrevious: onAdvancePrevious,
@@ -873,6 +868,17 @@ class ReaderWrapper extends HookConsumerWidget {
                     ref: ref,
                     mangaId: manga.id,
                     visibility: visibility,
+                    onKoReaderSync: (push) => unawaited(
+                      syncKoReaderChapter(
+                        context: context,
+                        ref: ref,
+                        chapter: chapter,
+                        push: push,
+                        pageCount: chapterPages.pages.length,
+                        currentPage: currentIndex,
+                        onJump: onChanged,
+                      ),
+                    ),
                   );
                   // The reader may have been closed while the sheet was open —
                   // the focus node is disposed by then, so guard before using it.
@@ -1144,7 +1150,6 @@ class ReaderView extends HookConsumerWidget {
     super.key,
     required this.toggleVisibility,
     required this.scrollDirection,
-    required this.mangaId,
     required this.readerScanlatorGroup,
     required this.onNext,
     required this.onPrevious,
@@ -1173,7 +1178,6 @@ class ReaderView extends HookConsumerWidget {
   final VoidCallback? onNextChapterCommand;
   final VoidCallback? onPreviousChapterCommand;
   final Axis scrollDirection;
-  final int mangaId;
   final String readerScanlatorGroup;
   final VoidCallback onNext;
   final VoidCallback onPrevious;
@@ -1321,7 +1325,6 @@ class ReaderView extends HookConsumerWidget {
         resolvedReaderMode: resolvedReaderMode,
         currentIndex: currentIndex,
         chapterPages: chapterPages,
-        mangaId: mangaId,
         prevNextChapterPair: prevNextChapterPair,
         onNextPage: onNext,
         onPreviousPage: onPrevious,

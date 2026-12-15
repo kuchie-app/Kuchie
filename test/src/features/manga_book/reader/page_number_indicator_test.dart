@@ -120,6 +120,8 @@ Future<void> _pumpChrome(
     ),
   );
   await tester.pump();
+  // The library's connection check runs on a zero timer; let it fire.
+  await tester.pump(Duration.zero);
 }
 
 void main() {

@@ -147,7 +147,12 @@ class ChapterState {
 /// Rating, tags and notes. Suwayomi keeps them as manga meta
 /// (`flutter_rating`, `flutter_tags`, `kuchie_notes`).
 class SeriesMeta {
-  const SeriesMeta({this.rating, this.tags = const [], this.notes});
+  const SeriesMeta({
+    this.rating,
+    this.tags = const [],
+    this.notes,
+    this.edits = const {},
+  });
 
   factory SeriesMeta.fromJson(Map<String, Object?> json) => SeriesMeta(
     rating: switch (json['rating']) {
@@ -162,6 +167,11 @@ class SeriesMeta {
       final String notes => notes,
       _ => null,
     },
+    edits: {
+      for (final entry
+          in (json['edits'] as Map<String, Object?>? ?? const {}).entries)
+        if (entry.value case final String value) entry.key: value,
+    },
   );
 
   final int? rating;
@@ -170,10 +180,16 @@ class SeriesMeta {
   final List<String> tags;
   final String? notes;
 
+  /// The reader's edits to title, author and the like, one value per meta
+  /// key; merged per key like [ReaderMeta].
+  final Map<String, String> edits;
+
   Map<String, Object?> toJson() => {
     if (rating != null) 'rating': rating,
     'tags': tags,
     if (notes != null) 'notes': notes,
+    // Left out when empty, so bases saved before edits existed still match.
+    if (edits.isNotEmpty) 'edits': {...edits},
   };
 
   @override
@@ -181,10 +197,16 @@ class SeriesMeta {
       other is SeriesMeta &&
       other.rating == rating &&
       _listEquality.equals(other.tags, tags) &&
-      other.notes == notes;
+      other.notes == notes &&
+      _mapEquality.equals(other.edits, edits);
 
   @override
-  int get hashCode => Object.hash(rating, _listEquality.hash(tags), notes);
+  int get hashCode => Object.hash(
+    rating,
+    _listEquality.hash(tags),
+    notes,
+    _mapEquality.hash(edits),
+  );
 
   @override
   String toString() => 'SeriesMeta(${toJson()})';

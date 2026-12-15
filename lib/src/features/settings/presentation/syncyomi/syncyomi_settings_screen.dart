@@ -12,6 +12,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../widgets/popup_widgets/multi_select_popup.dart';
 import '../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -308,7 +309,10 @@ class _SyncNowSection extends HookConsumerWidget {
           id: 'syncYomiSyncNow',
           child: ListTile(
             enabled: canStart,
-            leading: const Icon(FluentIcons.arrow_sync_24_regular),
+            leading: settingsLeading(
+              context,
+              Icon(FluentIcons.arrow_sync_24_regular),
+            ),
             title: Text(l10n.syncYomiSyncNow),
             onTap: canStart ? sync.start : null,
           ),

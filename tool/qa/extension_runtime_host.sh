@@ -29,7 +29,7 @@ bridge_classes="$data_dir/bridge-classes"
 rm -rf "$bridge_classes"
 "$java_home/bin/javac" --release 21 -proc:none -classpath "$server_jar" -d "$bridge_classes" \
   "$runtime_source/ExtensionRuntime.java" "$runtime_source/DexJarCache.java" \
-  "$runtime_source/ConstructorRestorer.java"
+  "$runtime_source/ConstructorRestorer.java" "$runtime_source/InvocationLanes.java"
 
 # Default verification, as on iPhone: every class outside the JDK.
 exec "$java_home/bin/java" -Xmx512m -Djava.awt.headless=true \

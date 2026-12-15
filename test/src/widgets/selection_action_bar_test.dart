@@ -40,4 +40,30 @@ void main() {
     expect(room, greaterThan(34));
     expect(room, lessThan(80));
   });
+
+  testWidgets('the tab bar hides while a selection bar shows, and returns', (
+    tester,
+  ) async {
+    final shown = ValueNotifier(true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(
+          child: ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (_, on, _) => on
+                ? const SelectionActionBar(
+                    actions: [SizedBox.square(dimension: 48)],
+                  )
+                : const SizedBox(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(selectionBarsShown.value, 1);
+    shown.value = false;
+    await tester.pump();
+    await tester.pump();
+    expect(selectionBarsShown.value, 0);
+  });
 }

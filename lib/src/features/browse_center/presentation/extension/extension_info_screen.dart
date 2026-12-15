@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../domain/content_rating.dart';
 import '../../domain/extension/extension_model.dart';
 import '../../domain/source/source_model.dart';
@@ -43,64 +45,78 @@ class ExtensionInfoScreen extends HookConsumerWidget {
         icon: ServerImageWithCpi(
           isLoading: false,
           url: extension.iconUrl,
-          outerSize: const Size.square(48),
-          innerSize: const Size.square(24),
+          outerSize: const Size.square(ExtensionInfoContent.iconSize),
+          innerSize: const Size.square(28),
         ),
-        actions: ExtensionListTileTailing(
+        actions: ExtensionInfoActions(
           extension: extension,
           runningAction: running,
           ref: ref,
         ),
-        sources: sources.showUiWhenData(
-          context,
-          (items) => Column(
+        sources: sources.showUiWhenData(context, (items) {
+          final own = [
+            for (final source in items ?? const <SourceDto>[])
+              if (source.$extension.pkgName == pkgName) source,
+          ];
+          if (own.isEmpty) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final source in items ?? const <SourceDto>[])
-                if (source.$extension.pkgName == pkgName)
-                  ListTile(
-                    leading: ServerImageWithCpi(
-                      isLoading: false,
-                      url: source.iconUrl,
-                      outerSize: const Size.square(48),
-                      innerSize: const Size.square(24),
+              SettingsGroupHeading(label: context.l10n.sources),
+              SettingsGroupCard(
+                children: [
+                  for (final source in own)
+                    SettingsImageRow(
+                      image: ServerImageWithCpi(
+                        isLoading: false,
+                        url: source.iconUrl,
+                        outerSize: const Size.square(
+                          SettingsImageRow.imageSize,
+                        ),
+                        innerSize: const Size.square(18),
+                      ),
+                      title: source.displayName,
+                      // Sources of one extension differ by language.
+                      subtitle: [
+                        source.language?.displayName ?? source.lang,
+                        if (isNsfwFromWarning(source.contentWarning))
+                          context.l10n.nsfw18,
+                      ].join(' · '),
+                      onTap: () => SourceTypeRoute(
+                        sourceId: source.id,
+                        sourceType: SourceType.POPULAR,
+                      ).push(context),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (source.supportsLatest)
+                            TextButton(
+                              onPressed: () => SourceTypeRoute(
+                                sourceId: source.id,
+                                sourceType: SourceType.LATEST,
+                              ).push(context),
+                              child: Text(context.l10n.latest),
+                            ),
+                          if (source.isConfigurable)
+                            IconButton(
+                              tooltip: context.l10n.settings,
+                              icon: const Icon(FluentIcons.settings_24_regular),
+                              onPressed: () => SourcePreferenceRoute(
+                                sourceId: source.id,
+                              ).push(context),
+                            ),
+                        ],
+                      ),
                     ),
-                    title: Text(source.displayName),
-                    onTap: () => SourceTypeRoute(
-                      sourceId: source.id,
-                      sourceType: SourceType.POPULAR,
-                    ).push(context),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (source.supportsLatest)
-                          TextButton(
-                            onPressed: () => SourceTypeRoute(
-                              sourceId: source.id,
-                              sourceType: SourceType.LATEST,
-                            ).push(context),
-                            child: Text(context.l10n.latest),
-                          ),
-                        if (source.isConfigurable)
-                          IconButton(
-                            tooltip: context.l10n.settings,
-                            icon: const Icon(FluentIcons.settings_24_regular),
-                            onPressed: () => SourcePreferenceRoute(
-                              sourceId: source.id,
-                            ).push(context),
-                          ),
-                      ],
-                    ),
-                  ),
+                ],
+              ),
             ],
-          ),
-          refresh: () => ref.invalidate(sourceListProvider),
-        ),
+          );
+        }, refresh: () => ref.invalidate(sourceListProvider)),
       );
     }, refresh: () => ref.invalidate(extensionProvider));
-    final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+    final scaffold = ScrollUnderScaffold(
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: body,
     );
     return titleTopBarSlot(

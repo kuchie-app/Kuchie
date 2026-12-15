@@ -7,13 +7,12 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
-import '../../../../utils/webui_meta/webui_meta_codec.dart';
-import '../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/domain/category/category_model.dart';
@@ -29,6 +28,7 @@ import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../browse/data/browse_settings_repository.dart';
 import 'widgets/auto_download_categories_dialog.dart';
+import 'widgets/download_ahead_settings.dart';
 import 'widgets/downloads_overview.dart';
 
 /// Picks how many sources the server downloads from at once and saves it.
@@ -76,7 +76,7 @@ class DownloadsSettingsScreen extends StatelessWidget {
           color: context.theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      child: Scaffold(
+      child: ScrollUnderScaffold(
         appBar: topBar
             ? null
             : detailNavigationAppBar(
@@ -101,17 +101,6 @@ class _ServerDownloadsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final downloadAheadLimit = ref.watch(downloadAheadLimitProvider);
-    final canWriteMeta = ref.watch(webUiSettingsProvider).hasValue;
-    Future<void> writeAhead(int limit) async {
-      await AppUtils.guard(
-        () => ref
-            .read(webUiSettingsProvider.notifier)
-            .write('downloadAheadLimit', encodeWebUiInt(limit)),
-        ref.read(toastProvider),
-      );
-    }
-
     final repository = ref.watch(downloadsSettingsRepositoryProvider);
     final serverSettings = ref.watch(settingsProvider);
     final personalSettings = ref.watch(personalSettingsProvider);
@@ -390,41 +379,7 @@ class _ServerDownloadsPage extends ConsumerWidget {
                         ),
                     ],
                   ),
-                  SettingsGroupHeading(label: context.l10n.downloadAhead),
-                  SettingsGroupCard(
-                    children: [
-                      SettingsHighlightTarget(
-                        id: 'autoDownloadWhileReading',
-                        child: SettingsPropTile(
-                          title: context.l10n.autoDownloadWhileReading,
-                          type: SettingsPropType.switchTile(
-                            value: downloadAheadLimit != 0,
-                            onChanged: canWriteMeta
-                                ? (value) => writeAhead(value ? 2 : 0)
-                                : null,
-                          ),
-                        ),
-                      ),
-                      SettingsHighlightTarget(
-                        id: 'downloadAheadLimit',
-                        child: SettingsPropTile(
-                          title: context.l10n.downloadAheadLimit,
-                          subtitle:
-                              '${downloadAheadLimit == 0 ? 2 : downloadAheadLimit}',
-                          type: SettingsPropType.numberPicker(
-                            min: 2,
-                            max: 10,
-                            value: downloadAheadLimit == 0
-                                ? 2
-                                : downloadAheadLimit,
-                            onChanged: canWriteMeta && downloadAheadLimit != 0
-                                ? writeAhead
-                                : null,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  const DownloadAheadSettings(),
                 ],
               ),
             ),

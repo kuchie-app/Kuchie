@@ -9,6 +9,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../local_collection/data/local_collection_providers.dart';
 import '../../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../../settings/presentation/reader/widgets/reader_filter_prefs/reader_filter_prefs.dart';
@@ -26,6 +27,7 @@ import '../../../../settings/presentation/reader/widgets/reader_zoom_toggles/rea
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
+import '../../manga_details/controller/series_chapters.dart';
 import 'reader_setting.dart';
 
 part 'reader_settings_model.freezed.dart';
@@ -592,9 +594,14 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
           .read(localSeriesId);
       return _resolve(MangaMeta.fromJson(_localMeta!));
     }
-    return _resolve(
-      ref.watch(mangaWithIdProvider(mangaId: mangaId)).value?.metaData,
-    );
+    // Every source of a combined series is read with its first one's settings.
+    final page = ref.watch(seriesPageIdProvider(mangaId));
+    final series =
+        ref.watch(mangaWithIdProvider(mangaId: page)).value ??
+        (page == mangaId
+            ? null
+            : ref.watch(librarySeriesProvider('$page'))[page]);
+    return _resolve(series?.metaData);
   }
 
   ReaderSettingsState _resolve(MangaMeta? meta) {
@@ -878,13 +885,14 @@ class ReaderSettingsModel extends _$ReaderSettingsModel {
     }
     // Hold the provider across writes so dismissing the sheet cannot dispose ref before invalidation.
     final link = ref.keepAlive();
+    final page = ref.read(seriesPageIdProvider(mangaId));
     try {
       await AsyncValue.guard(
         () => ref
             .read(mangaBookRepositoryProvider)
-            .patchMangaMeta(mangaId: mangaId, key: key.key, value: value),
+            .patchMangaMeta(mangaId: page, key: key.key, value: value),
       );
-      ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+      ref.invalidate(mangaWithIdProvider(mangaId: page));
     } finally {
       link.close();
     }

@@ -12,7 +12,8 @@ import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:kuchie/src/features/offline/data/offline_download_providers.dart';
 import 'package:kuchie/src/features/settings/data/downloads/delete_chapters_settings_repository.dart';
 import 'package:kuchie/src/features/tracking/controller/manga_track_records_controller.dart';
-import 'package:kuchie/src/features/tracking/data/tracker_repository.dart';
+import 'package:kuchie/src/features/tracking/data/local/local_track_store.dart';
+import 'package:kuchie/src/features/tracking/data/local/local_tracker_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,8 +51,12 @@ void main() {
         deleteChaptersSettingsRepositoryProvider.overrideWithValue(
           _NoServerDeleteSettings(() => asks++),
         ),
-        trackerRepositoryProvider.overrideWithValue(
-          _NoServerTrackers(() => asks++),
+        // The real Local trackers, records kept in memory.
+        localTrackerRepositoryProvider.overrideWith(
+          (ref) => LocalTrackerRepository(
+            ref,
+            store: LocalTrackStore(vault: _MemoryVault()),
+          ),
         ),
       ],
     );
@@ -69,10 +74,13 @@ void main() {
       deleteChaptersSettingsControllerProvider.future,
     );
     expect((await settings).deleteWhileReading, 0);
-    expect(
-      await container.read(mangaTrackRecordsProvider(mangaId: 1).future),
-      isEmpty,
+    // Listened to, so the auto-dispose provider lives until it answers.
+    final records = container.listen(
+      mangaTrackRecordsProvider(mangaId: 1).future,
+      (_, _) {},
     );
+    expect(await records.read(), isEmpty);
+    records.close();
     expect(asks, 0);
   });
 
@@ -142,16 +150,14 @@ class _NoServerDeleteSettings implements DeleteChaptersSettingsRepository {
   }
 }
 
-class _NoServerTrackers implements TrackerRepository {
-  _NoServerTrackers(this.asked);
-
-  final void Function() asked;
-
+class _MemoryVault implements TrackTokenVault {
+  final values = <String, String>{};
   @override
-  dynamic noSuchMethod(Invocation invocation) {
-    asked();
-    throw const SocketException('Connection refused');
-  }
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+  @override
+  Future<void> delete(String key) async => values.remove(key);
 }
 
 class _ListedChapter extends Fake implements LocalSourceChapter {}

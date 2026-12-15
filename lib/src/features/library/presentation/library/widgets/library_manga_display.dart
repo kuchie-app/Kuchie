@@ -12,6 +12,7 @@ import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/custom_checkbox_list_tile.dart';
+import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../widgets/organizer_heading.dart';
 import '../controller/library_controller.dart';
@@ -28,21 +29,19 @@ class LibraryMangaDisplay extends ConsumerWidget {
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
 
-    final selectedMode =
-        displayMode ?? DBKeys.libraryDisplayMode.initial;
+    final selectedMode = displayMode ?? DBKeys.libraryDisplayMode.initial;
     final isGridMode = selectedMode.isGrid;
 
-    final currentCols =
-        (isLandscape
-            ? ref.watch(libraryLandscapeColumnsProvider)
-            : ref.watch(libraryPortraitColumnsProvider)) ??
-        0;
+    final currentCols = coverGridColumnsFor(
+      context,
+      ref,
+      landscape: isLandscape,
+    );
 
     final gridStyle =
         ref.watch(libraryGridStyleKeyProvider) ?? LibraryGridStyle.uniform;
     final listScale =
-        ref.watch(libraryListScaleProvider) ??
-        DBKeys.listScale.initial;
+        ref.watch(libraryListScaleProvider) ?? DBKeys.listScale.initial;
 
     return ListView(
       shrinkWrap: true,
@@ -77,15 +76,18 @@ class LibraryMangaDisplay extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 24.0),
             child: Row(
               children: [
-                const Icon(FluentIcons.layout_column_three_24_regular, size: 20),
+                const Icon(
+                  FluentIcons.layout_column_three_24_regular,
+                  size: 20,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Slider(
                     value: currentCols.toDouble(),
-                    min: 0,
-                    max: 10,
-                    divisions: 10,
-                    label: currentCols == 0 ? 'Auto' : '$currentCols',
+                    min: 1,
+                    max: kMaxCoverGridColumns.toDouble(),
+                    divisions: kMaxCoverGridColumns - 1,
+                    label: '$currentCols',
                     onChanged: (val) => isLandscape
                         ? ref
                               .read(libraryLandscapeColumnsProvider.notifier)
@@ -97,10 +99,7 @@ class LibraryMangaDisplay extends ConsumerWidget {
                 ),
                 SizedBox(
                   width: 40,
-                  child: Text(
-                    currentCols == 0 ? 'Auto' : '$currentCols',
-                    textAlign: TextAlign.end,
-                  ),
+                  child: Text('$currentCols', textAlign: TextAlign.end),
                 ),
               ],
             ),

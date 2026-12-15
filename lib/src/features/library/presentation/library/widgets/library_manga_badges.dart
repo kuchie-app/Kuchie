@@ -73,6 +73,11 @@ class LibraryMangaBadges extends ConsumerWidget {
               .update,
         ),
         CustomCheckboxListTile(
+          title: LibraryBadge.sources.toLocale(context),
+          provider: sourcesBadgeProvider,
+          onChanged: ref.read(sourcesBadgeProvider.notifier).update,
+        ),
+        CustomCheckboxListTile(
           title: context.l10n.sourceBadge,
           provider: sourceBadgeProvider,
           onChanged: ref.read(sourceBadgeProvider.notifier).update,

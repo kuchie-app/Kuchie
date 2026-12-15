@@ -10,24 +10,28 @@ import 'package:share_plus/share_plus.dart';
 import '../../../constants/urls.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/emoticons.dart';
-import '../../../widgets/in_app_web_view.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../security/security_settings_screen.dart';
+import '../../settings/presentation/appearance/appearance_screen.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
 import '../../settings/presentation/general/general_screen.dart';
 import '../../settings/presentation/incognito/incognito_mode.dart';
+import '../../settings/presentation/more/more_split_view.dart';
 import '../../settings/presentation/reader/reader_settings_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../sync/controller/sync_controller.dart';
 import '../../sync/presentation/server_downloads_section.dart';
 import '../../sync/presentation/sync_settings_screen.dart';
 import '../../sync/presentation/sync_status_icon.dart';
+import '../../tracking/presentation/settings/tracking_settings_screen.dart';
 import '../data/local_catalog.dart';
 import '../data/local_collection_providers.dart';
 import '../data/local_collection_services.dart';
@@ -51,14 +55,17 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
   void _refresh() => ref.read(localLibraryActionsProvider).changed?.call();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ScrollUnderScaffold(
     // A large title on the left, like the other tabs.
     appBar: AppBar(
       centerTitle: ApplePageTitle.centered(context),
       title: ApplePageTitle(context.l10n.more),
     ),
     body: switch (ref.watch(localCollectionServicesProvider)) {
-      AsyncData(value: final services) => _more(services),
+      // Inside the scaffold, whose padding includes the bar.
+      AsyncData(value: final services) => Builder(
+        builder: (context) => _more(context, services),
+      ),
       AsyncError() => Center(
         child: TextButton(
           onPressed: () => ref.invalidate(localCollectionServicesProvider),
@@ -69,115 +76,219 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
     },
   );
 
-  Widget _more(LocalCollectionServices services) => ListView(
-    padding: EdgeInsets.fromLTRB(0, 8, 0, scrollBottomInset(context)),
-    children: [
-      Consumer(
-        builder: (context, ref, _) {
-          final incognito = ref.watch(incognitoModeProvider);
-          return SettingsGroupRow(
-            icon: FluentIcons.incognito_24_regular,
-            title: context.l10n.incognitoMode,
-            subtitle: context.l10n.incognitoModeDescription,
-            trailing: CompactSwitch(
-              value: incognito,
-              onChanged: (value) =>
-                  ref.read(incognitoModeProvider.notifier).set(value),
+  Widget _more(BuildContext context, LocalCollectionServices services) {
+    // iOS Settings' rounded groups and coloured icons, in the same order as
+    // before.
+    final ios = settingsUseIOSGroups(context);
+    Widget row(
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+      required IconData filled,
+      required Color tint,
+      String? subtitle,
+      Widget? page,
+    }) => SettingsGroupRow(
+      icon: ios ? filled : icon,
+      tint: ios ? tint : null,
+      title: title,
+      // iOS: the state sits at the row's end, grey, before the chevron.
+      subtitle: ios ? null : subtitle,
+      value: ios ? subtitle : null,
+      trailing: ios && subtitle != null ? null : const SettingsChevron(),
+      // On a wide screen the row whose page is open beside the list.
+      selected: MoreSplitScope.selected(context, title),
+      onTap: page == null
+          ? () {
+              markMoreRow(context, title);
+              onTap();
+            }
+          : () => openMorePage(context, title, page: page, otherwise: onTap),
+    );
+    return ListView(
+      // From under the bar, which the list scrolls on behind.
+      padding: EdgeInsets.fromLTRB(
+        0,
+        MediaQuery.paddingOf(context).top + 8,
+        0,
+        scrollBottomInset(context),
+      ),
+      children: [
+        SettingsGroupCard(
+          children: [
+            Consumer(
+              builder: (context, ref, _) {
+                final incognito = ref.watch(incognitoModeProvider);
+                return SettingsGroupRow(
+                  icon: ios
+                      ? FluentIcons.incognito_24_filled
+                      : FluentIcons.incognito_24_regular,
+                  tint: ios ? SettingsTint.darkGray : null,
+                  title: context.l10n.incognitoMode,
+                  subtitle: context.l10n.incognitoModeDescription,
+                  trailing: CompactSwitch(
+                    value: incognito,
+                    onChanged: (value) =>
+                        ref.read(incognitoModeProvider.notifier).set(value),
+                  ),
+                  onTap: () =>
+                      ref.read(incognitoModeProvider.notifier).set(!incognito),
+                );
+              },
             ),
-            onTap: () =>
-                ref.read(incognitoModeProvider.notifier).set(!incognito),
-          );
-        },
-      ),
-      // The same flat list as Tachimanga's More tab.
-      _moreRow(
-        FluentIcons.options_24_regular,
-        context.l10n.general,
-        () => openGeneralSettings(context),
-      ),
-      _moreRow(
-        FluentIcons.color_24_regular,
-        context.l10n.appearance,
-        () => context.push<void>(localAppearanceLocation),
-      ),
-      _moreRow(
-        FluentIcons.library_24_regular,
-        context.l10n.library,
-        () => openLocalLibrarySettings(
-          context,
-          // The category list, where categories are added, renamed and
-          // deleted, as in Server mode.
-          onEditCategories: () => const EditCategoriesRoute().push(context),
+          ],
         ),
-      ),
-      _moreRow(
-        FluentIcons.book_open_24_regular,
-        context.l10n.reader,
-        () => context.push<void>(localReaderSettingsLocation),
-      ),
-      if (translationOnThisPlatform) const TranslationSettingsRow(),
-      _moreRow(
-        FluentIcons.puzzle_piece_24_regular,
-        context.l10n.extensions,
-        () => openLocalBrowseSettings(context, services),
-      ),
-      _moreRow(
-        FluentIcons.arrow_counterclockwise_24_regular,
-        localText(context, 'Backup & Restore', 'Backup & Pulihkan'),
-        () => openLocalBackups(context, services, onRestored: _refresh),
-      ),
-      Consumer(
-        builder: (context, ref, _) => SettingsGroupRow(
-          icon: FluentIcons.arrow_sync_24_regular,
-          title: localText(context, 'Sync', 'Sinkronisasi'),
-          subtitle: syncSummary(context, ref.watch(syncControllerProvider)),
-          trailing: const Icon(FluentIcons.chevron_right_24_regular),
-          onTap: () => openSyncSettings(context),
+        const SizedBox(height: 16),
+        SettingsGroupCard(
+          children: [
+            row(
+              FluentIcons.options_24_regular,
+              context.l10n.general,
+              () => openGeneralSettings(context),
+              filled: FluentIcons.options_24_filled,
+              tint: SettingsTint.gray,
+            ),
+            row(
+              FluentIcons.color_24_regular,
+              context.l10n.appearance,
+              () => context.push<void>(localAppearanceLocation),
+              filled: FluentIcons.color_24_filled,
+              tint: SettingsTint.blue,
+              page: const AppearanceScreen(),
+            ),
+            row(
+              FluentIcons.library_24_regular,
+              context.l10n.library,
+              () => openLocalLibrarySettings(
+                context,
+                // The category list, where categories are added, renamed and
+                // deleted, as in Server mode.
+                onEditCategories: () => const EditCategoriesRoute().push(
+                  MoreSplitScope.paneContext(context) ?? context,
+                ),
+              ),
+              filled: FluentIcons.library_24_filled,
+              tint: SettingsTint.red,
+            ),
+            row(
+              FluentIcons.book_open_24_regular,
+              context.l10n.reader,
+              () => context.push<void>(localReaderSettingsLocation),
+              filled: FluentIcons.book_open_24_filled,
+              tint: SettingsTint.green,
+              page: const ReaderSettingsScreen(),
+            ),
+            if (translationOnThisPlatform) TranslationSettingsRow(tinted: ios),
+            row(
+              FluentIcons.puzzle_piece_24_regular,
+              context.l10n.extensions,
+              () => openLocalBrowseSettings(context, services),
+              filled: FluentIcons.puzzle_piece_24_filled,
+              tint: SettingsTint.purple,
+            ),
+            row(
+              FluentIcons.arrow_counterclockwise_24_regular,
+              localText(context, 'Backup & Restore', 'Backup & Pulihkan'),
+              () => openLocalBackups(context, services, onRestored: _refresh),
+              filled: FluentIcons.arrow_counterclockwise_24_filled,
+              tint: SettingsTint.indigo,
+            ),
+            _TintedConsumer(
+              tint: SettingsTint.cyan,
+              builder: (context, ref) => row(
+                // Cloud, as in Server mode: the arrows belong to Tracking.
+                FluentIcons.cloud_sync_24_regular,
+                localText(context, 'Sync', 'Sinkronisasi'),
+                () => openSyncSettings(context),
+                subtitle: syncSummary(
+                  context,
+                  ref.watch(syncControllerProvider),
+                ),
+                filled: FluentIcons.cloud_sync_24_filled,
+                tint: SettingsTint.cyan,
+              ),
+            ),
+            // Same page as Server mode; Local signs in to the trackers itself.
+            row(
+              FluentIcons.arrow_sync_24_regular,
+              context.l10n.tracking,
+              () => const TrackingSettingsRoute().push<void>(context),
+              filled: FluentIcons.arrow_sync_24_filled,
+              tint: SettingsTint.orange,
+              page: const TrackingSettingsScreen(),
+            ),
+            row(
+              FluentIcons.shield_lock_24_regular,
+              context.l10n.securityAndPrivacy,
+              () => openSecuritySettings(context),
+              filled: FluentIcons.shield_lock_24_filled,
+              tint: SettingsTint.blue,
+            ),
+          ],
         ),
-      ),
-      _moreRow(
-        FluentIcons.shield_lock_24_regular,
-        context.l10n.securityAndPrivacy,
-        () => openSecuritySettings(context),
-      ),
-      _moreRow(
-        FluentIcons.data_trending_24_regular,
-        context.l10n.readingInsights,
-        () => openLocalReadingInsights(context, services),
-      ),
-      _moreRow(
-        FluentIcons.arrow_download_24_regular,
-        context.l10n.downloads,
-        () => const MoreDownloadsRoute().push<void>(context),
-      ),
-      const SizedBox(height: 16),
-      _moreRow(
-        FluentIcons.share_ios_24_regular,
-        localText(context, 'Share', 'Bagikan'),
-        () => SharePlus.instance.share(
-          ShareParams(uri: Uri.parse(KuchieLinks.project), title: 'Kuchie'),
+        const SizedBox(height: 16),
+        SettingsGroupCard(
+          children: [
+            row(
+              FluentIcons.data_trending_24_regular,
+              context.l10n.readingInsights,
+              () => openLocalReadingInsights(context, services),
+              filled: FluentIcons.data_trending_24_filled,
+              tint: SettingsTint.pink,
+            ),
+            row(
+              FluentIcons.arrow_download_24_regular,
+              context.l10n.downloads,
+              () => const MoreDownloadsRoute().push<void>(context),
+              filled: FluentIcons.arrow_download_24_filled,
+              tint: SettingsTint.teal,
+              page: const LocalDownloadsScreen(standalone: true),
+            ),
+          ],
         ),
-      ),
-      _moreRow(
-        FluentIcons.question_circle_24_regular,
-        context.l10n.help,
-        () => openInAppWebView(context, '${KuchieLinks.project}#readme'),
-      ),
-      _moreRow(
-        FluentIcons.info_24_regular,
-        context.l10n.about,
-        () => openLocalAbout(context),
-      ),
-    ],
-  );
-
-  Widget _moreRow(IconData icon, String title, VoidCallback onTap) =>
-      SettingsGroupRow(
-        icon: icon,
-        title: title,
-        trailing: const Icon(FluentIcons.chevron_right_24_regular),
-        onTap: onTap,
-      );
+        const SizedBox(height: 16),
+        SettingsGroupCard(
+          children: [
+            row(
+              FluentIcons.share_ios_24_regular,
+              localText(context, 'Share', 'Bagikan'),
+              () => SharePlus.instance.share(
+                ShareParams(
+                  uri: Uri.parse(KuchieLinks.website),
+                  title: 'Kuchie',
+                ),
+              ),
+              filled: FluentIcons.share_ios_24_filled,
+              tint: SettingsTint.blue,
+            ),
+            row(
+              FluentIcons.question_circle_24_regular,
+              context.l10n.help,
+              // Questions are answered on Kuchie's Discord.
+              () => launchUrlInWeb(context, KuchieLinks.community),
+              filled: FluentIcons.question_circle_24_filled,
+              tint: SettingsTint.orange,
+            ),
+            row(
+              FluentIcons.chat_multiple_24_regular,
+              localText(context, 'Feedback & forum', 'Masukan & forum'),
+              () => launchUrlInWeb(context, KuchieLinks.community),
+              filled: FluentIcons.chat_multiple_24_filled,
+              tint: SettingsTint.indigo,
+            ),
+            row(
+              FluentIcons.info_24_regular,
+              context.l10n.about,
+              () => openLocalAbout(context),
+              filled: FluentIcons.info_24_filled,
+              tint: SettingsTint.gray,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
 }
 
 /// Downloads in Local mode: the chapters being saved on this iPhone.
@@ -201,7 +312,9 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
     ref.read(localLibraryActionsProvider).changed?.call();
     final services = _bound;
     if (services != null && mounted) {
-      setState(() => _library = services.catalog.list());
+      setState(() {
+        _library = services.catalog.list();
+      });
     }
   }
 
@@ -398,27 +511,45 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
 
   Widget _downloadsPage(LocalCollectionServices services) {
     final queue = services.downloads;
+    final queueActions = ListenableBuilder(
+      listenable: Listenable.merge([
+        queue,
+        LocalPreferences.instance.downloadConcurrency,
+      ]),
+      builder: (context, _) {
+        final jobs = queue.value;
+        // The chapter downloading now, else the next one.
+        final now =
+            jobs
+                .where((job) => job.state == LocalDownloadState.downloading)
+                .firstOrNull ??
+            jobs.firstOrNull;
+        return DownloadsQueueActions(
+          running: queue.running,
+          onToggle: jobs.isEmpty
+              ? null
+              : () =>
+                    _runQueue(queue.running ? queue.pauseAll : queue.resumeAll),
+          concurrency: LocalPreferences.instance.downloadConcurrency.value,
+          onConcurrency: _chooseConcurrency,
+          left: jobs.length,
+          progress: now == null || now.pageCount == 0
+              ? null
+              : now.done / now.pageCount,
+          current: now == null
+              ? null
+              : '${now.request.title}, ${now.request.chapterTitle}',
+        );
+      },
+    );
+    final iosHeader = settingsUseIOSGroups(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (iosHeader) queueActions,
         RecentlyDownloadedRow(onTap: () => _openRecentlyDownloaded(services)),
         const ServerDownloadsSection(),
-        ListenableBuilder(
-          listenable: Listenable.merge([
-            queue,
-            LocalPreferences.instance.downloadConcurrency,
-          ]),
-          builder: (context, _) => DownloadsQueueActions(
-            running: queue.running,
-            onToggle: queue.value.isEmpty
-                ? null
-                : () => _runQueue(
-                    queue.running ? queue.pauseAll : queue.resumeAll,
-                  ),
-            concurrency: LocalPreferences.instance.downloadConcurrency.value,
-            onConcurrency: _chooseConcurrency,
-          ),
-        ),
+        if (!iosHeader) queueActions,
         Expanded(
           child: ValueListenableBuilder(
             valueListenable: queue,
@@ -655,4 +786,17 @@ class _QueueRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A row that watches a provider, telling its group where the text starts so
+/// the line above it lines up with the other rows.
+class _TintedConsumer extends ConsumerWidget implements SettingsTintedRow {
+  const _TintedConsumer({required this.tint, required this.builder});
+
+  @override
+  final Color? tint;
+  final Widget Function(BuildContext context, WidgetRef ref) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => builder(context, ref);
 }

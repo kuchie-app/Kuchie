@@ -28,7 +28,9 @@ part 'library_manga_list.g.dart';
 Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   // Local mode: this iPhone's catalog, in the same shape.
   if (ref.watch(localLibraryActiveProvider)) {
-    return (await ref.watch(localLibraryIndexProvider.future)).mangas;
+    return (await ref.watch(
+      localLibraryIndexProvider.future,
+    )).mangas.map((manga) => manga.withEdits()).toList();
   }
   reloadOnServerLibraryChange(ref);
   final sessionCurrent = watchAuthSession(ref);
@@ -100,5 +102,29 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     // Warm covers even for unopened series so they remain available offline.
     unawaited(coverWarmer.warmLibraryCovers(list));
   }
-  return list;
+  // The reader's edits show everywhere the library does; the raw rows above
+  // are what the offline catalog keeps.
+  return list?.map((manga) => manga.withEdits()).toList();
+}
+
+/// Loads the library where no page may be holding the list, which is dropped
+/// half-loaded without a listener. Null as soon as loading fails: its future
+/// would wait through every retry.
+Future<List<MangaDto>?> loadLibraryMangaList(
+  ProviderContainer container,
+) async {
+  final loaded = Completer<List<MangaDto>?>();
+  final list = container.listen(libraryMangaListProvider, (_, next) {
+    if (loaded.isCompleted) return;
+    if (next.hasError) {
+      loaded.complete(null);
+    } else if (!next.isLoading) {
+      loaded.complete(next.value);
+    }
+  }, fireImmediately: true);
+  try {
+    return await loaded.future;
+  } finally {
+    list.close();
+  }
 }

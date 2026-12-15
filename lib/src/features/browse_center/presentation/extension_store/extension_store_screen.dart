@@ -29,6 +29,7 @@ import '../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../account/data/account_providers.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/extension_store_repository/extension_store_repository.dart';
 import '../../domain/extension_store/extension_store_model.dart';
@@ -80,6 +81,129 @@ class ExtensionStoreScreen extends ConsumerWidget {
       ref.invalidate(extensionProvider);
     }, ref.read(toastProvider));
 
+    Future<void> copyAddress(ExtensionStore store) async {
+      await Clipboard.setData(ClipboardData(text: store.indexUrl));
+      if (context.mounted) {
+        ref.read(toastProvider)?.showCopied(store.indexUrl);
+      }
+    }
+
+    void askRemove(ExtensionStore store) => showDialog(
+      context: context,
+      builder: (_) => AdaptiveAppAlert(
+        title: Text(context.l10n.removeExtensionStore),
+        content: Text(
+          context.l10n.removeExtensionStoreBody(store.name, store.indexUrl),
+        ),
+        actions: [
+          const PopButton(),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              removeStore(store);
+            },
+            child: Text(context.l10n.ok),
+          ),
+        ],
+      ),
+      animationStyle: context.motionStyle,
+    );
+
+    final ios = settingsUseIOSGroups(context);
+    // iOS Settings: the old list in one group, each store a row with its
+    // small buttons under the name; the icons grey, remove red.
+    List<Widget> iosStores(List<ExtensionStore> stores) {
+      final grey = context.colorScheme.onSurfaceVariant;
+      Widget button({
+        Key? key,
+        required String tooltip,
+        required IconData icon,
+        required VoidCallback? onPressed,
+        Color? color,
+      }) => IconButton(
+        key: key,
+        tooltip: tooltip,
+        visualDensity: VisualDensity.compact,
+        iconSize: 20,
+        color: color ?? grey,
+        icon: Icon(icon),
+        onPressed: onPressed,
+      );
+      return [
+        const SizedBox(height: 8),
+        SettingsGroupCard(
+          children: [
+            for (final store in stores)
+              ListTile(
+                key: ValueKey('extension-store-${store.indexUrl}'),
+                leading: const SettingsIconTile(
+                  icon: FluentIcons.puzzle_piece_24_regular,
+                  color: SettingsTint.purple,
+                ),
+                minLeadingWidth: 0,
+                horizontalTitleGap: 14,
+                contentPadding: const EdgeInsetsDirectional.only(
+                  start: 16,
+                  end: 8,
+                ),
+                title: Text(store.name),
+                // The first icon's edge under the name's first letter: the
+                // buttons' own padding moved back.
+                subtitle: Transform.translate(
+                  offset: Offset(
+                    Directionality.of(context) == TextDirection.rtl ? 10 : -10,
+                    2,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (store.contactWebsite.isNotBlank)
+                        button(
+                          tooltip: l10n.openInBrowser,
+                          icon: FluentIcons.globe_24_regular,
+                          onPressed: () => launchUrlInWeb(
+                            context,
+                            store.contactWebsite,
+                            ref.read(toastProvider),
+                          ),
+                        ),
+                      if (store.contactDiscord case final discord?)
+                        button(
+                          tooltip: l10n.discord,
+                          icon: BrandIcons.discord,
+                          onPressed: () => launchUrlInWeb(
+                            context,
+                            discord,
+                            ref.read(toastProvider),
+                          ),
+                        ),
+                      button(
+                        tooltip: localText(
+                          context,
+                          'Copy address',
+                          'Salin alamat',
+                        ),
+                        icon: FluentIcons.copy_24_regular,
+                        onPressed: () => copyAddress(store),
+                      ),
+                      button(
+                        key: ValueKey(
+                          'extension-store-remove-${store.indexUrl}',
+                        ),
+                        tooltip: l10n.removeExtensionStore,
+                        icon: FluentIcons.delete_24_regular,
+                        color: context.colorScheme.error,
+                        onPressed: canManage ? () => askRemove(store) : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ];
+    }
+
     final topBar = showsMergedTopBar(context);
     final glass = !topBar && supportsAppleGlass(context);
     final backButton = detailNavigationBackButton(context);
@@ -105,7 +229,11 @@ class ExtensionStoreScreen extends ConsumerWidget {
           child: Column(
             children: [
               if (!canManage)
-                ListTile(subtitle: Text(context.l10n.accountPermissionDenied)),
+                ios
+                    ? SettingsGroupFooter(context.l10n.accountPermissionDenied)
+                    : ListTile(
+                        subtitle: Text(context.l10n.accountPermissionDenied),
+                      ),
               Expanded(
                 child: storeData.showUiWhenData(context, (data) {
                   final stores = data?.stores ?? const <ExtensionStore>[];
@@ -123,6 +251,15 @@ class ExtensionStoreScreen extends ConsumerWidget {
                         ),
                         label: Text(context.l10n.help),
                       ),
+                    );
+                  }
+                  if (ios) {
+                    return ListView(
+                      padding: settingsPagePadding(context),
+                      children: [
+                        ...iosStores(stores),
+                        const SizedBox(height: 24),
+                      ],
                     );
                   }
                   return ListView(
@@ -169,16 +306,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
                                     icon: const Icon(
                                       FluentIcons.copy_24_regular,
                                     ),
-                                    onPressed: () async {
-                                      await Clipboard.setData(
-                                        ClipboardData(text: store.indexUrl),
-                                      );
-                                      if (context.mounted) {
-                                        ref
-                                            .read(toastProvider)
-                                            ?.showCopied(context.l10n.copied);
-                                      }
-                                    },
+                                    onPressed: () => copyAddress(store),
                                   ),
                                   IconButton(
                                     tooltip: l10n.removeExtensionStore,
@@ -187,34 +315,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
                                     ),
                                     onPressed: !canManage
                                         ? null
-                                        : () => showDialog(
-                                            context: context,
-                                            builder: (_) => AdaptiveAppAlert(
-                                              title: Text(
-                                                context
-                                                    .l10n
-                                                    .removeExtensionStore,
-                                              ),
-                                              content: Text(
-                                                context.l10n
-                                                    .removeExtensionStoreBody(
-                                                      store.name,
-                                                      store.indexUrl,
-                                                    ),
-                                              ),
-                                              actions: [
-                                                const PopButton(),
-                                                ElevatedButton(
-                                                  onPressed: () {
-                                                    Navigator.pop(context);
-                                                    removeStore(store);
-                                                  },
-                                                  child: Text(context.l10n.ok),
-                                                ),
-                                              ],
-                                            ),
-                                            animationStyle: context.motionStyle,
-                                          ),
+                                        : () => askRemove(store),
                                   ),
                                 ],
                               ),

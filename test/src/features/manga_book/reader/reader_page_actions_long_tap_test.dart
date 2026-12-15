@@ -63,7 +63,6 @@ Future<void> _pumpReader(WidgetTester tester, {required bool longTapOn}) async {
           body: ReaderView(
             toggleVisibility: () {},
             scrollDirection: Axis.vertical,
-            mangaId: 1,
             readerScanlatorGroup: '',
             onNext: () {},
             onPrevious: () {},

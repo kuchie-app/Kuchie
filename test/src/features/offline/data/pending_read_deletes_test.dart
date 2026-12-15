@@ -84,6 +84,8 @@ void main() {
       expect(queued.where((p) => !p.server).map((p) => p.chapterId), [
         2,
       ], reason: 'the device delete stores the resolved 2-slots-back target');
+      // The library's connection check runs on a zero timer; let it fire.
+      await tester.pump(Duration.zero);
     },
   );
 }

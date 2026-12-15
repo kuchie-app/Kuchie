@@ -12,6 +12,7 @@ import '../../../../../../utils/date_format/app_date_format.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 
 /// Picks how dates read across the app. Each choice shows today's date in
 /// it, so nobody has to decode a pattern.
@@ -54,7 +55,7 @@ class DateFormatTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pattern = ref.watch(appDatePatternProvider) ?? '';
     return ListTile(
-      leading: const Icon(FluentIcons.calendar_24_regular),
+      leading: settingsLeading(context, Icon(FluentIcons.calendar_24_regular)),
       title: Text(context.l10n.dateFormat),
       subtitle: Text(_example(context, pattern)),
       trailing: const Icon(FluentIcons.chevron_right_24_regular),
@@ -70,7 +71,7 @@ class RelativeTimestampsTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CompactSwitchListTile(
-      secondary: const Icon(FluentIcons.history_24_regular),
+      secondary: settingsLeading(context, Icon(FluentIcons.history_24_regular)),
       controlAffinity: ListTileControlAffinity.trailing,
       title: Text(context.l10n.relativeTimestamps),
       subtitle: Text(context.l10n.relativeTimestampsSubtitle),

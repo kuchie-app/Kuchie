@@ -79,10 +79,18 @@ void _applyFilter(WidgetRef ref, PhoneSearchOrigin origin, String query) {
 
 /// Opens search without changing the page filter until its result row is applied.
 class PhoneSearchEntry extends HookConsumerWidget {
-  const PhoneSearchEntry({super.key, required this.origin, this.box = false});
+  const PhoneSearchEntry({
+    super.key,
+    required this.origin,
+    this.box = false,
+    this.joinedWith = const [],
+  });
 
   final PhoneSearchOrigin origin;
   final bool box;
+
+  /// Glass buttons drawn after the search button in the same capsule.
+  final List<AppleGlassToolbarAction> joinedWith;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -104,13 +112,21 @@ class PhoneSearchEntry extends HookConsumerWidget {
           PhoneSearchOverlay(origin: origin, onClose: close),
       child: box
           ? _PhoneSearchBox(origin: origin, onOpen: open)
-          : AppleGlassToolbarButton(
-              id: 'search',
-              symbol: 'magnifyingglass',
-              label: context.l10n.search,
-              color: activeFilter != null ? context.colorScheme.primary : null,
-              fallbackIcon: FluentIcons.search_24_regular,
-              onPressed: open,
+          : AppleGlassToolbar(
+              joined: joinedWith.isNotEmpty,
+              actions: [
+                AppleGlassToolbarAction(
+                  id: 'search',
+                  symbol: 'magnifyingglass',
+                  label: context.l10n.search,
+                  color: activeFilter != null
+                      ? context.colorScheme.primary
+                      : null,
+                  fallbackIcon: FluentIcons.search_24_regular,
+                  onPressed: open,
+                ),
+                ...joinedWith,
+              ],
             ),
     );
   }
@@ -342,29 +358,25 @@ class PhoneSearchOverlay extends HookConsumerWidget {
       if (fieldFocused && context.mounted) focusNode.requestFocus();
     }
 
+    // The standard search bar, as on a source's page: the field, then one
+    // button that closes it.
     Widget searchRow(Widget input, {required bool native}) => Row(
       children: [
-        AppleGlassToolbarButton(
-          id: 'search-back',
-          symbol: 'chevron.backward',
-          label: l.back,
-          fallbackIcon: FluentIcons.arrow_left_24_regular,
-          onPressed: onClose,
-        ),
         Expanded(child: input),
-        AppleGlassToolbarButton(
-          id: 'search-tips',
-          symbol: 'questionmark.circle',
-          label: l.searchTips,
-          fallbackIcon: FluentIcons.question_circle_24_regular,
-          onPressed: openTips,
-        ),
         if (!native && query.isNotEmpty)
           IconButton(
-            tooltip: l.close,
-            icon: const Icon(FluentIcons.dismiss_24_regular),
+            tooltip: l.reset,
+            icon: const Icon(FluentIcons.dismiss_circle_24_regular),
             onPressed: controller.clear,
           ),
+        const SizedBox(width: kAppleGlassFieldGap),
+        AppleGlassToolbarButton(
+          id: 'close-search',
+          symbol: 'xmark',
+          label: l.close,
+          fallbackIcon: FluentIcons.dismiss_24_regular,
+          onPressed: onClose,
+        ),
       ],
     );
 
@@ -384,7 +396,13 @@ class PhoneSearchOverlay extends HookConsumerWidget {
               mainAxisSize: hasQuery ? MainAxisSize.max : MainAxisSize.min,
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  // The same inset as the page's own top buttons.
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    4,
+                    kAppleGlassSearchBarSpacing,
+                    4,
+                  ),
                   child: AppleGlassSearch(
                     native: (context) => searchRow(
                       AppleGlassSearchControl.field(
@@ -417,6 +435,15 @@ class PhoneSearchOverlay extends HookConsumerWidget {
                   ),
                 ),
                 const Divider(height: 1),
+                if (!hasQuery)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: openTips,
+                      icon: const Icon(FluentIcons.question_circle_24_regular),
+                      label: Text(l.searchTips),
+                    ),
+                  ),
                 if (hasQuery)
                   Expanded(
                     child: _PhoneSearchResults(

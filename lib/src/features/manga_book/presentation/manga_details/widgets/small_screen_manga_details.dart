@@ -6,17 +6,14 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/enum.dart';
-import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
-import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
@@ -26,7 +23,6 @@ import '../controller/chapter_list_entry.dart';
 import '../controller/manga_details_controller.dart';
 import 'add_to_library_category.dart';
 import 'chapter_check_status.dart';
-import 'chapter_context_menu.dart';
 import 'chapter_grid_tile.dart';
 import 'chapter_list_mode_toggle.dart';
 import 'chapter_list_skeleton.dart';
@@ -35,6 +31,7 @@ import 'manga_description.dart';
 import 'missing_chapters_tile.dart';
 import 'no_chapters_found.dart';
 import 'recommends_row.dart';
+import 'source_menu.dart';
 
 class SmallScreenMangaDetails extends HookConsumerWidget {
   const SmallScreenMangaDetails({
@@ -42,6 +39,7 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
     required this.chapterList,
     required this.manga,
     required this.selectedChapters,
+    required this.selecting,
     required this.mangaId,
     required this.onRefresh,
     required this.onDescriptionRefresh,
@@ -58,6 +56,7 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
   final MangaDto manga;
   final AsyncValueSetter<bool> onRefresh;
   final ValueNotifier<Map<int, ChapterDto>> selectedChapters;
+  final bool selecting;
   final AsyncValue<List<MangaChapterListEntry>?> chapterList;
   final AsyncValueSetter<bool> onListRefresh;
   final AsyncValueSetter<bool> onDescriptionRefresh;
@@ -65,8 +64,6 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chapterEntries = chapterList.value;
-    final selectionAnchor = useState<int?>(null);
-    final glass = supportsAppleGlass(context);
     final listMode = ref.watch(mangaChapterListModeProvider(mangaId: mangaId));
     final chapterCount =
         chapterEntries?.whereType<MangaChapterEntry>().length ?? 0;
@@ -107,16 +104,31 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
           child: switch (continueReading) {
             final entry? => Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              // A flat capsule across the page, as Tachimanga draws it,
+              // in the theme's own accent.
               child: FilledButton(
                 onPressed: entry.open,
                 style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
+                  minimumSize: const Size.fromHeight(40),
+                  shape: const StadiumBorder(),
+                  elevation: 0,
+                  shadowColor: Colors.transparent,
+                  backgroundColor: context.colorScheme.primary,
+                  foregroundColor: context.colorScheme.onPrimary,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  // Tachimanga's size, in step with the rows around it.
+                  textStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 child: Text(
                   entry.chapter.isBlank
                       ? entry.label
                       : '${entry.label} ${entry.chapter}',
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
@@ -137,7 +149,11 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                     child: SkeletonBar(width: 112, height: 18),
                   ),
                 )
-              : Text(context.l10n.noOfChapters(chapterCount)),
+              : ChapterCountTitle(
+                  manga: manga,
+                  count: chapterCount,
+                  enabled: !selecting,
+                ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -172,33 +188,6 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                 );
               }
 
-              void openChapterMenu(ChapterDto chapter, Offset position) {
-                final ordered = [
-                  for (final entry in chapterEntries!)
-                    if (entry case MangaChapterEntry(:final chapter)) chapter,
-                ];
-                final raw = ref.read(
-                  mangaChapterListProvider(mangaId: mangaId),
-                );
-                showChapterContextMenu(
-                  context: context,
-                  ref: ref,
-                  position: menuAnchorForPoint(context, position),
-                  seriesUrl: manga.realUrl,
-                  chapter: chapter,
-                  selectedChapters: selectedChapters,
-                  selectionAnchor: selectionAnchor,
-                  orderedChapters: ordered,
-                  bulkChapters: raw.value ?? ordered,
-                  refresh: () => onListRefresh(false),
-                  onRead: () => ReaderRoute(
-                    mangaId: mangaId,
-                    chapterId: chapter.id,
-                    showReaderLayoutAnimation: true,
-                  ).push(context),
-                );
-              }
-
               if (listMode == ChapterListMode.grid) {
                 return SliverPadding(
                   padding: const EdgeInsets.symmetric(
@@ -223,11 +212,8 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                           isSelected: selectedChapters.value.containsKey(
                             entry.chapter.id,
                           ),
-                          canTapSelect: selectedChapters.value.isNotEmpty,
+                          canTapSelect: selecting,
                           toggleSelect: toggleSelect,
-                          onLongPressAt: glass && selectedChapters.value.isEmpty
-                              ? (point) => openChapterMenu(entry.chapter, point)
-                              : null,
                         ),
                         MissingChaptersEntry() => MissingChaptersGridTile(
                           key: ValueKey('missing-${entry.id}'),
@@ -251,12 +237,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                         isSelected: selectedChapters.value.containsKey(
                           entry.chapter.id,
                         ),
-                        canTapSelect: selectedChapters.value.isNotEmpty,
-                        selectionMode: selectedChapters.value.isNotEmpty,
+                        canTapSelect: selecting,
+                        selectionMode: selecting,
                         toggleSelect: toggleSelect,
-                        onLongPressAt: glass && selectedChapters.value.isEmpty
-                            ? (point) => openChapterMenu(entry.chapter, point)
-                            : null,
                       ),
                       MissingChaptersEntry() => MissingChaptersListTile(
                         key: ValueKey('missing-${entry.id}'),
@@ -383,6 +366,7 @@ class _SideBySide extends ConsumerWidget {
                         coverVersion: manga.coverVersion,
                         fallbackCoverVersion: manga.thumbnailUrlLastFetched,
                         fit: BoxFit.cover,
+                        showNoImage: false,
                       ),
                     ),
                   ),

@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -18,9 +19,12 @@ import '../../../../local_collection/presentation/local_ui.dart';
 import 'ai_translate.dart';
 import 'ai_translate_screen.dart';
 import 'google_cloud_translate.dart';
+import 'page_clean.dart';
+import 'page_translation_clean_text.dart';
 import 'page_translation_service.dart';
 import 'page_translation_settings.dart';
 import 'page_translation_text.dart';
+import 'qa_trace.dart';
 
 /// The language of the series being read, from its source, for the pages
 /// below it. Pages whose own text is unclear go by it.
@@ -114,6 +118,9 @@ class _TranslatedPage extends HookConsumerWidget {
     final engineTag = PageTranslationRequest.tagFor(google: google, ai: ai);
     final series = seriesLanguage(PageTranslationScope.languageOf(context));
     final service = ref.watch(pageTranslationServiceProvider);
+    final cleanOn = ref.watch(pageCleanActiveProvider);
+    final inpaint =
+        cleanOn && ref.watch(pageCleanModelProvider) == CleanModelState.ready;
     // A rebuilt page may bring a new provider for the same image; the
     // address is what names the page.
     final latestImage = useRef(imageProvider)..value = imageProvider;
@@ -137,21 +144,20 @@ class _TranslatedPage extends HookConsumerWidget {
         source: source,
         ai: ai,
         google: google,
-      );
+        keepPixels: cleanOn,
+      )..distance = () => _offScreen(context);
       return (request, service.translate(request));
-    }, [imageUrl, target, source, engineTag, series, tries]);
+    }, [imageUrl, target, source, engineTag, series, tries, cleanOn]);
     useEffect(() {
       return () => job.$1.cancelled = true;
     }, [job]);
-    final snapshot = useFuture(
-      job.$2,
-      initialData: service.cached(
-        imageUrl,
-        target,
-        source: source,
-        engineTag: engineTag,
-      ),
+    final cachedNow = service.cached(
+      imageUrl,
+      target,
+      source: source,
+      engineTag: engineTag,
     );
+    final snapshot = useFuture(job.$2, initialData: cachedNow);
     final showOriginal =
         ref.watch(pageTranslationShowOriginalProvider) ||
         ref.watch(
@@ -160,6 +166,57 @@ class _TranslatedPage extends HookConsumerWidget {
           ),
         );
     final translation = snapshot.data;
+    // Clean translation: the page shows as it is until its original text
+    // is erased, then the translation lettered in its place; no plain
+    // boxes first. A page that could not be cleaned shows them after all.
+    final cleaner = ref.watch(pageCleanServiceProvider);
+    final hasText = translation != null && translation.bubbles.isNotEmpty;
+    // Right after a switch (another language) the last translation still
+    // shows until the new one comes: not one to clean the page for.
+    final current =
+        snapshot.connectionState == ConnectionState.done ||
+        identical(translation, cachedNow);
+    // Text on plain paper is erased first; text over art follows once the
+    // model has redrawn the art behind it.
+    final draftNotifier = useMemoized(() => ValueNotifier<CleanedPage?>(null), [
+      translation,
+      cleanOn,
+      inpaint,
+      job,
+      current,
+    ]);
+    final draft = useValueListenable(draftNotifier);
+    final cleanJob = useMemoized(
+      () => cleanOn && hasText && current
+          ? cleaner.clean(
+              job.$1,
+              translation,
+              inpaint: inpaint,
+              onDraft: (page) => draftNotifier.value = page,
+            )
+          : null,
+      [translation, cleanOn, inpaint, job, current],
+    );
+    final cleanSnapshot = useFuture(
+      cleanJob,
+      initialData: cleanOn && hasText
+          ? cleaner.cached(job.$1, inpaint: inpaint)
+          : null,
+    );
+    final cleanDone =
+        cleanSnapshot.connectionState == ConnectionState.done ||
+        cleanSnapshot.data != null;
+    final drafting = !cleanDone && draft != null;
+    final cleanedNow = cleanSnapshot.data ?? (drafting ? draft : null);
+    // A page cleaned for other bubbles would letter the wrong ones.
+    final cleaned = hasText && (cleanedNow?.fits(translation) ?? false)
+        ? cleanedNow
+        : null;
+    final cleanFailed =
+        cleanJob != null &&
+        cleanSnapshot.connectionState == ConnectionState.done &&
+        cleaned == null;
+    final cleaning = cleanOn && hasText && cleaned == null && !cleanFailed;
     final failed =
         translation == null && snapshot.connectionState == ConnectionState.done;
     final willRetry = failed && tries < _retryDelays.length;
@@ -170,6 +227,20 @@ class _TranslatedPage extends HookConsumerWidget {
     }, [willRetry, job]);
 
     final pending = translation == null && (!failed || willRetry);
+    final showing =
+        translation != null &&
+        translation.bubbles.isNotEmpty &&
+        !showOriginal &&
+        !cleaning;
+    useEffect(() {
+      if (!qaTrace) return null;
+      qaTraceEvent(showing ? 'shown' : 'asked', {
+        'key': service.cacheKeyOf(job.$1),
+        'clean': cleaned != null,
+        'draft': drafting,
+      });
+      return null;
+    }, [showing, job, drafting]);
     return Stack(
       // The page keeps the constraints it had without the overlay.
       fit: StackFit.passthrough,
@@ -177,17 +248,26 @@ class _TranslatedPage extends HookConsumerWidget {
         child,
         if (translation != null &&
             translation.bubbles.isNotEmpty &&
-            !showOriginal)
+            !showOriginal &&
+            !cleaning)
           Positioned.fill(
             child: IgnorePointer(
-              child: _Bubbles(
-                translation: translation,
-                fit: fit,
-                alignment: alignment,
-              ),
+              child: cleanOn && cleaned != null
+                  ? _CleanPage(
+                      translation: translation,
+                      cleaned: cleaned,
+                      fit: fit,
+                      alignment: alignment,
+                      draft: drafting,
+                    )
+                  : _Bubbles(
+                      translation: translation,
+                      fit: fit,
+                      alignment: alignment,
+                    ),
             ),
           ),
-        if (pending)
+        if (pending || ((cleaning || drafting) && !showOriginal))
           const Positioned(top: 8, right: 8, child: _TranslatingBadge())
         else if (failed)
           Positioned(
@@ -251,6 +331,79 @@ class _Bubbles extends StatelessWidget {
                 ),
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+/// A cleaned page: the erased parts drawn over the page, each translation
+/// lettered where its original was. Bubbles whose original could not be
+/// erased keep the usual label.
+class _CleanPage extends StatelessWidget {
+  const _CleanPage({
+    required this.translation,
+    required this.cleaned,
+    required this.fit,
+    required this.alignment,
+    this.draft = false,
+  });
+
+  final PageTranslation translation;
+  final CleanedPage cleaned;
+  final BoxFit fit;
+  final Alignment alignment;
+
+  /// The art behind some text is still being redrawn: that text stays as
+  /// drawn for now, with no label over it.
+  final bool draft;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (!size.isFinite || size.isEmpty) return const SizedBox.shrink();
+        final image = pageImageRect(translation.size, size, fit, alignment);
+        final bubbles = translation.bubbles;
+        final letters = layoutCleanText(bubbles, cleaned.styles, image);
+        final lettered = {for (final (i, _) in letters) i};
+        final rest = [
+          for (var i = 0; i < bubbles.length; i++)
+            if (!lettered.contains(i)) bubbles[i],
+        ];
+        return Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            for (final patch in cleaned.patches)
+              Positioned.fromRect(
+                rect: _onImage(patch.rect, image),
+                child: Image.file(
+                  File(patch.path),
+                  fit: BoxFit.fill,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.medium,
+                  // A missing file shows the page as it is.
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            if (rest.isNotEmpty && !draft)
+              Positioned.fill(
+                child: _Bubbles(
+                  translation: PageTranslation(
+                    size: translation.size,
+                    bubbles: rest,
+                  ),
+                  fit: fit,
+                  alignment: alignment,
+                ),
+              ),
+            for (final (_, layout) in letters)
+              Positioned.fromRect(
+                rect: layout.rect,
+                child: CleanText(layout: layout),
+              ),
+          ],
         );
       },
     );
@@ -743,11 +896,10 @@ double textHeight(String text, double size, double width) {
   return result;
 }
 
-/// Width of the longest word of [text] at [size].
+/// Width of the longest word of [text] at [size]; see [lineUnits].
 double widestWord(String text, double size, {TextStyle style = _bubbleStyle}) {
   var widest = 0.0;
-  for (final word in text.split(RegExp(r'\s+'))) {
-    if (word.isEmpty) continue;
+  for (final word in lineUnits(text)) {
     final painter = _painter(word, 10, style)..layout();
     widest = math.max(widest, painter.width / 10);
     painter.dispose();
@@ -913,4 +1065,78 @@ class _TranslatingBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Reads, translates and cleans a page the reader loads ahead, [file] being
+/// its image, so it is ready when it comes on screen. [ahead] counts pages
+/// after the one on screen: pages on screen, then nearer ones, go first.
+/// Nothing happens while translation is off. Call the result when the page
+/// is no longer wanted.
+VoidCallback prepareTranslatedPage(
+  BuildContext context,
+  WidgetRef ref, {
+  required String imageUrl,
+  required String file,
+  required int ahead,
+}) {
+  if (!ref.read(pageTranslationActiveProvider)) return () {};
+  final cleanOn = ref.read(pageCleanActiveProvider);
+  final inpaint =
+      cleanOn && ref.read(pageCleanModelProvider) == CleanModelState.ready;
+  final request = PageTranslationRequest(
+    key: imageUrl,
+    filePath: file,
+    target: ref.read(pageTranslationTargetProvider),
+    seriesLanguage: seriesLanguage(PageTranslationScope.languageOf(context)),
+    source: ref.read(pageTranslationSourceProvider),
+    ai: ref.read(pageTranslationAiProvider),
+    google: ref.read(pageTranslationGoogleProvider),
+    keepPixels: cleanOn,
+  )..distance = () => 1e6 * ahead;
+  final cleaner = ref.read(pageCleanServiceProvider);
+  unawaited(
+    ref
+        .read(pageTranslationServiceProvider)
+        .translate(request)
+        .then((translation) async {
+          if (!cleanOn || request.cancelled) return;
+          if (translation == null || translation.bubbles.isEmpty) return;
+          await cleaner.clean(request, translation, inpaint: inpaint);
+        })
+        .catchError((Object _) {
+          // The page asks again when it comes on screen.
+        }),
+  );
+  return () => request.cancelled = true;
+}
+
+/// How far [context]'s page is from the screen, in logical pixels: 0 while
+/// any of it shows, infinity once it is gone.
+double _offScreen(BuildContext context) {
+  if (!context.mounted) return double.infinity;
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) {
+    return double.infinity;
+  }
+  // Not View.of: this runs outside build, where no dependency belongs.
+  final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+  if (view == null) return 0;
+  return screenDistance(
+    Offset.zero & (view.physicalSize / view.devicePixelRatio),
+    box.localToGlobal(Offset.zero) & box.size,
+  );
+}
+
+/// How far [page] is from [screen], in logical pixels. A page on the screen
+/// is below zero by the share of the screen it fills: the page being read
+/// goes before one that only peeks in at an edge.
+double screenDistance(Rect screen, Rect page) {
+  final dx = math.max(screen.left - page.right, page.left - screen.right);
+  final dy = math.max(screen.top - page.bottom, page.top - screen.bottom);
+  final away = math.max(dx, dy);
+  if (away >= 0) return away;
+  final seen = screen.intersect(page);
+  final area = screen.width * screen.height;
+  if (area <= 0) return 0;
+  return -seen.width * seen.height / area;
 }

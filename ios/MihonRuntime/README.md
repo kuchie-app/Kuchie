@@ -18,13 +18,15 @@ OpenJDK Zero executes extension bytecode that users choose to download. Confirm 
 ## Kuchie additions
 
 - `BytecodeOverlay` drops the image proxy's HTTP/1.1 pin: Cloudflare refuses a browser user agent over HTTP/1.1 (Danbooru's image server), and the extension's own requests already use HTTP/2.
+- `DateNames.jar` gives the runtime month, weekday, AM/PM and era names in every language. The runtime image (OpenJDK Mobile 27-internal) has `java.base` only, which knows English names alone, so an extension that parses "Desember 1, 2026" (Indonesian MangaThemesia sites such as Komiktap) or "3 de junio de 2024" got no chapter date. `prepare.sh` has the full JDK it runs on write the names out (`locale/DateNamesExport.java`). `locale/src` serves them through the public locale SPI (`-Djava.locale.providers=CLDR,SPI`), so they do not depend on the runtime's internal classes or version.
 - `ExtensionRuntime` applies a `/dalvik` request's user agent before the extension loads, because an extension builds its headers once on load.
 
-`ExtensionRuntime.java` and `DexJarCache.java` are compiled into `KuchieExtensionRuntime.jar` by `prepare.sh`:
+`ExtensionRuntime.java`, `DexJarCache.java`, `ConstructorRestorer.java` and `InvocationLanes.java` are compiled into `KuchieExtensionRuntime.jar` by `prepare.sh`:
 
 - If iOS closed the loopback listener while Kuchie was suspended, the next start opens a new one; loaded extensions stay in memory.
 - `DELETE /cookies` empties the cookie jar extensions share (Settings → Advanced → Clear cookies).
 - `BytecodeOverlay.java` routes the loader's `PackageTools.dex2jar` call to `DexJarCache`, which keeps each translated JAR under the APK's SHA-256 in `MihonExtensions/dex-jar-cache`. Entries are dropped when the runtime JARs change; bump `DexJarCache.FORMAT` when the translation changes without them changing.
+- `InvocationLanes.java` gives a series' details and a chapter's pages (requests with `Kuchie-Lane: reading`) a lock of their own per extension. The server runs one request per extension at a time, so a chapter opened during a check for new chapters waited for the whole list. `BytecodeOverlay` routes `ExtensionInstanceCache` through it.
 - `ConstructorRestorer.java` puts back the constructors R8 strips from minified extensions before dex2jar runs. R8 replaces a constructor that only calls its parent's with a direct call to the parent's, which ART allows but dex2jar turns into creating the parent class. Extensions' filters then came out as the wrong class or an abstract one, and searching those sources failed (a `ClassCastException` or an `InstantiationError` in `getSearchManga`).
 
 The app sends a `User-Agent` header with every `/dalvik` request (Settings → Advanced → User agent), which the runtime makes the extensions' default, and forwards the WebView's cookies for the source's site with `Cookie` and `Source-Base-Url`.

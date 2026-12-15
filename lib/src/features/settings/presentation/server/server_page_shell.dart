@@ -11,6 +11,7 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/network/graphql_errors.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/server_unreachable_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
@@ -68,9 +69,10 @@ class ServerSettingsPageShell extends ConsumerWidget {
     }
 
     final topBar = showsMergedTopBar(context);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: RefreshIndicator(
+        edgeOffset: ScrollUnderScaffold.barBottomOf(context),
         onRefresh: onRefresh,
         child: ListTileTheme(
           data: ListTileThemeData(
@@ -116,8 +118,7 @@ class ServerSettingsPageShell extends ConsumerWidget {
                         ),
                       ),
                     if (showContent) ...always,
-                    if (showContent &&
-                        serverSettings.value != null)
+                    if (showContent && serverSettings.value != null)
                       ...whenData(serverSettings.value!),
                   ],
                 ),

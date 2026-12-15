@@ -12,6 +12,7 @@ import '../../../../global_providers/global_providers.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/data/local_updates_bridge.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
 import '../../domain/manga/manga_model.dart';
@@ -255,12 +256,39 @@ AsyncValue<bool?> updateRunningSocket(Ref ref) =>
       );
 
 @riverpod
-Future<List<MangaDto>> failedUpdates(Ref ref) =>
-    ref.watch(updatesRepositoryProvider).failedUpdates();
+Future<List<MangaDto>> failedUpdates(Ref ref) async {
+  if (!ref.watch(localLibraryActiveProvider)) {
+    _askAgainAfterRun(ref);
+    return ref.watch(updatesRepositoryProvider).failedUpdates();
+  }
+  final failed = {
+    for (final id in ref.watch(
+      localUpdatesProvider.select((state) => state.unanswered),
+    ))
+      localLibraryId(id),
+  };
+  final index = await ref.watch(localLibraryIndexProvider.future);
+  return [
+    for (final manga in index.mangas)
+      if (failed.contains(manga.id)) manga,
+  ];
+}
 
 @riverpod
-Future<int> failedUpdateCount(Ref ref) async =>
-    // No server in Local mode: the failing query was retried every few seconds.
-    ref.watch(localLibraryActiveProvider)
-    ? 0
-    : await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;
+Future<int> failedUpdateCount(Ref ref) async {
+  if (ref.watch(localLibraryActiveProvider)) {
+    return ref.watch(
+      localUpdatesProvider.select((state) => state.unanswered.length),
+    );
+  }
+  _askAgainAfterRun(ref);
+  return await ref.watch(updatesRepositoryProvider).failedUpdateCount() ?? 0;
+}
+
+/// A server update leaves new failures behind when it ends.
+void _askAgainAfterRun(Ref ref) =>
+    ref.listen(updateRunningSocketProvider, (previous, next) {
+      if ((previous?.value ?? false) && next.value == false) {
+        ref.invalidateSelf();
+      }
+    });

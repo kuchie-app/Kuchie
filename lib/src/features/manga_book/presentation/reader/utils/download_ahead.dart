@@ -1,6 +1,7 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../../utils/webui_meta/webui_settings.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../../../data/downloads/downloads_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
@@ -55,7 +56,12 @@ Future<void> downloadAhead(
   int pageIndex, {
   String? readerScanlatorGroup,
 }) async {
-  if (ref.read(viewOfflineNowProvider) || ref.read(serverUnreachableProvider)) {
+  // Local mode saves on this iPhone; the server's queue and reachability
+  // do not apply.
+  final local = ref.read(localLibraryActiveProvider);
+  if (!local &&
+      (ref.read(viewOfflineNowProvider) ||
+          ref.read(serverUnreachableProvider))) {
     return;
   }
   final limit = ref.read(downloadAheadLimitProvider);
@@ -74,8 +80,10 @@ Future<void> downloadAhead(
       .where((chapter) => chapter.id == chapterId)
       .firstOrNull;
   if (chapter == null) return;
-  final queue = ref.read(downloadsMapProvider);
-  if (!ref.read(downloadStatusProvider).hasValue) return;
+  final queue = local
+      ? _localQueuedIds(ref, chapters)
+      : ref.read(downloadsMapProvider).keys;
+  if (!local && !ref.read(downloadStatusProvider).hasValue) return;
   final pending = ref.read(_downloadAheadPendingProvider);
   final ids = chapterIdsForDownloadAhead(
     chapter: chapter,
@@ -91,21 +99,40 @@ Future<void> downloadAhead(
         ?.first,
     pageIndex: pageIndex,
     limit: limit,
-    queued: {...queue.keys, ...pending},
+    queued: {...queue, ...pending},
   );
   if (ids.isEmpty) return;
   pending.addAll(ids);
   try {
-    await ref
-        .read(downloadsRepositoryProvider)
-        .addChaptersBatchToDownloadQueue(ids);
+    if (local) {
+      await ref.read(localLibraryActionsProvider).downloadChapters?.call(ids);
+    } else {
+      await ref
+          .read(downloadsRepositoryProvider)
+          .addChaptersBatchToDownloadQueue(ids);
+    }
   } finally {
     pending.removeAll(ids);
   }
 }
 
 void watchDownloadAhead(WidgetRef ref) {
-  if (ref.watch(downloadAheadLimitProvider) != 0) {
+  // Keeps the server's queue current; Local mode reads its own on demand.
+  if (ref.watch(downloadAheadLimitProvider) != 0 &&
+      !ref.watch(localLibraryActiveProvider)) {
     ref.watch(downloadsMapProvider);
   }
+}
+
+/// Chapters of [chapters] already in this iPhone's download queue.
+Set<int> _localQueuedIds(WidgetRef ref, List<ChapterDto> chapters) {
+  final queue = ref.read(localDownloadQueueProvider);
+  if (queue.isEmpty) return const {};
+  final registry = ref.read(localChapterRegistryProvider);
+  return {
+    for (final chapter in chapters)
+      if (registry[chapter.id] case final known?
+          when queue.containsKey((known.seriesId, known.chapterId)))
+        chapter.id,
+  };
 }

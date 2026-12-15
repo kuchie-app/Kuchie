@@ -22,11 +22,14 @@ import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
+import '../../manga_book/domain/manga/source_group.dart';
 import '../../migration/data/migration_repository.dart';
 import '../../migration/domain/chapter_matcher.dart';
 import '../../migration/domain/migration_models.dart';
 import '../../sync/controller/extension_sync.dart';
 import '../../sync/controller/placeholder_adopter.dart';
+import '../../tracking/data/local/local_track_store.dart';
+import '../../tracking/data/local/local_tracker_repository.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
@@ -357,6 +360,12 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
   /// When the stores were last asked for their extensions.
   static DateTime? _refreshedAt;
 
+  /// The stores' answer once it is saved, so the list shows it.
+  static final _storesRefreshed = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get storesRefreshed => _storesRefreshed.stream;
+
   Future<void> _refreshStores(LocalSources sources) async {
     final last = _refreshedAt;
     if (last != null && DateTime.now().difference(last).inMinutes < 30) return;
@@ -370,13 +379,26 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
     ]).timeout(const Duration(seconds: 25), onTimeout: () => const []);
   }
 
+  /// Waits for the stores only when nothing of theirs is saved yet. Else
+  /// the saved list shows at once and the stores' answer follows: the first
+  /// visit to Extensions never waits on the network.
+  Future<void> _savedOrRefreshed(LocalSources sources) async {
+    final saved = (await sources.repositories()).any(
+      (repository) => repository.packages.isNotEmpty,
+    );
+    final last = _refreshedAt;
+    final due = last == null || DateTime.now().difference(last).inMinutes >= 30;
+    if (!saved || !due) return _refreshStores(sources);
+    unawaited(_refreshStores(sources).then((_) => _storesRefreshed.add(null)));
+  }
+
   @override
   void forgetStoreRefresh() => _refreshedAt = null;
 
   @override
   Future<List<Extension>?> getExtensionListStream() async {
     final sources = (await _servicesOf(_ref)).sources;
-    await _refreshStores(sources);
+    await _savedOrRefreshed(sources);
     final repositories = await sources.repositories();
     final names = {
       for (final repository in repositories) repository.url: repository.name,
@@ -619,7 +641,12 @@ class LocalMigrationRepository implements MigrationRepository {
   SourceRepository get _sources => _ref.read(sourceRepositoryProvider);
 
   // Rating and tags always move; reader settings when asked, as on a server.
-  static const _alwaysMeta = {'flutter_rating', 'flutter_tags'};
+  static const _alwaysMeta = {
+    'flutter_rating',
+    'flutter_tags',
+    // The new series takes the old one's place among combined sources.
+    sourceGroupMetaKey,
+  };
   static const _readerMeta = {
     'flutter_readerMode',
     'flutter_readerNavigationLayout',
@@ -744,6 +771,38 @@ class LocalMigrationRepository implements MigrationRepository {
         hardFailure = true;
       }
     }
+    // Tracker records copy on this iPhone; MAL is not asked. The target's
+    // own record stays unless overwriting was chosen.
+    var tracking = 0;
+    final copiedRecords = <int>[];
+    if (options.migrateTracking) {
+      final trackers = _ref.read(localTrackerRepositoryProvider);
+      final store = LocalTrackStore.instance;
+      await store.load();
+      final kept = {
+        for (final record in store.recordsFor(toMangaId)) record.trackerId,
+      };
+      for (final record in store.recordsFor(fromMangaId)) {
+        if (kept.contains(record.trackerId) &&
+            !options.overwriteExistingTracking) {
+          warnings.add(
+            "Kept the target's existing tracking for tracker ${record.trackerId}.",
+          );
+          continue;
+        }
+        try {
+          await trackers.bindRecord(
+            mangaId: toMangaId,
+            trackRecordId: record.id,
+          );
+          copiedRecords.add(record.id);
+          tracking++;
+        } on Object catch (error) {
+          warnings.add('Tracking migration failed: $error');
+          hardFailure = true;
+        }
+      }
+    }
     for (final meta in from.meta) {
       final carry =
           _alwaysMeta.contains(meta.key) ||
@@ -765,6 +824,8 @@ class LocalMigrationRepository implements MigrationRepository {
       warnings: warnings,
       migratedChapters: chapters,
       migratedCategories: categories,
+      migratedTracking: tracking,
+      copiedSourceRecordIds: copiedRecords,
       targetTitle: to.title,
       targetSourceId: to.sourceId,
     );
@@ -777,6 +838,10 @@ class LocalMigrationRepository implements MigrationRepository {
   }) async {
     try {
       await _books.removeMangaFromLibrary(fromMangaId);
+      // Only this iPhone's copy of the record; the entry on MAL stays.
+      for (final recordId in copiedSourceRecordIds) {
+        await LocalTrackStore.instance.remove(recordId);
+      }
       return (success: true, warnings: const <String>[]);
     } on Object catch (error) {
       return (success: false, warnings: ['$error']);

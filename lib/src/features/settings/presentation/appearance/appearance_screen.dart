@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/app_theme.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../app_icon/data/apple_app_icon.dart';
 import '../../../app_icon/presentation/app_icon_settings_tile.dart';
@@ -17,6 +18,7 @@ import '../../search/settings_search_registry.dart';
 import '../../widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../general/widgets/force_portrait_tile.dart';
+import 'widgets/animations/animations_tile.dart';
 import 'widgets/app_theme_selector/app_theme_providers.dart';
 import 'widgets/app_theme_selector/app_theme_selector.dart';
 import 'widgets/date_format/date_format_tiles.dart';
@@ -35,7 +37,7 @@ class AppearanceScreen extends ConsumerWidget {
     final theme = ref.watch(appThemeKeyProvider);
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.appearance);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
         child: Center(
@@ -50,13 +52,15 @@ class AppearanceScreen extends ConsumerWidget {
                 ),
                 SettingsGroupCard(
                   children: [
-                    const SettingsHighlightTarget(
-                      id: 'appThemeMode',
-                      child: AppThemeModeTile(),
-                    ),
+                    // The themes first, as the mockup and iOS show a picker
+                    // above the rows that set it up.
                     const SettingsHighlightTarget(
                       id: 'theme',
                       child: ThemeSelector(),
+                    ),
+                    const SettingsHighlightTarget(
+                      id: 'appThemeMode',
+                      child: AppThemeModeTile(),
                     ),
                     if (theme == AppTheme.custom)
                       const SettingsHighlightTarget(
@@ -99,6 +103,16 @@ class AppearanceScreen extends ConsumerWidget {
                       ),
                   ],
                 ),
+                SettingsGroupHeading(label: context.l10n.animations),
+                const SettingsGroupCard(
+                  children: [
+                    SettingsHighlightTarget(
+                      id: 'animations',
+                      child: AnimationsTile(),
+                    ),
+                  ],
+                ),
+                SettingsGroupFooter(context.l10n.animationsFooter),
                 SettingsGroupHeading(label: context.l10n.coverGrid),
                 const SettingsGroupCard(
                   children: [

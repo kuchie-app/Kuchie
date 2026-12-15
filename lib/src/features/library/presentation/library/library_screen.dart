@@ -30,6 +30,8 @@ import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_edge_blur.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/top_tabs.dart';
@@ -63,7 +65,6 @@ import 'widgets/library_manga_grid_view.dart';
 import 'widgets/library_manga_organizer.dart';
 import 'widgets/library_random_entry.dart';
 import 'widgets/library_sections_view.dart';
-import 'widgets/local_library_menu.dart';
 
 /// Whether the phone library's title bar is see-through, with covers
 /// scrolling on behind it as in Local mode.
@@ -86,31 +87,6 @@ AppBar _plainLibraryBar(BuildContext context) => AppBar(
   leading: _leadingSyncStatus(context),
   title: const _LibraryTitle(),
 );
-
-/// The see-through bar's backdrop: it fades from the page colour so the
-/// title stays readable over the covers passing beneath it.
-Widget _seeThroughBarFade(BuildContext context) {
-  final surface = Theme.of(context).colorScheme.surface;
-  // Sized to the bar: a bare DecoratedBox has no size of its own there.
-  return IgnorePointer(
-    child: SizedBox.expand(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              surface.withValues(alpha: .92),
-              surface.withValues(alpha: .7),
-              surface.withValues(alpha: 0),
-            ],
-            stops: const [0, .6, 1],
-          ),
-        ),
-      ),
-    ),
-  );
-}
 
 /// Keeps the mismatch banner inside the body; [grouped] chooses the provider Retry refreshes.
 /// [header] stays fixed below banners.
@@ -221,6 +197,7 @@ Widget _phoneLibrarySearchField(
         onClose: onClose,
       ),
     ),
+    const SizedBox(width: kAppleGlassButtonGap),
     _organizerButton(),
   ],
 );
@@ -398,28 +375,6 @@ void _openLibraryOrganizer(BuildContext context) {
   }
 }
 
-class _LibraryGroupOverflow extends ConsumerWidget {
-  const _LibraryGroupOverflow();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => AppleGlassToolbarButton(
-    id: 'library-group-overflow',
-    symbol: 'ellipsis',
-    label: context.l10n.more,
-    fallbackIcon: FluentIcons.more_vertical_24_regular,
-    onPressed: null,
-    menu: [
-      AppleGlassToolbarMenuItem(
-        id: 'random-entry',
-        title: context.l10n.openRandomEntry,
-        symbol: 'shuffle',
-        fallbackIcon: FluentIcons.arrow_shuffle_24_regular,
-        onSelected: randomLibraryEntryAction(context, ref),
-      ),
-    ],
-  );
-}
-
 /// Build under DefaultTabController so the toolbar and strip share the body's tab index.
 Widget _desktopLibraryHeader({
   required VoidCallback onOpenOrganizer,
@@ -442,7 +397,7 @@ Widget _desktopLibraryHeader({
 Widget _emptyLibraryTopBarSlot(WidgetRef ref, {required Widget child}) {
   final trailing = <Widget>[
     SyncYomiSyncButton(onSynced: () => _refreshLibraryAfterSync(ref)),
-    UpdateStatusPopupMenu(getCategory: () => null, showDuplicatesButton: true),
+    UpdateStatusPopupMenu(getCategory: () => null, library: true),
   ];
   return Builder(
     builder: (context) {
@@ -537,7 +492,6 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
         searchToggled.value || ref.watch(libraryQueryProvider).isNotBlank;
     final desktop = context.usesDesktopShell;
     final seeThrough = _seeThroughLibraryBar(context);
-    final local = ref.watch(localLibraryActiveProvider);
     final topBar = showsMergedTopBar(context);
     useEffect(() {
       categoryList.showToastOnError(toast, withMicrotask: true);
@@ -583,9 +537,6 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                   ? null
                   : AppBar(
                       backgroundColor: seeThrough ? Colors.transparent : null,
-                      flexibleSpace: seeThrough
-                          ? _seeThroughBarFade(context)
-                          : null,
                       // Filter is its own button; no implied drawer button.
                       automaticallyImplyActions: false,
                       centerTitle: ApplePageTitle.centered(context),
@@ -593,6 +544,9 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                         context,
                         searching: showSearch,
                       ),
+                      titleSpacing: showSearch && phone
+                          ? kAppleGlassSearchBarSpacing
+                          : null,
                       title: !showSearch
                           ? _LibraryTitle(sections: _categorySections(data))
                           : phone
@@ -647,29 +601,28 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                   ),
                                 ),
                               _organizerButton(),
-                              // Local mode: this iPhone's actions instead of
-                              // the server's update menu.
-                              if (local)
-                                const LocalLibraryMenu()
-                              else ...[
-                                SyncYomiSyncButton(
-                                  onSynced: () => _refreshLibraryAfterSync(ref),
-                                ),
-                                Builder(
-                                  builder: (context) {
-                                    return UpdateStatusPopupMenu(
-                                      // Section headers have no current tab, so update the whole library.
-                                      getCategory: () =>
-                                          useTabs && data.isNotBlank
-                                          ? data[DefaultTabController.of(
-                                              context,
-                                            ).index]
-                                          : null,
-                                      showDuplicatesButton: true,
-                                    );
-                                  },
-                                ),
-                              ],
+                              SyncYomiSyncButton(
+                                onSynced: () => _refreshLibraryAfterSync(ref),
+                              ),
+                              Builder(
+                                builder: (context) {
+                                  return UpdateStatusPopupMenu(
+                                    // Section headers have no current tab, so update the whole library.
+                                    getCategory: () =>
+                                        useTabs && data.isNotBlank
+                                        ? data[DefaultTabController.of(
+                                            context,
+                                          ).index]
+                                        : null,
+                                    library: true,
+                                    onSelect: () => ref
+                                        .read(
+                                          librarySelectModeProvider.notifier,
+                                        )
+                                        .set(true),
+                                  );
+                                },
+                              ),
                             ],
                     ),
               endDrawerEnableOpenDragGesture: false,
@@ -692,7 +645,10 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                       getCategory: () => useTabs && data.isNotBlank
                           ? data[tabController.index]
                           : null,
-                      showDuplicatesButton: true,
+                      library: true,
+                      onSelect: () => ref
+                          .read(librarySelectModeProvider.notifier)
+                          .set(true),
                     ),
                   ];
                   final tabStrip = showTabBar && data.length.isGreaterThan(1)
@@ -878,7 +834,9 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                     getCategory: () => useTabs && data.isNotBlank
                         ? data[tabController.index]
                         : null,
-                    showDuplicatesButton: true,
+                    library: true,
+                    onSelect: () =>
+                        ref.read(librarySelectModeProvider.notifier).set(true),
                   ),
                 ];
                 final tabStrip = showTabs
@@ -951,7 +909,10 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                                           context,
                                         ).index]
                                       : null,
-                                  showDuplicatesButton: true,
+                                  library: true,
+                                  onSelect: () => ref
+                                      .read(librarySelectModeProvider.notifier)
+                                      .set(true),
                                 );
                               },
                             ),
@@ -1113,13 +1074,13 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                 ? null
                 : AppBar(
                     backgroundColor: seeThrough ? Colors.transparent : null,
-                    flexibleSpace: seeThrough
-                        ? _seeThroughBarFade(context)
-                        : null,
                     // Filter is its own button; no implied drawer button.
                     automaticallyImplyActions: false,
                     centerTitle: ApplePageTitle.centered(context),
                     leading: _leadingSyncStatus(context, searching: showSearch),
+                    titleSpacing: showSearch && phone
+                        ? kAppleGlassSearchBarSpacing
+                        : null,
                     title: !showSearch
                         ? _LibraryTitle(sections: _groupSections(tabs))
                         : phone
@@ -1182,14 +1143,11 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                                 ),
                               ),
                             _organizerButton(),
-                            if (local)
-                              const LocalLibraryMenu()
-                            else ...[
-                              const _LibraryGroupOverflow(),
+                            const UpdateStatusPopupMenu(library: true),
+                            if (!local)
                               SyncYomiSyncButton(
                                 onSynced: () => _refreshLibraryAfterSync(ref),
                               ),
-                            ],
                           ],
                   ),
             endDrawerEnableOpenDragGesture: false,
@@ -1427,7 +1385,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                               : null,
                           actions: [
                             _organizerButton(),
-                            const _LibraryGroupOverflow(),
+                            const UpdateStatusPopupMenu(library: true),
                             SyncYomiSyncButton(
                               onSynced: () => _refreshLibraryAfterSync(ref),
                             ),
@@ -1829,15 +1787,70 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
   double _overlay = 0;
   double _banners = 0;
 
+  /// How far covers have gone under the bar, 0 to 1.
+  final _covered = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _covered.dispose();
+    super.dispose();
+  }
+
+  /// Full over the status bar, thinning out down to the middle of the
+  /// category tabs (or just below the title's buttons, without them).
+  ({double height, double fade}) _blur(double bar) {
+    final tabs = _overlay - _banners;
+    final toolbar = AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight;
+    return ScrollUnderScaffold.blurOf(
+      statusBar: MediaQuery.paddingOf(context).top,
+      end: tabs > 0 ? bar + _banners + tabs / 2 : bar - toolbar / 2 + 32,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // The Scaffold pads the body by the bar it extends under.
     final bar = MediaQuery.paddingOf(context).top;
-    final gap = widget.header == null ? 0.0 : 8.0;
+    // Covers start 12pt below the category tabs (the tabs pad 2 themselves).
+    final gap = widget.header == null ? 0.0 : 10.0;
     return Stack(
       fit: StackFit.expand,
       children: [
-        LibraryCoverInset(inset: bar + _overlay + gap, child: widget.body),
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            final metrics = notification.metrics;
+            if (metrics.axis == Axis.vertical) {
+              _covered.value = (metrics.extentBefore / 72).clamp(0.0, 1.0);
+            }
+            return false;
+          },
+          child: LibraryCoverInset(
+            inset: bar + _overlay + gap,
+            child: widget.body,
+          ),
+        ),
+        // Covers blur out under the title and the category tabs, as on a
+        // source page; the blur is gone a little below the tabs.
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: _blur(bar).height,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _covered,
+              builder: (context, covered, _) => covered < .02
+                  ? const SizedBox.shrink()
+                  : ScrollEdgeBlur(
+                      covered: covered,
+                      height: _blur(bar).height,
+                      fade: ScrollUnderScaffold.edgeFade,
+                      tint: context.theme.scaffoldBackgroundColor,
+                      tintStrength: .3,
+                    ),
+            ),
+          ),
+        ),
         // A shown banner is solid, so covers pass behind the title and
         // the banner together rather than peek out between them.
         if (_banners > 0)

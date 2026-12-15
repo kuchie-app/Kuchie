@@ -91,6 +91,8 @@ BulkDupAction classifyDuplicateResult(DuplicateDialogResult? result) =>
       DuplicateDialogResult.skipAll => BulkDupAction.skipRest,
       DuplicateDialogResult.migrated => BulkDupAction.handled,
       DuplicateDialogResult.openedEntry => BulkDupAction.openStop,
+      // Combining is asked one series at a time, so never offered here.
+      DuplicateDialogResult.combine ||
       DuplicateDialogResult.cancel => BulkDupAction.cancelStop,
       null => BulkDupAction.cancelStop,
     };

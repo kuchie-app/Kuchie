@@ -34,12 +34,17 @@ class NoChaptersFound extends ConsumerWidget {
     final missing = needsServer
         ? null
         : ref.watch(missingExtensionProvider(mangaId)).value;
+    final kept = missing == null
+        ? 0
+        : ref.watch(keptReadsProvider(mangaId)).value ?? 0;
     return Emoticons(
       title: context.l10n.noChaptersFound,
       subTitle: needsServer
           ? context.l10n.needsServerConnection
           : missing == null
           ? null
+          : kept > 0
+          ? context.l10n.noChaptersMissingExtensionKept(missing, kept)
           : context.l10n.noChaptersMissingExtension(missing),
       button: missing == null
           ? TextButton(

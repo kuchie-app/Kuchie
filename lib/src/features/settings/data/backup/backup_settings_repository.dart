@@ -93,7 +93,10 @@ class BackupSettingsRepository {
       )
       .getData(
         (data) => data.validateBackup.missingSources
-            .map((value) => value.name)
+            // A backup names only the sources its maker had installed.
+            .map(
+              (value) => value.name.isBlank ? 'Source ${value.id}' : value.name,
+            )
             .toSet(),
       );
 

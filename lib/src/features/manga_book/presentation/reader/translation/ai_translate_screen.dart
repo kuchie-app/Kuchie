@@ -15,9 +15,13 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
+import '../../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../../widgets/search_field.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -26,9 +30,11 @@ import 'page_translation_settings.dart';
 
 /// Settings › Translation › AI Translate › Set up.
 void openAiTranslateSetup(BuildContext context) => unawaited(
-  detailNavigator(
+  openDetailOnce(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const AiTranslateScreen())),
+    AiTranslateScreen,
+    () => MaterialPageRoute<void>(builder: (_) => const AiTranslateScreen()),
+  ),
 );
 
 /// What went wrong with AI Translate, in words a person can act on.
@@ -205,33 +211,8 @@ class AiTranslateScreen extends HookConsumerWidget {
       if (list.isEmpty || !context.mounted) return;
       final chosen = await showAppBottomSheet<String>(
         context: context,
-        builder: (sheet) => ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheet).height * 0.75,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppSheetHeader(title: localText(sheet, 'Model', 'Model')),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.paddingOf(sheet).bottom + 8,
-                  ),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => ListTile(
-                    title: Text(list[i]),
-                    trailing: list[i] == model.text.trim()
-                        ? const Icon(FluentIcons.checkmark_24_regular)
-                        : null,
-                    onTap: () => Navigator.pop(sheet, list[i]),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        builder: (sheet) =>
+            _ModelSheet(models: list, current: model.text.trim()),
       );
       if (chosen != null) {
         model.text = chosen;
@@ -286,10 +267,170 @@ class AiTranslateScreen extends HookConsumerWidget {
     Widget field(Widget child) =>
         Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: child);
     final keyUrl = provider.value.keyUrl;
+    final providerName = provider.value == AiProvider.custom
+        ? localText(
+            context,
+            'Other (OpenAI-compatible)',
+            'Lainnya (kompatibel OpenAI)',
+          )
+        : provider.value.name;
+    Widget eye() => IconButton(
+      tooltip: showKey.value
+          ? localText(context, 'Hide', 'Sembunyikan')
+          : localText(context, 'Show', 'Tampilkan'),
+      icon: Icon(
+        showKey.value
+            ? FluentIcons.eye_off_24_regular
+            : FluentIcons.eye_24_regular,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      onPressed: () => showKey.value = !showKey.value,
+    );
+
+    // iOS Settings: the same fields and actions as rows of groups.
+    List<Widget> iosChildren() => [
+      const SizedBox(height: 8),
+      SettingsGroupCard(
+        children: [
+          SettingsChoiceTile(
+            key: const ValueKey('ai-provider'),
+            title: localText(context, 'Service', 'Layanan'),
+            value: providerName,
+            onTap: chooseProvider,
+          ),
+        ],
+      ),
+      const SizedBox(height: 24),
+      SettingsGroupCard(
+        children: [
+          SettingsTextFieldRow(
+            fieldKey: const ValueKey('ai-base-url'),
+            controller: baseUrl,
+            label: localText(context, 'Address', 'Alamat'),
+            hint: 'https://…/v1',
+            keyboardType: TextInputType.url,
+            onChanged: (_) => models.value = null,
+          ),
+          SettingsTextFieldRow(
+            fieldKey: const ValueKey('ai-api-key'),
+            controller: key,
+            label: 'API key',
+            obscure: !showKey.value,
+            onChanged: (_) {
+              keyTouched.value = true;
+              testResult.value = null;
+            },
+            trailing: eye(),
+          ),
+          SettingsTextFieldRow(
+            fieldKey: const ValueKey('ai-model'),
+            controller: model,
+            label: 'Model',
+            hint: provider.value.modelHint,
+            onChanged: (_) => testResult.value = null,
+            trailing: loadingModels.value
+                ? const Padding(
+                    padding: EdgeInsets.all(14),
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : IconButton(
+                    key: const ValueKey('ai-load-models'),
+                    tooltip: localText(
+                      context,
+                      'Choose from the service',
+                      'Pilih dari layanan',
+                    ),
+                    icon: Icon(
+                      FluentIcons.list_24_regular,
+                      color: reachable ? theme.colorScheme.primary : null,
+                    ),
+                    onPressed: reachable ? chooseModel : null,
+                  ),
+          ),
+          if (keyUrl != null)
+            SettingsActionRow(
+              title: localText(
+                context,
+                'Get an API key from ${provider.value.name}',
+                'Dapatkan API key dari ${provider.value.name}',
+              ),
+              onTap: () =>
+                  launchUrlInWeb(context, keyUrl, ref.read(toastProvider)),
+            ),
+        ],
+      ),
+      SettingsGroupHeading(
+        label: localText(context, 'Your wishes', 'Permintaanmu'),
+      ),
+      SettingsGroupCard(
+        children: [
+          SettingsTextFieldRow(
+            fieldKey: const ValueKey('ai-instructions'),
+            controller: instructions,
+            hint: localText(
+              context,
+              'Optional, e.g. keep honorifics like -san',
+              'Opsional, mis. pertahankan honorifik seperti -san',
+            ),
+            minLines: 2,
+            maxLines: 5,
+          ),
+        ],
+      ),
+      const SizedBox(height: 24),
+      SettingsGroupCard(
+        children: [
+          SettingsActionRow(
+            key: const ValueKey('ai-test'),
+            title: testing.value
+                ? localText(context, 'Testing…', 'Mencoba…')
+                : localText(context, 'Test', 'Coba'),
+            busy: testing.value,
+            onTap: complete && !testing.value ? test : null,
+          ),
+        ],
+      ),
+      if (testResult.value case (final ok, final text))
+        SettingsGroupFooter(
+          ok ? '${localText(context, 'It works:', 'Berhasil:')}\n$text' : text,
+          key: const ValueKey('ai-test-result'),
+          color: ok ? BrandColors.of(context).success : theme.colorScheme.error,
+        ),
+      SettingsPillButton(
+        key: const ValueKey('ai-save'),
+        label: localText(context, 'Save and use', 'Simpan & pakai'),
+        onPressed: complete ? save : null,
+      ),
+      SettingsGroupHeading(
+        label: localText(context, 'Common questions', 'Pertanyaan umum'),
+      ),
+      FaqCard(items: aiTranslateFaq(context)),
+      if (savedKey != null) ...[
+        const SizedBox(height: 24),
+        SettingsGroupCard(
+          children: [
+            SettingsActionRow(
+              key: const ValueKey('ai-remove'),
+              title: localText(
+                context,
+                'Remove key and use Apple Translation',
+                'Hapus key dan pakai Apple Translation',
+              ),
+              destructive: true,
+              onTap: remove,
+            ),
+          ],
+        ),
+      ],
+      const SizedBox(height: 24),
+    ];
 
     final topBar = pageShowsMergedTopBar(context);
     const title = Text('AI Translate');
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: Center(
         child: ConstrainedBox(
@@ -297,264 +438,307 @@ class AiTranslateScreen extends HookConsumerWidget {
           child: ListView(
             padding: settingsPagePadding(context),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: [
-              const SizedBox(height: 8),
-              SettingsGroupCard(
-                children: [
-                  ListTile(
-                    key: const ValueKey('ai-provider'),
-                    leading: const Icon(FluentIcons.cloud_24_regular),
-                    title: Text(localText(context, 'Service', 'Layanan')),
-                    subtitle: Text(
-                      provider.value == AiProvider.custom
-                          ? localText(
-                              context,
-                              'Other (OpenAI-compatible)',
-                              'Lainnya (kompatibel OpenAI)',
-                            )
-                          : provider.value.name,
-                    ),
-                    trailing: const Icon(FluentIcons.chevron_right_24_regular),
-                    onTap: chooseProvider,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SettingsGroupCard(
-                children: [
-                  Column(
-                    children: [
-                      const SizedBox(height: 8),
-                      field(
-                        TextField(
-                          key: const ValueKey('ai-base-url'),
-                          controller: baseUrl,
-                          keyboardType: TextInputType.url,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          onChanged: (_) => models.value = null,
-                          decoration: InputDecoration(
-                            labelText: localText(context, 'Address', 'Alamat'),
-                            hintText: 'https://…/v1',
-                            border: const OutlineInputBorder(),
+            children: settingsUseIOSGroups(context)
+                ? iosChildren()
+                : [
+                    const SizedBox(height: 8),
+                    SettingsGroupCard(
+                      children: [
+                        ListTile(
+                          key: const ValueKey('ai-provider'),
+                          leading: const Icon(FluentIcons.cloud_24_regular),
+                          title: Text(localText(context, 'Service', 'Layanan')),
+                          subtitle: Text(
+                            provider.value == AiProvider.custom
+                                ? localText(
+                                    context,
+                                    'Other (OpenAI-compatible)',
+                                    'Lainnya (kompatibel OpenAI)',
+                                  )
+                                : provider.value.name,
                           ),
+                          trailing: const Icon(
+                            FluentIcons.chevron_right_24_regular,
+                          ),
+                          onTap: chooseProvider,
                         ),
-                      ),
-                      field(
-                        TextField(
-                          key: const ValueKey('ai-api-key'),
-                          controller: key,
-                          obscureText: !showKey.value,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          onChanged: (_) {
-                            keyTouched.value = true;
-                            testResult.value = null;
-                          },
-                          decoration: InputDecoration(
-                            labelText: 'API key',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              tooltip: showKey.value
-                                  ? localText(context, 'Hide', 'Sembunyikan')
-                                  : localText(context, 'Show', 'Tampilkan'),
-                              icon: Icon(
-                                showKey.value
-                                    ? FluentIcons.eye_off_24_regular
-                                    : FluentIcons.eye_24_regular,
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    SettingsGroupCard(
+                      children: [
+                        Column(
+                          children: [
+                            const SizedBox(height: 8),
+                            field(
+                              TextField(
+                                key: const ValueKey('ai-base-url'),
+                                controller: baseUrl,
+                                keyboardType: TextInputType.url,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                onChanged: (_) => models.value = null,
+                                decoration: InputDecoration(
+                                  labelText: localText(
+                                    context,
+                                    'Address',
+                                    'Alamat',
+                                  ),
+                                  hintText: 'https://…/v1',
+                                  border: const OutlineInputBorder(),
+                                ),
                               ),
-                              onPressed: () => showKey.value = !showKey.value,
+                            ),
+                            field(
+                              TextField(
+                                key: const ValueKey('ai-api-key'),
+                                controller: key,
+                                obscureText: !showKey.value,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                onChanged: (_) {
+                                  keyTouched.value = true;
+                                  testResult.value = null;
+                                },
+                                decoration: InputDecoration(
+                                  labelText: 'API key',
+                                  border: const OutlineInputBorder(),
+                                  suffixIcon: IconButton(
+                                    tooltip: showKey.value
+                                        ? localText(
+                                            context,
+                                            'Hide',
+                                            'Sembunyikan',
+                                          )
+                                        : localText(
+                                            context,
+                                            'Show',
+                                            'Tampilkan',
+                                          ),
+                                    icon: Icon(
+                                      showKey.value
+                                          ? FluentIcons.eye_off_24_regular
+                                          : FluentIcons.eye_24_regular,
+                                    ),
+                                    onPressed: () =>
+                                        showKey.value = !showKey.value,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            field(
+                              TextField(
+                                key: const ValueKey('ai-model'),
+                                controller: model,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                onChanged: (_) => testResult.value = null,
+                                decoration: InputDecoration(
+                                  labelText: 'Model',
+                                  hintText: provider.value.modelHint,
+                                  border: const OutlineInputBorder(),
+                                  suffixIcon: loadingModels.value
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(14),
+                                          child: SizedBox.square(
+                                            dimension: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                        )
+                                      : IconButton(
+                                          key: const ValueKey('ai-load-models'),
+                                          tooltip: localText(
+                                            context,
+                                            'Choose from the service',
+                                            'Pilih dari layanan',
+                                          ),
+                                          icon: const Icon(
+                                            FluentIcons.list_24_regular,
+                                          ),
+                                          onPressed: reachable
+                                              ? chooseModel
+                                              : null,
+                                        ),
+                                ),
+                              ),
+                            ),
+                            if (keyUrl != null)
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    8,
+                                    0,
+                                    8,
+                                    8,
+                                  ),
+                                  child: TextButton.icon(
+                                    icon: const Icon(
+                                      FluentIcons.key_24_regular,
+                                    ),
+                                    label: Text(
+                                      localText(
+                                        context,
+                                        'Get an API key from ${provider.value.name}',
+                                        'Dapatkan API key dari '
+                                            '${provider.value.name}',
+                                      ),
+                                    ),
+                                    onPressed: () => launchUrlInWeb(
+                                      context,
+                                      keyUrl,
+                                      ref.read(toastProvider),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    SettingsGroupHeading(
+                      label: localText(context, 'Your wishes', 'Permintaanmu'),
+                    ),
+                    SettingsGroupCard(
+                      children: [
+                        field(
+                          TextField(
+                            key: const ValueKey('ai-instructions'),
+                            controller: instructions,
+                            minLines: 2,
+                            maxLines: 5,
+                            decoration: InputDecoration(
+                              hintText: localText(
+                                context,
+                                'Optional, e.g. keep honorifics like -san',
+                                'Opsional, mis. pertahankan honorifik seperti -san',
+                              ),
+                              border: InputBorder.none,
                             ),
                           ),
                         ),
-                      ),
-                      field(
-                        TextField(
-                          key: const ValueKey('ai-model'),
-                          controller: model,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          onChanged: (_) => testResult.value = null,
-                          decoration: InputDecoration(
-                            labelText: 'Model',
-                            hintText: provider.value.modelHint,
-                            border: const OutlineInputBorder(),
-                            suffixIcon: loadingModels.value
-                                ? const Padding(
-                                    padding: EdgeInsets.all(14),
-                                    child: SizedBox.square(
-                                      dimension: 20,
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16,
+                      ).onDesktopPageLine(context),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('ai-test'),
+                              icon: testing.value
+                                  ? const SizedBox.square(
+                                      dimension: 16,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
                                       ),
+                                    )
+                                  : const Icon(FluentIcons.play_24_regular),
+                              label: Text(localText(context, 'Test', 'Coba')),
+                              // The theme draws a disabled outline like an enabled
+                              // one: dim it so it does not look tappable.
+                              style: complete
+                                  ? null
+                                  : OutlinedButton.styleFrom(
+                                      disabledForegroundColor: theme
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.38),
+                                      side: BorderSide(
+                                        color: theme.colorScheme.onSurface
+                                            .withValues(alpha: 0.12),
+                                      ),
                                     ),
-                                  )
-                                : IconButton(
-                                    key: const ValueKey('ai-load-models'),
-                                    tooltip: localText(
-                                      context,
-                                      'Choose from the service',
-                                      'Pilih dari layanan',
-                                    ),
-                                    icon: const Icon(
-                                      FluentIcons.list_24_regular,
-                                    ),
-                                    onPressed: reachable ? chooseModel : null,
-                                  ),
+                              onPressed: complete && !testing.value
+                                  ? test
+                                  : null,
+                            ),
                           ),
-                        ),
-                      ),
-                      if (keyUrl != null)
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                            child: TextButton.icon(
-                              icon: const Icon(FluentIcons.key_24_regular),
-                              label: Text(
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              key: const ValueKey('ai-save'),
+                              onPressed: complete ? save : null,
+                              child: Text(
                                 localText(
                                   context,
-                                  'Get an API key from ${provider.value.name}',
-                                  'Dapatkan API key dari '
-                                      '${provider.value.name}',
+                                  'Save and use',
+                                  'Simpan & pakai',
                                 ),
                               ),
-                              onPressed: () => launchUrlInWeb(
-                                context,
-                                keyUrl,
-                                ref.read(toastProvider),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (testResult.value case (final ok, final text))
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          0,
+                        ).onDesktopPageLine(context),
+                        child: Card(
+                          key: const ValueKey('ai-test-result'),
+                          margin: EdgeInsets.zero,
+                          color: ok
+                              ? theme.colorScheme.secondaryContainer
+                              : theme.colorScheme.errorContainer,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(
+                              ok
+                                  ? '${localText(context, 'It works:', 'Berhasil:')}'
+                                        '\n$text'
+                                  : text,
+                              style: TextStyle(
+                                color: ok
+                                    ? theme.colorScheme.onSecondaryContainer
+                                    : theme.colorScheme.onErrorContainer,
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ],
-              ),
-              SettingsGroupHeading(
-                label: localText(context, 'Your wishes', 'Permintaanmu'),
-              ),
-              SettingsGroupCard(
-                children: [
-                  field(
-                    TextField(
-                      key: const ValueKey('ai-instructions'),
-                      controller: instructions,
-                      minLines: 2,
-                      maxLines: 5,
-                      decoration: InputDecoration(
-                        hintText: localText(
-                          context,
-                          'Optional, e.g. keep honorifics like -san',
-                          'Opsional, mis. pertahankan honorifik seperti -san',
-                        ),
-                        border: InputBorder.none,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('ai-test'),
-                        icon: testing.value
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(FluentIcons.play_24_regular),
-                        label: Text(localText(context, 'Test', 'Coba')),
-                        // The theme draws a disabled outline like an enabled
-                        // one: dim it so it does not look tappable.
-                        style: complete
-                            ? null
-                            : OutlinedButton.styleFrom(
-                                disabledForegroundColor: theme
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.38),
-                                side: BorderSide(
-                                  color: theme.colorScheme.onSurface.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                ),
-                              ),
-                        onPressed: complete && !testing.value ? test : null,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        key: const ValueKey('ai-save'),
-                        onPressed: complete ? save : null,
-                        child: Text(
-                          localText(context, 'Save and use', 'Simpan & pakai'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (testResult.value case (final ok, final text))
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Card(
-                    key: const ValueKey('ai-test-result'),
-                    margin: EdgeInsets.zero,
-                    color: ok
-                        ? theme.colorScheme.secondaryContainer
-                        : theme.colorScheme.errorContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(
-                        ok
-                            ? '${localText(context, 'It works:', 'Berhasil:')}'
-                                  '\n$text'
-                            : text,
-                        style: TextStyle(
-                          color: ok
-                              ? theme.colorScheme.onSecondaryContainer
-                              : theme.colorScheme.onErrorContainer,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              SettingsGroupHeading(
-                label: localText(
-                  context,
-                  'Common questions',
-                  'Pertanyaan umum',
-                ),
-              ),
-              FaqCard(items: aiTranslateFaq(context)),
-              if (savedKey != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                  child: TextButton(
-                    key: const ValueKey('ai-remove'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
-                    ),
-                    onPressed: remove,
-                    child: Text(
-                      localText(
+                    SettingsGroupHeading(
+                      label: localText(
                         context,
-                        'Remove key and use Apple Translation',
-                        'Hapus key dan pakai Apple Translation',
+                        'Common questions',
+                        'Pertanyaan umum',
                       ),
                     ),
-                  ),
-                ),
-              const SizedBox(height: 24),
-            ],
+                    FaqCard(items: aiTranslateFaq(context)),
+                    if (savedKey != null)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          16,
+                          16,
+                          0,
+                        ).onDesktopPageLine(context),
+                        child: TextButton(
+                          key: const ValueKey('ai-remove'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: theme.colorScheme.error,
+                          ),
+                          onPressed: remove,
+                          child: Text(
+                            localText(
+                              context,
+                              'Remove key and use Apple Translation',
+                              'Hapus key dan pakai Apple Translation',
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 24),
+                  ],
           ),
         ),
       ),
@@ -637,3 +821,70 @@ List<(String, String)> aiTranslateFaq(BuildContext context) => [
     ),
   ),
 ];
+
+/// The service's models to choose from. A search narrows the list, which
+/// runs to hundreds on OpenRouter.
+class _ModelSheet extends HookWidget {
+  const _ModelSheet({required this.models, required this.current});
+
+  final List<String> models;
+  final String current;
+
+  @override
+  Widget build(BuildContext context) {
+    final query = useState('');
+    final words = query.value.toLowerCase().split(RegExp(r'\s+'))
+      ..removeWhere((word) => word.isEmpty);
+    final shown = [
+      for (final id in models)
+        if (words.every(id.toLowerCase().contains)) id,
+    ];
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppSheetHeader(title: localText(context, 'Model', 'Model')),
+          if (models.length > 8)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: SearchField(
+                autofocus: false,
+                labelText: localText(context, 'Search models', 'Cari model'),
+                onChanged: (value) => query.value = value ?? '',
+              ),
+            ),
+          Flexible(
+            child: shown.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      localText(
+                        context,
+                        'No model matches',
+                        'Tidak ada model yang cocok',
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.paddingOf(context).bottom + 8,
+                    ),
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) => ListTile(
+                      title: Text(shown[i]),
+                      trailing: shown[i] == current
+                          ? const Icon(FluentIcons.checkmark_24_regular)
+                          : null,
+                      onTap: () => Navigator.pop(context, shown[i]),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

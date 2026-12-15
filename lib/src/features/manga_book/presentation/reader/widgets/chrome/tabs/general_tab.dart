@@ -4,25 +4,37 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../widgets/compact_switch.dart';
+import '../../../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_keep_screen_on_tile/reader_keep_screen_on_tile.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../controller/reader_settings_model.dart';
+import '../../../utils/koreader_progress_actions.dart';
 import 'int_slider_tile.dart';
 
 class GeneralTab extends ConsumerWidget {
-  const GeneralTab({super.key, required this.mangaId, this.localSeriesId});
+  const GeneralTab({
+    super.key,
+    required this.mangaId,
+    this.localSeriesId,
+    this.onKoReaderSync,
+  });
 
   final int mangaId;
   final String? localSeriesId;
+
+  /// Pushes (true) or pulls (false) this chapter's KOReader progress; shown
+  /// only while signed in to KOReader Sync.
+  final ValueChanged<bool>? onKoReaderSync;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,6 +53,15 @@ class GeneralTab extends ConsumerWidget {
         .ifNull(false);
     final keepScreenOn = ref.watch(keepScreenOnProvider).ifNull(false);
     final autoWebtoon = ref.watch(autoWebtoonModeProvider).ifNull(true);
+    final koReaderSync = onKoReaderSync;
+    final koReaderSignedIn =
+        koReaderSync != null &&
+        ref.watch(koSyncStatusProvider).value?.isLoggedIn == true &&
+        koSyncOnline(ref);
+    void runKoReaderSync(bool push) {
+      Navigator.of(context).pop();
+      koReaderSync?.call(push);
+    }
 
     return ListView(
       primary: false,
@@ -169,6 +190,19 @@ class GeneralTab extends ConsumerWidget {
                   onSelected: (_) => model.setFlashColor(color),
                 ),
             ],
+          ),
+        ],
+        if (koReaderSignedIn) ...[
+          _GroupLabel(context.l10n.koreaderSync, separate: true),
+          ListTile(
+            leading: const Icon(FluentIcons.cloud_arrow_up_24_regular),
+            title: Text(context.l10n.pushKoReaderProgress),
+            onTap: () => runKoReaderSync(true),
+          ),
+          ListTile(
+            leading: const Icon(FluentIcons.cloud_arrow_down_24_regular),
+            title: Text(context.l10n.pullKoReaderProgress),
+            onTap: () => runKoReaderSync(false),
           ),
         ],
       ],

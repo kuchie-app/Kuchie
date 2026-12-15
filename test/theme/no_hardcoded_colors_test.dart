@@ -37,6 +37,12 @@ const _allowlist = <String, String>{
       'reader canvas and overlays over pages',
   'lib/src/features/manga_book/presentation/reader/translation/page_translation_overlay.dart':
       'translations drawn on the page in its own ink and paper',
+  'lib/src/features/manga_book/presentation/reader/translation/page_translation_clean_text.dart':
+      'translations drawn on the page in its own ink and paper',
+  'lib/src/features/manga_book/presentation/reader/translation/clean_model_screen.dart':
+      'a preview over a manga page',
+  'lib/src/features/settings/widgets/settings_group_card/settings_group_card.dart':
+      "iOS Settings' fixed tile colours, white glyph on each",
   'lib/src/widgets/manga_cover/grid/manga_cover_grid_tile.dart':
       'progress bar over cover',
   'lib/src/features/migration/presentation/screens/migration_bulk_run_screen.dart':

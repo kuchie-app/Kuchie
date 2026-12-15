@@ -13,6 +13,7 @@ import 'package:kuchie/src/features/library/presentation/duplicates/controller/l
 import 'package:kuchie/src/features/library/presentation/duplicates/library_duplicates_screen.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_controller.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_manga_list.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/offline/data/server_reachability.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
@@ -77,6 +78,26 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('Local mode needs no server', (tester) async {
+    await _pump(
+      tester,
+      library: const [],
+      offline: true,
+      extra: [
+        localLibraryActiveProvider.overrideWithValue(true),
+        libraryDuplicatesCheckDescriptionProvider.overrideWithValue(true),
+        _fakeScan(true, const []),
+      ],
+    );
+    expect(find.byType(MaterialBanner), findsNothing);
+    expect(
+      tester.widget<CompactSwitchListTile>(find.byType(CompactSwitchListTile)),
+      isA<CompactSwitchListTile>()
+          .having((tile) => tile.value, 'value', isTrue)
+          .having((tile) => tile.onChanged, 'onChanged', isNotNull),
+    );
+  });
+
   group('toggle', () {
     testWidgets('offline forces the toggle off and disabled', (tester) async {
       await _pump(

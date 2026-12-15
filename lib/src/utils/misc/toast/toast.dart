@@ -112,13 +112,21 @@ class Toast {
     );
   }
 
-  /// Confirms a copy, with a check mark; [msg] defaults to "Copied to
-  /// clipboard".
-  void showCopied([String? msg]) => show(
-    msg ?? _context.l10n.copiedToClipboard,
-    instantShow: true,
-    icon: Icons.check_circle_rounded,
-  );
+  /// Confirms a copy with a check mark, saying what was copied:
+  /// “Futari Bus” copied. [what] is the text itself, or the name of a long
+  /// one (Debug information); only its first line shows, cut at 40
+  /// characters.
+  void showCopied(String what) {
+    final line = what.trim().split('\n').first.trim().characters;
+    final shown = line.length > 40
+        ? '${line.take(38).toString().trimRight()}…'
+        : '$line';
+    show(
+      _context.l10n.copiedText(shown),
+      instantShow: true,
+      icon: Icons.check_circle_rounded,
+    );
+  }
 
   /// Shows why a server request failed, saying so when the server is out of reach.
   void showServerError(Object error) {
@@ -263,14 +271,11 @@ class ToastWidget extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
           child: DecoratedBox(
+            // No outline, as iOS draws its notices: the blur and the
+            // shadow set it apart.
             decoration: ShapeDecoration(
               color: scheme.surfaceContainerHighest.withValues(alpha: 0.86),
-              shape: shape.copyWith(
-                side: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: 0.5),
-                  width: 0.5,
-                ),
-              ),
+              shape: shape,
             ),
             child: content,
           ),

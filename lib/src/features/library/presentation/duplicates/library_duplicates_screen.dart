@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
@@ -22,11 +24,17 @@ import '../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../manga_book/presentation/manga_details/widgets/add_to_library_category.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../domain/duplicate_matcher.dart';
 import '../library/controller/library_controller.dart';
 import '../library/controller/library_manga_list.dart';
+import '../library/controller/source_groups.dart';
+import '../library/widgets/sources_sheet.dart';
+import 'auto_combine_sheet.dart';
 import 'controller/library_duplicates_controller.dart';
 
 class LibraryDuplicatesScreen extends HookConsumerWidget {
@@ -34,7 +42,9 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offline = ref.watch(serverUnreachableProvider);
+    // Local mode needs no server.
+    final local = ref.watch(localLibraryActiveProvider);
+    final offline = !local && ref.watch(serverUnreachableProvider);
     final wantsDescriptionCheck = ref
         .watch(libraryDuplicatesCheckDescriptionProvider)
         .ifNull(false);
@@ -46,11 +56,27 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
     final scan = ref.watch(scanProvider);
     final libraryAsync = ref.watch(libraryMangaListProvider);
     final trackerNames = ref.watch(libraryTrackerNamesProvider);
+    final combined = ref.watch(sourceGroupsProvider);
 
     // Filter removals in memory without invalidating the read-once O(n²) scan.
     final selection = useState<Set<int>>(const {});
     final removedIds = useState<Set<int>>(const {});
     final selecting = selection.value.isNotEmpty;
+
+    final hidden = {
+      ...removedIds.value,
+      // Combined ones are one entry already.
+      for (final group in combined.values) ...group.mangaIds.skip(1),
+    };
+    // Matches by description are left to the reader.
+    final certain = checkDescriptions
+        ? ref.watch(libraryDuplicatesProvider(checkDescriptions: false))
+        : scan;
+    final combinable = combinableDuplicates(
+      visibleDuplicateGroups(certain.value ?? const [], hidden),
+      libraryAsync.value ?? const [],
+      combined,
+    );
 
     void clearSelection() => selection.value = const {};
 
@@ -67,7 +93,7 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AdaptiveAppAlert(
-          content: Text(context.l10n.duplicatesRemoveConfirm(ids.length)),
+          content: Text(removeFromLibraryPrompt(context, ids.length)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -123,10 +149,21 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
                     .read(libraryDuplicatesCheckDescriptionProvider.notifier)
                     .update(value),
         ),
+        if (combinable.isNotEmpty && !selecting)
+          ListTile(
+            enabled: !offline,
+            leading: const Icon(FluentIcons.layer_24_regular),
+            title: Text(localText(context, 'Combine all', 'Gabungkan semua')),
+            trailing: Text(
+              '${combinable.length}',
+              style: context.textTheme.titleMedium,
+            ),
+            onTap: () => unawaited(autoCombine(context, combinable)),
+          ),
         Expanded(
           child: scan.when(
             data: (groups) => _GroupList(
-              groups: visibleDuplicateGroups(groups, removedIds.value),
+              groups: visibleDuplicateGroups(groups, hidden),
               library: libraryAsync.asData?.value ?? const [],
               trackerNameOf: (id) => trackerNames[id],
               selectedIds: selection.value,
@@ -180,6 +217,24 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
                     ),
                   ],
                   actions: [
+                    IconButton(
+                      tooltip: localText(
+                        context,
+                        'Combine sources',
+                        'Gabungkan source',
+                      ),
+                      icon: const Icon(FluentIcons.layer_24_regular),
+                      onPressed: offline || selection.value.length < 2
+                          ? null
+                          : () async {
+                              final done = await combineSources(context, [
+                                for (final manga
+                                    in libraryAsync.value ?? const <MangaDto>[])
+                                  if (selection.value.contains(manga.id)) manga,
+                              ]);
+                              if (done && context.mounted) clearSelection();
+                            },
+                    ),
                     IconButton(
                       tooltip: offline
                           ? context.l10n.duplicatesRemoveOfflineTooltip
@@ -356,7 +411,7 @@ const double _kCardWidth = 120;
 /// Source text needs ~20 px at default scale; reserve extra room for larger text.
 const double _kMemberCardTextExtent = 40;
 
-class _MemberCard extends StatelessWidget {
+class _MemberCard extends ConsumerWidget {
   const _MemberCard({
     required this.manga,
     required this.selected,
@@ -370,7 +425,10 @@ class _MemberCard extends StatelessWidget {
   final void Function(int mangaId) onToggleSelection;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final covers = ref.watch(localLibraryActiveProvider)
+        ? ref.watch(localLibraryCoversProvider)
+        : null;
     final sourceName =
         manga.source?.displayName ??
         manga.source?.name ??
@@ -386,6 +444,7 @@ class _MemberCard extends StatelessWidget {
             height: mangaCoverBoxHeight(_kCardWidth),
             child: MangaCoverGridTile(
               manga: manga,
+              coverImage: covers?.of(manga.id),
               selected: selected,
               onPressed: selecting
                   ? () => onToggleSelection(manga.id)

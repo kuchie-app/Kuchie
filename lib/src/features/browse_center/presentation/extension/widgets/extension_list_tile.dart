@@ -276,6 +276,110 @@ class ExtensionListTileTailing extends StatelessWidget {
       );
 }
 
+/// The extension's actions on its info page: icon buttons beside its name,
+/// left to right install or update, reinstall and uninstall, with the same
+/// confirmations as the list's buttons. A running action shows a spinner.
+class ExtensionInfoActions extends ExtensionListTileTailing {
+  const ExtensionInfoActions({
+    super.key,
+    required super.extension,
+    required super.runningAction,
+    required super.ref,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.colorScheme;
+    final access = ref.watch(settledAccountAccessProvider);
+    final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
+    final canUninstall = access.allows(
+      Enum$UserPermission.UNINSTALL_EXTENSIONS,
+    );
+    final bulk = ref.watch(extensionBulkUpdateProgressProvider);
+    final running =
+        runningAction.value ??
+        bulkUpdateLabel(context, bulk, extension.pkgName);
+    if (running != null) {
+      return Tooltip(
+        message: running,
+        child: const Padding(
+          padding: EdgeInsets.all(12),
+          child: SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
+        ),
+      );
+    }
+    final installed = extension.isInstalled.ifNull();
+    final obsolete = extension.isObsolete.ifNull();
+    final hasUpdate = installed && !obsolete && extension.hasUpdate.ifNull();
+    Widget button({
+      required IconData icon,
+      required String tooltip,
+      required bool allowed,
+      required VoidCallback onPressed,
+      Color? color,
+    }) => IconButton(
+      tooltip: allowed ? tooltip : l10n.accountPermissionDenied,
+      icon: Icon(icon, color: allowed ? color : null),
+      onPressed: allowed ? onPressed : null,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!installed)
+          button(
+            icon: FluentIcons.arrow_download_24_regular,
+            tooltip: l10n.install,
+            allowed: canInstall && extension.pkgName.isNotBlank,
+            color: colors.primary,
+            onPressed: () => _run(
+              l10n.installing,
+              (actions) => actions.install(
+                extension.pkgName,
+                languageCode: extension.language?.code,
+              ),
+            ),
+          ),
+        if (hasUpdate)
+          button(
+            icon: FluentIcons.arrow_circle_up_24_regular,
+            tooltip: l10n.update,
+            allowed: canInstall,
+            color: colors.primary,
+            onPressed: () => _run(
+              l10n.updating,
+              (actions) => actions.update(extension.pkgName),
+            ),
+          ),
+        if (installed && !obsolete)
+          button(
+            icon: FluentIcons.arrow_clockwise_24_regular,
+            tooltip: l10n.reinstall,
+            allowed: canInstall && canUninstall,
+            color: colors.primary,
+            onPressed: _reinstall(context),
+          ),
+        if (installed)
+          button(
+            icon: FluentIcons.delete_24_regular,
+            tooltip: obsolete
+                ? '${l10n.uninstall} · ${l10n.obsolete}'
+                : l10n.uninstall,
+            allowed: canUninstall,
+            color: colors.error,
+            onPressed: () => _run(
+              l10n.uninstalling,
+              (actions) => actions.uninstall(extension.pkgName),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _DesktopMoreButton extends StatelessWidget {
   const _DesktopMoreButton({required this.extension, required this.ref});
 

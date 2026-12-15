@@ -2,6 +2,8 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/browse_center/presentation/browse/browse_reopened.dart';
+import '../../features/settings/presentation/more/more_split_view.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../desktop/desktop_page_frame.dart';
@@ -9,6 +11,7 @@ import '../desktop/desktop_top_bar.dart';
 import '../ios/apple_glass_capability.dart';
 import '../ios/apple_glass_toolbar.dart';
 import 'big_screen_navigation_bar.dart';
+import 'nav_tabs_preference.dart';
 import 'top_tabs.dart';
 
 /// A detail page's plain app bar with its back button.
@@ -136,6 +139,8 @@ class RoundBackButton extends StatelessWidget {
 /// Shell ModalRoute.canPop misses outer pages; consult GoRouter for back navigation.
 Widget? detailNavigationBackButton(BuildContext context) {
   const back = detailBackButton;
+  // More on a wide screen: the list beside its first page is the way back.
+  if (isFirstMorePanePage(context)) return null;
   // A page pushed as a plain route (Sync, Advanced) is unknown to GoRouter,
   // which would answer for the tab below it and show no button at all.
   final route = ModalRoute.of(context);
@@ -221,6 +226,12 @@ class DetailNavigationShellScreen extends ConsumerWidget {
       // Local settings) are not GoRouter's, so a branch change alone left them
       // on top of the new tab, also under a GoRouter page opened from them.
       detailNavigator(context).popUntil((route) => route.isFirst);
+      // Browse opens on Sources, not the Extensions or Migrate tab left open.
+      if (index == AppTab.browse.branch && index != selectedIndex) {
+        browseReopened.value++;
+        const BrowseSourceRoute().go(context);
+        return;
+      }
       if (shell != null) {
         shell.goBranch(index, initialLocation: index == selectedIndex);
         return;

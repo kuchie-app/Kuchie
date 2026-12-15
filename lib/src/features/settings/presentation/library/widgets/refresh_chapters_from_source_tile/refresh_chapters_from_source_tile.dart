@@ -12,6 +12,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 
 part 'refresh_chapters_from_source_tile.g.dart';
 
@@ -31,7 +32,7 @@ class RefreshChaptersFromSourceTile extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return CompactSwitchListTile(
-      secondary: icon == null
+      secondary: icon == null || IOSSettingsGroupScope.of(context)
           ? null
           : Icon(icon, color: context.theme.colorScheme.onSurfaceVariant),
       controlAffinity: ListTileControlAffinity.trailing,

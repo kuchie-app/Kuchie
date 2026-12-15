@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
+import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../local_collection/presentation/local_ui.dart';
+import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../domain/diagram/sync_methods.dart';
 import '../domain/diagram/sync_scene.dart';
 import 'diagram/sync_diagram.dart';
@@ -27,11 +29,7 @@ String syncStatusLine(BuildContext context, SyncScene scene, {DateTime? now}) {
   final status = syncCopy(context, scene.copy.status);
   final detail = switch (scene.detail) {
     AgoDetail(:final at) => syncAgo(context, at, now: now),
-    PendingDetail(:final count) => localText(
-      context,
-      count == 1 ? '1 change' : '$count changes',
-      '$count perubahan',
-    ),
+    PendingDetail(:final count) => context.l10n.localChangeCount(count),
     ProgressDetail(:final progress) => localText(
       context,
       '${progress.done} of ${progress.total}',
@@ -83,7 +81,206 @@ class SyncHeroCard extends StatelessWidget {
   final DateTime? now;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context) =>
+      settingsUseIOSGroups(context) ? _buildIOS(context) : _buildCard(context);
+
+  /// iOS, like the other special pages: a quiet stage without labels, the
+  /// status and one line under it, the action, then the explanation and
+  /// what syncs below the card.
+  Widget _buildIOS(BuildContext context) => ListenableBuilder(
+    listenable: explainer,
+    builder: (context, _) {
+      final explaining = explainer.active;
+      final shown = explainer.scene ?? scene;
+      final theme = Theme.of(context);
+      final scheme = theme.colorScheme;
+      final detail = syncStatusLine(context, scene, now: now);
+      final status = syncCopy(context, scene.copy.status);
+      final pill = syncCopy(context, shown.spec.pill);
+      final line = detail == status
+          ? pill
+          : '$pill · ${detail.substring(status.length + 3)}';
+      final explain = syncCopy(context, scene.copy.explain);
+      final kiri = explaining
+          ? null
+          : celebrate
+          ? 'complete'
+          : stale && scene.status == SyncStatusKind.waiting
+          ? 'offline'
+          : null;
+      final progress = switch (scene.detail) {
+        ProgressDetail(:final progress) when progress.total > 0 =>
+          progress.done / progress.total,
+        _ => null,
+      };
+      final legend = switch (downloadsAt) {
+        final where? => legendWithDownloadsAt(shown.method.legend, where),
+        null => shown.method.legend,
+      };
+      final card = DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.cardTheme.color ?? scheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(26),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    container: true,
+                    label: explaining
+                        ? localText(
+                            context,
+                            'Step ${explainer.step! + 1} of ${SyncExplainer.stepCount}. ${syncCopy(context, explainer.caption!)}',
+                            'Langkah ${explainer.step! + 1} dari ${SyncExplainer.stepCount}. ${syncCopy(context, explainer.caption!)}',
+                          )
+                        : '$detail. $explain',
+                    child: ExcludeSemantics(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: ColoredBox(
+                          color: scheme.surfaceContainerLowest,
+                          child: _Trim(
+                            // Without labels the drawing fills less of its
+                            // height: leave out the empty bands.
+                            enabled: !explaining,
+                            child: SyncDiagram(
+                              scene: shown,
+                              showLabels: explaining,
+                              lowPower: lowPower,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (explaining) ...[
+                    _Caption(
+                      text: syncCopy(context, explainer.caption!),
+                      onTap: explainer.next,
+                    ),
+                    _StepDots(step: explainer.step!, onStep: explainer.goTo),
+                  ] else
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        4,
+                        14,
+                        kiri == null ? 4 : 84,
+                        0,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            status,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          _StatusPill(
+                            label: line,
+                            tone: shown.spec.tone,
+                            still: shown.spec.still,
+                            bare: true,
+                          ),
+                          if (progress != null) ...[
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(3),
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                minHeight: 5,
+                                backgroundColor: scheme.surfaceContainerHighest,
+                              ),
+                            ),
+                          ],
+                          if (stale &&
+                              scene.status == SyncStatusKind.waiting &&
+                              lastSuccessAt != null) ...[
+                            const SizedBox(height: 10),
+                            _StaleBanner(since: lastSuccessAt!),
+                          ],
+                        ],
+                      ),
+                    ),
+                  if (!explaining && !shown.figures.apart) ...[
+                    const SizedBox(height: 14),
+                    _PrimaryButton(
+                      cta: explainer.scene == null
+                          ? cta ?? shown.cta
+                          : shown.cta,
+                      onPressed: onPrimary,
+                    ),
+                  ],
+                ],
+              ),
+              if (kiri != null)
+                Positioned(
+                  right: -4,
+                  bottom: 52,
+                  child: ExcludeSemantics(
+                    child: Image.asset(
+                      'assets/kuchie/character/$kiri.webp',
+                      width: 84,
+                      height: 84,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 16,
+            ).onDesktopPageLine(context),
+            child: card,
+          ),
+          if (!explaining) SettingsGroupFooter(explain),
+          // Apart, nothing syncs: no list of it.
+          if (!explaining && !shown.figures.apart) ...[
+            SettingsGroupHeading(
+              label: localText(context, 'What syncs', 'Yang disinkronkan'),
+            ),
+            SettingsGroupCard(
+              children: [
+                for (final item in legend)
+                  ListTile(
+                    title: Text(syncCopy(context, item.label)),
+                    subtitle: item.note == null
+                        ? null
+                        : Text(syncCopy(context, item.note!)),
+                    trailing: Icon(
+                      item.synced ? Icons.check_rounded : Icons.remove_rounded,
+                      color: item.synced
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                      semanticLabel: item.synced
+                          ? localText(context, 'synced', 'disinkronkan')
+                          : localText(
+                              context,
+                              'not synced',
+                              'tidak disinkronkan',
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      );
+    },
+  );
+
+  Widget _buildCard(BuildContext context) => ListenableBuilder(
     listenable: explainer,
     builder: (context, _) {
       final explaining = explainer.active;
@@ -264,6 +461,29 @@ class _MethodPill extends StatelessWidget {
   }
 }
 
+/// Shows the diagram's middle 214 points, where its figures are.
+class _Trim extends StatelessWidget {
+  const _Trim({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => !enabled
+      ? child
+      : ClipRect(
+          child: SizedBox(
+            height: diagramHeight - 48,
+            child: OverflowBox(
+              minHeight: diagramHeight,
+              maxHeight: diagramHeight,
+              alignment: const Alignment(0, -.42),
+              child: child,
+            ),
+          ),
+        );
+}
+
 class _Pill extends StatelessWidget {
   const _Pill({required this.children});
 
@@ -294,11 +514,15 @@ class _StatusPill extends StatefulWidget {
     required this.label,
     required this.tone,
     required this.still,
+    this.bare = false,
   });
 
   final String label;
   final PillTone tone;
   final bool still;
+
+  /// Just the dot and the words, without the outline.
+  final bool bare;
 
   @override
   State<_StatusPill> createState() => _StatusPillState();
@@ -347,20 +571,31 @@ class _StatusPillState extends State<_StatusPill>
       PillTone.muted => scheme.onSurfaceVariant,
       PillTone.danger => scheme.error,
     };
-    return _Pill(
-      children: [
-        SizedBox.square(
-          dimension: 14,
-          child: AnimatedBuilder(
-            animation: _pulse,
-            builder: (context, _) =>
-                CustomPaint(painter: _DotPainter(color, _pulse.value)),
-          ),
+    final children = [
+      SizedBox.square(
+        dimension: 14,
+        child: AnimatedBuilder(
+          animation: _pulse,
+          builder: (context, _) =>
+              CustomPaint(painter: _DotPainter(color, _pulse.value)),
         ),
-        const SizedBox(width: 4),
+      ),
+      const SizedBox(width: 4),
+      if (widget.bare)
+        Flexible(
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        )
+      else
         Text(widget.label),
-      ],
-    );
+    ];
+    return widget.bare ? Row(children: children) : _Pill(children: children);
   }
 }
 

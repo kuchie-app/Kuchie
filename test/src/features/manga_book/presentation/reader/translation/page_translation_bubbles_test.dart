@@ -94,6 +94,360 @@ void main() {
     );
     expect(bubbles, hasLength(1));
     expect(bubbles.single.text, 'WHAT ARE YOU DOING HERE?');
+    // Measured letters say the same: still one bubble.
+    final measured = fitBubblesToPage(
+      [
+        TextBubble(
+          text: 'WHAT ARE YOU',
+          rect: page.norm(const Rect.fromLTRB(150, 120, 250, 134)),
+          vertical: false,
+          letterSize: 14 / 400,
+        ),
+        TextBubble(
+          text: 'DOING HERE?',
+          rect: page.norm(const Rect.fromLTRB(160, 150, 240, 164)),
+          vertical: false,
+          letterSize: 14 / 400,
+        ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(measured, hasLength(1));
+  });
+
+  test('lines of one bubble join with the spaces of their language', () {
+    final page = _bubblePage();
+    List<String> joined(String first, String second) => [
+      for (final bubble in fitBubblesToPage(
+        [
+          TextBubble(
+            text: first,
+            rect: page.norm(const Rect.fromLTRB(150, 120, 250, 134)),
+            vertical: false,
+          ),
+          TextBubble(
+            text: second,
+            rect: page.norm(const Rect.fromLTRB(160, 150, 240, 164)),
+            vertical: false,
+          ),
+        ],
+        page.rgba,
+        page.width,
+        page.height,
+      ))
+        bubble.text,
+    ];
+    // Korean is written with spaces, like English.
+    expect(joined('도, 독자 씨?', '이게 대체...'), ['도, 독자 씨? 이게 대체...']);
+    expect(joined('なんで', 'ここにいるの？'), ['なんでここにいるの？']);
+    expect(joined('你真是', '聪明的女人。'), ['你真是聪明的女人。']);
+    // A word broken over the two lines is whole again.
+    expect(joined('I can not be-', 'lieve it'), ['I can not believe it']);
+  });
+
+  test('a big column beside a small one in a bubble reads as one text', () {
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 120, 120, 120)
+      ..fill(const Rect.fromLTRB(96, 76, 304, 244), 0, 0, 0)
+      ..fill(const Rect.fromLTRB(100, 80, 300, 240), 255, 255, 255);
+    TextBubble piece(String text, Rect px, double size) => TextBubble(
+      text: text,
+      rect: page.norm(px),
+      vertical: false,
+      letterSize: size / 400,
+    );
+    final bubbles = fitBubblesToPage(
+      [
+        piece("I'LL", const Rect.fromLTRB(230, 95, 262, 111), 16),
+        piece('JUST HOW', const Rect.fromLTRB(130, 110, 190, 119), 9),
+        // Vision measured this line at the big column's height.
+        piece('WORTHLESS THE', const Rect.fromLTRB(120, 121, 200, 137), 16),
+        piece('TEACH', const Rect.fromLTRB(215, 120, 275, 136), 16),
+        piece('WEAK REALLY', const Rect.fromLTRB(125, 139, 195, 148), 9),
+        piece('YOU', const Rect.fromLTRB(228, 145, 262, 161), 16),
+        piece('ARE.', const Rect.fromLTRB(145, 150, 170, 159), 9),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      "I'LL TEACH YOU JUST HOW WORTHLESS THE WEAK REALLY ARE.",
+    ]);
+    // Lettered at the body's size, not the big words'.
+    expect(bubbles.single.letterSize, closeTo(9 / 400, 1e-9));
+  });
+
+  test('lobes of a joined bubble, a sentence each, stay apart', () {
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 120, 120, 120)
+      ..fill(const Rect.fromLTRB(96, 76, 304, 244), 0, 0, 0)
+      ..fill(const Rect.fromLTRB(100, 80, 300, 240), 255, 255, 255);
+    TextBubble piece(String text, Rect px, double size) => TextBubble(
+      text: text,
+      rect: page.norm(px),
+      vertical: false,
+      letterSize: size / 400,
+    );
+    final bubbles = fitBubblesToPage(
+      [
+        piece('YOU WANNA', const Rect.fromLTRB(210, 100, 280, 109), 9),
+        piece("FIGHT, DON'T", const Rect.fromLTRB(205, 111, 285, 120), 9),
+        piece('YOU?', const Rect.fromLTRB(230, 122, 260, 131), 9),
+        piece('THEN', const Rect.fromLTRB(130, 120, 175, 140), 20),
+        piece('COME AT', const Rect.fromLTRB(115, 144, 190, 164), 20),
+        piece('ME.', const Rect.fromLTRB(135, 168, 170, 188), 20),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      "YOU WANNA FIGHT, DON'T YOU?",
+      'THEN COME AT ME.',
+    ]);
+  });
+
+  test('rows of a list in one box each keep their own place', () {
+    // A dark credits panel: a header across from a name, then rows of a
+    // role over a name, a wide gap between rows.
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 40, 40, 40);
+    final rows = <Rect>[
+      const Rect.fromLTRB(40, 40, 120, 54), // Credits
+      const Rect.fromLTRB(260, 40, 360, 54), // SHINIGAMI
+      const Rect.fromLTRB(60, 100, 160, 114), // Translator
+      const Rect.fromLTRB(60, 118, 150, 132), // Shinigami
+      const Rect.fromLTRB(60, 170, 170, 184), // Proofreader
+      const Rect.fromLTRB(60, 188, 150, 202), // Shinigami
+    ];
+    for (final row in rows) {
+      page.fill(row, 230, 230, 230);
+    }
+    const texts = [
+      'Credits',
+      'SHINIGAMI',
+      'Translator',
+      'Shinigami',
+      'Proofreader',
+      'Shinigami',
+    ];
+    final bubbles = fitBubblesToPage(
+      [
+        for (var i = 0; i < rows.length; i++)
+          TextBubble(
+            text: texts[i],
+            rect: page.norm(rows[i]),
+            vertical: false,
+            letterSize: 14 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      'Credits',
+      'SHINIGAMI',
+      'Translator Shinigami',
+      'Proofreader Shinigami',
+    ]);
+    // A title over its small byline stays apart too.
+    final title = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 40, 40, 40)
+      ..fill(const Rect.fromLTRB(40, 40, 200, 80), 230, 230, 230)
+      ..fill(const Rect.fromLTRB(40, 86, 180, 100), 230, 230, 230);
+    final card = fitBubblesToPage(
+      [
+        TextBubble(
+          text: 'Eleceed',
+          rect: title.norm(const Rect.fromLTRB(40, 40, 200, 80)),
+          vertical: false,
+          letterSize: 40 / 400,
+        ),
+        TextBubble(
+          text: 'By Son Jeho',
+          rect: title.norm(const Rect.fromLTRB(40, 86, 180, 100)),
+          vertical: false,
+          letterSize: 14 / 400,
+        ),
+      ],
+      title.rgba,
+      title.width,
+      title.height,
+    );
+    expect(card, hasLength(2));
+  });
+
+  test('a credits table keeps its roles and names apart', () {
+    // White page: a column of roles, a column of names beside it, about a
+    // letter apart. Read as one text they came out "Role: Role: … Name
+    // Name …".
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 255, 255, 255);
+    const roles = Rect.fromLTRB(70, 100, 152, 220);
+    const names = Rect.fromLTRB(163, 101, 360, 222);
+    for (var y = 100; y < 220; y += 15) {
+      page
+        ..fill(Rect.fromLTRB(70, y + 0.0, 150, y + 11.0), 20, 20, 20)
+        ..fill(Rect.fromLTRB(163, y + 1.0, 300, y + 12.0), 20, 20, 20);
+    }
+    final bubbles = fitBubblesToPage(
+      [
+        TextBubble(
+          text: 'Karya Asli: Kepala Penulis: Editor:',
+          rect: page.norm(roles),
+          vertical: false,
+          letterSize: 11 / 400,
+        ),
+        TextBubble(
+          text: 'Owl Cute Abalone Jin Xiao Ming',
+          rect: page.norm(names),
+          vertical: false,
+          letterSize: 11 / 400,
+        ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles, hasLength(2));
+  });
+
+  test('links in a box stay apart: no row joins across another', () {
+    // A grey links box, rows a line apart: a header, one link, two links
+    // side by side, then a line under them.
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 40, 40, 40)
+      ..fill(const Rect.fromLTRB(40, 90, 360, 200), 120, 120, 120);
+    final rows = <(String, Rect)>[
+      ('LINKS', const Rect.fromLTRB(170, 100, 230, 114)),
+      ('patreon.com/scans', const Rect.fromLTRB(130, 126, 270, 140)),
+      ('discord.gg/abc', const Rect.fromLTRB(60, 152, 180, 166)),
+      ('scans.com', const Rect.fromLTRB(220, 152, 340, 166)),
+      ('JOIN OUR DISCORD', const Rect.fromLTRB(80, 178, 320, 192)),
+    ];
+    for (final (_, rect) in rows) {
+      page.fill(rect, 230, 230, 230);
+    }
+    final bubbles = fitBubblesToPage(
+      [
+        for (final (text, rect) in rows)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 14 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles.map((b) => b.text), [
+      'LINKS patreon.com/scans',
+      'discord.gg/abc',
+      'scans.com',
+      'JOIN OUR DISCORD',
+    ]);
+  });
+
+  test('lines of one bubble join whatever order they come in', () {
+    final page = _Page(400, 400)
+      ..fill(const Rect.fromLTWH(0, 0, 400, 400), 120, 120, 120)
+      ..fill(const Rect.fromLTRB(96, 76, 304, 244), 0, 0, 0)
+      ..fill(const Rect.fromLTRB(100, 80, 300, 240), 255, 255, 255);
+    final lines = <(String, Rect)>[
+      ('WHAT', const Rect.fromLTRB(170, 110, 230, 124)),
+      ('HERE?', const Rect.fromLTRB(165, 150, 235, 164)),
+      ('ARE YOU DOING', const Rect.fromLTRB(140, 130, 260, 144)),
+    ];
+    for (final (_, rect) in lines) {
+      page.fill(rect, 0, 0, 0);
+    }
+    final bubbles = fitBubblesToPage(
+      [
+        for (final (text, rect) in lines)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 14 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles, hasLength(1));
+    expect(bubbles.single.text, 'WHAT ARE YOU DOING HERE?');
+  });
+
+  test('lines of a see-through bubble stacked tight become one text', () {
+    final page = _Page(400, 400);
+    // The art shows through the bubble: stripes every 3 pixels.
+    for (var x = 0; x < 400; x += 3) {
+      page.fill(Rect.fromLTWH(x.toDouble(), 0, 1, 400), 255, 255, 255);
+    }
+    final lines = <(String, Rect)>[
+      ('TO', const Rect.fromLTRB(180, 100, 220, 120)),
+      ('DAWNBARTH!', const Rect.fromLTRB(140, 128, 260, 148)),
+    ];
+    final bubbles = fitBubblesToPage(
+      [
+        for (final (text, rect) in lines)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 20 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    expect(bubbles, hasLength(1));
+    expect(bubbles.single.text, 'TO DAWNBARTH!');
+  });
+
+  test('lines over art a line apart, or out of line, stay apart', () {
+    final page = _Page(400, 400);
+    for (var x = 0; x < 400; x += 3) {
+      page.fill(Rect.fromLTWH(x.toDouble(), 0, 1, 400), 255, 255, 255);
+    }
+    List<TextBubble> fit(List<(String, Rect)> lines) => fitBubblesToPage(
+      [
+        for (final (text, rect) in lines)
+          TextBubble(
+            text: text,
+            rect: page.norm(rect),
+            vertical: false,
+            letterSize: 20 / 400,
+          ),
+      ],
+      page.rgba,
+      page.width,
+      page.height,
+    );
+    // A line's height between them.
+    expect(
+      fit([
+        ('BOOM', const Rect.fromLTRB(160, 100, 240, 120)),
+        ('CRASH', const Rect.fromLTRB(150, 144, 250, 164)),
+      ]),
+      hasLength(2),
+    );
+    // Close, but one starts where the other ends.
+    expect(
+      fit([
+        ('BOOM', const Rect.fromLTRB(60, 100, 160, 120)),
+        ('CRASH', const Rect.fromLTRB(140, 126, 300, 146)),
+      ]),
+      hasLength(2),
+    );
   });
 
   test('a dark caption box keeps its colour and gets light text', () {
@@ -163,6 +517,25 @@ void main() {
       textDirection: TextDirection.ltr,
     )..layout();
     expect(painter.width, lessThanOrEqualTo(box.width + 0.5));
+    painter.dispose();
+  });
+
+  test('a joined word breaks after its hyphen instead of shrinking', () {
+    const box = Size(80, 200);
+    final size = fitFontSize('bersih-bersih', box);
+    // Bigger than the whole word on one line would allow.
+    expect(widestWord('bersih bersih', size), greaterThan(box.width / 2));
+    expect(widestWord('bersihbersih', size), greaterThan(box.width));
+    final painter = TextPainter(
+      text: TextSpan(
+        text: 'bersih-bersih',
+        style: TextStyle(fontSize: size, fontWeight: FontWeight.w600),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: box.width);
+    // Two lines, broken right after the hyphen.
+    expect(painter.computeLineMetrics(), hasLength(2));
+    expect(painter.getLineBoundary(const TextPosition(offset: 0)).end, 7);
     painter.dispose();
   });
 

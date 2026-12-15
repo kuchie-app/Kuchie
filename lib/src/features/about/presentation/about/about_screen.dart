@@ -21,6 +21,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_logo.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
@@ -143,12 +144,11 @@ class AboutScreen extends HookConsumerWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.about);
     final inSettingsWindow = SettingsPaneScope.maybeOf(context) != null;
-    final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+    final scaffold = ScrollUnderScaffold(
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: WebSelectionArea(
         child: RefreshIndicator(
+          edgeOffset: ScrollUnderScaffold.barBottomOf(context),
           onRefresh: () => ref.refresh(aboutProvider.future),
           child: Center(
             child: ConstrainedBox(
@@ -202,26 +202,26 @@ class AboutScreen extends HookConsumerWidget {
                       ),
                       if (KuchieLinks.releaseNotes.isNotEmpty)
                         ListTile(
-                        title: Text(context.l10n.whatsNew),
-                        onTap: () async {
-                          await launchUrlInWeb(
-                            context,
-                            KuchieLinks.releaseNotes,
-                            toast,
-                          );
-                        },
-                      ),
+                          title: Text(context.l10n.whatsNew),
+                          onTap: () async {
+                            await launchUrlInWeb(
+                              context,
+                              KuchieLinks.releaseNotes,
+                              toast,
+                            );
+                          },
+                        ),
                       if (KuchieLinks.translations.isNotEmpty)
                         ListTile(
-                        title: Text(context.l10n.helpTranslate),
-                        onTap: () async {
-                          await launchUrlInWeb(
-                            context,
-                            KuchieLinks.translations,
-                            toast,
-                          );
-                        },
-                      ),
+                          title: Text(context.l10n.helpTranslate),
+                          onTap: () async {
+                            await launchUrlInWeb(
+                              context,
+                              KuchieLinks.translations,
+                              toast,
+                            );
+                          },
+                        ),
                       if (serverHosted || supportsClientReleaseChecks)
                         ListTile(
                           title: Text(
@@ -242,13 +242,13 @@ class AboutScreen extends HookConsumerWidget {
                         ),
                       if (KuchieLinks.privacyPolicy.isNotEmpty)
                         ListTile(
-                        title: Text(context.l10n.privacyPolicy),
-                        onTap: () => launchUrlInWeb(
-                          context,
-                          KuchieLinks.privacyPolicy,
-                          toast,
+                          title: Text(context.l10n.privacyPolicy),
+                          onTap: () => launchUrlInWeb(
+                            context,
+                            KuchieLinks.privacyPolicy,
+                            toast,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                   if (about != null) ...[
@@ -301,18 +301,18 @@ class AboutScreen extends HookConsumerWidget {
                       children: [
                         if (KuchieLinks.project.isNotEmpty)
                           MediaLaunchButton(
-                          title: context.l10n.githubKuchie,
-                          icon: Icon(BrandIcons.github),
-                          url: KuchieLinks.project,
-                          toast: toast,
-                        ),
+                            title: context.l10n.githubKuchie,
+                            icon: Icon(BrandIcons.github),
+                            url: KuchieLinks.project,
+                            toast: toast,
+                          ),
                         if ((about?.github).isNotBlank)
                           MediaLaunchButton(
                             title: context.l10n.githubServer,
                             icon: Icon(BrandIcons.github),
                             url: about!.github,
-                          toast: toast,
-                        ),
+                            toast: toast,
+                          ),
                         if ((about?.discord).isNotBlank)
                           MediaLaunchButton(
                             title: context.l10n.discord,

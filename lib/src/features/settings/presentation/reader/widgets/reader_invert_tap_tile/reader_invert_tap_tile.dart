@@ -13,6 +13,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../../widgets/compact_switch.dart';
+import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 
 part 'reader_invert_tap_tile.g.dart';
 
@@ -28,7 +29,10 @@ class ReaderInvertTapTile extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return CompactSwitchListTile(
       controlAffinity: ListTileControlAffinity.trailing,
-      secondary: const Icon(FluentIcons.arrow_swap_24_regular),
+      secondary: settingsLeading(
+        context,
+        Icon(FluentIcons.arrow_swap_24_regular),
+      ),
       title: Text(context.l10n.readerNavigationLayoutInvert),
       onChanged: ref.read(invertTapProvider.notifier).update,
       value: ref.watch(invertTapProvider).ifNull(),

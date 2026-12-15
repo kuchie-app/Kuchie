@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/local_collection/data/local_updates_bridge.dart';
+import 'package:kuchie/src/features/manga_book/data/updates/server_updates_snapshot.dart';
 import 'package:kuchie/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -25,7 +26,7 @@ final _localMode = NotifierProvider<_LocalMode, bool>(_LocalMode.new);
 /// A Local check that found nothing.
 class _NoLocalUpdates extends LocalUpdatesNotifier {
   @override
-  Future<void> check({bool force = false}) async {}
+  Future<void> check({bool force = false, int? categoryId}) async {}
 }
 
 class _Server implements UpdatesRepository {
@@ -92,6 +93,7 @@ void main() {
           ),
           localUpdatesProvider.overrideWith(_NoLocalUpdates.new),
           updatesRepositoryProvider.overrideWithValue(_Server()),
+          serverUpdatesSnapshotProvider.overrideWithValue(_NothingSaved()),
           libraryLastUpdatedProvider.overrideWith((ref) async => null),
           updateProgressSocketProvider.overrideWith(
             (ref) => Stream.value(null),
@@ -129,4 +131,16 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+}
+
+/// No saved first page: the list comes from the server, as on a first start.
+class _NothingSaved extends ServerUpdatesSnapshot {
+  @override
+  Future<List<Fragment$ChapterWithMangaDto>?> read(String key) async => null;
+
+  @override
+  Future<void> write(
+    String key,
+    List<Fragment$ChapterWithMangaDto> items,
+  ) async {}
 }

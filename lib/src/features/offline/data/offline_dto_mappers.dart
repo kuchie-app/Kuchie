@@ -15,7 +15,6 @@ import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dar
 import '../../manga_book/domain/manga/manga_model.dart';
 import 'offline_database.dart';
 
-
 List<String> offlineGenre(String? stored) {
   if (stored == null || stored.isEmpty) return const [];
   try {
@@ -104,6 +103,9 @@ MangaDto offlineMangaToDto(
     ),
     chapters: Fragment$MangaDto$chapters(totalCount: effectiveTotal),
     genre: offlineGenre(m.genre),
+    description: m.description,
+    author: m.author,
+    artist: m.artist,
     initialized: true,
     latestFetchedChapter: latestFetched,
     latestUploadedChapter: latestUploaded,
@@ -124,9 +126,9 @@ MangaDto offlineMangaToDto(
 extension OfflineMangaCover on OfflineManga {
   String get displayCoverUrl => resolveDisplayCover(
     thumbnailUrl: thumbnailUrl,
-    meta: decodeOfflineMeta(metaJson).entries.map(
-      (e) => (key: e.key, value: e.value),
-    ),
+    meta: decodeOfflineMeta(
+      metaJson,
+    ).entries.map((e) => (key: e.key, value: e.value)),
   );
 
   String? get coverVersion =>
