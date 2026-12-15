@@ -9,14 +9,18 @@ import 'package:go_router/go_router.dart';
 
 import 'router_config.dart';
 
-/// A detail page pushed over the reader would stack a second detail shell.
+/// Over the reader, its own series' page replaces the reader, so that page
+/// is not stacked twice. Another series (a suggestion at the end) opens on
+/// top, so back returns to the suggestions.
 Future<T?> pushDetailPage<T extends Object?>(
   BuildContext context,
   String location,
 ) {
   final router = GoRouter.of(context);
-  final top = router.routerDelegate.currentConfiguration.last;
-  if (top.route.path == Routes.reader) {
+  final configuration = router.routerDelegate.currentConfiguration;
+  final top = configuration.last;
+  if (top.route.path == Routes.reader &&
+      !opensAnotherSeries(location, configuration.pathParameters['mangaId'])) {
     if (top is ImperativeRouteMatch) top.complete();
     return router.pushReplacement<T>(location);
   }
@@ -32,3 +36,15 @@ void openGlobalSearch(
   context,
   GlobalSearchRoute(query: query, fromSuggestion: fromSuggestion).location,
 );
+
+/// Whether [location] is the page, or the suggestions, of a series other
+/// than [readerMangaId].
+@visibleForTesting
+bool opensAnotherSeries(String location, String? readerMangaId) {
+  final segments = Uri.parse(location).pathSegments;
+  if (segments.length != 2) return false;
+  if (segments.first != 'manga' && segments.first != 'recommends') {
+    return false;
+  }
+  return segments.last != readerMangaId;
+}
