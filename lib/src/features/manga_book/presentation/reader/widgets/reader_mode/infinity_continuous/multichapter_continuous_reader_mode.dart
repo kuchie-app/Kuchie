@@ -1332,23 +1332,10 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                 children: [
                   ReaderChapterStartLabel(
                     chapterName: loadedChapters.value.first.chapter.name,
+                    loadingPrevious: loadingPrevious.value,
                   ),
-                  // Room for the chapter before's spinner while there is
-                  // one, so the page doesn't move when it shows; it turns
-                  // only while that chapter loads, after a pull. Below the
-                  // name, which stays in line with the top bar.
-                  if (nextPrevChapterPair.value?.second != null &&
-                      !hasReachedStart.value)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: SizedBox.square(
-                        dimension: 22,
-                        child: loadingPrevious.value
-                            ? const CircularProgressIndicator(strokeWidth: 2.5)
-                            : null,
-                      ),
-                    ),
-                  const Gap(20),
+                  // The page starts just under the name.
+                  const Gap(10),
                 ],
               ),
             )

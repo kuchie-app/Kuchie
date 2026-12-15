@@ -223,9 +223,17 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
 /// loading screen and the first page use it alike, so it never moves when
 /// the pages come in.
 class ReaderChapterStartLabel extends StatelessWidget {
-  const ReaderChapterStartLabel({super.key, required this.chapterName});
+  const ReaderChapterStartLabel({
+    super.key,
+    required this.chapterName,
+    this.loadingPrevious = false,
+  });
 
   final String chapterName;
+
+  /// The chapter before is loading after a pull past the top: a spinner
+  /// takes the name's place in the row, so nothing below it moves.
+  final bool loadingPrevious;
 
   /// The top bar's chapter button row.
   static const rowTop = 4.0;
@@ -241,11 +249,16 @@ class ReaderChapterStartLabel extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: rowHeight),
       child: Align(
         heightFactor: 1,
-        child: InfinityContinuousChapterSeparator(
-          chapterName: chapterName,
-          isChapterStart: true,
-          padded: false,
-        ),
+        child: loadingPrevious
+            ? const SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              )
+            : InfinityContinuousChapterSeparator(
+                chapterName: chapterName,
+                isChapterStart: true,
+                padded: false,
+              ),
       ),
     ),
   );
