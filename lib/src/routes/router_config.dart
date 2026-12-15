@@ -104,28 +104,30 @@ final _quickOpenNavigatorKey = GlobalKey<NavigatorState>(
 /// covers the tab bar like a root page, and go_router routes opened from it
 /// stack on top of it in order. Routes opened from a root page land under it
 /// instead: they look like a dead tap, and back later shows them at random.
-NavigatorState detailNavigator(BuildContext context) =>
-    // More on a wide screen: its pages open beside the list.
-    MoreSplitScope.navigatorFor(context) ??
-    // Settings pages live in the settings window's own navigator, which
-    // covers the Quick Open one: a page pushed there opened unseen behind
-    // the window and came up once it closed.
-    SettingsWindowScope.navigatorOf(context) ??
-    _rootPageNavigator(context) ??
-    _quickOpenNavigatorKey.currentState ??
-    Navigator.of(context, rootNavigator: true);
+NavigatorState detailNavigator(BuildContext context) => uncoveredNavigator(
+  context,
+  // More on a wide screen: its pages open beside the list.
+  MoreSplitScope.navigatorFor(context) ??
+      // Settings pages live in the settings window's own navigator, which
+      // covers the Quick Open one: a page pushed there opened unseen behind
+      // the window and came up once it closed.
+      SettingsWindowScope.navigatorOf(context) ??
+      _quickOpenNavigatorKey.currentState ??
+      Navigator.of(context, rootNavigator: true),
+);
 
-/// The root navigator, when [context] is a page pushed on it (Local mode's
-/// Settings › Translation): a page from there goes on top of it, not under
-/// it on the Quick Open navigator, where Set up opened unseen and the next
-/// back closed it and then Translation.
-NavigatorState? _rootPageNavigator(BuildContext context) {
-  final root = rootNavigatorKey.currentState;
-  if (root == null || !identical(Navigator.maybeOf(context), root)) {
-    return null;
-  }
-  final route = ModalRoute.of(context);
-  return route != null && !route.isFirst ? root : null;
+/// [chosen], unless it sits in a page of [context]'s own navigator that
+/// another page covers (Settings › Translation pushed over the tab shell,
+/// from any entry): a page pushed there opened unseen, and the next back
+/// closed it and then Translation. Then the page goes on [context]'s own
+/// navigator, on top. Only a tap pays for the lookup.
+@visibleForTesting
+NavigatorState uncoveredNavigator(BuildContext context, NavigatorState chosen) {
+  final own = Navigator.maybeOf(context);
+  if (own == null || identical(own, chosen)) return chosen;
+  final host = ModalRoute.of(chosen.context);
+  if (host == null || host.isCurrent) return chosen;
+  return identical(host.navigator, own) ? own : chosen;
 }
 
 /// The page each [openDetailOnce] key has open; null while it is opening.

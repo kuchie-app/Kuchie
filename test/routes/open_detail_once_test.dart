@@ -41,4 +41,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Page'), findsOneWidget);
   });
+
+  testWidgets('a page opened from a page that covers the shell goes on top', (
+    tester,
+  ) async {
+    final inner = GlobalKey<NavigatorState>();
+    late BuildContext shellWidget;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Column(
+          children: [
+            Builder(
+              builder: (c) {
+                shellWidget = c;
+                return const SizedBox(height: 10);
+              },
+            ),
+            Expanded(
+              child: Navigator(
+                key: inner,
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => const Text('Tab page'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final root = tester.state<NavigatorState>(find.byType(Navigator).first);
+    final innerNav = inner.currentState!;
+    final tabPage = tester.element(find.text('Tab page'));
+
+    // A tab page and the shell itself keep the shared navigator.
+    expect(uncoveredNavigator(tabPage, innerNav), same(innerNav));
+    expect(uncoveredNavigator(shellWidget, innerNav), same(innerNav));
+
+    // Translation pushed on the root covers the shell: Set up goes on top.
+    unawaited(
+      root.push(
+        MaterialPageRoute<void>(builder: (_) => const Text('Translation')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final translation = tester.element(find.text('Translation'));
+    expect(uncoveredNavigator(translation, innerNav), same(root));
+  });
 }
