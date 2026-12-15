@@ -1416,7 +1416,8 @@ class LocalSources {
     LocalSourceChapter chapter,
   ) async {
     final data = _decode(await _download(chapter._feed, _maxFeedBytes));
-    final pages = _list(data, 'pages', 1000);
+    // As many as a Mihon chapter may have; long webtoons pass 1000.
+    final pages = _list(data, 'pages', 20000);
     if (pages.isEmpty) throw const FormatException('The chapter has no pages.');
     return [
       for (final entry in pages)

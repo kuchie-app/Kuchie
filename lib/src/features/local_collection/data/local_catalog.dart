@@ -21,7 +21,8 @@ import '../../sync/domain/sync_records.dart'
 import 'local_cover_thumbnail.dart';
 import 'shinigami_id_migration.dart';
 
-const _maxPages = 4000;
+// As many as a Mihon chapter may have: long webtoon chapters pass 4000.
+const _maxPages = 20000;
 const _maxPageBytes = 64 * 1024 * 1024;
 const _maxChapterBytes = 4 * 1024 * 1024 * 1024;
 const _maxBackupBytes = 64 * 1024 * 1024;
