@@ -50,9 +50,6 @@ class SelectionActionBar extends StatefulWidget {
   /// Add the system inset only when no app navigation bar already reserves it.
   final bool clearsSystemNav;
 
-  static const _darkShade = Color(0x73000000);
-  static const _lightShade = Color(0x8CFFFFFF);
-
   @override
   State<SelectionActionBar> createState() => _SelectionActionBarState();
 }
@@ -79,8 +76,6 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
   List<Widget> get leading => widget.leading;
   List<Widget> get actions => widget.actions;
   bool get clearsSystemNav => widget.clearsSystemNav;
-  static const _darkShade = SelectionActionBar._darkShade;
-  static const _lightShade = SelectionActionBar._lightShade;
 
   @override
   Widget build(BuildContext context) {
@@ -95,9 +90,9 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
         // Shaded as the reader's glass is, with the icons in full colour:
         // clear glass over bright covers left the actions hard to see.
         child: AppleGlassSurface(
-          shade: context.theme.brightness == Brightness.dark
-              ? _darkShade
-              : _lightShade,
+          shade: context.theme.colorScheme.surface.withValues(
+            alpha: context.theme.brightness == Brightness.dark ? .45 : .55,
+          ),
           child: Material(
             type: MaterialType.transparency,
             textStyle: TextStyle(color: context.theme.colorScheme.onSurface),
