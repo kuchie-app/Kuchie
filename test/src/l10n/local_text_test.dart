@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kuchie/src/features/sync/presentation/sync_faq.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/l10n/local_text.dart';
 
@@ -98,6 +99,20 @@ void main() {
           fill(texts[i]),
           reason: '$language: $source',
         );
+      }
+    }
+  });
+
+  test('the Sync questions are translated in every language', () {
+    for (final language in table.translations.keys) {
+      for (final (question, answer) in syncFaq) {
+        for (final copy in [question, answer]) {
+          final text = localTextIn(language, copy.en, copy.id);
+          expect(text, isNot(copy.en), reason: '$language: ${copy.en}');
+          if (copy.en.contains('iPhone')) {
+            expect(text, contains('iPhone'), reason: '$language: ${copy.en}');
+          }
+        }
       }
     }
   });
