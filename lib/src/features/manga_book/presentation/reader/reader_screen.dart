@@ -632,10 +632,7 @@ class _ReaderChapterLoadingState extends State<_ReaderChapterLoading> {
             child: AnimatedOpacity(
               opacity: _visible ? 1 : 0,
               duration: const Duration(milliseconds: 200),
-              child: InfinityContinuousChapterSeparator(
-                chapterName: name,
-                isChapterStart: true,
-              ),
+              child: ReaderChapterStartLabel(chapterName: name),
             ),
           ),
         Center(

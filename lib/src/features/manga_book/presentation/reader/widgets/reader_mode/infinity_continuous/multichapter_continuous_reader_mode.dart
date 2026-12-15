@@ -1327,35 +1327,29 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       final startOfStrip = index == 0 && !isHorizontal
           ? MeasureSize(
               onChange: (size) => startMarkerExtent.value = size.height,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: MediaQuery.viewPaddingOf(context).top,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Room for the chapter before's spinner while there is
-                    // one, so the page doesn't move when it shows; it turns
-                    // only while that chapter loads, after a pull.
-                    if (nextPrevChapterPair.value?.second != null &&
-                        !hasReachedStart.value)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: SizedBox.square(
-                          dimension: 22,
-                          child: loadingPrevious.value
-                              ? const CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                )
-                              : null,
-                        ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ReaderChapterStartLabel(
+                    chapterName: loadedChapters.value.first.chapter.name,
+                  ),
+                  // Room for the chapter before's spinner while there is
+                  // one, so the page doesn't move when it shows; it turns
+                  // only while that chapter loads, after a pull. Below the
+                  // name, which stays in line with the top bar.
+                  if (nextPrevChapterPair.value?.second != null &&
+                      !hasReachedStart.value)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: SizedBox.square(
+                        dimension: 22,
+                        child: loadingPrevious.value
+                            ? const CircularProgressIndicator(strokeWidth: 2.5)
+                            : null,
                       ),
-                    InfinityContinuousChapterSeparator(
-                      chapterName: loadedChapters.value.first.chapter.name,
-                      isChapterStart: true,
                     ),
-                  ],
-                ),
+                  const Gap(20),
+                ],
               ),
             )
           : null;

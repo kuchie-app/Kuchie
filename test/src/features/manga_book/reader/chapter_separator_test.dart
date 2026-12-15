@@ -156,4 +156,49 @@ void main() {
     );
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
+
+  testWidgets('the start label sits on the top bar row, loading or not', (
+    tester,
+  ) async {
+    const top = 59.0;
+    Future<double> centre(Widget Function(Widget label) host) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(400, 800),
+              padding: EdgeInsets.only(top: top),
+              viewPadding: EdgeInsets.only(top: top),
+            ),
+            child: Scaffold(
+              body: host(const ReaderChapterStartLabel(chapterName: 'Ch 7')),
+            ),
+          ),
+        ),
+      );
+      final a = tester.getRect(find.text('Current:'));
+      final b = tester.getRect(find.text('Ch 7'));
+      return (a.top + b.bottom) / 2;
+    }
+
+    // The top bar's chapter button: top + 4, 48 high.
+    const row = top + 4 + 24;
+    // Above the first page, in the scrolling strip.
+    final strip = await centre(
+      (label) => ListView(
+        padding: EdgeInsets.zero,
+        children: [label, const SizedBox(height: 900)],
+      ),
+    );
+    // On the loading screen, pinned to the top of a full-height stack.
+    final loading = await centre(
+      (label) => Stack(
+        children: [Align(alignment: Alignment.topCenter, child: label)],
+      ),
+    );
+    expect(strip, moreOrLessEquals(row, epsilon: 1));
+    expect(loading, moreOrLessEquals(row, epsilon: 1));
+  });
 }

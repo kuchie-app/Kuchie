@@ -30,6 +30,7 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
     this.gapCount = 0,
     this.note,
     this.loadingNext = false,
+    this.padded = true,
   });
 
   /// The chapter that just ended, or with [isChapterStart] the one beginning.
@@ -49,6 +50,9 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
   /// The next chapter is on its way: a spinner says so instead of a blank
   /// space the pages suddenly fill.
   final bool loadingNext;
+
+  /// False drops the space above and below, for [ReaderChapterStartLabel].
+  final bool padded;
 
   /// "Always show chapter transition": off collapses this to a slim label so
   /// chapters run together with less interruption.
@@ -127,7 +131,10 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 352),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+          padding: EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: padded ? 20 : 0,
+          ),
           child: MergeSemantics(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -208,4 +215,38 @@ class InfinityContinuousChapterSeparator extends StatelessWidget {
     }
     return null;
   }
+}
+
+/// "Current:" and the chapter's name where a chapter starts, centred on the
+/// top bar's row (the safe area's top + 4, 48 high, like the chapter button),
+/// so it lines up with that button and the button covers it whole. The
+/// loading screen and the first page use it alike, so it never moves when
+/// the pages come in.
+class ReaderChapterStartLabel extends StatelessWidget {
+  const ReaderChapterStartLabel({super.key, required this.chapterName});
+
+  final String chapterName;
+
+  /// The top bar's chapter button row.
+  static const rowTop = 4.0;
+  static const rowHeight = 48.0;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(
+      top: MediaQuery.viewPaddingOf(context).top + rowTop,
+    ),
+    // Its own height, at least the row's, wherever it sits.
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: rowHeight),
+      child: Align(
+        heightFactor: 1,
+        child: InfinityContinuousChapterSeparator(
+          chapterName: chapterName,
+          isChapterStart: true,
+          padded: false,
+        ),
+      ),
+    ),
+  );
 }
