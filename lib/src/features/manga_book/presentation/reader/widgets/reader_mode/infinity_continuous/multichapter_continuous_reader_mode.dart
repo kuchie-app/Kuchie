@@ -21,6 +21,7 @@ import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../utils/misc/app_utils.dart';
+import '../../../../../../../utils/motion/motion_tier.dart';
 import '../../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../../utils/texture_limit.dart';
@@ -165,6 +166,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     final pagesAhead =
         ref.watch(readerPagesAheadProvider) ?? DBKeys.readerPagesAhead.initial;
     final pagesAheadRef = useRef(pagesAhead)..value = pagesAhead;
+    // Little memory or Low Power Mode: fewer pages kept drawn.
+    final lightDevice = ref.watch(deviceMotionHintProvider);
     // Suppress neighbour loads while programmatic jumps settle so transient positions cannot shift indices.
     final isAdjustingScroll = useRef<bool>(false);
     final adjustIdleTimer = useRef<Timer?>(null);
@@ -1405,9 +1408,12 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       scrollDirection: scrollDirection,
       reverse: reverse,
       itemCount: total,
-      // Indexed jumps rebuild both buffers. Keep one viewport of drawable
-      // pages on iOS; the existing encoded-page prefetch runs independently.
-      cacheExtent: !kIsWeb && Platform.isIOS ? mainAxisExtent : null,
+      // Pages are drawn two screens ahead, so a fast fling finds them
+      // decoded instead of flashing a placeholder. A device with little
+      // memory keeps one screen; indexed jumps rebuild both buffers.
+      cacheExtent: !kIsWeb && Platform.isIOS
+          ? mainAxisExtent * (lightDevice ? 1 : 2)
+          : null,
       minCacheExtent: isHorizontal
           ? context.width * InfinityContinuousConfig.horizontalCacheMultiplier
           : context.height * InfinityContinuousConfig.verticalCacheMultiplier,
