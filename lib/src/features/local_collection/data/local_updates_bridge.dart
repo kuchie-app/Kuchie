@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
+import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/updates/updates_filter.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
@@ -40,6 +41,8 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     _restored = false;
     _restoring = null;
     _asked = {};
+    // A title without a known cover gets it once kept, as in the Library.
+    ref.listen(localCoverEpochProvider, (_, _) => _fillCovers());
     return (
       items: const [],
       progress: null,
@@ -362,6 +365,35 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
     _set(items: List.unmodifiable(items));
   }
 
+  /// Fills in the covers of rows listed before their title's cover was
+  /// known. A row that has a cover keeps it, so no image reloads.
+  void _fillCovers() {
+    if (state.items.isEmpty) return;
+    final series = ref.read(localLibraryIndexProvider).value?.series;
+    final catalog = ref.read(localCollectionServicesProvider).value?.catalog;
+    if (series == null || catalog == null) return;
+    var changed = false;
+    final items = [
+      for (final item in state.items)
+        if ((item.manga.thumbnailUrl ?? '').isEmpty &&
+            series[item.mangaId] != null)
+          () {
+            final url = localSeriesCoverUrl(
+              series[item.mangaId]!,
+              catalog.keptCover,
+            );
+            if (url == null) return item;
+            changed = true;
+            return item.copyWith(
+              manga: item.manga.copyWith(thumbnailUrl: url),
+            );
+          }()
+        else
+          item,
+    ];
+    if (changed) _set(items: List.unmodifiable(items));
+  }
+
   /// Shows what was read, bookmarked or saved since, so a chapter ticks off
   /// in the list and stays so when a check adds to it.
   Future<void> refreshMarks() async {
@@ -507,7 +539,15 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
           state.running ||
           !ref.read(localLibraryActiveProvider),
     );
-    if (ref.mounted) ref.invalidate(localLibraryIndexProvider);
+    if (!ref.mounted) return;
+    ref.invalidate(localLibraryIndexProvider);
+    // Covers the sources just gave, for rows listed without one.
+    try {
+      await ref.read(localLibraryIndexProvider.future);
+    } on Object {
+      return;
+    }
+    if (ref.mounted) _fillCovers();
   }
 }
 

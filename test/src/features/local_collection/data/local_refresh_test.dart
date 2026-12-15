@@ -313,4 +313,86 @@ void main() {
       expect(container.read(localUpdatesProvider).running, isFalse);
     },
   );
+
+  test('a row listed before its cover was known gets it once kept', () async {
+    // A Mihon backup restores titles without covers; the check lists them
+    // first and the covers follow.
+    SharedPreferences.setMockInitialValues({});
+    const host = 'https://fixture.example';
+    const extension =
+        '{"format":"kuchie.extension.v1","id":"qa.sample","name":"QA",'
+        '"version":"1.0.0","language":"id","catalog":"/catalog.json"}';
+    var chapters = ['chapter-1'];
+    final client = MockClient(
+      (request) async => http.Response(switch (request.url.path) {
+        '/index.json' => jsonEncode({
+          'format': 'kuchie.repository.v1',
+          'name': 'QA Sources',
+          'extensions': [
+            {
+              'id': 'qa.sample',
+              'name': 'QA',
+              'version': '1.0.0',
+              'language': 'id',
+              'url': 'extension.json',
+              'sha256': SHA256Digest()
+                  .process(utf8.encode(extension))
+                  .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+                  .join(),
+            },
+          ],
+        }),
+        '/extension.json' => extension,
+        '/catalog.json' => jsonEncode({
+          'manga': [
+            {'id': 'one', 'title': 'One', 'chapters': 'chapters.json'},
+          ],
+        }),
+        _ => jsonEncode({
+          'chapters': [
+            for (final id in chapters)
+              {'id': id, 'title': id, 'pages': 'pages.json'},
+          ],
+        }),
+      }, 200),
+    );
+    final sources = LocalSources(root, client: client);
+    final index = await sources.addRepository(Uri.parse('$host/index.json'));
+    final source = await sources.install(index.packages.single);
+    final manga = (await sources.browse(source.id)).single;
+    final series = localSourceSeriesId(source, manga.id);
+    await catalog.setInLibrary(
+      seriesId: series,
+      title: manga.title,
+      inLibrary: true,
+      source: sources.seriesReference(manga),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        localLibraryActiveProvider.overrideWithValue(true),
+        localCollectionServicesProvider.overrideWith(
+          (ref) async => LocalCollectionServices.custom(
+            catalog: catalog,
+            sources: sources,
+            downloads: LocalDownloadQueue(catalog, File('${root.path}/d.json')),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(localUpdatesProvider, (_, _) {});
+    Future<void> check() =>
+        container.read(localUpdatesProvider.notifier).check(force: true);
+    await check();
+    chapters = ['chapter-2', 'chapter-1'];
+    await check();
+    String? cover() =>
+        container.read(localUpdatesProvider).items.single.manga.thumbnailUrl;
+    expect(cover() ?? '', isEmpty);
+
+    await container.read(localLibraryIndexProvider.future);
+    expect(await catalog.saveSourceCover(series, _png), isTrue);
+    container.read(localCoverEpochProvider.notifier).state++;
+    expect(cover(), catalog.sourceCoverFile(series).uri.toString());
+  });
 }

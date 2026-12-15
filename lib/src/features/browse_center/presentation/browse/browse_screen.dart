@@ -217,7 +217,15 @@ class BrowseScreen extends HookConsumerWidget {
         : materialTabs;
     final floatingTabs =
         !desktop && !topBar && AppleGlassFloatingHeader.enabled(context);
-    final pager = TouchTabPager(controller: tabController, children: children);
+    // A fresh pager each time Browse is opened from another tab: the old one
+    // would play its slide back to Sources once Browse shows again, because
+    // its animation can't run while Browse is hidden.
+    final reopenedCount = useValueListenable(browseReopened);
+    final pager = TouchTabPager(
+      key: ValueKey(reopenedCount),
+      controller: tabController,
+      children: children,
+    );
     // With the tabs floating, lists scroll on under the bar and the tabs,
     // blurring out by the tabs' bottom.
     final scaffold = ScrollUnderScaffold(
