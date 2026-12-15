@@ -184,6 +184,8 @@ void main() {
     await pump(manga, loading: false);
     expect(find.byType(SeriesDescriptionSkeleton), findsNothing);
     expect(find.byType(SeriesTagsSkeleton), findsNothing);
+    // The library's connection check runs on a zero timer; let it fire.
+    await tester.pump(Duration.zero);
   });
 
   test('a server series waits only while its details are fetched', () async {

@@ -113,6 +113,8 @@ void main() {
             'two slots back from chapter 3 is chapter 2, found even though '
             'the list arrived late and dedup prefers the other group',
       );
+      // The library's connection check runs on a zero timer; let it fire.
+      await tester.pump(Duration.zero);
     },
   );
 }

@@ -66,10 +66,8 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
       offlineEnabled: offlineDb != null,
       offlineFirst: offlineFirst,
       // Defer reachability changes until after build; Riverpod forbids provider writes during build.
-      // A microtask, not a timer: nothing is left pending when the
-      // library closes.
       onReachability: (reachable) {
-        scheduleMicrotask(() {
+        Future(() {
           try {
             if (current()) {
               reachability.set(!reachable, reason: 'library-fetch');
