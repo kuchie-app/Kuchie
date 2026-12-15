@@ -46,9 +46,11 @@ import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
+import '../../../settings/data/server_connection/server_url.dart';
 import '../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../data/updates/server_updates_snapshot.dart';
 import '../../data/updates/updates_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -763,7 +765,50 @@ class UpdatesScreen extends HookConsumerWidget {
     // The fetcher is captured once; read current filters through a holder to avoid stale closures.
     final latestFilter = useRef(filter);
     latestFilter.value = filter;
-    final controller = useServerPagingController<ChapterWithMangaDto>(
+    // List resets invalidate replies from earlier generations.
+    final generation = useRef(0);
+    // Server mode opens with the first page this device saved last time;
+    // the server's answer replaces it, instead of loading from empty after
+    // every restart. One small file read once, one write per first page.
+    final savedPageTried = useRef(false);
+    late final ServerPagingController<ChapterWithMangaDto> controller;
+    Future<ServerPage<ChapterWithMangaDto>> serverPage(int pageKey) async {
+      final repository = ref.read(updatesRepositoryProvider);
+      final filter = latestFilter.value;
+      if (pageKey != 0) return _fetchPage(repository, pageKey, filter);
+      final saved = ref.read(serverUpdatesSnapshotProvider);
+      final key = serverUpdatesSnapshotKey(
+        ref.read(serverUrlProvider),
+        updatesFilterInput(filter).toJson(),
+      );
+      Future<ServerPage<ChapterWithMangaDto>> fresh() async {
+        final page = await _fetchPage(repository, 0, filter);
+        unawaited(saved.write(key, page.items));
+        return page;
+      }
+
+      if (!savedPageTried.value) {
+        savedPageTried.value = true;
+        final items = await saved.read(key);
+        if (items != null && items.isNotEmpty) {
+          final gen = generation.value;
+          unawaited(
+            fresh().then((page) {
+              if (context.mounted && gen == generation.value) {
+                controller.replaceFirstPage(
+                  page.items,
+                  hasNextPage: page.hasNextPage,
+                );
+              }
+            }, onError: (Object _) {}),
+          );
+          return (items: items, hasNextPage: false);
+        }
+      }
+      return fresh();
+    }
+
+    controller = useServerPagingController<ChapterWithMangaDto>(
       firstPageKey: 0,
       // Read the repository per request because endpoint switches dispose the captured client.
       fetchPage: (pageKey) async => ref.read(localLibraryActiveProvider)
@@ -781,14 +826,8 @@ class UpdatesScreen extends HookConsumerWidget {
                   : const <ChapterWithMangaDto>[],
               hasNextPage: false,
             )
-          : await _fetchPage(
-              ref.read(updatesRepositoryProvider),
-              pageKey,
-              latestFilter.value,
-            ),
+          : await serverPage(pageKey),
     );
-    // List resets invalidate replies from earlier generations.
-    final generation = useRef(0);
     final resetList = useCallback(() {
       generation.value++;
       selectedChapters.value = ({});

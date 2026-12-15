@@ -14,32 +14,50 @@ class ServerPagingController<ItemType> extends PagingController<int, ItemType> {
   factory ServerPagingController({
     required int firstPageKey,
     required Future<ServerPage<ItemType>> Function(int pageKey) fetchPage,
-  }) =>
-      ServerPagingController._(
-        _PageFlag(),
-        firstPageKey: firstPageKey,
-        fetchPage: fetchPage,
-      );
+  }) => ServerPagingController._(
+    _PageFlag(),
+    firstPageKey: firstPageKey,
+    fetchPage: fetchPage,
+  );
 
   ServerPagingController._(
     this._flag, {
     required int firstPageKey,
     required Future<ServerPage<ItemType>> Function(int pageKey) fetchPage,
   }) : super(
-          getNextPageKey: (state) {
-            final lastKey = state.keys?.lastOrNull;
-            if (lastKey == null) return firstPageKey;
-            return _flag.hasNextPage ? lastKey + 1 : null;
-          },
-          fetchPage: (pageKey) async {
-            final epoch = _flag.epoch;
-            final page = await fetchPage(pageKey);
-            if (epoch == _flag.epoch) _flag.hasNextPage = page.hasNextPage;
-            return page.items;
-          },
-        );
+         getNextPageKey: (state) {
+           final lastKey = state.keys?.lastOrNull;
+           if (lastKey == null) return firstPageKey;
+           return _flag.hasNextPage ? lastKey + 1 : null;
+         },
+         fetchPage: (pageKey) async {
+           final epoch = _flag.epoch;
+           final page = await fetchPage(pageKey);
+           if (epoch == _flag.epoch) _flag.hasNextPage = page.hasNextPage;
+           return page.items;
+         },
+       );
 
   final _PageFlag _flag;
+
+  /// Puts [items] in as the first page and drops the pages after it, as a
+  /// fresh answer replacing a saved first page: the list never goes empty
+  /// in between. A request still out is dropped.
+  void replaceFirstPage(List<ItemType> items, {required bool hasNextPage}) {
+    final key = value.keys?.firstOrNull;
+    if (key == null) return;
+    cancel();
+    _flag
+      ..epoch += 1
+      ..hasNextPage = hasNextPage;
+    value = value.copyWith(
+      pages: [items],
+      keys: [key],
+      hasNextPage: hasNextPage,
+      isLoading: false,
+      error: null,
+    );
+  }
 
   /// Starts over and asks for the first page at once. The list asks for it
   /// only after its next frame, which never comes while the screen sits
