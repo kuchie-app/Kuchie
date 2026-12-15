@@ -111,8 +111,22 @@ NavigatorState detailNavigator(BuildContext context) =>
     // covers the Quick Open one: a page pushed there opened unseen behind
     // the window and came up once it closed.
     SettingsWindowScope.navigatorOf(context) ??
+    _rootPageNavigator(context) ??
     _quickOpenNavigatorKey.currentState ??
     Navigator.of(context, rootNavigator: true);
+
+/// The root navigator, when [context] is a page pushed on it (Local mode's
+/// Settings › Translation): a page from there goes on top of it, not under
+/// it on the Quick Open navigator, where Set up opened unseen and the next
+/// back closed it and then Translation.
+NavigatorState? _rootPageNavigator(BuildContext context) {
+  final root = rootNavigatorKey.currentState;
+  if (root == null || !identical(Navigator.maybeOf(context), root)) {
+    return null;
+  }
+  final route = ModalRoute.of(context);
+  return route != null && !route.isFirst ? root : null;
+}
 
 /// The page each [openDetailOnce] key has open; null while it is opening.
 final _openDetail = <Object, Route<dynamic>?>{};

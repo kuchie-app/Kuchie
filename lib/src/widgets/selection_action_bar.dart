@@ -45,6 +45,9 @@ class SelectionActionBar extends StatelessWidget {
   /// Add the system inset only when no app navigation bar already reserves it.
   final bool clearsSystemNav;
 
+  static const _darkShade = Color(0x73000000);
+  static const _lightShade = Color(0x8CFFFFFF);
+
   @override
   Widget build(BuildContext context) {
     if (supportsAppleGlass(context)) {
@@ -55,20 +58,29 @@ class SelectionActionBar extends StatelessWidget {
           12,
           8 + appleGlassBottomInset(context),
         ),
+        // Shaded as the reader's glass is, with the icons in full colour:
+        // clear glass over bright covers left the actions hard to see.
         child: AppleGlassSurface(
+          shade: context.theme.brightness == Brightness.dark
+              ? _darkShade
+              : _lightShade,
           child: Material(
             type: MaterialType.transparency,
+            textStyle: TextStyle(color: context.theme.colorScheme.onSurface),
             borderRadius: const BorderRadius.all(
               Radius.circular(AppleGlassSurface.radius),
             ),
             clipBehavior: Clip.antiAlias,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Row(
-                children: [
-                  ...leading,
-                  Expanded(child: _SpreadActions(actions)),
-                ],
+              child: IconTheme.merge(
+                data: IconThemeData(color: context.theme.colorScheme.onSurface),
+                child: Row(
+                  children: [
+                    ...leading,
+                    Expanded(child: _SpreadActions(actions)),
+                  ],
+                ),
               ),
             ),
           ),
