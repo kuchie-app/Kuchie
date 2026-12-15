@@ -1334,8 +1334,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                     chapterName: loadedChapters.value.first.chapter.name,
                     loadingPrevious: loadingPrevious.value,
                   ),
-                  // The page starts just under the name.
-                  const Gap(10),
+                  // The page starts under the top bar's link line.
+                  Gap(ReaderChapterStartLabel.pageGap(context)),
                 ],
               ),
             )

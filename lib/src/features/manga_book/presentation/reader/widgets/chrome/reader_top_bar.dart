@@ -341,7 +341,8 @@ class FloatingReaderTopBar extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: onOpenAddress,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    // Close under the chapter button, as one group.
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
                     child: MiddleEllipsisText(
                       shown,
                       style: context.textTheme.labelSmall?.copyWith(

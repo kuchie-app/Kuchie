@@ -239,6 +239,17 @@ class ReaderChapterStartLabel extends StatelessWidget {
   static const rowTop = 4.0;
   static const rowHeight = 48.0;
 
+  /// From the row's bottom to where the first page starts: under the top
+  /// bar's link line (one line of its label style, right under the row), so the
+  /// link sits on the black and not over the page.
+  static double pageGap(BuildContext context) {
+    final style = context.textTheme.labelSmall;
+    final line =
+        MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 11) *
+        (style?.height ?? 1.45);
+    return line + 6;
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(
