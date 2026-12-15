@@ -43,6 +43,7 @@ import '../../settings/data/backup/mihon_backup_codec.dart';
 import '../../settings/presentation/advanced/copy_crash_log_tile.dart';
 import '../../settings/presentation/backup/widgets/mihon_backup/mihon_backup_section.dart';
 import '../../settings/presentation/browse/widgets/show_nsfw_switch/show_nsfw_switch.dart';
+import '../../settings/presentation/downloads/widgets/download_ahead_settings.dart';
 import '../../settings/presentation/downloads/widgets/downloads_overview.dart';
 import '../../settings/presentation/library/widgets/behavior/library_behavior_settings.dart';
 import '../../settings/presentation/library/widgets/default_category_tile.dart';
@@ -416,6 +417,7 @@ class _LocalDownloadSettings extends StatelessWidget {
         ),
         SettingsGroupHeading(label: context.l10n.autoDownload),
         _LocalAutoDownloadCard(preferences: preferences),
+        const DownloadAheadSettings(),
       ],
     );
   }

@@ -60,6 +60,7 @@ Clean page translation, combined sources, Mihon backups, the whole app in 41 lan
 - Opening and swiping back are smoother: list refreshes wait for the page to settle.
 - Local mode: turning NSFW off in More → Extensions now hides NSFW extensions and sources.
 - Local mode: "Remove from categories when removed" now applies when a series leaves the library.
+- Local mode: Download ahead is in Download settings and saves the next unread chapters while reading.
 
 ## [2.4.1] - 2026-12-05
 
