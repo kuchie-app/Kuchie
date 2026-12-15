@@ -51,7 +51,7 @@ void main() {
         libraryMangaListProvider.overrideWith(
           (ref) async => [_manga(1, link(0)), _manga(2, link(1)), _manga(3)],
         ),
-        mangaWithIdProvider.overrideWith(_CountingManga.new),
+        mangaWithIdProvider.overrideWith2((_) => _CountingManga()),
       ],
     );
     addTearDown(container.dispose);
