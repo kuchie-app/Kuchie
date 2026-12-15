@@ -31,6 +31,7 @@ import '../../utils/misc/toast/toast.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../ios/apple_glass_capability.dart';
+import '../selection_action_bar.dart';
 import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'nav_tabs_preference.dart';
@@ -166,6 +167,8 @@ class NavigationShellScreen extends HookConsumerWidget {
     }, [child.currentIndex]);
 
     final compact = context.windowSizeClass < WindowSizeClass.medium;
+    // A selection bar on screen hides the phone's tab bar until it goes.
+    final selecting = useValueListenable(selectionBarsShown) > 0;
     final glass = supportsAppleGlass(context);
     final recoveryShown = ref.watch(accountStorageRecoveryProvider) != null;
     // Phones with glass show the incognito banner on top (wide screens keep it
@@ -286,7 +289,7 @@ class NavigationShellScreen extends HookConsumerWidget {
               const AccountStorageRecoveryBanner(insetTop: true),
               if (glass) IncognitoBanner(insetTop: !recoveryShown),
               Expanded(
-                child: glass && !tabsOnTop
+                child: glass && !tabsOnTop && !selecting
                     ? AppleGlassDockScope(
                         height: NavigationBarTheme.of(context).height ?? 80,
                         child: content,
@@ -300,6 +303,12 @@ class NavigationShellScreen extends HookConsumerWidget {
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         bottomNavigationBar: tabsOnTop
             ? null
+            // Without glass the bar sat above the home indicator; keep that
+            // room so the selection bar does not drop under it.
+            : selecting
+            ? (glass
+                  ? null
+                  : SizedBox(height: MediaQuery.paddingOf(context).bottom))
             : SmallScreenNavigationBar(
                 selectedIndex: tabSelection,
                 glassLayout: glass,

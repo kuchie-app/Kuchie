@@ -30,8 +30,13 @@ void usePruneSelection(
   });
 }
 
+/// How many [SelectionActionBar]s are on screen. The phone's tab bar hides
+/// while one is (the owner's choice: selecting needs the room) and comes back
+/// with the last one gone, whichever way the selection ended.
+final selectionBarsShown = ValueNotifier<int>(0);
+
 /// Read insets from FlutterView: shell/bottomSheet MediaQuery insets are zeroed.
-class SelectionActionBar extends StatelessWidget {
+class SelectionActionBar extends StatefulWidget {
   const SelectionActionBar({
     super.key,
     this.leading = const [],
@@ -47,6 +52,35 @@ class SelectionActionBar extends StatelessWidget {
 
   static const _darkShade = Color(0x73000000);
   static const _lightShade = Color(0x8CFFFFFF);
+
+  @override
+  State<SelectionActionBar> createState() => _SelectionActionBarState();
+}
+
+class _SelectionActionBarState extends State<SelectionActionBar> {
+  @override
+  void initState() {
+    super.initState();
+    // After the frame: the shell rebuilds on the change, which must not
+    // happen while this frame is still being built.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => selectionBarsShown.value++,
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => selectionBarsShown.value--,
+    );
+    super.dispose();
+  }
+
+  List<Widget> get leading => widget.leading;
+  List<Widget> get actions => widget.actions;
+  bool get clearsSystemNav => widget.clearsSystemNav;
+  static const _darkShade = SelectionActionBar._darkShade;
+  static const _lightShade = SelectionActionBar._lightShade;
 
   @override
   Widget build(BuildContext context) {
