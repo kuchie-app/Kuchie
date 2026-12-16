@@ -7,3 +7,13 @@ mutation FetchExtensionListStore {
     }
   }
 }
+
+# The list the server saved from its stores, read without sending it out to
+# them: Extensions shows it at once while FetchExtensionListStore runs.
+query SavedExtensionListStore {
+  extensions {
+    nodes {
+      ...StoreExtensionDto
+    }
+  }
+}

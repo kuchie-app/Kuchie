@@ -92,6 +92,8 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
         name == id ? l10n.migrationSourceNotInstalled : name;
 
     return groupsAsync.when(
+      // A library reload (a sync, a change) keeps the list it replaces.
+      skipLoadingOnReload: true,
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Emoticons(face: KuchieFace.sad, title: '$e'),
       data: (all) {

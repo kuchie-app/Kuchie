@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:graphql/client.dart';
@@ -123,10 +125,23 @@ class ExtensionRepository {
     if (failure != null) Error.throwWithStackTrace(failure, failureTrace!);
   }
 
-  /// Makes the next extension list ask every store again, for a refresh the
-  /// person asked for. The server always asks; Local mode otherwise keeps
-  /// store listings for a while.
-  void forgetStoreRefresh() {}
+  /// When each server (by its client) last asked its stores. A newer list
+  /// than [_storesFresh] shows the server's saved one without asking again.
+  static final _storesAskedAt = Expando<DateTime>();
+
+  /// A refresh the person asked for, which waits for the stores.
+  static final _storesForced = Expando<bool>();
+
+  static final _storesAnswered = StreamController<void>.broadcast();
+
+  static const _storesFresh = Duration(minutes: 30);
+
+  /// Makes the next extension list ask every store again and wait for them,
+  /// for a refresh the person asked for.
+  void forgetStoreRefresh() {
+    _storesAskedAt[client] = null;
+    _storesForced[client] = true;
+  }
 
   /// Queries the update count without triggering the server repository refresh mutation.
   Future<int> getExtensionUpdateCount() => client
@@ -139,15 +154,70 @@ class ExtensionRepository {
       .then((value) => value ?? 0);
 
   /// Fires when the stores' newer list is saved after a list was shown
-  /// from the saved one. The server answers in one go, so never fires.
-  Stream<void> get storesRefreshed => const Stream.empty();
+  /// from the saved one.
+  Stream<void> get storesRefreshed => _storesAnswered.stream;
 
-  Future<List<Extension>?> getExtensionListStream() =>
-      client.mutate$FetchExtensionListStore().getData(
-        (data) => data.fetchExtensions?.extensions
-            .map(extensionFromStoreDto)
-            .toList(),
+  /// The server's saved list at once, while the server asks its stores in
+  /// the background (at most every [_storesFresh]); their answer replaces it
+  /// through [storesRefreshed]. Waits for the stores only when nothing is
+  /// saved yet or the person pulled to refresh.
+  Future<List<Extension>?> getExtensionListStream() async {
+    final forced = _storesForced[client] ?? false;
+    _storesForced[client] = null;
+    final asked = _storesAskedAt[client];
+    if (!forced &&
+        asked != null &&
+        DateTime.now().difference(asked) < _storesFresh) {
+      return _savedExtensionList();
+    }
+    _storesAskedAt[client] = DateTime.now();
+    if (forced) return _askStores();
+    final List<Extension>? saved;
+    try {
+      saved = await _savedExtensionList();
+    } catch (_) {
+      _storesAskedAt[client] = null;
+      rethrow;
+    }
+    if (saved == null || saved.isEmpty) return _askStores();
+    unawaited(
+      _askStores().then(
+        (_) => _storesAnswered.add(null),
+        onError: (Object _) {},
+      ),
+    );
+    return saved;
+  }
+
+  // Neither list goes into the GraphQL cache: nothing reads extensions from
+  // it, and storing thousands of them held up the screen.
+  Future<List<Extension>?> _savedExtensionList() => client
+      .query$SavedExtensionListStore(
+        Options$Query$SavedExtensionListStore(fetchPolicy: FetchPolicy.noCache),
+      )
+      .getData(
+        (data) => data.extensions.nodes.map(extensionFromStoreDto).toList(),
       );
+
+  Future<List<Extension>?> _askStores() async {
+    _storesAskedAt[client] = DateTime.now();
+    try {
+      return await client
+          .mutate$FetchExtensionListStore(
+            Options$Mutation$FetchExtensionListStore(
+              fetchPolicy: FetchPolicy.noCache,
+            ),
+          )
+          .getData(
+            (data) => data.fetchExtensions?.extensions
+                .map(extensionFromStoreDto)
+                .toList(),
+          );
+    } catch (_) {
+      _storesAskedAt[client] = null;
+      rethrow;
+    }
+  }
 }
 
 @riverpod
