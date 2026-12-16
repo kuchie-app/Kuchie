@@ -280,7 +280,7 @@ class SyncEngine {
       }
       return report;
     } on _Cancelled {
-      onStatus?.call(await _restingStatus());
+      onStatus?.call(await _restingStatus(_store.seriesErrors.keys.toSet()));
       return const SyncReport(SyncOutcome.cancelled);
     } catch (error) {
       if (isSyncAuthFailure(error)) {
@@ -322,18 +322,23 @@ class SyncEngine {
     _retryAt = _clock().add(wait);
   }
 
-  Future<int> _pendingCount() async {
+  /// Changes waiting to be sent. Those of series that did not sync, [held],
+  /// wait for that series instead: the Suwayomi page lists them.
+  Future<int> _pendingCount(Set<String> held) async {
     final catalog = await _catalog();
-    return (await SyncJournal(catalog).coalesced()).length;
+    return [
+      for (final change in await SyncJournal(catalog).coalesced())
+        if (!held.contains(syncChangeSeries(change))) change,
+    ].length;
   }
 
   Future<SyncStatus> _waitingStatus() async => SyncWaitingForServer(
     lastSuccessAt: _store.lastSuccessAt,
-    pending: await _pendingCount(),
+    pending: await _pendingCount(_store.seriesErrors.keys.toSet()),
   );
 
-  Future<SyncStatus> _restingStatus() async {
-    final pending = await _pendingCount();
+  Future<SyncStatus> _restingStatus(Set<String> held) async {
+    final pending = await _pendingCount(held);
     return pending > 0
         ? SyncPending(pending)
         : SyncIdle(lastSuccessAt: _store.lastSuccessAt);
@@ -392,7 +397,7 @@ class SyncEngine {
     if (_store.method != SyncMethod.suwayomi) {
       await _store.setMethod(SyncMethod.suwayomi);
     }
-    onStatus?.call(await _restingStatus());
+    onStatus?.call(await _restingStatus(report.seriesErrors.keys.toSet()));
     return report;
   }
 }
@@ -1485,8 +1490,16 @@ class _Cycle {
       }
     }
 
-    // 7. Commit. Failed series keep their outbox entries for the next try.
-    if (_errors.isEmpty) await journal.trimThrough(lastSeq);
+    // 7. Commit. A series that did not sync keeps its entries: a failed
+    // request goes again, and one the server cannot take keeps what changed
+    // here for the day it can. The rest leave, whatever those series do.
+    await journal.trimThrough(
+      lastSeq,
+      keep: {
+        for (final change in changes)
+          if (_errors.containsKey(syncChangeSeries(change))) change.seq,
+      },
+    );
     return SyncReport(
       SyncOutcome.synced,
       pulled: _pulled,

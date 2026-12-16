@@ -1109,6 +1109,76 @@ void main() {
     expect(await journal.pending(), isNotEmpty);
   });
 
+  test('a series the server cannot take holds nothing else back', () async {
+    server.addManga('/a');
+    await addLocal('/a');
+    await engine().sync();
+    server.canCreate = false;
+    await addLocal('/new');
+    await readHere('/new', '/new/1', 5);
+    await readHere('/a', '/a/1', 1);
+    statuses.clear();
+    await engine().sync();
+    // Synced, not "Syncing…": what is left waits for that series only.
+    expect(statuses.last, isA<SyncIdle>());
+    final journal = SyncJournal(catalog);
+    final waiting = await journal.pending();
+    expect(waiting.map(syncChangeSeries).toSet(), {_seriesId('/new')});
+
+    // Read again: its entry is replaced, so the outbox does not grow.
+    await readHere('/new', '/new/1', 7);
+    await engine().sync();
+    expect(await journal.pending(), hasLength(waiting.length));
+    expect(statuses.last, isA<SyncIdle>());
+
+    // Once the server takes it, what was read here goes there.
+    server.canCreate = true;
+    server.sourceChapters = {
+      '/new': ['/new/1'],
+    };
+    expect((await engine().sync(manual: true)).seriesErrors, isEmpty);
+    expect(server.chapter('/new/1').state.page, 7);
+    expect(await journal.pending(), isEmpty);
+  });
+
+  test(
+    'a series whose source fails keeps its changes; the rest leave',
+    () async {
+      server.addManga('/a');
+      await addLocal('/a');
+      await engine().sync();
+      server.sourceChapters = null;
+      await addLocal('/new');
+      await readHere('/new', '/new/1', 5);
+      await readHere('/a', '/a/1', 1);
+      statuses.clear();
+      expect((await engine().sync()).seriesErrors, {
+        _seriesId('/new'): SyncSeriesError.requestFailed,
+      });
+      expect(
+        (await SyncJournal(catalog).pending()).map(syncChangeSeries).toSet(),
+        {_seriesId('/new')},
+      );
+      expect(statuses.last, isA<SyncIdle>());
+    },
+  );
+
+  test('away from the server, changes of a series it cannot take are not '
+      'counted as waiting', () async {
+    // The first sync turns the outbox on.
+    await engine().sync();
+    server.canCreate = false;
+    await addLocal('/new');
+    await readHere('/new', '/new/1', 5);
+    await engine().sync();
+    expect(store.seriesErrors.keys, [_seriesId('/new')]);
+    expect(await SyncJournal(catalog).pending(), isNotEmpty);
+    reachability = const SuwayomiUnreachable();
+    await engine().sync(manual: true);
+    expect(statuses.last, isA<SyncWaitingForServer>());
+    expect((statuses.last as SyncWaitingForServer).pending, 0);
+  });
+
   test('paused sync asks the server nothing; turned on, it sends what '
       'changed meanwhile', () async {
     server.addManga('/a');
