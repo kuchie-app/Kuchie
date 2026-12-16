@@ -270,29 +270,38 @@ class _RenderFaceAnchor extends RenderBox
     }
   }
 
-  /// The page this box is drawn on: the route's content, which every tab
-  /// and pushed page fills alike.
-  RenderBox? _page() {
+  /// The page this box is drawn on, the route's content, and the area the
+  /// face centres in: the [EmoticonsPageArea] around that page if there is
+  /// one, else the page itself.
+  (RenderBox, RenderBox)? _pages() {
     final page = _route?.subtreeContext?.findRenderObject();
     if (page is! RenderBox || !page.hasSize) return null;
-    for (RenderObject? node = parent; node != null; node = node.parent) {
-      if (identical(node, page)) return page;
+    RenderObject? node = parent;
+    while (node != null && !identical(node, page)) {
+      node = node.parent;
     }
-    return null;
+    if (node == null) return null;
+    for (; node != null; node = node.parent) {
+      if (node is _RenderPageArea && node.hasSize) return (page, node);
+    }
+    return (page, page);
   }
 
   double _top() {
     final block = _stacked((child) => child.size.height);
     final centred = math.max(0.0, (size.height - block) / 2);
     final face = firstChild;
-    final page = _page();
-    if (face == null || page == null) return centred;
-    // Page coordinates from here on, then back to this box.
-    final at = MatrixUtils.transformPoint(getTransformTo(page), Offset.zero).dy;
-    final barTop = page.size.height - _barHeight;
-    final highest = math.max(0.0, _headerBottom - at);
+    final pages = _pages();
+    if (face == null || pages == null) return centred;
+    final (page, area) = pages;
+    // How far down [box] this box starts; the result is in this box again.
+    double startIn(RenderBox box) =>
+        MatrixUtils.transformPoint(getTransformTo(box), Offset.zero).dy;
+    final highest = math.max(0.0, _headerBottom - startIn(page));
     final lowest = size.height - block;
     if (lowest < highest) return centred;
+    final at = startIn(area);
+    final barTop = area.size.height - _barHeight;
     var top = barTop / 2 - face.size.height / 2 - at;
     top = math.min(top, barTop - block - at);
     if (top < highest || top > lowest) {
@@ -314,6 +323,19 @@ class _RenderFaceAnchor extends RenderBox
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
 }
+
+/// The area every page of the app shell shares, between its top and bottom
+/// bars. An empty page inside it puts the face at its middle, so a tab whose
+/// header sits above its page instead of over it, as without Liquid Glass,
+/// shows the face at the same height as the others.
+class EmoticonsPageArea extends SingleChildRenderObjectWidget {
+  const EmoticonsPageArea({super.key, required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderPageArea();
+}
+
+class _RenderPageArea extends RenderProxyBox {}
 
 /// Lets slivers that measure their child, such as the paged lists' first-page
 /// SliverFillRemaining(hasScrollBody: false), hold Emoticons.

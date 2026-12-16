@@ -93,6 +93,63 @@ void main() {
     expect(history, closeTo(middle, 0.5));
   });
 
+  testWidgets('without glass, a header above the page does not move the face', (
+    tester,
+  ) async {
+    // An iPad without Liquid Glass: tabs on top, and each tab's header sits
+    // above its page instead of floating over it. Browse's header is taller.
+    const ipad = Size(768, 1024);
+    const topTabs = 80.0;
+    Future<double> tabWithHeader(double header) async {
+      tester.view
+        ..physicalSize = ipad * 2
+        ..devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                const SizedBox(height: topTabs),
+                Expanded(
+                  child: EmoticonsPageArea(
+                    child: Column(
+                      children: [
+                        SizedBox(height: header),
+                        Expanded(
+                          child: Navigator(
+                            key: ValueKey(header),
+                            onGenerateRoute: (_) => MaterialPageRoute<void>(
+                              builder: (_) => Emoticons(
+                                title: 'No sources found',
+                                button: FilledButton(
+                                  onPressed: () {},
+                                  child: const Text('Extensions'),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      return tester.getCenter(find.byType(KuchieFace)).dy;
+    }
+
+    final library = await tabWithHeader(60);
+    final browse = await tabWithHeader(120);
+    final middle = topTabs + (ipad.height - topTabs) / 2 - 4;
+    expect(library, closeTo(middle, 0.5));
+    expect(browse, closeTo(middle, 0.5));
+  });
+
   testWidgets('a button under the moved face still takes taps', (tester) async {
     var tapped = 0;
     await faceOn(
