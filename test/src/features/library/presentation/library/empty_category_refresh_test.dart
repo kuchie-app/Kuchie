@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -13,6 +12,7 @@ import 'package:kuchie/src/features/local_collection/data/local_library_bridge.d
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/routes/router_config.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A category made in the web UI never showed: the empty category's
 /// Refresh only sorted the list the app already had.

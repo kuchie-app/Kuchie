@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -18,6 +17,7 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/translation/p
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_text.dart';
 import 'package:kuchie/src/utils/page_cache_names.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _FakeChannel extends PageTranslationChannel {
   // No page files here: bubbles are taken as the reader gives them.

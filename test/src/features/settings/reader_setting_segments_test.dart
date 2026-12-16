@@ -1,4 +1,5 @@
-import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoSlidingSegmentedControl;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_setting_tiles.dart';
 import 'package:material_ui/material_ui.dart';
