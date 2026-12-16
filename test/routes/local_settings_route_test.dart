@@ -14,6 +14,43 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  group('localCollectionRedirect', () {
+    String? go(String location, {bool serverScreens = false}) =>
+        localCollectionRedirect(
+          location,
+          onboardingComplete: true,
+          serverScreens: serverScreens,
+        );
+
+    test('More\'s Appearance and Reader stay open in both modes', () {
+      for (final serverScreens in [false, true]) {
+        expect(go(localAppearanceLocation, serverScreens: serverScreens), null);
+        expect(
+          go(localReaderSettingsLocation, serverScreens: serverScreens),
+          null,
+        );
+      }
+    });
+
+    test('a /local link opens the server Library while connected', () {
+      expect(go(Routes.local), null);
+      expect(go(Routes.local, serverScreens: true), '/library/0');
+    });
+
+    test('onboarding comes first, then leads to the Library', () {
+      expect(
+        localCollectionRedirect(
+          localAppearanceLocation,
+          onboardingComplete: false,
+          serverScreens: true,
+        ),
+        '/onboarding',
+      );
+      expect(go('/onboarding'), '/library/0');
+      expect(go('/onboarding', serverScreens: true), '/library/0');
+    });
+  });
+
   testWidgets('a Local mode settings page keeps the iPad shell', (
     tester,
   ) async {
