@@ -1680,7 +1680,10 @@ class _LibraryTitle extends ConsumerWidget {
                 SyncStatusIcon(onPressed: () => openSyncSettings(context)),
             ],
           )
-        : ApplePageTitle(context.l10n.library, cloud: connected);
+        : ApplePageTitle(
+            context.l10n.library,
+            onCloud: connected ? () => openSyncSettings(context) : null,
+          );
     if (visibleName == null || tabsOnTop) return title;
 
     return Column(

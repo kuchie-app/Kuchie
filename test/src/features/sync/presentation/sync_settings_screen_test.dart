@@ -305,9 +305,21 @@ void main() {
                 ),
               ),
               body: Consumer(
-                builder: (context, ref, _) => Text(
-                  syncSummary(context, ref.watch(syncControllerProvider)),
-                ),
+                builder: (context, ref, _) {
+                  final overview = ref.watch(syncControllerProvider);
+                  return Column(
+                    children: [
+                      Text(
+                        syncSummary(context, overview),
+                        key: const Key('summary'),
+                      ),
+                      Text(
+                        syncMethodStatus(context, overview),
+                        key: const Key('more'),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -317,10 +329,20 @@ void main() {
       return container;
     }
 
+    String textOf(WidgetTester tester, String key) =>
+        tester.widget<Text>(find.byKey(Key(key))).data!;
+
     testWidgets('sync off has no icon and reads Off', (tester) async {
       await pumpIcon(tester, const {});
       expect(find.byType(SyncCloudIcon), findsNothing);
-      expect(find.text('Off'), findsOneWidget);
+      expect(textOf(tester, 'summary'), 'Off');
+      expect(textOf(tester, 'more'), 'Off');
+    });
+
+    testWidgets('More names only the method in use', (tester) async {
+      await pumpIcon(tester, {SyncStateStore.methodKey: 'suwayomi'});
+      expect(textOf(tester, 'summary'), 'Suwayomi');
+      expect(textOf(tester, 'more'), 'Suwayomi');
     });
 
     testWidgets('Suwayomi synced shows the check and when', (tester) async {
@@ -335,7 +357,8 @@ void main() {
         find.byTooltip('Synced with Suwayomi, 5 minutes ago'),
         findsOneWidget,
       );
-      expect(find.text('Suwayomi · 5 minutes ago'), findsOneWidget);
+      expect(textOf(tester, 'summary'), 'Suwayomi · 5 minutes ago');
+      expect(textOf(tester, 'more'), 'Suwayomi');
       expect(container.read(syncControllerProvider).status, isA<SyncIdle>());
     });
 

@@ -200,7 +200,7 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
                 FluentIcons.cloud_sync_24_regular,
                 localText(context, 'Sync', 'Sinkronisasi'),
                 () => openSyncSettings(context),
-                subtitle: syncSummary(
+                subtitle: syncMethodStatus(
                   context,
                   ref.watch(syncControllerProvider),
                 ),
