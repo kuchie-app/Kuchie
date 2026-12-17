@@ -147,7 +147,8 @@ void main() {
   });
 
   testWidgets('tap zones are saved for the viewer on screen', (tester) async {
-    // The app-wide default mode is Webtoon, so this edits the long strip.
+    // The app-wide mode is Default, which reads as Webtoon, so this edits
+    // the long strip.
     final container = await pumpTab(tester);
 
     await tester.tap(find.text('L shaped'));
@@ -159,9 +160,33 @@ void main() {
     );
     expect(
       container.read(pagedNavigationLayoutKeyProvider),
-      ReaderNavigationLayout.disabled,
+      ReaderNavigationLayout.defaultNavigation,
     );
     expect(repo.patches, isEmpty);
+  });
+
+  testWidgets('reading mode and tap zones start on Default', (tester) async {
+    final container = await pumpTab(tester);
+
+    expect(container.read(readerModeKeyProvider), ReaderMode.defaultReader);
+    expect(
+      container.read(longStripNavigationLayoutKeyProvider),
+      ReaderNavigationLayout.defaultNavigation,
+    );
+    expect(
+      container.read(pagedNavigationLayoutKeyProvider),
+      ReaderNavigationLayout.defaultNavigation,
+    );
+    // Rotation has a Default chip too; the tap zones row comes last.
+    bool lit(String label) => tester
+        .widget<FilterChip>(find.widgetWithText(FilterChip, label).last)
+        .selected;
+    // Default reads as Webtoon, which has no Default chip here.
+    expect(lit('Webtoon'), isTrue);
+    // Default tap zones work as Disabled: no inversion to pick.
+    expect(lit('Default'), isTrue);
+    expect(lit('Disabled'), isFalse);
+    expect(find.text('Invert tap zones'), findsNothing);
   });
 
   testWidgets('picking a mode for an auto-detected webtoon turns auto off', (

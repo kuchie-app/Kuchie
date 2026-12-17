@@ -17,8 +17,7 @@ class ReaderTapZonesEditor extends ConsumerWidget {
 
   final bool longStrip;
 
-  /// Off first, as it is the initial choice. "Default" is left out: it only
-  /// stands for one of the others.
+  /// "Default" first, as it is the initial choice; it works as Off.
   static const _layouts = [
     ReaderNavigationLayout.defaultNavigation,
     ReaderNavigationLayout.disabled,
@@ -34,7 +33,7 @@ class ReaderTapZonesEditor extends ConsumerWidget {
         (longStrip
             ? ref.watch(longStripNavigationLayoutKeyProvider)
             : ref.watch(pagedNavigationLayoutKeyProvider)) ??
-        ReaderNavigationLayout.disabled;
+        ReaderNavigationLayout.defaultNavigation;
     // Default is Disabled in the reader, so it shows as Disabled here.
     final layoutNow = saved == ReaderNavigationLayout.defaultNavigation
         ? ReaderNavigationLayout.disabled

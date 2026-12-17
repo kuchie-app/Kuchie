@@ -109,7 +109,7 @@ class _ReaderQuickSettings extends ConsumerWidget {
         (longStripViewer
             ? ref.watch(longStripNavigationLayoutKeyProvider)
             : ref.watch(pagedNavigationLayoutKeyProvider)) ??
-        ReaderNavigationLayout.disabled;
+        ReaderNavigationLayout.defaultNavigation;
 
     // Scroll and page advance share the switch but keep their own speed.
     final interval = paged

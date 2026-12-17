@@ -38,7 +38,7 @@ class ReaderTapZonesIOS extends ConsumerWidget {
         (longStrip
             ? ref.watch(longStripNavigationLayoutKeyProvider)
             : ref.watch(pagedNavigationLayoutKeyProvider)) ??
-        ReaderNavigationLayout.disabled;
+        ReaderNavigationLayout.defaultNavigation;
     // Default is Disabled in the reader, so it shows as Disabled here.
     final layoutNow = saved == ReaderNavigationLayout.defaultNavigation
         ? ReaderNavigationLayout.disabled

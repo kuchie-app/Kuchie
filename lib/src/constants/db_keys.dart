@@ -38,12 +38,12 @@ enum DBKeys<T> {
   authUsername(null),
   // Blocks reuse of credentials left behind by a refused secure-storage delete.
   authCredentialsInvalidated(false),
-  readerMode(ReaderMode.webtoon),
+  readerMode(ReaderMode.defaultReader),
   readerPadding(0.0),
   // Compensates for Flutter Linux's 53 px mouse-wheel step.
   readerMouseScrollSpeed(1.7),
   // Migration source for per-viewer navigation keys; not read directly.
-  readerNavigationLayout(ReaderNavigationLayout.disabled),
+  readerNavigationLayout(ReaderNavigationLayout.defaultNavigation),
   invertTap(false),
   quickSearchToggle(true),
   swipeToggle(true),
@@ -247,8 +247,8 @@ enum DBKeys<T> {
   splitTallImages(true),
   smallerTapZones(false),
   // Seeded from the global navigation keys on upgrade.
-  pagedNavigationLayout(ReaderNavigationLayout.disabled),
-  longStripNavigationLayout(ReaderNavigationLayout.disabled),
+  pagedNavigationLayout(ReaderNavigationLayout.defaultNavigation),
+  longStripNavigationLayout(ReaderNavigationLayout.defaultNavigation),
   pagedTapInvert(TapInvert.none),
   longStripTapInvert(TapInvert.none),
   showTapZonesOverlay(false),
