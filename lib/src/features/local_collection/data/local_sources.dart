@@ -279,12 +279,25 @@ class LocalSources {
     if (_ownsRuntime) _runtime.close();
   }
 
+  /// The stores as last parsed, kept while the saved state is the same one:
+  /// Extensions reads them on every visit, and parsing thousands of packages
+  /// each time held up the screen.
+  ({_SourceState state, List<LocalSourceRepository> parsed})? _repositories;
+
   Future<List<LocalSourceRepository>> repositories() async {
     final state = await _readState();
-    return [
+    if (_repositories case (
+      state: final saved,
+      parsed: final parsed,
+    ) when identical(saved, state)) {
+      return parsed;
+    }
+    final parsed = List<LocalSourceRepository>.unmodifiable([
       for (final entry in state.repositories.entries)
         _parseRepository(Uri.parse(entry.key), _object(entry.value)),
-    ];
+    ]);
+    _repositories = (state: state, parsed: parsed);
+    return parsed;
   }
 
   Future<List<LocalExtension>> extensions() async {

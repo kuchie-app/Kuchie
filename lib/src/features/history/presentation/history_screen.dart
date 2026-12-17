@@ -38,6 +38,7 @@ import '../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../quick_open/presentation/unified_search/unified_search_results.dart';
 import '../../settings/presentation/incognito/incognito_mode.dart';
 import '../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
+import '../../sync/presentation/sync_settings_screen.dart';
 import '../domain/history_item.dart';
 import 'history_controller.dart';
 import 'widgets/history_group_widget.dart';
@@ -58,8 +59,7 @@ class HistoryScreen extends HookConsumerWidget {
     final compactGlass = supportsAppleGlass(context);
     // Local mode is a home tab with no server behind it.
     final local = ref.watch(localLibraryActiveProvider);
-    final connected =
-        !local && compactGlass && !ref.watch(serverUnreachableProvider);
+    final connected = !local && !ref.watch(serverUnreachableProvider);
     final incognito = compactGlass && ref.watch(incognitoModeProvider);
     final persistentBox =
         phone && ref.watch(libraryPersistentSearchBarProvider).ifNull();
@@ -260,7 +260,12 @@ class HistoryScreen extends HookConsumerWidget {
                         child: search,
                       ),
                     )
-                  : ApplePageTitle(l10n.history, cloud: connected),
+                  : ApplePageTitle(
+                      l10n.history,
+                      onCloud: connected
+                          ? () => openSyncSettings(context)
+                          : null,
+                    ),
               bottom: persistentBox
                   ? const PhoneSearchBoxBottom(
                       origin: PhoneSearchOrigin.history,

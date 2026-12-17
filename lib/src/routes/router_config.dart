@@ -291,6 +291,26 @@ Future<void> openLocalCollection(
   if (context.mounted) context.go(localCollectionLocation(section));
 }
 
+/// Where iOS and iPad go instead of [location], or null to stay.
+@visibleForTesting
+String? localCollectionRedirect(
+  String location, {
+  required bool onboardingComplete,
+  required bool serverScreens,
+}) {
+  final atOnboarding = location == const OnboardingRoute().location;
+  if (!onboardingComplete) {
+    return atOnboarding ? null : const OnboardingRoute().location;
+  }
+  // Both modes share one More, so its Appearance and Reader pages stay open
+  // while a server is connected; only a /local link moves to the server's
+  // own Library (Kuchie 2.1).
+  if (atOnboarding || (serverScreens && location == Routes.local)) {
+    return const LibraryRoute(categoryId: 0).location;
+  }
+  return null;
+}
+
 String serverCollectionLocation(String? section) => switch (section) {
   'updates' => const UpdatesRoute().location,
   'history' => const HistoryTabRoute().location,
@@ -335,26 +355,11 @@ GoRouter routerConfig(Ref ref) {
       final atOnboarding =
           state.matchedLocation == const OnboardingRoute().location;
       if (supportsLocalCollection) {
-        final atLocal = const {
-          Routes.local,
-          localAppearanceLocation,
-          localReaderSettingsLocation,
-        }.contains(state.matchedLocation);
-        if (!complete) {
-          return atOnboarding ? null : const OnboardingRoute().location;
-        }
-        // A connected server that answers shows its own screens, as Kuchie
-        // 1.2.1's Server collection did (Kuchie 2.1); otherwise Local.
-        if (ref.read(serverCollectionRuntimeEnabledProvider)) {
-          if (atLocal || atOnboarding) {
-            return const LibraryRoute(categoryId: 0).location;
-          }
-          return null;
-        }
-        if (atLocal) return null;
-        // Local mode uses the Server screens, answered by this iPhone.
-        if (atOnboarding) return const LibraryRoute(categoryId: 0).location;
-        return null;
+        return localCollectionRedirect(
+          state.matchedLocation,
+          onboardingComplete: complete,
+          serverScreens: ref.read(serverCollectionRuntimeEnabledProvider),
+        );
       }
       if (!complete && !atOnboarding) return const OnboardingRoute().location;
       if (complete && atOnboarding) {

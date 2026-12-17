@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:drift/drift.dart';
 
@@ -42,11 +43,44 @@ class SyncJournal {
     ),
   );
 
-  /// Drops entries up to and including [seq], once they are pushed.
-  Future<void> trimThrough(int seq) => _run(
-    (db) =>
-        db.customStatement('DELETE FROM sync_changes WHERE seq <= ?', [seq]),
-  );
+  /// Drops entries up to and including [seq], once they are pushed. Entries
+  /// whose seq is in [keep], newest of their key as [coalesced] gives them,
+  /// stay for a later cycle; older entries of the same key go all the same.
+  Future<void> trimThrough(int seq, {Set<int> keep = const {}}) =>
+      _run((db) async {
+        if (keep.isEmpty) {
+          await db.customStatement('DELETE FROM sync_changes WHERE seq <= ?', [
+            seq,
+          ]);
+          return;
+        }
+        // Replaced by a newer entry of the same key: the push reads only that.
+        await db.customStatement(
+          '''
+          DELETE FROM sync_changes WHERE seq <= ? AND seq NOT IN (
+            SELECT MAX(seq) FROM sync_changes GROUP BY kind, key
+          )''',
+          [seq],
+        );
+        final rows = await db
+            .customSelect(
+              'SELECT seq FROM sync_changes WHERE seq <= ?',
+              variables: [Variable.withInt(seq)],
+            )
+            .get();
+        final drop = [
+          for (final row in rows)
+            if (!keep.contains(row.read<int>('seq'))) row.read<int>('seq'),
+        ];
+        for (var start = 0; start < drop.length; start += 500) {
+          final chunk = drop.sublist(start, math.min(start + 500, drop.length));
+          await db.customStatement(
+            'DELETE FROM sync_changes WHERE seq IN '
+            '(${List.filled(chunk.length, '?').join(', ')})',
+            chunk,
+          );
+        }
+      });
 
   /// Empties the outbox; a full scan replaces it when sync is turned on.
   Future<void> clearChanges() =>

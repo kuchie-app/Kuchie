@@ -81,6 +81,17 @@ class SyncChange {
 String chapterStateKey(String seriesId, String chapterId) =>
     jsonEncode([seriesId, chapterId]);
 
+/// The series an outbox entry belongs to, or null for a category or an app
+/// setting.
+String? syncChangeSeries(SyncChange change) => switch (change.kind) {
+  SyncRecordKind.series ||
+  SyncRecordKind.membership ||
+  SyncRecordKind.seriesMeta ||
+  SyncRecordKind.readerMeta => change.key,
+  SyncRecordKind.chapterState => parseChapterStateKey(change.key)?.$1,
+  SyncRecordKind.category || SyncRecordKind.appSetting => null,
+};
+
 /// The series and chapter ids in a [chapterStateKey], or null if [key] is not
 /// one.
 (String seriesId, String chapterId)? parseChapterStateKey(String key) {

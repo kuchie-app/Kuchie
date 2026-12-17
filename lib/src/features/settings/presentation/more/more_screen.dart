@@ -357,8 +357,10 @@ class MoreScreen extends ConsumerWidget {
                     )
                   : ApplePageTitle(
                       context.l10n.more,
-                      cloud:
-                          compactIOS && !ref.watch(serverUnreachableProvider),
+                      onCloud:
+                          compactIOS && !ref.watch(serverUnreachableProvider)
+                          ? () => openSyncSettings(context)
+                          : null,
                     ),
               bottom: persistentBox
                   ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)

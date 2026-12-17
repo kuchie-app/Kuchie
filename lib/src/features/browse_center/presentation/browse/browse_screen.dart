@@ -29,6 +29,7 @@ import '../../../migration/controller/bulk_migration_providers.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
+import '../../../sync/presentation/sync_settings_screen.dart';
 import '../extension/controller/extension_controller.dart';
 import '../extension/controller/extension_update_badge.dart';
 import '../extension/widgets/extension_language_filter_dialog.dart';
@@ -252,9 +253,11 @@ class BrowseScreen extends HookConsumerWidget {
                     )
                   : ApplePageTitle(
                       context.l10n.browse,
-                      cloud:
+                      onCloud:
                           !ref.watch(localLibraryActiveProvider) &&
-                          !ref.watch(serverUnreachableProvider),
+                              !ref.watch(serverUnreachableProvider)
+                          ? () => openSyncSettings(context)
+                          : null,
                     ),
               // While searching, the field and its close button fill the
               // row within the page margins.

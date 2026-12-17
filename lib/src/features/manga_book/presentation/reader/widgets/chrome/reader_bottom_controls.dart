@@ -8,9 +8,8 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSlider;
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/cupertino.dart' show CupertinoSlider;
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';

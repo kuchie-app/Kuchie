@@ -31,6 +31,11 @@ class BrowseShellRoute extends StatefulShellRouteData {
 class BrowseExtensionBranch extends StatefulShellBranchData {
   const BrowseExtensionBranch();
   static final $initialLocation = const BrowseExtensionRoute().location;
+
+  /// Ready when Browse opens, so a swipe or tap there shows the list instead
+  /// of an empty page until the tab settles. Its page still builds only once
+  /// it comes into view.
+  static const $preload = true;
 }
 
 class BrowseExtensionRoute extends GoRouteData with $BrowseExtensionRoute {
@@ -55,6 +60,9 @@ class BrowseSourceRoute extends GoRouteData with $BrowseSourceRoute {
 class BrowseMigrateBranch extends StatefulShellBranchData {
   const BrowseMigrateBranch();
   static final $initialLocation = const BrowseMigrateRoute().location;
+
+  /// Ready when Browse opens, like Extensions.
+  static const $preload = true;
 }
 
 class BrowseMigrateRoute extends GoRouteData with $BrowseMigrateRoute {

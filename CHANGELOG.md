@@ -4,6 +4,23 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-17
+
+Taps and scrolls answer sooner, sync no longer hangs on "Syncing…", and More opens Appearance and Reader again.
+
+### Feel
+- Moved to Flutter 3.50.3: every tap, drag and scroll answers a frame sooner. A page let go past its end springs back as in iOS.
+
+### Sync
+- A series the server cannot take, such as one whose extension it lacks, no longer keeps sync on "Syncing…". Its changes wait on this device until the server can take them; the rest is sent and cleared.
+- More's Sync row shows only "Off" or the method in use, such as "Suwayomi". The time and progress stay on the Sync page.
+- While a server is connected, the cloud after the Library, Updates, Browse and History titles opens the Sync page. Without Liquid Glass the cloud shows too.
+
+### Fixes
+- More → Appearance and Reader opened the Library tab while a server was connected. They open their own pages again.
+- Browse → Extensions and Migrate show their list at once instead of an empty page first, also with thousands of extensions.
+- The empty-page face sits at the same height on every page.
+
 ## [2.5.0] - 2026-12-15
 
 Clean page translation, combined sources, Mihon backups, the whole app in 41 languages, and settings in the iOS style.

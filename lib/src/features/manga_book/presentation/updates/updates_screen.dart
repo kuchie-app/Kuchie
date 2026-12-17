@@ -50,6 +50,7 @@ import '../../../settings/data/server_connection/server_url.dart';
 import '../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../../sync/presentation/sync_settings_screen.dart';
 import '../../data/updates/server_updates_snapshot.dart';
 import '../../data/updates/updates_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
@@ -1250,7 +1251,9 @@ class UpdatesScreen extends HookConsumerWidget {
                     )
                   : ApplePageTitle(
                       context.l10n.updates,
-                      cloud: !local && !ref.watch(serverUnreachableProvider),
+                      onCloud: !local && !ref.watch(serverUnreachableProvider)
+                          ? () => openSyncSettings(context)
+                          : null,
                     ),
               bottom: persistentBox
                   ? const PhoneSearchBoxBottom(origin: PhoneSearchOrigin.plain)

@@ -30,6 +30,7 @@ import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
+import '../emoticons.dart';
 import '../ios/apple_glass_capability.dart';
 import '../selection_action_bar.dart';
 import 'big_screen_navigation_bar.dart';
@@ -226,7 +227,7 @@ class NavigationShellScreen extends HookConsumerWidget {
               onSelected: switchTo,
             )
           : null,
-      child: UpdatePillOverlay(child: page),
+      child: UpdatePillOverlay(child: EmoticonsPageArea(child: page)),
     );
 
     final Widget scaffold;

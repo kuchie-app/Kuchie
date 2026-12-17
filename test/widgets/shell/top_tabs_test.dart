@@ -32,7 +32,7 @@ void main() {
           ),
           home: Builder(
             builder: (context) => Scaffold(
-              appBar: AppBar(title: const ApplePageTitle('Root', cloud: true)),
+              appBar: AppBar(title: ApplePageTitle('Root', onCloud: () {})),
               body: TextButton(
                 onPressed: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(

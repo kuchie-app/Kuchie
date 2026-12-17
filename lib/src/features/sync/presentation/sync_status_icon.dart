@@ -13,12 +13,23 @@ import '../domain/diagram/sync_scene.dart';
 import '../domain/sync_status.dart';
 import 'sync_hero_card.dart';
 
-/// The More row's subtitle: "Off", "Suwayomi · 2 minutes ago", "Waiting for
-/// the server" or what to do, such as "Sign in again" (design 3.2).
+String _methodName(BuildContext context, SyncMethodSpec method) =>
+    method.kind == SyncMethodKind.suwayomi
+    ? 'Suwayomi'
+    : syncCopy(context, method.name);
+
+/// The More row's value: "Off", or only the name of the method in use, such
+/// as "Suwayomi". What it is doing shows on the Sync page and the cloud.
+String syncMethodStatus(BuildContext context, SyncOverview overview) =>
+    switch (overview.status) {
+      SyncOff() => localText(context, 'Off', 'Mati'),
+      _ => _methodName(context, overview.methodSpec),
+    };
+
+/// The Suwayomi page's Status: "Off", "Suwayomi · 2 minutes ago", "Waiting"
+/// or what to do, such as "Sign in again" (design 3.2).
 String syncSummary(BuildContext context, SyncOverview overview) {
-  final name = overview.methodSpec.kind == SyncMethodKind.suwayomi
-      ? 'Suwayomi'
-      : syncCopy(context, overview.methodSpec.name);
+  final name = _methodName(context, overview.methodSpec);
   return switch (overview.status) {
     SyncOff() => localText(context, 'Off', 'Mati'),
     SyncIdle(:final lastSuccessAt?) =>
