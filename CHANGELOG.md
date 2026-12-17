@@ -20,6 +20,7 @@ Taps and scrolls answer sooner, sync no longer hangs on "Syncing…", and More o
 - More → Appearance and Reader opened the Library tab while a server was connected. They open their own pages again.
 - Browse → Extensions and Migrate show their list at once instead of an empty page first, also with thousands of extensions.
 - The empty-page face sits at the same height on every page.
+- Library → Display mode's grid previews show two whole rows of covers again instead of covers cut off at the bottom.
 
 ## [2.5.0] - 2026-12-15
 
