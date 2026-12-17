@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -161,33 +163,63 @@ class _LibraryPreview extends StatelessWidget {
               ),
           ],
         ),
-        _ => GridView.count(
-          crossAxisCount: 5,
-          mainAxisSpacing: mode == DisplayMode.comfortableGrid ? 6 : 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: mode == DisplayMode.comfortableGrid ? .62 : .72,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            for (final color in [..._covers, ..._covers.reversed])
-              switch (mode) {
-                DisplayMode.comfortableGrid => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: cover(color)),
-                    const SizedBox(height: 5),
-                    bar(34),
-                  ],
-                ),
-                DisplayMode.grid => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    cover(color),
-                    Positioned(left: 5, bottom: 5, child: bar(26, alpha: .95)),
-                  ],
-                ),
-                _ => cover(color),
-              },
-          ],
+        _ => LayoutBuilder(
+          builder: (context, constraints) {
+            const columns = 5;
+            const gap = 8.0;
+            final comfortable = mode == DisplayMode.comfortableGrid;
+            final rowGap = comfortable ? 6.0 : 8.0;
+            final aspect = comfortable ? .62 : .72;
+            // Two whole rows: as wide as five covers fit, or as the height
+            // allows, so no row is cut off.
+            final width = math.max(
+              0.0,
+              math.min(
+                (constraints.maxWidth - gap * (columns - 1)) / columns,
+                (constraints.maxHeight - rowGap) / 2 * aspect,
+              ),
+            );
+            final covers = [..._covers, ..._covers.reversed];
+            Widget tile(Color color) => switch (mode) {
+              DisplayMode.comfortableGrid => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cover(color)),
+                  const SizedBox(height: 5),
+                  bar(34),
+                ],
+              ),
+              DisplayMode.grid => Stack(
+                fit: StackFit.expand,
+                children: [
+                  cover(color),
+                  Positioned(left: 5, bottom: 5, child: bar(26, alpha: .95)),
+                ],
+              ),
+              _ => cover(color),
+            };
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: rowGap,
+                children: [
+                  for (var row = 0; row < 2; row++)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: gap,
+                      children: [
+                        for (var column = 0; column < columns; column++)
+                          SizedBox(
+                            width: width,
+                            height: width / aspect,
+                            child: tile(covers[row * columns + column]),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            );
+          },
         ),
       },
     );

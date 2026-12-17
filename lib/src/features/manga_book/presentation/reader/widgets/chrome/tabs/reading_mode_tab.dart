@@ -113,8 +113,9 @@ class ReadingModeTab extends ConsumerWidget {
       ReaderMode.continuousHorizontalRTL => true,
       _ => false,
     };
+    // Default has no chip here, so the mode it stands for (Webtoon) is lit.
     final storedChip = ReaderModeAdapter.toChip(
-      ref.watch(readerModeKeyProvider) ?? DBKeys.readerMode.initial,
+      (ref.watch(readerModeKeyProvider) ?? DBKeys.readerMode.initial).appWide,
     );
     final autoWebtoon = ref.watch(autoWebtoonModeProvider).ifNull(true);
     final resolvedNav = effectiveNavigationLayout(ref, mode: resolvedMode);
@@ -124,7 +125,7 @@ class ReadingModeTab extends ConsumerWidget {
         (longStripViewer
             ? ref.watch(longStripNavigationLayoutKeyProvider)
             : ref.watch(pagedNavigationLayoutKeyProvider)) ??
-        ReaderNavigationLayout.disabled;
+        ReaderNavigationLayout.defaultNavigation;
     final tapInvert =
         (longStripViewer
             ? ref.watch(longStripTapInvertKeyProvider)

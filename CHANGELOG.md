@@ -20,6 +20,8 @@ Taps and scrolls answer sooner, sync no longer hangs on "Syncing…", and More o
 - More → Appearance and Reader opened the Library tab while a server was connected. They open their own pages again.
 - Browse → Extensions and Migrate show their list at once instead of an empty page first, also with thousands of extensions.
 - The empty-page face sits at the same height on every page.
+- Library → Display mode's grid previews show two whole rows of covers again instead of covers cut off at the bottom.
+- Reading mode and Tap zones start on "Default". Default still reads as Webtoon with no tap zones, as before.
 
 ## [2.5.0] - 2026-12-15
 
