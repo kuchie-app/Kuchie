@@ -2297,7 +2297,7 @@
     "accountLastManagerRequired": "Ít nhất một tài khoản phải có quyền truy cập để quản lý người dùng.",
     "confirmRemoveOwnAdminTitle": "Xóa quyền truy cập quản trị viên của riêng bạn?",
     "confirmRemoveOwnAdminMessage": "Bạn sẽ mất quyền truy cập vào các cài đặt do vai trò hoặc quyền mà bạn xóa kiểm soát.",
-    "confirmTrackerLogoutMessage": "Điều này sẽ báo hiệu mọi người trên máy chủ thoát khỏi trình theo dõi này.",
+    "confirmTrackerLogoutMessage": "Kuchie sẽ đăng xuất khỏi trình theo dõi này. Danh sách của bạn ở đó vẫn được giữ.",
     "confirmWebInterfaceChangeTitle": "Thay đổi giao diện web?",
     "confirmWebInterfaceChangeMessage": "Điều này thay đổi giao diện web mà máy chủ phục vụ cho mọi người.",
     "removeCustomCovers": "Xóa bìa tùy chỉnh",

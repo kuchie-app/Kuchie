@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Cel puțin un cont trebuie să păstreze accesul pentru a gestiona utilizatorii.",
     "confirmRemoveOwnAdminTitle": "Eliminați propriul acces de administrator?",
     "confirmRemoveOwnAdminMessage": "Veți pierde accesul la setările controlate de rolul sau permisiunea pe care o eliminați.",
-    "confirmTrackerLogoutMessage": "Acest lucru îi exclude pe toți cei de pe server din acest tracker.",
+    "confirmTrackerLogoutMessage": "Kuchie se deconectează de la acest tracker. Lista ta de acolo rămâne.",
     "confirmWebInterfaceChangeTitle": "Schimbați interfața web?",
     "confirmWebInterfaceChangeMessage": "Acest lucru schimbă interfața web pe care serverul o servește pentru toată lumea.",
     "removeCustomCovers": "Scoateți husele personalizate",

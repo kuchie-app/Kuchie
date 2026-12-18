@@ -2133,7 +2133,7 @@
     "accountLastManagerRequired": "Mindestens ein Konto muss die Berechtigung \"Benutzer verwalten\" behalten.",
     "confirmRemoveOwnAdminTitle": "Eigenen Administrator-Zugriff entfernen?",
     "confirmRemoveOwnAdminMessage": "Du wirst den Zugriff auf alle Einstellungen verlieren, welche von der entfernen Rolle oder Berechtigung kontrolliert werden.",
-    "confirmTrackerLogoutMessage": "Dies meldet alle am Server von diesem Tracker ab.",
+    "confirmTrackerLogoutMessage": "Kuchie meldet sich von diesem Tracker ab. Deine Liste dort bleibt erhalten.",
     "confirmWebInterfaceChangeTitle": "Weboberfläche ändern?",
     "confirmWebInterfaceChangeMessage": "Dies ändert die Weboberfläche des Servers für alle.",
     "removeCustomCovers": "Entferne Benutzerdefinierte Cover",

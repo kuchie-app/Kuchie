@@ -3486,7 +3486,7 @@
     "accountLastManagerRequired": "Хотя бы один аккаунт должен сохранять доступ к управлению пользователями.",
     "confirmRemoveOwnAdminTitle": "Удалить собственный доступ администратора?",
     "confirmRemoveOwnAdminMessage": "Вы потеряете доступ к настройкам, которые контролируются удаляемой ролью или правом.",
-    "confirmTrackerLogoutMessage": "Это выведет всех пользователей сервера из этого трекера.",
+    "confirmTrackerLogoutMessage": "Kuchie выйдет из этого трекера. Ваш список там сохранится.",
     "confirmWebInterfaceChangeTitle": "Изменить веб-интерфейс?",
     "confirmWebInterfaceChangeMessage": "Это изменит веб-интерфейс, который сервер отдаёт всем.",
     "removeCustomCovers": "Удалить свои обложки",

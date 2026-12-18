@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Τουλάχιστον ένας λογαριασμός πρέπει να διατηρεί πρόσβαση για τη διαχείριση χρηστών.",
     "confirmRemoveOwnAdminTitle": "Κατάργηση της δικής σας πρόσβασης διαχειριστή;?",
     "confirmRemoveOwnAdminMessage": "Θα χάσετε την πρόσβαση στις ρυθμίσεις που ελέγχονται από τον ρόλο ή την άδεια που καταργείτε.",
-    "confirmTrackerLogoutMessage": "Αυτό υπογράφει όλους τους χρήστες του διακομιστή εκτός αυτού του tracker.",
+    "confirmTrackerLogoutMessage": "Το Kuchie αποσυνδέεται από αυτό το tracker. Η λίστα σας εκεί παραμένει.",
     "confirmWebInterfaceChangeTitle": "Αλλαγή διεπαφής ιστού;?",
     "confirmWebInterfaceChangeMessage": "Αυτό αλλάζει τη διεπαφή ιστού που εξυπηρετεί ο διακομιστής για όλους.",
     "removeCustomCovers": "Αφαιρέστε τα προσαρμοσμένα καλύμματα",

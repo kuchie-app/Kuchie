@@ -28,6 +28,7 @@ import '../../../../offline/data/server_reachability.dart';
 import '../../../../offline/data/webui_chapter_sort_meta.dart';
 import '../../../../settings/presentation/library/widgets/refresh_chapters_from_source_tile/refresh_chapters_from_source_tile.dart';
 import '../../../../tracking/data/local/local_track_changes.dart';
+import '../../../../tracking/data/local/local_tracker_repository.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -105,6 +106,9 @@ class MangaWithId extends _$MangaWithId {
     final sync = ref.read(offlineSyncProvider);
     // Ordered against push acks: captured before the fetch goes out.
     final fetchGen = sync?.syncGeneration ?? 0;
+    // Tracking is Kuchie's own: its records replace the server's.
+    final trackers = ref.watch(serverTrackerRepositoryProvider);
+    final tracksReady = trackers.ready();
     // Mirror only genuine server responses — fallback DTOs already carry the
     // unread correction and must not round-trip back as server counts.
     var fromServer = false;
@@ -113,6 +117,7 @@ class MangaWithId extends _$MangaWithId {
     final repository = ref.watch(mangaBookRepositoryProvider);
     final manga = await mangaWithOfflineFallback(
       fetch: () async {
+        await tracksReady;
         final r = await repository.getManga(mangaId: mangaId);
         fromServer = true;
         return r;
@@ -134,7 +139,7 @@ class MangaWithId extends _$MangaWithId {
             },
       onServerAnswer: (server) {
         if (!current() || buildId != _buildId) return;
-        state = AsyncData(server);
+        state = AsyncData(trackers.withOwnRecords(server));
         if (server.user.inLibrary) {
           unawaited(
             sync?.syncManga(server, fetchedAtGen: fetchGen) ?? Future.value(),
@@ -142,6 +147,7 @@ class MangaWithId extends _$MangaWithId {
         }
       },
     );
+    await tracksReady;
     // Check disposal before keeping this cached across detail-page visits.
     if (!current()) return null;
     ref.keepAlive();
@@ -151,7 +157,7 @@ class MangaWithId extends _$MangaWithId {
         sync?.syncManga(manga, fetchedAtGen: fetchGen) ?? Future.value(),
       );
     }
-    return manga;
+    return manga == null ? null : trackers.withOwnRecords(manga);
   }
 
   MangaDto? _knownManga() {

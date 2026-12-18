@@ -1497,7 +1497,7 @@
     "accountLastManagerRequired": "Dapat panatilihin ng kahit isang account ang access para pamahalaan ang mga user.",
     "confirmRemoveOwnAdminTitle": "Alisin ang sarili mong admin access?",
     "confirmRemoveOwnAdminMessage": "Mawawalan ka ng access sa mga setting na kinokontrol ng tungkulin o pahintulot na iyong aalisin.",
-    "confirmTrackerLogoutMessage": "Ipapalabas nito ang lahat sa server mula sa tracker na ito.",
+    "confirmTrackerLogoutMessage": "Magsa-sign out ang Kuchie sa tracker na ito. Mananatili ang listahan mo roon.",
     "confirmWebInterfaceChangeTitle": "Baguhin ang web interface?",
     "confirmWebInterfaceChangeMessage": "Binabago nito ang web interface na inihahatid ng server para sa lahat.",
     "removeCustomCovers": "Alisin ang mga custom na takip",

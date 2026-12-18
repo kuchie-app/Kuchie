@@ -3695,7 +3695,7 @@
     "accountLastManagerRequired": "至少要有一個帳號保留管理使用者的權限。",
     "confirmRemoveOwnAdminTitle": "移除自己的管理員權限？",
     "confirmRemoveOwnAdminMessage": "移除角色或權限後，你將無法訪問由其控制的設定。",
-    "confirmTrackerLogoutMessage": "這會讓伺服器上的所有使用者退出此追蹤服務。",
+    "confirmTrackerLogoutMessage": "Kuchie 將登出此追蹤服務。你在那裡的列表會保留。",
     "confirmWebInterfaceChangeTitle": "更改網頁介面？",
     "confirmWebInterfaceChangeMessage": "這會更改伺服器為所有使用者提供的網頁介面。",
     "removeCustomCovers": "移除自訂封面",

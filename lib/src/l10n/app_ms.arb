@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Sekurang-kurangnya satu akaun mesti menyimpan akses untuk mengurus pengguna.",
     "confirmRemoveOwnAdminTitle": "Alih keluar akses pentadbir anda sendiri?",
     "confirmRemoveOwnAdminMessage": "Anda akan kehilangan akses kepada tetapan yang dikawal oleh peranan atau kebenaran yang anda alih keluar.",
-    "confirmTrackerLogoutMessage": "Ini menandakan semua orang pada pelayan keluar daripada penjejak ini.",
+    "confirmTrackerLogoutMessage": "Kuchie akan log keluar daripada penjejak ini. Senarai anda di sana kekal.",
     "confirmWebInterfaceChangeTitle": "Tukar antara muka web?",
     "confirmWebInterfaceChangeMessage": "Ini mengubah antara muka web yang disediakan oleh pelayan untuk semua orang.",
     "removeCustomCovers": "Alih keluar penutup tersuai",

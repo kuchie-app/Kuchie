@@ -13,6 +13,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
+import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../settings/data/server_connection/server_port.dart';
+import '../../../settings/data/server_connection/server_url.dart';
 import '../graphql/__generated__/query.graphql.dart';
 import '../tracker_repository.dart';
 import 'local_track_changes.dart';
@@ -130,20 +133,40 @@ LocalTrackRecord withRemoteStatus(LocalTrackRecord record, MalListStatus s) {
 /// to, or null when the user closed it.
 typedef WebSignInOpener = Future<Uri?> Function(Uri authorize);
 
-/// Local mode's trackers: Kuchie talks to each one itself and keeps the
-/// records on this iPhone, behind the same screens as Server mode.
+/// Kuchie's own trackers, in both modes: Kuchie talks to each one itself
+/// and keeps the records on this iPhone. A server's trackers are not used.
 class LocalTrackerRepository implements TrackerRepository {
   LocalTrackerRepository(
     this._ref, {
     MyAnimeListApi? api,
     LocalTrackStore? store,
+    this.localLibrary = true,
   }) : _api = api ?? MyAnimeListApi(),
        _store = store ?? LocalTrackStore.instance;
 
   final Ref _ref;
   final MyAnimeListApi _api;
   final LocalTrackStore _store;
-  Future<MalTokens>? _refreshing;
+
+  /// Whether the series are Local mode's; false for a server's series.
+  final bool localLibrary;
+
+  // Shared, as both modes use one sign-in.
+  static Future<MalTokens>? _refreshing;
+
+  /// Reads the records once, so [withOwnRecords] can answer at once.
+  Future<void> ready() => _store.load();
+
+  /// [manga] with the records kept here in place of the server's. Call
+  /// after [ready].
+  MangaDto withOwnRecords(MangaDto manga) => manga.copyWith(
+    trackRecords: manga.trackRecords.copyWith(nodes: _nodes(manga.id)),
+  );
+
+  List<Fragment$MangaDto$trackRecords$nodes> _nodes(int mangaId) => [
+    for (final record in _store.recordsFor(mangaId))
+      Fragment$MangaDto$trackRecords$nodes.fromJson(record.toMangaNode()),
+  ];
 
   @override
   GraphQLClient get client =>
@@ -485,12 +508,11 @@ class LocalTrackerRepository implements TrackerRepository {
     // Tracking sheet asks for the records again when it opens or refreshes.
     _ref.read(localTrackChangesProvider).add((
       mangaId: mangaId,
-      records: [
-        for (final record in _store.recordsFor(mangaId))
-          Fragment$MangaDto$trackRecords$nodes.fromJson(record.toMangaNode()),
-      ],
+      records: _nodes(mangaId),
+      library: membership,
     ));
-    if (membership) {
+    // A server's Library listens to the change itself.
+    if (membership && localLibrary) {
       _ref.read(localLibraryActionsProvider).changed?.call();
       _ref.invalidate(localLibraryIndexProvider);
     }
@@ -501,3 +523,17 @@ class LocalTrackerRepository implements TrackerRepository {
 final localTrackerRepositoryProvider = Provider<LocalTrackerRepository>(
   LocalTrackerRepository.new,
 );
+
+/// Server mode's trackers: Kuchie's own, with records kept per server. The
+/// server's trackers and its bound records are not used.
+final serverTrackerRepositoryProvider = Provider<LocalTrackerRepository>((ref) {
+  final server = localLibraryId(
+    'tracking:${ref.watch(serverUrlProvider)}:${ref.watch(serverPortProvider)}'
+    ':${ref.watch(serverPortToggleProvider)}',
+  );
+  return LocalTrackerRepository(
+    ref,
+    store: LocalTrackStore.forServer(server),
+    localLibrary: false,
+  );
+});

@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "صارفین کو منظم کرنے کے لیے کم از کم ایک اکاؤنٹ تک رسائی برقرار رکھنا ضروری ہے۔",
     "confirmRemoveOwnAdminTitle": "آپ کی اپنی ایڈمن کی رسائی ہٹائیں?",
     "confirmRemoveOwnAdminMessage": "آپ اپنے ہٹائے گئے کردار یا اجازت کے ذریعے کنٹرول کردہ ترتیبات تک رسائی سے محروم ہو جائیں گے۔",
-    "confirmTrackerLogoutMessage": "یہ سرور پر موجود ہر شخص کو اس ٹریکر سے باہر کر دیتا ہے۔",
+    "confirmTrackerLogoutMessage": "Kuchie اس ٹریکر سے سائن آؤٹ کر دے گا۔ وہاں آپ کی فہرست برقرار رہے گی۔",
     "confirmWebInterfaceChangeTitle": "ویب انٹرفیس تبدیل کریں?",
     "confirmWebInterfaceChangeMessage": "یہ ویب انٹرفیس کو تبدیل کرتا ہے جو سرور ہر ایک کے لیے پیش کرتا ہے۔",
     "removeCustomCovers": "حسب ضرورت کور کو ہٹا دیں",

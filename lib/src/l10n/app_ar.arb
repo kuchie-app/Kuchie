@@ -2198,7 +2198,7 @@
     "accountLastManagerRequired": "يجب أن يحتفظ حساب واحد على الأقل بإمكانية الوصول لإدارة المستخدمين.",
     "confirmRemoveOwnAdminTitle": "هل تريد إزالة حق الوصول الإداري الخاص بك؟",
     "confirmRemoveOwnAdminMessage": "ستفقد إمكانية الوصول إلى الإعدادات التي يتحكم فيها الدور أو الإذن الذي تقوم بإزالته.",
-    "confirmTrackerLogoutMessage": "يؤدي هذا إلى خروج جميع الأشخاص الموجودين على الخادم من جهاز التعقب هذا.",
+    "confirmTrackerLogoutMessage": "سيسجّل Kuchie الخروج من أداة التتبع هذه. تبقى قائمتك هناك كما هي.",
     "confirmWebInterfaceChangeTitle": "تغيير واجهة الويب؟",
     "confirmWebInterfaceChangeMessage": "يؤدي هذا إلى تغيير واجهة الويب التي يخدمها الخادم للجميع.",
     "removeCustomCovers": "إزالة الأغطية المخصصة",

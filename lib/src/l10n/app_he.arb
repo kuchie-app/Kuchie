@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "לפחות חשבון אחד חייב לשמור על גישה לניהול משתמשים.",
     "confirmRemoveOwnAdminTitle": "להסיר את גישת המנהל שלך?",
     "confirmRemoveOwnAdminMessage": "תאבד גישה להגדרות הנשלטות על ידי התפקיד או ההרשאה שתסיר.",
-    "confirmTrackerLogoutMessage": "זה מוציא את כולם בשרת מהגשש הזה.",
+    "confirmTrackerLogoutMessage": "Kuchie יתנתק מהגשש הזה. הרשימה שלך שם נשמרת.",
     "confirmWebInterfaceChangeTitle": "לשנות ממשק אינטרנט?",
     "confirmWebInterfaceChangeMessage": "זה משנה את ממשק האינטרנט שהשרת משרת לכולם.",
     "removeCustomCovers": "הסר כיסויים מותאמים אישית",

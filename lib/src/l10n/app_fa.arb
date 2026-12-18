@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "حداقل یک حساب برای مدیریت کاربران باید دسترسی داشته باشد.",
     "confirmRemoveOwnAdminTitle": "دسترسی سرپرست خود را حذف کنید?",
     "confirmRemoveOwnAdminMessage": "دسترسی به تنظیمات کنترل شده توسط نقش یا مجوزی که حذف می کنید از دست خواهید داد.",
-    "confirmTrackerLogoutMessage": "با این کار همه افراد روی سرور از این ردیاب خارج می شوند.",
+    "confirmTrackerLogoutMessage": "Kuchie از این ردیاب خارج می‌شود. فهرست شما در آنجا باقی می‌ماند.",
     "confirmWebInterfaceChangeTitle": "رابط وب را تغییر دهید?",
     "confirmWebInterfaceChangeMessage": "این رابط وب سرور را برای همه تغییر می دهد.",
     "removeCustomCovers": "پوشش های سفارشی را بردارید",

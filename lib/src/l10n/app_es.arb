@@ -1573,7 +1573,7 @@
     "accountLastManagerRequired": "Al menos una cuenta debe mantener el acceso para administrar usuarios.",
     "confirmRemoveOwnAdminTitle": "¿Eliminar tu propio acceso de administrador?",
     "confirmRemoveOwnAdminMessage": "Perderá el acceso a la configuración controlada por la función o permiso que elimine.",
-    "confirmTrackerLogoutMessage": "Esto cierra a todos los usuarios del servidor fuera de este rastreador.",
+    "confirmTrackerLogoutMessage": "Kuchie cerrará sesión en este rastreador. Tu lista allí se conserva.",
     "confirmWebInterfaceChangeTitle": "¿Cambiar interfaz web?",
     "confirmWebInterfaceChangeMessage": "Esto cambia la interfaz web que el servidor ofrece a todos.",
     "removeCustomCovers": "Quitar cubiertas personalizadas",

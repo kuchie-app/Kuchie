@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "उपयोगकर्ताओं को प्रबंधित करने के लिए कम से कम एक खाते तक पहुंच अवश्य रखनी चाहिए।",
     "confirmRemoveOwnAdminTitle": "क्या आप अपनी स्वयं की व्यवस्थापक पहुंच हटा सकते हैं?",
     "confirmRemoveOwnAdminMessage": "आपके द्वारा हटाई गई भूमिका या अनुमति द्वारा नियंत्रित सेटिंग्स तक आप पहुंच खो देंगे।",
-    "confirmTrackerLogoutMessage": "यह सर्वर पर मौजूद सभी लोगों को इस ट्रैकर से बाहर कर देता है।",
+    "confirmTrackerLogoutMessage": "Kuchie इस ट्रैकर से साइन आउट करेगा। वहाँ आपकी सूची बनी रहेगी।",
     "confirmWebInterfaceChangeTitle": "वेब इंटरफ़ेस बदलें?",
     "confirmWebInterfaceChangeMessage": "यह सर्वर द्वारा सभी के लिए प्रस्तुत वेब इंटरफ़ेस को बदल देता है।",
     "removeCustomCovers": "कस्टम कवर हटाएँ",

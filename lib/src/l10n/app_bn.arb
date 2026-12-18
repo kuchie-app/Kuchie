@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "অন্তত একটি অ্যাকাউন্ট ব্যবহারকারীদের পরিচালনার অ্যাক্সেস রাখতে হবে।",
     "confirmRemoveOwnAdminTitle": "আপনার নিজের অ্যাডমিন অ্যাক্সেস সরাবেন?",
     "confirmRemoveOwnAdminMessage": "আপনি সরানোর ভূমিকা বা অনুমতি দ্বারা নিয়ন্ত্রিত সেটিংসে অ্যাক্সেস হারাবেন।",
-    "confirmTrackerLogoutMessage": "এটি সার্ভারে থাকা সবাইকে এই ট্র্যাকার থেকে আউট করে।",
+    "confirmTrackerLogoutMessage": "Kuchie এই ট্র্যাকার থেকে সাইন আউট করবে। সেখানে আপনার তালিকা থেকে যাবে।",
     "confirmWebInterfaceChangeTitle": "ওয়েব ইন্টারফেস পরিবর্তন করবেন?",
     "confirmWebInterfaceChangeMessage": "এটি সার্ভার প্রত্যেকের জন্য পরিবেশন করা ওয়েব ইন্টারফেস পরিবর্তন করে।",
     "removeCustomCovers": "কাস্টম কভার সরান",

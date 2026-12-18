@@ -4063,7 +4063,7 @@
     "accountLastManagerRequired": "Almenys un compte ha de conservar l'accés per gestionar els usuaris.",
     "confirmRemoveOwnAdminTitle": "Voleu retirar el vostre propi accés d'administrador?",
     "confirmRemoveOwnAdminMessage": "Perdreu l'accés a la configuració que controla el rol o el permís que retireu.",
-    "confirmTrackerLogoutMessage": "Això tanca la sessió d'aquest servei de seguiment per a tothom al servidor.",
+    "confirmTrackerLogoutMessage": "Kuchie tancarà la sessió d'aquest servei de seguiment. La teva llista s'hi conserva.",
     "confirmWebInterfaceChangeTitle": "Voleu canviar la interfície web?",
     "confirmWebInterfaceChangeMessage": "Això canvia la interfície web que el servidor ofereix a tothom.",
     "sourceRemoved": "Font eliminada",

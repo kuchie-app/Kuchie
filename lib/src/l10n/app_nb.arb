@@ -1684,7 +1684,7 @@
     "accountLastManagerRequired": "Minst én konto må beholde tilgang for å administrere brukere.",
     "confirmRemoveOwnAdminTitle": "Vil du fjerne din egen administratortilgang?",
     "confirmRemoveOwnAdminMessage": "Du mister tilgangen til innstillingene som kontrolleres av rollen eller tillatelsen du fjerner.",
-    "confirmTrackerLogoutMessage": "Dette logger alle på serveren ut av denne trackeren.",
+    "confirmTrackerLogoutMessage": "Kuchie logger ut av denne trackeren. Listen din der beholdes.",
     "confirmWebInterfaceChangeTitle": "Bytte nettgrensesnitt?",
     "confirmWebInterfaceChangeMessage": "Dette endrer webgrensesnittet serveren betjener for alle.",
     "removeCustomCovers": "Fjern tilpassede deksler",

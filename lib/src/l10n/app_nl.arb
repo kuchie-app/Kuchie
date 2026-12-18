@@ -1497,7 +1497,7 @@
     "accountLastManagerRequired": "Ten minste één account moet toegang behouden om gebruikers te beheren.",
     "confirmRemoveOwnAdminTitle": "Uw eigen beheerderstoegang verwijderen?",
     "confirmRemoveOwnAdminMessage": "U raakt de toegang kwijt tot de instellingen die worden beheerd door de rol of het recht dat u verwijdert.",
-    "confirmTrackerLogoutMessage": "Hiermee wordt iedereen op de server afgemeld bij deze tracker.",
+    "confirmTrackerLogoutMessage": "Kuchie meldt zich af bij deze tracker. Je lijst daar blijft bewaard.",
     "confirmWebInterfaceChangeTitle": "Webinterface wijzigen?",
     "confirmWebInterfaceChangeMessage": "Dit verandert de webinterface die de server voor iedereen bedient.",
     "removeCustomCovers": "Aangepaste covers verwijderen",

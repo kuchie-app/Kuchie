@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Co najmniej jedno konto musi mieć dostęp do zarządzania użytkownikami.",
     "confirmRemoveOwnAdminTitle": "Usunąć własny dostęp administracyjny?",
     "confirmRemoveOwnAdminMessage": "Stracisz dostęp do ustawień kontrolowanych przez usuniętą rolę lub uprawnienia.",
-    "confirmTrackerLogoutMessage": "Spowoduje to wylogowanie wszystkich osób na serwerze z tego modułu śledzącego.",
+    "confirmTrackerLogoutMessage": "Kuchie wyloguje się z tego modułu śledzącego. Twoja lista tam pozostanie.",
     "confirmWebInterfaceChangeTitle": "Zmienić interfejs sieciowy?",
     "confirmWebInterfaceChangeMessage": "Zmienia to interfejs sieciowy, który serwer udostępnia każdemu.",
     "removeCustomCovers": "Usuń niestandardowe okładki",

@@ -2297,7 +2297,7 @@
     "accountLastManagerRequired": "பயனர்களை நிர்வகிக்க குறைந்தபட்சம் ஒரு கணக்காவது அணுகலை வைத்திருக்க வேண்டும்.",
     "confirmRemoveOwnAdminTitle": "உங்கள் சொந்த நிர்வாகி அணுகலை அகற்றவா?",
     "confirmRemoveOwnAdminMessage": "நீங்கள் அகற்றும் பங்கு அல்லது அனுமதியால் கட்டுப்படுத்தப்படும் அமைப்புகளுக்கான அணுகலை இழப்பீர்கள்.",
-    "confirmTrackerLogoutMessage": "இது சர்வரில் உள்ள அனைவரையும் இந்த டிராக்கரில் இருந்து வெளியேற்றுகிறது.",
+    "confirmTrackerLogoutMessage": "Kuchie இந்த டிராக்கரில் இருந்து வெளியேறும். அங்குள்ள உங்கள் பட்டியல் அப்படியே இருக்கும்.",
     "confirmWebInterfaceChangeTitle": "இணைய இடைமுகத்தை மாற்றவா?",
     "confirmWebInterfaceChangeMessage": "இது சர்வர் அனைவருக்கும் சேவை செய்யும் இணைய இடைமுகத்தை மாற்றுகிறது.",
     "removeCustomCovers": "தனிப்பயன் கவர்களை அகற்று",

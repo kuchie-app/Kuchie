@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Minst ett konto måste behålla åtkomst för att hantera användare.",
     "confirmRemoveOwnAdminTitle": "Ta bort din egen administratörsåtkomst?",
     "confirmRemoveOwnAdminMessage": "Du kommer att förlora åtkomst till inställningarna som styrs av rollen eller behörigheten du tar bort.",
-    "confirmTrackerLogoutMessage": "Detta loggar ut alla på servern från denna tracker.",
+    "confirmTrackerLogoutMessage": "Kuchie loggar ut från denna tracker. Din lista där finns kvar.",
     "confirmWebInterfaceChangeTitle": "Ändra webbgränssnitt?",
     "confirmWebInterfaceChangeMessage": "Detta ändrar webbgränssnittet som servern betjänar för alla.",
     "removeCustomCovers": "Ta bort anpassade höljen",

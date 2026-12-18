@@ -2318,7 +2318,7 @@
     "accountLastManagerRequired": "少なくとも1つのアカウントにユーザ管理権限を残す必要があります。",
     "confirmRemoveOwnAdminTitle": "自分の管理者権限を取り消しますか？",
     "confirmRemoveOwnAdminMessage": "削除した役割や権限で管理されている設定にはアクセスできなくなります。",
-    "confirmTrackerLogoutMessage": "このサーバの全ユーザがこのトラッカーからサインアウトします。",
+    "confirmTrackerLogoutMessage": "Kuchie はこのトラッカーからサインアウトします。トラッカー上のリストはそのまま残ります。",
     "confirmWebInterfaceChangeTitle": "Webインターフェイスを変更しますか？",
     "confirmWebInterfaceChangeMessage": "サーバが全ユーザに配信するWebインターフェイスを変更します。",
     "removeCustomCovers": "カスタム表紙を削除",

@@ -2108,7 +2108,7 @@
     "accountLastManagerRequired": "Принаймні один обліковий запис має мати доступ для керування користувачами.",
     "confirmRemoveOwnAdminTitle": "Скасувати власний доступ адміністратора?",
     "confirmRemoveOwnAdminMessage": "Ви втратите доступ до налаштувань, керованих роллю чи дозволом, який ви видалите.",
-    "confirmTrackerLogoutMessage": "Це виключає всіх на сервері з цього трекера.",
+    "confirmTrackerLogoutMessage": "Kuchie вийде з цього трекера. Ваш список там збережеться.",
     "confirmWebInterfaceChangeTitle": "Змінити веб-інтерфейс?",
     "confirmWebInterfaceChangeMessage": "Це змінює веб-інтерфейс, який сервер обслуговує для всіх.",
     "removeCustomCovers": "Зніміть спеціальні обкладинки",

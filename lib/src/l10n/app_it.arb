@@ -2108,7 +2108,7 @@
     "accountLastManagerRequired": "Almeno un account deve mantenere l'accesso per gestire gli utenti.",
     "confirmRemoveOwnAdminTitle": "Rimuovere il tuo accesso amministratore?",
     "confirmRemoveOwnAdminMessage": "Perderai l'accesso alle impostazioni controllate dal ruolo o dall'autorizzazione che rimuovi.",
-    "confirmTrackerLogoutMessage": "Questo disconnette tutti sul server da questo tracker.",
+    "confirmTrackerLogoutMessage": "Kuchie si disconnette da questo tracker. La tua lista lì resta.",
     "confirmWebInterfaceChangeTitle": "Cambiare l'interfaccia web?",
     "confirmWebInterfaceChangeMessage": "Ciò cambia l'interfaccia web che il server offre a tutti.",
     "removeCustomCovers": "Rimuovere le coperture personalizzate",

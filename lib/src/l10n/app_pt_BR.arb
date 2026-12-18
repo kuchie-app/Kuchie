@@ -1500,7 +1500,7 @@
     "accountLastManagerRequired": "Pelo menos uma conta deve manter acesso para gerenciar usuários.",
     "confirmRemoveOwnAdminTitle": "Remover seu próprio acesso de administrador?",
     "confirmRemoveOwnAdminMessage": "Você perderá o acesso às configurações controladas pela função ou permissão removida.",
-    "confirmTrackerLogoutMessage": "Isso desconecta todos no servidor deste rastreador.",
+    "confirmTrackerLogoutMessage": "O Kuchie sai deste rastreador. Sua lista lá é mantida.",
     "confirmWebInterfaceChangeTitle": "Alterar interface web?",
     "confirmWebInterfaceChangeMessage": "Isso altera a interface da web que o servidor atende para todos.",
     "removeCustomCovers": "Remover capas personalizadas",

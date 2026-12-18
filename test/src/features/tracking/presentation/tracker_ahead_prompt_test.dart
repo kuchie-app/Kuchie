@@ -100,6 +100,7 @@ void main() {
   late WidgetRef pageRef;
 
   Future<BuildContext> pump(WidgetTester tester, _Repo repo) async {
+    resetTrackerAheadPrompt();
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(
@@ -184,5 +185,23 @@ void main() {
     expect(repo.fetches, 1);
     expect(find.text('MyAnimeList is ahead'), findsOneWidget);
     expect(find.textContaining('chapter 9 as read'), findsOneWidget);
+  });
+
+  testWidgets('binding and the page asking together show one question', (
+    tester,
+  ) async {
+    final context = await pump(tester, _Repo(kept: 7));
+    // The sheet asks after a bind; the page, now tracked, asks as well.
+    offerTrackerProgress(context, pageRef, 1, always: true).ignore();
+    offerTrackerProgress(context, pageRef, 1, fetch: true).ignore();
+    await tester.pumpAndSettle();
+    expect(find.text('MyAnimeList is ahead'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('MyAnimeList is ahead'), findsNothing);
+    // Done asking: a later question is asked again.
+    await offer(tester, context, always: true);
+    expect(find.text('MyAnimeList is ahead'), findsOneWidget);
   });
 }

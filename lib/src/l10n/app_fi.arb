@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Vähintään yhden tilin on säilytettävä käyttäjien hallintaoikeudet.",
     "confirmRemoveOwnAdminTitle": "Poistetaanko omat järjestelmänvalvojan käyttöoikeudet?",
     "confirmRemoveOwnAdminMessage": "Menetät pääsyn poistetun roolin tai luvan hallitsemiin asetuksiin.",
-    "confirmTrackerLogoutMessage": "Tämä kirjaa kaikki palvelimella olevat pois tästä seurannasta.",
+    "confirmTrackerLogoutMessage": "Kuchie kirjautuu ulos tästä seurannasta. Listasi siellä säilyy.",
     "confirmWebInterfaceChangeTitle": "Muutetaanko verkkokäyttöliittymää?",
     "confirmWebInterfaceChangeMessage": "Tämä muuttaa verkkokäyttöliittymän, jota palvelin palvelee kaikille.",
     "removeCustomCovers": "Poista mukautetut kannet",

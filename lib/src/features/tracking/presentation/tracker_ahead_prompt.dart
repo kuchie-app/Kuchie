@@ -6,6 +6,7 @@
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
@@ -21,6 +22,17 @@ import '../domain/tracker_ahead.dart';
 
 /// Series whose trackers were asked on opening their page since launch.
 final _askedOnOpen = <String>{};
+
+/// Series being asked about now. Binding asks, and the page then sees a
+/// tracked series and would ask again: one question at a time per series.
+final _asking = <String>{};
+
+/// Forgets which series were asked, for tests.
+@visibleForTesting
+void resetTrackerAheadPrompt() {
+  _askedOnOpen.clear();
+  _asking.clear();
+}
 
 String _seriesKey(bool local, int mangaId) =>
     '${local ? 'local' : 'server'}.$mangaId';
@@ -58,6 +70,35 @@ Future<void> offerTrackerProgress(
     container.read(localLibraryActiveProvider),
     mangaId,
   );
+  if (!_asking.add(series)) return;
+  try {
+    await _offer(
+      context,
+      ref,
+      container,
+      repo,
+      prefs,
+      series,
+      mangaId,
+      fetch: fetch,
+      always: always,
+    );
+  } finally {
+    _asking.remove(series);
+  }
+}
+
+Future<void> _offer(
+  BuildContext context,
+  WidgetRef ref,
+  ProviderContainer container,
+  TrackerRepository repo,
+  SharedPreferences prefs,
+  String series,
+  int mangaId, {
+  required bool fetch,
+  required bool always,
+}) async {
   final found = await AsyncValue.guard(() async {
     final trackers = {
       for (final tracker in await container.read(trackersProvider.future))

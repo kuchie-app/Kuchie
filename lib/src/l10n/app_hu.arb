@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Legalább egy fióknak meg kell őriznie a hozzáférést a felhasználók kezeléséhez.",
     "confirmRemoveOwnAdminTitle": "Eltávolítja a saját rendszergazdai hozzáférését?",
     "confirmRemoveOwnAdminMessage": "Elveszíti a hozzáférést az eltávolított szerepkör vagy engedély által szabályozott beállításokhoz.",
-    "confirmTrackerLogoutMessage": "Ez a szerveren mindenkit kijelent a nyomkövetőből.",
+    "confirmTrackerLogoutMessage": "A Kuchie kijelentkezik ebből a nyomkövetőből. Az ottani listád megmarad.",
     "confirmWebInterfaceChangeTitle": "Webes felület módosítása?",
     "confirmWebInterfaceChangeMessage": "Ez megváltoztatja a webes felületet, amelyet a szerver mindenki számára kiszolgál.",
     "removeCustomCovers": "Távolítsa el az egyedi borítókat",

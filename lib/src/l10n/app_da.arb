@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Mindst én konto skal have adgang til at administrere brugere.",
     "confirmRemoveOwnAdminTitle": "Vil du fjerne din egen administratoradgang?",
     "confirmRemoveOwnAdminMessage": "Du mister adgangen til de indstillinger, der styres af den rolle eller tilladelse, du fjerner.",
-    "confirmTrackerLogoutMessage": "Dette melder alle på serveren ud af denne tracker.",
+    "confirmTrackerLogoutMessage": "Kuchie logger ud af denne tracker. Din liste der bevares.",
     "confirmWebInterfaceChangeTitle": "Skift webgrænseflade?",
     "confirmWebInterfaceChangeMessage": "Dette ændrer den webgrænseflade, serveren betjener for alle.",
     "removeCustomCovers": "Fjern brugerdefinerede dæksler",

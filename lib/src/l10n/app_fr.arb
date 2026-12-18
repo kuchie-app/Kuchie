@@ -3138,7 +3138,7 @@
     "accountLastManagerRequired": "Au moins un compte doit conserver l'accès pour gérer les utilisateurs.",
     "confirmRemoveOwnAdminTitle": "Supprimer votre propre accès administrateur ?",
     "confirmRemoveOwnAdminMessage": "Vous perdrez l'accès aux paramètres contrôlés par le rôle ou l'autorisation que vous supprimez.",
-    "confirmTrackerLogoutMessage": "Cela exclut tout le monde sur le serveur de ce tracker.",
+    "confirmTrackerLogoutMessage": "Kuchie se déconnecte de ce tracker. Votre liste y est conservée.",
     "confirmWebInterfaceChangeTitle": "Changer d'interface web?",
     "confirmWebInterfaceChangeMessage": "Cela modifie l'interface Web que le serveur sert à tout le monde.",
     "removeCustomCovers": "Supprimer les couvertures personnalisées",

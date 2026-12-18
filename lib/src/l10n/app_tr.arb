@@ -1900,7 +1900,7 @@
     "accountLastManagerRequired": "Kullanıcıları yönetmek için en az bir hesabın erişime sahip olması gerekir.",
     "confirmRemoveOwnAdminTitle": "Kendi yönetici erişiminiz kaldırılsın mı?",
     "confirmRemoveOwnAdminMessage": "Kaldırdığınız rol veya izin tarafından kontrol edilen ayarlara erişiminizi kaybedeceksiniz.",
-    "confirmTrackerLogoutMessage": "Bu, sunucudaki herkesin bu izleyiciden çıkmasını sağlar.",
+    "confirmTrackerLogoutMessage": "Kuchie bu izleyiciden çıkış yapar. Oradaki listeniz korunur.",
     "confirmWebInterfaceChangeTitle": "Web arayüzü değiştirilsin mi?",
     "confirmWebInterfaceChangeMessage": "Bu, sunucunun herkes için hizmet verdiği web arayüzünü değiştirir.",
     "removeCustomCovers": "Özel kapakları kaldır",

@@ -1927,7 +1927,7 @@
     "accountLastManagerRequired": "Setidaknya satu akun harus tetap memiliki izin untuk mengelola pengguna.",
     "confirmRemoveOwnAdminTitle": "Cabut akses admin Anda sendiri?",
     "confirmRemoveOwnAdminMessage": "Anda akan kehilangan akses ke pengaturan yang bergantung pada peran atau izin yang dicabut.",
-    "confirmTrackerLogoutMessage": "Semua pengguna server akan keluar dari pelacak ini.",
+    "confirmTrackerLogoutMessage": "Kuchie keluar dari pelacak ini. Daftar Anda di sana tetap ada.",
     "confirmWebInterfaceChangeTitle": "Ubah antarmuka web?",
     "confirmWebInterfaceChangeMessage": "Antarmuka web yang disediakan server akan berubah untuk semua pengguna.",
     "removeCustomCovers": "Hapus sampul khusus",

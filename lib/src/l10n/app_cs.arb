@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Alespoň jeden účet musí mít přístup ke správě uživatelů.",
     "confirmRemoveOwnAdminTitle": "Odebrat vlastní přístup správce?",
     "confirmRemoveOwnAdminMessage": "Ztratíte přístup k nastavením ovládaným rolí nebo oprávněním, které odeberete.",
-    "confirmTrackerLogoutMessage": "Tím se všichni na serveru odhlásí z tohoto sledovače.",
+    "confirmTrackerLogoutMessage": "Kuchie se odhlásí z tohoto sledovače. Váš seznam tam zůstane.",
     "confirmWebInterfaceChangeTitle": "Změnit webové rozhraní?",
     "confirmWebInterfaceChangeMessage": "Tím se mění webové rozhraní, které server slouží všem.",
     "removeCustomCovers": "Odstraňte vlastní kryty",

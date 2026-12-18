@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Најмање један налог мора да задржи приступ за управљање корисницима.",
     "confirmRemoveOwnAdminTitle": "Желите ли да уклоните сопствени администраторски приступ?",
     "confirmRemoveOwnAdminMessage": "Изгубићете приступ подешавањима која контролише улога или дозвола коју уклоните.",
-    "confirmTrackerLogoutMessage": "Ово одјављује све на серверу из овог трагача.",
+    "confirmTrackerLogoutMessage": "Kuchie се одјављује са овог трагача. Ваша листа тамо остаје.",
     "confirmWebInterfaceChangeTitle": "Да промените веб интерфејс?",
     "confirmWebInterfaceChangeMessage": "Ово мења веб интерфејс који сервер служи свима.",
     "removeCustomCovers": "Уклоните прилагођене поклопце",

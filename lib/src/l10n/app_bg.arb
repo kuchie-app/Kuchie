@@ -1494,7 +1494,7 @@
     "accountLastManagerRequired": "Поне един акаунт трябва да има достъп за управление на потребители.",
     "confirmRemoveOwnAdminTitle": "Да премахнете собствения си администраторски достъп?",
     "confirmRemoveOwnAdminMessage": "Ще загубите достъп до настройките, контролирани от ролята или разрешението, които премахвате.",
-    "confirmTrackerLogoutMessage": "Това отписва всички на сървъра от този тракер.",
+    "confirmTrackerLogoutMessage": "Kuchie излиза от този тракер. Списъкът ви там остава.",
     "confirmWebInterfaceChangeTitle": "Промяна на уеб интерфейса?",
     "confirmWebInterfaceChangeMessage": "Това променя уеб интерфейса, който сървърът обслужва за всички.",
     "removeCustomCovers": "Премахнете персонализирани корици",

@@ -153,15 +153,37 @@ class SecureTrackTokenVault implements TrackTokenVault {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// Local mode's track records (in preferences) and tracker tokens (in the
+/// Kuchie's own track records (in preferences) and tracker tokens (in the
 /// keychain). Loaded once, then read synchronously by the Library.
+///
+/// Local mode keeps [instance]; each server has its own records
+/// ([forServer]), as its series ids are its own. Sign-ins are shared.
 class LocalTrackStore {
-  LocalTrackStore({TrackTokenVault vault = const SecureTrackTokenVault()})
-    : _vault = vault;
+  LocalTrackStore({
+    TrackTokenVault vault = const SecureTrackTokenVault(),
+    String recordsKey = _localRecordsKey,
+    LocalTrackStore? signIns,
+  }) : _vault = vault,
+       _recordsKey = recordsKey,
+       _signIns = signIns;
 
   static final instance = LocalTrackStore();
 
-  static const _recordsKey = 'local.tracking.records';
+  static final _servers = <int, LocalTrackStore>{};
+
+  /// The records Kuchie keeps for the series of server [serverId], with the
+  /// sign-ins of [instance].
+  static LocalTrackStore forServer(int serverId) => _servers.putIfAbsent(
+    serverId,
+    () => LocalTrackStore(
+      recordsKey: 'server.tracking.records.$serverId',
+      signIns: instance,
+    ),
+  );
+
+  static const _localRecordsKey = 'local.tracking.records';
+  final String _recordsKey;
+  final LocalTrackStore? _signIns;
   static String _tokenKey(int trackerId) => 'local.tracking.token.$trackerId';
   static String _expiredKey(int trackerId) =>
       'local.tracking.expired.$trackerId';
@@ -221,12 +243,14 @@ class LocalTrackStore {
   }
 
   Future<String?> token(int trackerId) async {
+    if (_signIns case final signIns?) return signIns.token(trackerId);
     if (_tokens.containsKey(trackerId)) return _tokens[trackerId];
     final value = await _vault.read(_tokenKey(trackerId));
     return _tokens[trackerId] = value;
   }
 
   Future<void> setToken(int trackerId, String? value) async {
+    if (_signIns case final signIns?) return signIns.setToken(trackerId, value);
     _tokens[trackerId] = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_expiredKey(trackerId));
@@ -240,12 +264,15 @@ class LocalTrackStore {
   /// Signed in, but the token can no longer be refreshed: the tile asks to
   /// log in again.
   Future<bool> expired(int trackerId) async =>
+      await _signIns?.expired(trackerId) ??
       (await SharedPreferences.getInstance()).getBool(_expiredKey(trackerId)) ??
       false;
 
-  Future<void> markExpired(int trackerId) async =>
-      (await SharedPreferences.getInstance()).setBool(
-        _expiredKey(trackerId),
-        true,
-      );
+  Future<void> markExpired(int trackerId) async {
+    if (_signIns case final signIns?) return signIns.markExpired(trackerId);
+    await (await SharedPreferences.getInstance()).setBool(
+      _expiredKey(trackerId),
+      true,
+    );
+  }
 }

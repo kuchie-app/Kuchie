@@ -1599,7 +1599,7 @@
     "accountLastManagerRequired": "사용자를 관리하려면 하나 이상의 계정이 액세스 권한을 유지해야 합니다.",
     "confirmRemoveOwnAdminTitle": "자신의 관리자 액세스 권한을 삭제하시겠습니까?",
     "confirmRemoveOwnAdminMessage": "제거한 역할이나 권한으로 제어되는 설정에 액세스할 수 없게 됩니다.",
-    "confirmTrackerLogoutMessage": "그러면 서버에 있는 모든 사람이 이 추적기에서 로그아웃됩니다.",
+    "confirmTrackerLogoutMessage": "Kuchie가 이 추적기에서 로그아웃합니다. 그곳의 목록은 그대로 유지됩니다.",
     "confirmWebInterfaceChangeTitle": "웹 인터페이스를 변경하시겠습니까?",
     "confirmWebInterfaceChangeMessage": "이는 서버가 모든 사람에게 제공하는 웹 인터페이스를 변경합니다.",
     "removeCustomCovers": "맞춤형 커버 제거",

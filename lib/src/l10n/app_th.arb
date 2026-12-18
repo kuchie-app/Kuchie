@@ -1518,7 +1518,7 @@
     "accountLastManagerRequired": "อย่างน้อยหนึ่งบัญชีจะต้องรักษาการเข้าถึงเพื่อจัดการผู้ใช้.",
     "confirmRemoveOwnAdminTitle": "ลบสิทธิ์การเข้าถึงของผู้ดูแลระบบของคุณเองใช่ไหม?",
     "confirmRemoveOwnAdminMessage": "คุณจะสูญเสียการเข้าถึงการตั้งค่าที่ควบคุมโดยบทบาทหรือสิทธิ์ที่คุณลบออก.",
-    "confirmTrackerLogoutMessage": "นี่เป็นการลงชื่อทุกคนบนเซิร์ฟเวอร์ออกจากตัวติดตามนี้.",
+    "confirmTrackerLogoutMessage": "Kuchie จะออกจากระบบตัวติดตามนี้ รายการของคุณที่นั่นยังคงอยู่",
     "confirmWebInterfaceChangeTitle": "เปลี่ยนเว็บอินเตอร์เฟส?",
     "confirmWebInterfaceChangeMessage": "นี่เป็นการเปลี่ยนแปลงเว็บอินเตอร์เฟสที่เซิร์ฟเวอร์ให้บริการสำหรับทุกคน.",
     "removeCustomCovers": "ลบฝาครอบที่กำหนดเอง",
