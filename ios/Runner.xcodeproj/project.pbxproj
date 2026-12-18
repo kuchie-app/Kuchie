@@ -37,6 +37,7 @@
 		D1A000000000000000000009 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D1A00000000000000000001A /* SwiftUI.framework */; };
 		D1A00000000000000000000A /* DownloadLiveActivity.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000017 /* DownloadLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D1A00000000000000000003B /* IslandArtwork.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D1A00000000000000000003A /* IslandArtwork.xcassets */; };
+		D1A000000000000000000051 /* Widget.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000050 /* Widget.xcstrings */; };
 		D1A00000000000000000003D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D1A00000000000000000003C /* PrivacyInfo.xcprivacy */; };
 		D1A0000000000000000001A1 /* ReadingWidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000001B1 /* ReadingWidgetStore.swift */; };
 		D1A0000000000000000001A2 /* ReadingWidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000001B1 /* ReadingWidgetStore.swift */; };
@@ -117,6 +118,7 @@
 		D1A000000000000000000019 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		D1A00000000000000000001A /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		D1A00000000000000000003A /* IslandArtwork.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = IslandArtwork.xcassets; sourceTree = "<group>"; };
+		D1A000000000000000000050 /* Widget.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Widget.xcstrings; sourceTree = "<group>"; };
 		D1A00000000000000000003C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		D1A0000000000000000001B1 /* ReadingWidgetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingWidgetStore.swift; sourceTree = "<group>"; };
 		D1A0000000000000000001B2 /* ReadingWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingWidgetBridge.swift; sourceTree = "<group>"; };
@@ -231,6 +233,7 @@
 				D1A0000000000000000001B5 /* DownloadLiveActivity.entitlements */,
 				D1A000000000000000000014 /* Info.plist */,
 				D1A00000000000000000001B /* Localizable.strings */,
+				D1A000000000000000000050 /* Widget.xcstrings */,
 			);
 			path = DownloadLiveActivity;
 			sourceTree = "<group>";
@@ -348,6 +351,7 @@
 			files = (
 				D1A00000000000000000003B /* IslandArtwork.xcassets in Resources */,
 				D1A000000000000000000005 /* Localizable.strings in Resources */,
+				D1A000000000000000000051 /* Widget.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

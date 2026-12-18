@@ -21,14 +21,29 @@ struct KuchieWidgets: WidgetBundle {
 /// app's language, whenever it goes to the background.
 struct ContinueReadingWidget: Widget {
   var body: some WidgetConfiguration {
-    let labels = ReadingWidgetStore.load()?.labels
-    return StaticConfiguration(kind: ReadingWidgetStore.kind, provider: ContinueReadingProvider()) {
+    StaticConfiguration(kind: ReadingWidgetStore.kind, provider: ContinueReadingProvider()) {
       ContinueReadingView(entry: $0)
     }
-    .configurationDisplayName(labels?.title ?? "Kuchie")
-    .description(labels?.description ?? "")
+    .configurationDisplayName(GalleryText.name)
+    .description(GalleryText.description)
     .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
   }
+}
+
+/// The widget gallery's texts, in the iPhone's language. They ship with the
+/// widget (Widget.xcstrings, made from the app's ARB files by
+/// tool/widget_strings.dart), as the gallery is read before Kuchie has
+/// written any rows.
+enum GalleryText {
+  static let name = NSLocalizedString(
+    "readingWidgetName", tableName: "Widget", value: "Continue reading", comment: "")
+  static let description = NSLocalizedString(
+    "readingWidgetDescription", tableName: "Widget", value: "Pick up where you left off.",
+    comment: "")
+  /// Shown by a widget placed before Kuchie has written rows.
+  static let empty = NSLocalizedString(
+    "readingWidgetEmpty", tableName: "Widget", value: "Read something in Kuchie to see it here.",
+    comment: "")
 }
 
 struct ContinueReadingEntry: TimelineEntry {
@@ -61,6 +76,21 @@ struct ContinueReadingEntry: TimelineEntry {
     ),
     isPlaceholder: true
   )
+
+  /// The gallery's example until Kuchie has written rows: the app icon in
+  /// place of a cover, nothing of the reader's own. No chapter line: the
+  /// gallery's description already says what the widget does.
+  static var sample: ContinueReadingEntry {
+    ContinueReadingEntry(
+      data: ReadingWidgetData(
+        locked: false,
+        labels: .init(
+          title: GalleryText.name, description: GalleryText.description, empty: "", locked: ""),
+        items: [.init(id: 0, title: "Kuchie", chapter: "", progress: 0.4, newChapters: nil, link: "")]
+      ),
+      covers: UIImage(named: "WidgetSampleCover").map { [0: $0] } ?? [:]
+    )
+  }
 }
 
 struct ContinueReadingProvider: TimelineProvider {
@@ -69,7 +99,7 @@ struct ContinueReadingProvider: TimelineProvider {
   func getSnapshot(in context: Context, completion: @escaping (ContinueReadingEntry) -> Void) {
     let entry = ContinueReadingEntry.current()
     // The widget gallery shows a sample until Kuchie has written rows.
-    completion(context.isPreview && (entry.data?.items.isEmpty ?? true) ? .placeholder : entry)
+    completion(context.isPreview && (entry.data?.items.isEmpty ?? true) ? .sample : entry)
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<ContinueReadingEntry>) -> Void) {
@@ -98,7 +128,7 @@ struct ContinueReadingView: View {
           SmallLayout(item: first, cover: entry.covers[first.id])
         }
       } else {
-        Notice(symbol: "books.vertical.fill", text: entry.data?.labels.empty ?? "Kuchie")
+        Notice(text: entry.data?.labels.empty ?? GalleryText.empty)
       }
     }
     .redacted(reason: entry.isPlaceholder ? .placeholder : [])
@@ -137,10 +167,12 @@ private struct SmallLayout: View {
       Text(item.title)
         .font(.subheadline.weight(.semibold))
         .lineLimit(2)
-      Text(item.chapter)
-        .font(.caption)
-        .lineLimit(1)
-        .opacity(0.85)
+      if !item.chapter.isEmpty {
+        Text(item.chapter)
+          .font(.caption)
+          .lineLimit(1)
+          .opacity(0.85)
+      }
       ProgressBar(value: item.progress, tint: .white).padding(.top, 4)
     }
     .foregroundStyle(cover == nil ? Color.primary : Color.white)
@@ -178,7 +210,9 @@ private struct MediumLayout: View {
           if let new = first.newChapters { Badge(text: new) }
         }
         Text(first.title).font(.headline).lineLimit(2)
-        Text(first.chapter).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        if !first.chapter.isEmpty {
+          Text(first.chapter).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
         ProgressBar(value: first.progress, tint: accent).padding(.vertical, 2)
         Spacer(minLength: 0)
         ForEach(data.items.dropFirst()) { item in
@@ -205,7 +239,7 @@ private struct LockScreenRow: View {
     VStack(alignment: .leading, spacing: 1) {
       Text(title).font(.caption2).widgetAccentable().lineLimit(1)
       Text(item.title).font(.headline).lineLimit(1)
-      Text(item.chapter).font(.caption).lineLimit(1)
+      if !item.chapter.isEmpty { Text(item.chapter).font(.caption).lineLimit(1) }
       ProgressView(value: item.progress).tint(.primary)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -214,15 +248,32 @@ private struct LockScreenRow: View {
 
 private struct Notice: View {
   @Environment(\.widgetFamily) private var family
-  let symbol: String
+  /// An SF Symbol; nil shows Kuchie's icon.
+  var symbol: String?
   let text: String
 
   var body: some View {
     if family == .accessoryRectangular {
-      Label(text, systemImage: symbol).font(.caption)
+      Label {
+        Text(text)
+      } icon: {
+        if let symbol {
+          Image(systemName: symbol)
+        } else {
+          // The Lock Screen draws in one colour: the scarf's outline.
+          Image("IslandBookmarkScarf").renderingMode(.template).resizable().scaledToFit()
+            .frame(width: 16, height: 16)
+        }
+      }
+      .font(.caption)
     } else {
       VStack(spacing: 8) {
-        Image(systemName: symbol).font(.title2).foregroundStyle(accent)
+        if let symbol {
+          Image(systemName: symbol).font(.title2).foregroundStyle(accent)
+        } else {
+          Image("WidgetAppIcon").resizable().frame(width: 40, height: 40)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
         Text(text).font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary)
       }
       .padding(14)
