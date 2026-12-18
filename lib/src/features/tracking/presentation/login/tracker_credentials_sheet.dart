@@ -62,6 +62,9 @@ class _TrackerCredentialsSheetState extends State<TrackerCredentialsSheet> {
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
             enableSuggestions: false,
+            // iOS's smart punctuation turns ' " and -- into other marks.
+            smartQuotesType: SmartQuotesType.disabled,
+            smartDashesType: SmartDashesType.disabled,
           ),
           const SizedBox(height: 12),
           TextField(
@@ -82,6 +85,9 @@ class _TrackerCredentialsSheetState extends State<TrackerCredentialsSheet> {
             // Shown, the password must not be autocorrected either.
             autocorrect: false,
             enableSuggestions: false,
+            // iOS's smart punctuation turns ' " and -- into other marks.
+            smartQuotesType: SmartQuotesType.disabled,
+            smartDashesType: SmartDashesType.disabled,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.password],
             onSubmitted: (_) => _submit(),
