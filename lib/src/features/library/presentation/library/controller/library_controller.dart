@@ -24,6 +24,7 @@ import '../../../../manga_book/domain/manga/graphql/__generated__/fragment.graph
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/server_reachability.dart';
+import '../../../../tracking/data/local/local_tracker_repository.dart';
 import '../../../../tracking/data/tracker_repository.dart';
 import '../../../data/default_category.dart';
 import '../../../domain/category/category_model.dart';
@@ -710,10 +711,14 @@ Map<int, double> libraryTrackerScales(Ref ref) {
   final loggedIn = ref.watch(loggedInTrackersProvider).value ?? const [];
   return {
     for (final t in loggedIn)
-      t.id: t.scores.isEmpty
-          ? 10.0
-          : (double.tryParse(t.scores.last) ??
-                (t.scores.length - 1).toDouble()),
+      // Kuchie's trackers store scores on a scale of their own (AniList's
+      // 100, Kitsu's 20), whatever the picker shows.
+      t.id:
+          kLocalTrackerScoreMax[t.id] ??
+          (t.scores.isEmpty
+              ? 10.0
+              : (double.tryParse(t.scores.last) ??
+                    (t.scores.length - 1).toDouble())),
   };
 }
 

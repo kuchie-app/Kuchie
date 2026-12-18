@@ -16,13 +16,13 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
-import '../../../../widgets/server_image.dart';
 import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../controller/manga_track_records_controller.dart';
 import '../../data/graphql/__generated__/query.graphql.dart';
 import '../../data/tracker_repository.dart';
 import '../tracker_ahead_prompt.dart';
+import '../tracker_icon.dart';
 import 'widgets/track_editor.dart';
 import 'widgets/tracker_search.dart';
 
@@ -256,12 +256,7 @@ class _TrackerCard extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
             child: Row(
               children: [
-                ServerImage(
-                  imageUrl: tracker.icon,
-                  size: const Size.square(24),
-                  progressIndicatorBuilder: (_, _, _) =>
-                      const Icon(FluentIcons.arrow_sync_24_regular, size: 24),
-                ),
+                TrackerIcon(tracker.icon, size: 24),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -345,12 +340,7 @@ class _LoggedOutBoundCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
             child: Row(
               children: [
-                ServerImage(
-                  imageUrl: tracker.icon,
-                  size: const Size.square(24),
-                  progressIndicatorBuilder: (_, _, _) =>
-                      const Icon(FluentIcons.arrow_sync_24_regular, size: 24),
-                ),
+                TrackerIcon(tracker.icon, size: 24),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

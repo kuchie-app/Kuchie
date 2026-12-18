@@ -32,8 +32,9 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
   final toast = ref.read(toastProvider);
   final repo = ref.read(trackerRepositoryProvider);
 
-  // Local mode: the tracker's own sign-in sheet, the token kept here.
-  if (repo is LocalTrackerRepository) {
+  // Kuchie's own trackers: the tracker's sign-in page in iOS's sheet, the
+  // token kept here. Password trackers use the form below.
+  if (repo is LocalTrackerRepository && !repo.usesPassword(tracker.id)) {
     try {
       if (!await repo.signIn(tracker.id, openWebSignIn)) return;
       ref.invalidate(trackersProvider);

@@ -18,11 +18,11 @@ import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/ios/apple_glass_dropdown.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
-import '../../../../../widgets/server_image.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
 import '../../../controller/manga_track_records_controller.dart';
 import '../../../data/graphql/__generated__/query.graphql.dart';
 import '../../../data/tracker_repository.dart';
+import '../../tracker_icon.dart';
 import 'tracker_search.dart';
 
 class TrackEditor extends ConsumerWidget {
@@ -76,12 +76,7 @@ class TrackEditor extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
           child: Row(
             children: [
-              ServerImage(
-                imageUrl: tracker.icon,
-                size: const Size.square(20),
-                progressIndicatorBuilder: (_, _, _) =>
-                    const Icon(FluentIcons.arrow_sync_24_regular, size: 20),
-              ),
+              TrackerIcon(tracker.icon, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: HoverTapTarget(

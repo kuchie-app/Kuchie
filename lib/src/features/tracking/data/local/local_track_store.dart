@@ -29,6 +29,8 @@ class LocalTrackRecord {
     this.score = 0,
     this.startDate = '0',
     this.finishDate = '0',
+    this.libraryId = '',
+    this.private = false,
   });
 
   factory LocalTrackRecord.fromJson(Map<String, dynamic> json) =>
@@ -44,6 +46,8 @@ class LocalTrackRecord {
         score: (json['score'] as num?)?.toDouble() ?? 0,
         startDate: json['startDate'] as String? ?? '0',
         finishDate: json['finishDate'] as String? ?? '0',
+        libraryId: json['libraryId'] as String? ?? '',
+        private: json['private'] as bool? ?? false,
       );
 
   final int mangaId;
@@ -57,6 +61,13 @@ class LocalTrackRecord {
   final double score;
   final String startDate;
   final String finishDate;
+
+  /// The entry's own id on the tracker's list, for trackers that change an
+  /// entry by it (AniList, Kitsu, Shikimori); empty when not known.
+  final String libraryId;
+
+  /// Hidden from others on the tracker, where it allows that.
+  final bool private;
 
   /// Stable, so the screens find the record again after a restart.
   int get id => localTrackRecordId(mangaId, trackerId);
@@ -72,6 +83,8 @@ class LocalTrackRecord {
     double? score,
     String? startDate,
     String? finishDate,
+    String? libraryId,
+    bool? private,
   }) => LocalTrackRecord(
     mangaId: mangaId ?? this.mangaId,
     trackerId: trackerId,
@@ -84,6 +97,8 @@ class LocalTrackRecord {
     score: score ?? this.score,
     startDate: startDate ?? this.startDate,
     finishDate: finishDate ?? this.finishDate,
+    libraryId: libraryId ?? this.libraryId,
+    private: private ?? this.private,
   );
 
   Map<String, dynamic> toJson() => {
@@ -98,23 +113,27 @@ class LocalTrackRecord {
     'score': score,
     'startDate': startDate,
     'finishDate': finishDate,
+    if (libraryId.isNotEmpty) 'libraryId': libraryId,
+    if (private) 'private': true,
   };
 
-  Fragment$TrackRecordDto toDto() => Fragment$TrackRecordDto(
-    id: id,
-    trackerId: trackerId,
-    remoteId: remoteId,
-    title: title,
-    remoteUrl: remoteUrl,
-    status: status,
-    lastChapterRead: lastChapterRead,
-    totalChapters: totalChapters,
-    score: score,
-    displayScore: score.toInt().toString(),
-    startDate: startDate,
-    finishDate: finishDate,
-    private: false,
-  );
+  /// [displayScore] is the score as the tracker shows it.
+  Fragment$TrackRecordDto toDto({String? displayScore}) =>
+      Fragment$TrackRecordDto(
+        id: id,
+        trackerId: trackerId,
+        remoteId: remoteId,
+        title: title,
+        remoteUrl: remoteUrl,
+        status: status,
+        lastChapterRead: lastChapterRead,
+        totalChapters: totalChapters,
+        score: score,
+        displayScore: displayScore ?? score.toInt().toString(),
+        startDate: startDate,
+        finishDate: finishDate,
+        private: private,
+      );
 
   /// The fields the Library reads (tracker filter, status grouping).
   Map<String, dynamic> toMangaNode() => {
