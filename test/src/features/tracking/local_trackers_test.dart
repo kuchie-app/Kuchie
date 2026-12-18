@@ -15,9 +15,11 @@ import 'package:kuchie/src/features/tracking/data/local/local_track_store.dart';
 import 'package:kuchie/src/features/tracking/data/local/local_tracker_repository.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/anilist_tracker.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/bangumi_tracker.dart';
+import 'package:kuchie/src/features/tracking/data/local/trackers/comick_tracker.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/kitsu_tracker.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/local_tracker.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/manga_updates_tracker.dart';
+import 'package:kuchie/src/features/tracking/data/local/trackers/mangabaka_tracker.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/shikimori_tracker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -580,6 +582,243 @@ void main() {
     });
   });
 
+  group('MangaBaka', () {
+    test('the PKCE challenge is base64url SHA-256, unpadded', () {
+      // Worked out separately with Python's hashlib.
+      expect(
+        pkceChallenge('dBjftJeZ4CVP-mB92K27uhbUgM5Ki0Ru1M5Ki0Ru1M5'),
+        'Am8o2-jz-lDWGyGqQLYAuU76d5Q-_nSPVOVqTkT7ABs',
+      );
+    });
+
+    test('signs in with PKCE and keeps the refresh token', () async {
+      final server = _Server({
+        'POST /auth/oauth2/token': (_) => _json({
+          'access_token': 'a',
+          'refresh_token': 'r',
+          'expires_in': 604800,
+        }),
+      });
+      final tracker = MangaBakaTracker(client: server.client, clientId: 'id');
+      String? challenge;
+      final session = await tracker.signInOnWeb((url) async {
+        challenge = url.queryParameters['code_challenge'];
+        expect(url.queryParameters['code_challenge_method'], 'S256');
+        expect(url.queryParameters['scope'], contains('openid'));
+        final state = url.queryParameters['state'];
+        return Uri.parse('kuchie://tracking/mangabaka?code=c&state=$state');
+      });
+      expect(session!.refresh, 'r');
+      final form = Uri.splitQueryString(
+        server.last('POST', '/auth/oauth2/token').body,
+      );
+      expect(pkceChallenge(form['code_verifier']!), challenge);
+      expect(form.containsKey('client_secret'), isFalse);
+    });
+
+    test('Coming soon until Kuchie has a MangaBaka client', () {
+      expect(MangaBakaTracker(clientId: '').available, isFalse);
+      expect(MangaBakaTracker(clientId: '').comingSoon, isTrue);
+    });
+
+    test('adds a new title, then updates it', () async {
+      final server = _Server({
+        'GET /v1/my/library/42': (_) => _json({'status': 404}, 404),
+        'POST /v1/my/library/42': (_) =>
+            _json({'status': 201, 'data': true}, 201),
+        'PUT /v1/my/library/42': (_) => _json({'status': 200, 'data': true}),
+      });
+      final tracker = MangaBakaTracker(client: server.client, clientId: 'id');
+      await tracker.save(
+        _session,
+        null,
+        _record(trackerId: 11, status: MangaBakaStatus.reading, read: 3),
+      );
+      expect(_body(server.last('POST', '/v1/my/library/42')), {
+        'state': 'reading',
+        'is_private': false,
+        'progress_chapter': 3.0,
+      });
+      final saved = await tracker.save(
+        _session,
+        _record(trackerId: 11, status: MangaBakaStatus.reading, read: 3),
+        _record(
+          trackerId: 11,
+          status: MangaBakaStatus.completed,
+          read: 9,
+          score: 80,
+        ),
+      );
+      expect(saved.score, 80);
+      expect(_body(server.last('PUT', '/v1/my/library/42')), {
+        'state': 'completed',
+        'is_private': false,
+        'progress_chapter': 9.0,
+        'rating': 80,
+        'start_date': null,
+        'finish_date': null,
+      });
+    });
+
+    test('a title not in the library has no entry', () async {
+      final server = _Server({
+        'GET /v1/series/42': (_) => _json({
+          'data': {
+            'id': 42,
+            'title': 'Please Go Home, Miss Akutsu!',
+            'type': 'manga',
+            'status': 'releasing',
+            'total_chapters': '211',
+            'cover': {
+              'x250': {'x1': 'https://cdn/c.jpg'},
+            },
+          },
+        }),
+        'GET /v1/my/library/42': (_) => _json({'status': 404}, 404),
+      });
+      final title = await MangaBakaTracker(
+        client: server.client,
+        clientId: 'id',
+      ).title(_session, '42');
+      expect(title.title, 'Please Go Home, Miss Akutsu!');
+      expect(title.totalChapters, 211);
+      expect(title.cover, 'https://cdn/c.jpg');
+      expect(title.entry, isNull);
+    });
+  });
+
+  group('Comick', () {
+    Map<String, Object?> entry({Object? rating, String? number = '3'}) => {
+      'hid': 'aB7kP2xQ',
+      'title': 'Example',
+      'status': 1,
+      'rating': rating,
+      'progress': number == null ? null : {'number': number},
+      'country': 'kr',
+      'publication_status': 1,
+      'url': 'https://comick.dev/comic/example',
+    };
+
+    test('signs in with PKCE for the library API', () async {
+      final server = _Server({
+        'POST /api/auth/oauth2/token': (_) => _json({
+          'access_token': 'a',
+          'refresh_token': 'r',
+          'expires_in': 900,
+          'scope': 'library:read library:write offline_access',
+        }),
+        'GET /integrations/v1/me': (_) => _json({'username': 'Reader'}),
+      });
+      final tracker = ComickTracker(client: server.client, clientId: 'id');
+      final session = await tracker.signInOnWeb((url) async {
+        expect(
+          url.queryParameters['resource'],
+          'https://api.comick.dev/integrations/v1',
+        );
+        final state = url.queryParameters['state'];
+        return Uri.parse('kuchie://tracking/comick?code=c&state=$state');
+      });
+      expect(session!.extra['username'], 'Reader');
+      final form = Uri.splitQueryString(
+        server.last('POST', '/api/auth/oauth2/token').body,
+      );
+      expect(form['resource'], 'https://api.comick.dev/integrations/v1');
+      expect(form['code_verifier'], isNotEmpty);
+    });
+
+    test('a sign-in without write access says why', () async {
+      final server = _Server({
+        'POST /api/auth/oauth2/token': (_) => _json({
+          'access_token': 'a',
+          'expires_in': 900,
+          'scope': 'library:read',
+        }),
+      });
+      final tracker = ComickTracker(client: server.client, clientId: 'id');
+      expect(
+        () => tracker.signInOnWeb((url) async {
+          final state = url.queryParameters['state'];
+          return Uri.parse('kuchie://tracking/comick?code=c&state=$state');
+        }),
+        throwsA(isA<TrackerException>()),
+      );
+    });
+
+    test('reads a title by its HID, with the entry', () async {
+      final server = _Server({
+        'GET /integrations/v1/titles/aB7kP2xQ': (_) =>
+            _json({'data': entry()..remove('progress')}),
+        'GET /integrations/v1/me/library/aB7kP2xQ': (_) =>
+            _json({'data': entry(rating: 8.5, number: '12.5')}),
+      });
+      final title = await ComickTracker(
+        client: server.client,
+        clientId: 'id',
+      ).title(_session, 'aB7kP2xQ');
+      expect(title.remoteId, 'aB7kP2xQ');
+      expect(title.type, 'Manhwa');
+      expect(title.totalChapters, 0);
+      expect(title.entry!.chaptersRead, 12.5);
+      expect(title.entry!.score, 8.5);
+    });
+
+    test('saves only what changed, keeping a decimal score', () async {
+      final server = _Server({
+        'PUT /integrations/v1/me/library/aB7kP2xQ': (_) =>
+            _json({'data': entry(rating: 8.5, number: '4')}),
+      });
+      final tracker = ComickTracker(client: server.client, clientId: 'id');
+      final before = _record(
+        trackerId: 12,
+        remoteId: 'aB7kP2xQ',
+        status: ComickStatus.reading,
+        read: 3,
+        score: 8.5,
+      );
+      await tracker.save(_session, before, before.copyWith(lastChapterRead: 4));
+      expect(
+        _body(server.last('PUT', '/integrations/v1/me/library/aB7kP2xQ')),
+        {
+          'status': 1,
+          'progress': {'number': '4'},
+        },
+      );
+      await tracker.save(_session, before, before.copyWith(score: 0));
+      expect(
+        _body(server.last('PUT', '/integrations/v1/me/library/aB7kP2xQ')),
+        {'status': 1, 'rating': null},
+      );
+      expect(tracker.displayScore(8.5, null), '8.5');
+      expect(tracker.displayScore(8, null), '8');
+    });
+
+    test('a new entry sends its status, progress and score', () async {
+      final server = _Server({
+        'PUT /integrations/v1/me/library/aB7kP2xQ': (_) =>
+            _json({'data': entry(rating: 7)}),
+      });
+      await ComickTracker(client: server.client, clientId: 'id').save(
+        _session,
+        null,
+        _record(
+          trackerId: 12,
+          remoteId: 'aB7kP2xQ',
+          status: ComickStatus.reading,
+          read: 3,
+          score: 7,
+        ),
+      );
+      expect(
+        _body(server.last('PUT', '/integrations/v1/me/library/aB7kP2xQ')),
+        {
+          'status': 1,
+          'progress': {'number': '3'},
+          'rating': 7,
+        },
+      );
+    });
+  });
+
   group('Every tracker', () {
     test('status values read alike in the Library', () {
       for (final tracker in defaultLocalTrackers()) {
@@ -659,6 +898,7 @@ void main() {
       final names = [for (final t in (await repo.getTrackers())!) t.name];
       expect(names, ['Kitsu', 'MangaUpdates']);
       expect(repo.usesPassword(KitsuTracker.trackerId), isTrue);
+      expect([for (final t in repo.comingSoon) t.name], ['Shikimori']);
     });
 
     test(

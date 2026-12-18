@@ -7,11 +7,12 @@
 import '../local_track_store.dart';
 import 'local_tracker.dart';
 
-/// Kuchie's own AniList client (implicit grant, no secret), registered with
-/// the redirect kuchie://tracking/anilist.
+/// Kuchie's own AniList client, registered with the redirect
+/// kuchie://tracking/anilist. The implicit grant needs no secret, so none is
+/// kept here.
 const kAniListClientId = String.fromEnvironment(
   'ANILIST_CLIENT_ID',
-  defaultValue: '',
+  defaultValue: '60572',
 );
 
 /// Status values as Mihon and Suwayomi number AniList's.

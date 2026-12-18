@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../widgets/coming_soon_badge.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../data/graphql/__generated__/query.graphql.dart';
 import '../../../data/tracker_repository.dart';
@@ -58,4 +59,24 @@ class SettingsTrackerTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A tracker Kuchie will offer soon: shown, not usable.
+class ComingSoonTrackerTile extends StatelessWidget {
+  const ComingSoonTrackerTile({
+    super.key,
+    required this.name,
+    required this.icon,
+  });
+
+  final String name;
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    enabled: false,
+    leading: Opacity(opacity: 0.5, child: TrackerIcon(icon, size: 40)),
+    title: Text(name),
+    trailing: const ComingSoonBadge(),
+  );
 }

@@ -23,9 +23,11 @@ import 'local_track_store.dart';
 import 'my_anime_list.dart';
 import 'trackers/anilist_tracker.dart';
 import 'trackers/bangumi_tracker.dart';
+import 'trackers/comick_tracker.dart';
 import 'trackers/kitsu_tracker.dart';
 import 'trackers/local_tracker.dart';
 import 'trackers/manga_updates_tracker.dart';
+import 'trackers/mangabaka_tracker.dart';
 import 'trackers/my_anime_list_tracker.dart';
 import 'trackers/shikimori_tracker.dart';
 
@@ -45,6 +47,8 @@ List<LocalTracker> defaultLocalTrackers({MyAnimeListApi? api}) => [
   MangaUpdatesTracker(),
   ShikimoriTracker(),
   BangumiTracker(),
+  MangaBakaTracker(),
+  ComickTracker(),
 ];
 
 /// The highest stored score of each tracker, so the Library can compare
@@ -171,6 +175,13 @@ class LocalTrackerRepository implements TrackerRepository {
     (t) => t.id == trackerId,
     orElse: () => throw StateError('Unknown tracker $trackerId'),
   );
+
+  /// Trackers on their way, shown but not usable yet.
+  List<({String name, String icon})> get comingSoon => [
+    for (final tracker in _trackers)
+      if (!tracker.available && tracker.comingSoon)
+        (name: tracker.name, icon: tracker.icon),
+  ];
 
   /// Whether [trackerId] signs in with a username and password.
   bool usesPassword(int trackerId) =>

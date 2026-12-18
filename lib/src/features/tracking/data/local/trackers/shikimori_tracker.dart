@@ -73,6 +73,8 @@ class ShikimoriTracker extends HttpTracker {
   @override
   bool get available => clientId.isNotEmpty && clientSecret.isNotEmpty;
   @override
+  bool get comingSoon => !available;
+  @override
   bool get supportsReadingDates => false;
 
   @override

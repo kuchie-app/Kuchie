@@ -11,13 +11,15 @@ import 'local_tracker.dart';
 
 /// Kuchie's own Bangumi application, registered with the callback
 /// kuchie://tracking/bangumi.
+/// Bangumi asks for the secret when the code is exchanged; an app on the
+/// user's device cannot keep it hidden, as for every Tachiyomi-family app.
 const kBangumiClientId = String.fromEnvironment(
   'BANGUMI_CLIENT_ID',
-  defaultValue: '',
+  defaultValue: 'bgm80416b2513da71add',
 );
 const kBangumiClientSecret = String.fromEnvironment(
   'BANGUMI_CLIENT_SECRET',
-  defaultValue: '',
+  defaultValue: '4bf8692a47dfcf13f31f44da27b44da3',
 );
 
 /// Bangumi's collection types, which are also the status values Mihon and

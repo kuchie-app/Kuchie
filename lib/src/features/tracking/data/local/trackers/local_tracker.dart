@@ -157,6 +157,9 @@ abstract class LocalTracker {
   /// hides it.
   bool get available => true;
 
+  /// Listed as coming soon, unusable, while not [available].
+  bool get comingSoon => false;
+
   bool get supportsDeletion => true;
   bool get supportsReadingDates => true;
   bool get supportsPrivate => false;

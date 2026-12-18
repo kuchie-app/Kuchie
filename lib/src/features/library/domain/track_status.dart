@@ -27,61 +27,62 @@ const int _shikimoriTrackerId = 4;
 const int _bangumiTrackerId = 5;
 const int _mangaUpdatesTrackerId = 7;
 const int _mangaBakaTrackerId = 11;
+const int _comickTrackerId = 12;
 
-TrackStatus parseTrackerStatus(int trackerId, int status) => switch (trackerId) {
-  _myAnimeListTrackerId => switch (status) {
-    1 => TrackStatus.reading,
-    2 => TrackStatus.completed,
-    3 => TrackStatus.paused,
-    4 => TrackStatus.dropped,
-    6 => TrackStatus.planToRead,
-    7 => TrackStatus.repeating,
-    _ => TrackStatus.other,
-  },
-  _aniListTrackerId || _shikimoriTrackerId => switch (status) {
-    1 => TrackStatus.reading,
-    2 => TrackStatus.completed,
-    3 => TrackStatus.paused,
-    4 => TrackStatus.dropped,
-    5 => TrackStatus.planToRead,
-    6 => TrackStatus.repeating,
-    _ => TrackStatus.other,
-  },
-  _mangaBakaTrackerId => switch (status) {
-    1 => TrackStatus.reading,
-    2 => TrackStatus.completed,
-    3 => TrackStatus.paused,
-    4 => TrackStatus.dropped,
-    5 || 7 => TrackStatus.planToRead,
-    6 => TrackStatus.repeating,
-    _ => TrackStatus.other,
-  },
-  _kitsuTrackerId => switch (status) {
-    1 => TrackStatus.reading,
-    2 => TrackStatus.completed,
-    3 => TrackStatus.paused,
-    4 => TrackStatus.dropped,
-    5 => TrackStatus.planToRead,
-    _ => TrackStatus.other,
-  },
-  _bangumiTrackerId => switch (status) {
-    2 => TrackStatus.completed,
-    4 => TrackStatus.paused,
-    5 => TrackStatus.dropped,
-    1 => TrackStatus.planToRead,
-    _ => TrackStatus.reading,
-  },
-  _mangaUpdatesTrackerId => switch (status) {
-    0 => TrackStatus.reading,
-    2 => TrackStatus.completed,
-    4 => TrackStatus.paused,
-    3 => TrackStatus.dropped,
-    1 => TrackStatus.planToRead,
-    _ => TrackStatus.other,
-  },
-  _ => TrackStatus.other,
-};
-
+TrackStatus parseTrackerStatus(int trackerId, int status) =>
+    switch (trackerId) {
+      _myAnimeListTrackerId => switch (status) {
+        1 => TrackStatus.reading,
+        2 => TrackStatus.completed,
+        3 => TrackStatus.paused,
+        4 => TrackStatus.dropped,
+        6 => TrackStatus.planToRead,
+        7 => TrackStatus.repeating,
+        _ => TrackStatus.other,
+      },
+      _aniListTrackerId || _shikimoriTrackerId => switch (status) {
+        1 => TrackStatus.reading,
+        2 => TrackStatus.completed,
+        3 => TrackStatus.paused,
+        4 => TrackStatus.dropped,
+        5 => TrackStatus.planToRead,
+        6 => TrackStatus.repeating,
+        _ => TrackStatus.other,
+      },
+      _mangaBakaTrackerId => switch (status) {
+        1 => TrackStatus.reading,
+        2 => TrackStatus.completed,
+        3 => TrackStatus.paused,
+        4 => TrackStatus.dropped,
+        5 || 7 => TrackStatus.planToRead,
+        6 => TrackStatus.repeating,
+        _ => TrackStatus.other,
+      },
+      _kitsuTrackerId || _comickTrackerId => switch (status) {
+        1 => TrackStatus.reading,
+        2 => TrackStatus.completed,
+        3 => TrackStatus.paused,
+        4 => TrackStatus.dropped,
+        5 => TrackStatus.planToRead,
+        _ => TrackStatus.other,
+      },
+      _bangumiTrackerId => switch (status) {
+        2 => TrackStatus.completed,
+        4 => TrackStatus.paused,
+        5 => TrackStatus.dropped,
+        1 => TrackStatus.planToRead,
+        _ => TrackStatus.reading,
+      },
+      _mangaUpdatesTrackerId => switch (status) {
+        0 => TrackStatus.reading,
+        2 => TrackStatus.completed,
+        4 => TrackStatus.paused,
+        3 => TrackStatus.dropped,
+        1 => TrackStatus.planToRead,
+        _ => TrackStatus.other,
+      },
+      _ => TrackStatus.other,
+    };
 
 /// Converts to a 0–10 scale; nonpositive [scaleMax] returns 0.
 /// [scaleMax] is the numeric last tracker score label, e.g. 9.9 for MangaUpdates.
