@@ -112,7 +112,9 @@ LocalHistoryIndex buildLocalHistoryIndex(
         },
         'mangaId': mangaId,
         'name': entry.chapter.title,
-        'pageCount': entry.chapter.pages.length,
+        'pageCount': entry.chapter.pages.isEmpty
+            ? entry.pageCount ?? 0
+            : entry.chapter.pages.length,
         'realUrl': null,
         'scanlator': null,
         'sourceOrder': 0,
