@@ -2,11 +2,10 @@
 set -eu
 
 destination="$1"
-# Built with -PiosRuntime=true and JDK 21 from 1Selxo/M-Extension-Server@6a11ad7
-# (v1.0.8.1, which repairs allocations of R8-optimised classes) plus
-# patches/0001-keep-extension-user-agent.patch. See README.md.
-server_url='https://github.com/kuchie-app/Kuchie/releases/download/ios-runtime-v17/MExtensionServer-ios.jar'
-expected='859e92899db83be544b23f745214292ad2adf4c039142be16c4c66a94457e742'
+# Built with -PiosRuntime=true and JDK 21 from 1Selxo/M-Extension-Server@0f17e34
+# (v1.0.10.0, with the extensions-lib 1.6 models) plus patches/. See README.md.
+server_url='https://github.com/kuchie-app/Kuchie/releases/download/ios-runtime-v18/MExtensionServer-ios.jar'
+expected='195bbd9d3852655385c89c6faddc7015bdb64f81445beaf53ab8d54f3ff772ab'
 
 verify() {
   [ -f "$1" ] && [ "$(shasum -a 256 "$1" | cut -d ' ' -f 1)" = "$expected" ]

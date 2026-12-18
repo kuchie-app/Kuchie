@@ -47,6 +47,16 @@ const _imageTypes = {
   'image/avif',
 };
 
+/// Types image hosts send for a picture without naming it. Like Mihon, the
+/// page is then judged by its first bytes.
+const _unnamedTypes = {
+  null,
+  '',
+  'application/octet-stream',
+  'binary/octet-stream',
+  'application/binary',
+};
+
 class LocalSeriesSource {
   const LocalSeriesSource({
     required this.sourceId,
@@ -3646,8 +3656,11 @@ Future<int> _downloadPage(
       .first
       .trim()
       .toLowerCase();
+  // Without a named image type the first bytes decide; anything else (an
+  // HTML error page) is refused.
+  final unnamed = _unnamedTypes.contains(mediaType);
   if (response.statusCode != 200 ||
-      !_imageTypes.contains(mediaType) ||
+      !(_imageTypes.contains(mediaType) || unnamed) ||
       (response.contentLength ?? 0) > limit) {
     await response.stream.listen(null).cancel();
     throw http.ClientException(
@@ -3658,6 +3671,7 @@ Future<int> _downloadPage(
   final part = File('${page.path}.part');
   final output = await part.open(mode: FileMode.write);
   var bytes = 0;
+  final head = <int>[];
   try {
     try {
       await for (final chunk in response.stream.timeout(_transferTimeout)) {
@@ -3666,7 +3680,16 @@ Future<int> _downloadPage(
         if (bytes > limit) {
           throw const FormatException('Page exceeds the size limit.');
         }
+        if (unnamed && head.length < 16) {
+          head.addAll(chunk.take(16 - head.length));
+          if (head.length == 16 && !looksLikeImage(head)) {
+            throw http.ClientException('The page is not an image.', url);
+          }
+        }
         await output.writeFrom(chunk);
+      }
+      if (unnamed && head.length < 16 && !looksLikeImage(head)) {
+        throw http.ClientException('The page is not an image.', url);
       }
       if (bytes == 0 ||
           (response.contentLength != null && response.contentLength != bytes)) {

@@ -9,9 +9,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -24,68 +21,59 @@ import mextensionserver.util.BytecodeEditor;
 import mextensionserver.util.PackageTools;
 
 /**
- * Keeps the JVM classes translated from each extension APK between launches.
+ * Translates each extension APK's DEX code to JVM classes, with the
+ * constructors R8 removed put back first (see ConstructorRestorer).
+ * BytecodeOverlay routes the loader's {@code PackageTools.dex2jar} call here.
  *
- * <p>The runtime translates an APK's DEX code to JVM classes every time it loads
- * the extension. Under the Zero interpreter that translation is the slowest part
- * of opening an extension after Kuchie restarts. BytecodeOverlay routes the
- * loader's {@code PackageTools.dex2jar} call here; the translated JAR is stored
- * under the APK's SHA-256 in app-private storage and copied back on the next
- * load. Entries are dropped whenever the runtime's own JARs change.
+ * <p>The server keeps each finished conversion between launches itself
+ * (ConvertedJarCache, under {@code extension-jars}), keyed by its own
+ * revision. Kuchie's translation can change without that revision changing,
+ * so the server's copies are dropped whenever the runtime's JARs change, and
+ * only the most recently used ones are kept. The conversions Kuchie kept
+ * itself before the server did ({@code dex-jar-cache}) are removed.
  */
 public final class DexJarCache {
     // Bump when the DEX translation changes without the runtime JARs changing.
-    private static final String FORMAT = "2"; // 2: R8 constructors restored
+    private static final String FORMAT = "3"; // 3: the server keeps the conversions
     private static final int MAX_ENTRIES = 48;
-    private static final String STAMP_FILE = "runtime-stamp";
-    private static volatile File directory;
+    // Beside the server's folder: the server removes anything else in it.
+    private static final String STAMP_FILE = "extension-jars.kuchie-stamp";
+    private static final String SERVER_ROOT = "suwayomi.tachidesk.config.server.rootDir";
 
     private DexJarCache() {}
 
     static synchronized void configure(String dataDirectory) {
-        if (directory != null) {
-            return;
-        }
-        File candidate = new File(dataDirectory, "dex-jar-cache");
-        if (!candidate.isDirectory() && !candidate.mkdirs()) {
+        deleteTree(new File(dataDirectory, "dex-jar-cache"));
+        // Where the server keeps its conversions: its root, set from dataDirectory.
+        String root = System.getProperty(SERVER_ROOT, dataDirectory);
+        File conversions = new File(root, "extension-jars");
+        if (!conversions.isDirectory() && !conversions.mkdirs()) {
             return;
         }
         String stamp = runtimeStamp();
-        File stampFile = new File(candidate, STAMP_FILE);
+        File stampFile = new File(root, STAMP_FILE);
         try {
             String previous = stampFile.isFile()
                     ? Files.readString(stampFile.toPath(), StandardCharsets.UTF_8)
                     : "";
             if (!stamp.equals(previous)) {
-                clear(candidate);
+                File[] revisions = conversions.listFiles(File::isDirectory);
+                if (revisions != null) {
+                    for (File revision : revisions) {
+                        deleteTree(revision);
+                    }
+                }
                 Files.writeString(stampFile.toPath(), stamp, StandardCharsets.UTF_8);
             }
-            directory = candidate;
         } catch (IOException | RuntimeException error) {
-            // Without a trustworthy stamp the cache stays off; loading still works.
+            // The conversions stay; loading still works.
         }
+        prune(conversions);
     }
 
     /** Called instead of {@code PackageTools.INSTANCE.dex2jar(apk, jar)}. */
     public static void dex2jar(PackageTools tools, File apk, File jar) {
-        File cacheDirectory = directory;
-        String key = cacheDirectory == null ? null : key(apk);
-        if (key != null) {
-            File cached = new File(cacheDirectory, key + ".jar");
-            if (cached.isFile() && cached.length() > 0) {
-                try {
-                    Files.copy(cached.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    cached.setLastModified(System.currentTimeMillis());
-                    return;
-                } catch (IOException | RuntimeException error) {
-                    cached.delete();
-                }
-            }
-        }
         translate(tools, apk, jar);
-        if (key != null && jar.isFile() && jar.length() > 0) {
-            store(cacheDirectory, key, jar);
-        }
     }
 
     /**
@@ -155,54 +143,32 @@ public final class DexJarCache {
         }
     }
 
-    private static void store(File cacheDirectory, String key, File jar) {
-        File partial = new File(cacheDirectory, key + ".partial");
-        try {
-            Files.copy(jar.toPath(), partial.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            Files.move(partial.toPath(), new File(cacheDirectory, key + ".jar").toPath(),
-                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            prune(cacheDirectory);
-        } catch (IOException | RuntimeException error) {
-            partial.delete();
-        }
-    }
-
-    private static void prune(File cacheDirectory) {
-        File[] entries = cacheDirectory.listFiles((dir, name) -> name.endsWith(".jar"));
-        if (entries == null || entries.length <= MAX_ENTRIES) {
+    /** Keeps the most recently used conversions of each server revision. */
+    private static void prune(File conversions) {
+        File[] revisions = conversions.listFiles(File::isDirectory);
+        if (revisions == null) {
             return;
         }
-        Arrays.sort(entries, Comparator.comparingLong(File::lastModified));
-        for (int i = 0; i < entries.length - MAX_ENTRIES; i++) {
-            entries[i].delete();
-        }
-    }
-
-    private static void clear(File cacheDirectory) {
-        File[] entries = cacheDirectory.listFiles();
-        if (entries == null) {
-            return;
-        }
-        for (File entry : entries) {
-            if (entry.isFile()) {
-                entry.delete();
+        for (File revision : revisions) {
+            File[] entries = revision.listFiles((dir, name) -> name.endsWith(".jar"));
+            if (entries == null || entries.length <= MAX_ENTRIES) {
+                continue;
+            }
+            Arrays.sort(entries, Comparator.comparingLong(File::lastModified));
+            for (int i = 0; i < entries.length - MAX_ENTRIES; i++) {
+                entries[i].delete();
             }
         }
     }
 
-    private static String key(File apk) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(Files.readAllBytes(apk.toPath()));
-            var text = new StringBuilder(digest.length * 2);
-            for (byte value : digest) {
-                text.append(Character.forDigit((value >> 4) & 0xf, 16))
-                        .append(Character.forDigit(value & 0xf, 16));
+    private static void deleteTree(File root) {
+        File[] entries = root.listFiles();
+        if (entries != null) {
+            for (File entry : entries) {
+                deleteTree(entry);
             }
-            return text.toString();
-        } catch (IOException | NoSuchAlgorithmException | RuntimeException error) {
-            return null;
         }
+        root.delete();
     }
 
     /** Identifies the runtime build: each class path JAR's name, size and date. */
