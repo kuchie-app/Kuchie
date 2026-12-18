@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{{count} عنوان}}",
     "localChangeCount": "{count, plural, other{{count} تغییر}}",
     "localEntryCount": "{count, plural, other{{count} مورد}}",
-    "localReadChapterCount": "{count, plural, other{{count} فصل خوانده‌شده}}"
+    "localReadChapterCount": "{count, plural, other{{count} فصل خوانده‌شده}}",
+    "trackerAheadTitle": "{tracker} جلوتر است",
+    "trackerAheadMessage": "{tracker} فصل {chapter} را خوانده‌شده نشان می‌دهد. فصل‌ها تا {chapter} اینجا هم خوانده‌شده علامت بخورند؟"
 }

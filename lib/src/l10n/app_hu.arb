@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{{count} cím}}",
     "localChangeCount": "{count, plural, other{{count} módosítás}}",
     "localEntryCount": "{count, plural, other{{count} bejegyzés}}",
-    "localReadChapterCount": "{count, plural, other{{count} olvasott fejezet}}"
+    "localReadChapterCount": "{count, plural, other{{count} olvasott fejezet}}",
+    "trackerAheadTitle": "A(z) {tracker} előrébb jár",
+    "trackerAheadMessage": "A(z) {tracker} szerint a(z) {chapter}. fejezet olvasott. Itt is olvasottnak jelölöd a fejezeteket a(z) {chapter}. fejezetig?"
 }

@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 titlu} other{{count} titluri}}",
     "localChangeCount": "{count, plural, =1{1 modificare} other{{count} modificări}}",
     "localEntryCount": "{count, plural, =1{1 intrare} other{{count} intrări}}",
-    "localReadChapterCount": "{count, plural, =1{1 capitol citit} other{{count} capitole citite}}"
+    "localReadChapterCount": "{count, plural, =1{1 capitol citit} other{{count} capitole citite}}",
+    "trackerAheadTitle": "{tracker} este mai departe",
+    "trackerAheadMessage": "{tracker} arată capitolul {chapter} ca citit. Marchezi aici ca citite capitolele până la {chapter}?"
 }

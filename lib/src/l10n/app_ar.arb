@@ -2374,5 +2374,7 @@
     "localTitleCount": "{count, plural, other{العناوين: {count}}}",
     "localChangeCount": "{count, plural, other{التغييرات: {count}}}",
     "localEntryCount": "{count, plural, other{الإدخالات: {count}}}",
-    "localReadChapterCount": "{count, plural, other{الفصول المقروءة: {count}}}"
+    "localReadChapterCount": "{count, plural, other{الفصول المقروءة: {count}}}",
+    "trackerAheadTitle": "{tracker} متقدّم",
+    "trackerAheadMessage": "يُظهر {tracker} أن الفصل {chapter} مقروء. هل تريد وضع علامة مقروء على الفصول حتى {chapter} هنا؟"
 }

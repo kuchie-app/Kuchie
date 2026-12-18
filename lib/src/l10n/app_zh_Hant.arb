@@ -3871,5 +3871,7 @@
     "localTitleCount": "{count, plural, other{{count} 部作品}}",
     "localChangeCount": "{count, plural, other{{count} 項變更}}",
     "localEntryCount": "{count, plural, other{{count} 個項目}}",
-    "localReadChapterCount": "{count, plural, other{已讀 {count} 章}}"
+    "localReadChapterCount": "{count, plural, other{已讀 {count} 章}}",
+    "trackerAheadTitle": "{tracker} 的進度更前面",
+    "trackerAheadMessage": "{tracker} 顯示第 {chapter} 章已讀。要在這裡將第 {chapter} 章及之前的章節標為已讀嗎？"
 }

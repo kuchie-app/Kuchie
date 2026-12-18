@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 заглавие} other{{count} заглавия}}",
     "localChangeCount": "{count, plural, =1{1 промяна} other{{count} промени}}",
     "localEntryCount": "{count, plural, =1{1 запис} other{{count} записа}}",
-    "localReadChapterCount": "{count, plural, =1{1 прочетена глава} other{{count} прочетени глави}}"
+    "localReadChapterCount": "{count, plural, =1{1 прочетена глава} other{{count} прочетени глави}}",
+    "trackerAheadTitle": "{tracker} е напред",
+    "trackerAheadMessage": "{tracker} показва глава {chapter} като прочетена. Да се отбележат ли главите до {chapter} като прочетени тук?"
 }

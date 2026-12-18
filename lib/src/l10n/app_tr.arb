@@ -2076,5 +2076,7 @@
     "localTitleCount": "{count, plural, other{{count} başlık}}",
     "localChangeCount": "{count, plural, other{{count} değişiklik}}",
     "localEntryCount": "{count, plural, other{{count} kayıt}}",
-    "localReadChapterCount": "{count, plural, other{{count} okunmuş bölüm}}"
+    "localReadChapterCount": "{count, plural, other{{count} okunmuş bölüm}}",
+    "trackerAheadTitle": "{tracker} daha ileride",
+    "trackerAheadMessage": "{tracker}, {chapter}. bölümü okunmuş gösteriyor. {chapter}. bölüme kadarki bölümler burada da okundu olarak işaretlensin mi?"
 }

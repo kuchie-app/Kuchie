@@ -1860,5 +1860,7 @@
     "localTitleCount": "{count, plural, =1{1 tittel} other{{count} titler}}",
     "localChangeCount": "{count, plural, =1{1 endring} other{{count} endringer}}",
     "localEntryCount": "{count, plural, =1{1 oppføring} other{{count} oppføringer}}",
-    "localReadChapterCount": "{count, plural, =1{1 lest kapittel} other{{count} leste kapitler}}"
+    "localReadChapterCount": "{count, plural, =1{1 lest kapittel} other{{count} leste kapitler}}",
+    "trackerAheadTitle": "{tracker} er foran",
+    "trackerAheadMessage": "{tracker} viser kapittel {chapter} som lest. Merke kapitler til og med {chapter} som lest her?"
 }

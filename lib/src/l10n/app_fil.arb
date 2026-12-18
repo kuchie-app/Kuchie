@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 pamagat} other{{count} pamagat}}",
     "localChangeCount": "{count, plural, =1{1 pagbabago} other{{count} pagbabago}}",
     "localEntryCount": "{count, plural, =1{1 entry} other{{count} entry}}",
-    "localReadChapterCount": "{count, plural, =1{1 nabasang kabanata} other{{count} nabasang kabanata}}"
+    "localReadChapterCount": "{count, plural, =1{1 nabasang kabanata} other{{count} nabasang kabanata}}",
+    "trackerAheadTitle": "Mas nauuna ang {tracker}",
+    "trackerAheadMessage": "Ipinapakita ng {tracker} na nabasa na ang kabanata {chapter}. Markahan dito bilang nabasa ang mga kabanata hanggang {chapter}?"
 }

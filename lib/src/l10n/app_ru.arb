@@ -3958,5 +3958,7 @@
     "localTitleCount": "{count, plural, other{Тайтлов: {count}}}",
     "localChangeCount": "{count, plural, other{Изменений: {count}}}",
     "localEntryCount": "{count, plural, other{Записей: {count}}}",
-    "localReadChapterCount": "{count, plural, other{Прочитанных глав: {count}}}"
+    "localReadChapterCount": "{count, plural, other{Прочитанных глав: {count}}}",
+    "trackerAheadTitle": "{tracker} впереди",
+    "trackerAheadMessage": "{tracker} показывает главу {chapter} прочитанной. Отметить здесь главы до {chapter} прочитанными?"
 }

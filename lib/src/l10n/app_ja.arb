@@ -2494,5 +2494,7 @@
     "localTitleCount": "{count, plural, other{{count}作品}}",
     "localChangeCount": "{count, plural, other{{count}件の変更}}",
     "localEntryCount": "{count, plural, other{{count}件}}",
-    "localReadChapterCount": "{count, plural, other{既読{count}話}}"
+    "localReadChapterCount": "{count, plural, other{既読{count}話}}",
+    "trackerAheadTitle": "{tracker} の方が進んでいます",
+    "trackerAheadMessage": "{tracker} では第{chapter}話まで既読です。ここでも第{chapter}話までを既読にしますか？"
 }

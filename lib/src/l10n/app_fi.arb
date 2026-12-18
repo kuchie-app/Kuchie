@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 nimike} other{{count} nimikettä}}",
     "localChangeCount": "{count, plural, =1{1 muutos} other{{count} muutosta}}",
     "localEntryCount": "{count, plural, =1{1 merkintä} other{{count} merkintää}}",
-    "localReadChapterCount": "{count, plural, =1{1 luettu luku} other{{count} luettua lukua}}"
+    "localReadChapterCount": "{count, plural, =1{1 luettu luku} other{{count} luettua lukua}}",
+    "trackerAheadTitle": "{tracker} on edellä",
+    "trackerAheadMessage": "{tracker} näyttää luvun {chapter} luetuksi. Merkitäänkö luvut {chapter} asti luetuiksi täällä?"
 }

@@ -1950,5 +1950,7 @@
     "localTitleCount": "{count, plural, =1{1 título} other{{count} títulos}}",
     "localChangeCount": "{count, plural, =1{1 alteração} other{{count} alterações}}",
     "localEntryCount": "{count, plural, =1{1 entrada} other{{count} entradas}}",
-    "localReadChapterCount": "{count, plural, =1{1 capítulo lido} other{{count} capítulos lidos}}"
+    "localReadChapterCount": "{count, plural, =1{1 capítulo lido} other{{count} capítulos lidos}}",
+    "trackerAheadTitle": "{tracker} está mais à frente",
+    "trackerAheadMessage": "{tracker} mostra o capítulo {chapter} como lido. Marcar aqui como lidos os capítulos até o {chapter}?"
 }

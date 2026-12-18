@@ -1775,5 +1775,7 @@
     "localTitleCount": "{count, plural, other{작품 {count}개}}",
     "localChangeCount": "{count, plural, other{변경 {count}개}}",
     "localEntryCount": "{count, plural, other{항목 {count}개}}",
-    "localReadChapterCount": "{count, plural, other{읽은 {count}화}}"
+    "localReadChapterCount": "{count, plural, other{읽은 {count}화}}",
+    "trackerAheadTitle": "{tracker}이(가) 더 앞서 있어요",
+    "trackerAheadMessage": "{tracker}에서 {chapter}화까지 읽음으로 표시되어 있어요. 여기서도 {chapter}화까지 읽음으로 표시할까요?"
 }

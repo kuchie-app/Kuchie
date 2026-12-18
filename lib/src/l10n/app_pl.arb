@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{Tytułów: {count}}}",
     "localChangeCount": "{count, plural, other{Zmian: {count}}}",
     "localEntryCount": "{count, plural, other{Pozycji: {count}}}",
-    "localReadChapterCount": "{count, plural, other{Przeczytanych rozdziałów: {count}}}"
+    "localReadChapterCount": "{count, plural, other{Przeczytanych rozdziałów: {count}}}",
+    "trackerAheadTitle": "{tracker} jest dalej",
+    "trackerAheadMessage": "{tracker} pokazuje rozdział {chapter} jako przeczytany. Oznaczyć tutaj rozdziały do {chapter} jako przeczytane?"
 }

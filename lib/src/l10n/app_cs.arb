@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{Titulů: {count}}}",
     "localChangeCount": "{count, plural, other{Změn: {count}}}",
     "localEntryCount": "{count, plural, other{Položek: {count}}}",
-    "localReadChapterCount": "{count, plural, other{Přečtených kapitol: {count}}}"
+    "localReadChapterCount": "{count, plural, other{Přečtených kapitol: {count}}}",
+    "trackerAheadTitle": "{tracker} je napřed",
+    "trackerAheadMessage": "{tracker} ukazuje kapitolu {chapter} jako přečtenou. Označit zde kapitoly do {chapter} jako přečtené?"
 }

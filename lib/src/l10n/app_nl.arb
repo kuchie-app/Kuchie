@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 titel} other{{count} titels}}",
     "localChangeCount": "{count, plural, =1{1 wijziging} other{{count} wijzigingen}}",
     "localEntryCount": "{count, plural, =1{1 item} other{{count} items}}",
-    "localReadChapterCount": "{count, plural, =1{1 gelezen hoofdstuk} other{{count} gelezen hoofdstukken}}"
+    "localReadChapterCount": "{count, plural, =1{1 gelezen hoofdstuk} other{{count} gelezen hoofdstukken}}",
+    "trackerAheadTitle": "{tracker} is verder",
+    "trackerAheadMessage": "{tracker} toont hoofdstuk {chapter} als gelezen. Hoofdstukken tot en met {chapter} hier als gelezen markeren?"
 }

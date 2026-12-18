@@ -4742,5 +4742,17 @@
     "localEntryCount": "{count, plural, =1{1 entry} other{{count} entries}}",
     "@localEntryCount": {"placeholders": {"count": {"type": "int"}}},
     "localReadChapterCount": "{count, plural, =1{1 read chapter} other{{count} read chapters}}",
-    "@localReadChapterCount": {"placeholders": {"count": {"type": "int"}}}
+    "@localReadChapterCount": {"placeholders": {"count": {"type": "int"}}},
+    "trackerAheadTitle": "{tracker} is ahead",
+    "@trackerAheadTitle": {
+      "description": "Dialog title when a tracker has read further than the library",
+      "placeholders": { "tracker": { "type": "String" } }
+    },
+    "trackerAheadMessage": "{tracker} shows chapter {chapter} as read. Mark chapters up to {chapter} as read here?",
+    "@trackerAheadMessage": {
+      "placeholders": {
+        "tracker": { "type": "String" },
+        "chapter": { "type": "String" }
+      }
+    }
 }

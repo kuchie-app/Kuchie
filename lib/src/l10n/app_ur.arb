@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{{count} عنوانات}}",
     "localChangeCount": "{count, plural, other{{count} تبدیلیاں}}",
     "localEntryCount": "{count, plural, other{{count} اندراجات}}",
-    "localReadChapterCount": "{count, plural, other{{count} پڑھے گئے ابواب}}"
+    "localReadChapterCount": "{count, plural, other{{count} پڑھے گئے ابواب}}",
+    "trackerAheadTitle": "{tracker} آگے ہے",
+    "trackerAheadMessage": "{tracker} کے مطابق باب {chapter} پڑھا جا چکا ہے۔ یہاں {chapter} تک کے ابواب پڑھے ہوئے نشان زد کریں؟"
 }

@@ -4577,5 +4577,7 @@
     "localTitleCount": "{count, plural, =1{1 títol} other{{count} títols}}",
     "localChangeCount": "{count, plural, =1{1 canvi} other{{count} canvis}}",
     "localEntryCount": "{count, plural, =1{1 entrada} other{{count} entrades}}",
-    "localReadChapterCount": "{count, plural, =1{1 capítol llegit} other{{count} capítols llegits}}"
+    "localReadChapterCount": "{count, plural, =1{1 capítol llegit} other{{count} capítols llegits}}",
+    "trackerAheadTitle": "{tracker} va més avançat",
+    "trackerAheadMessage": "{tracker} mostra el capítol {chapter} com a llegit. Vols marcar com a llegits aquí els capítols fins al {chapter}?"
 }

@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{{count} tajuk}}",
     "localChangeCount": "{count, plural, other{{count} perubahan}}",
     "localEntryCount": "{count, plural, other{{count} entri}}",
-    "localReadChapterCount": "{count, plural, other{{count} bab dibaca}}"
+    "localReadChapterCount": "{count, plural, other{{count} bab dibaca}}",
+    "trackerAheadTitle": "{tracker} lebih jauh",
+    "trackerAheadMessage": "{tracker} menunjukkan bab {chapter} sudah dibaca. Tandakan bab hingga {chapter} sebagai sudah dibaca di sini?"
 }

@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{{count} টি শিরোনাম}}",
     "localChangeCount": "{count, plural, other{{count} টি পরিবর্তন}}",
     "localEntryCount": "{count, plural, other{{count} টি এন্ট্রি}}",
-    "localReadChapterCount": "{count, plural, other{{count} টি পড়া অধ্যায়}}"
+    "localReadChapterCount": "{count, plural, other{{count} টি পড়া অধ্যায়}}",
+    "trackerAheadTitle": "{tracker} এগিয়ে আছে",
+    "trackerAheadMessage": "{tracker} অনুযায়ী অধ্যায় {chapter} পড়া হয়েছে। এখানে {chapter} পর্যন্ত অধ্যায়গুলো পড়া হিসেবে চিহ্নিত করবেন?"
 }

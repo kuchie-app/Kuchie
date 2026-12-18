@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 τίτλος} other{{count} τίτλοι}}",
     "localChangeCount": "{count, plural, =1{1 αλλαγή} other{{count} αλλαγές}}",
     "localEntryCount": "{count, plural, =1{1 καταχώριση} other{{count} καταχωρίσεις}}",
-    "localReadChapterCount": "{count, plural, =1{1 αναγνωσμένο κεφάλαιο} other{{count} αναγνωσμένα κεφάλαια}}"
+    "localReadChapterCount": "{count, plural, =1{1 αναγνωσμένο κεφάλαιο} other{{count} αναγνωσμένα κεφάλαια}}",
+    "trackerAheadTitle": "Το {tracker} είναι μπροστά",
+    "trackerAheadMessage": "Το {tracker} δείχνει το κεφάλαιο {chapter} ως διαβασμένο. Να σημειωθούν εδώ ως διαβασμένα τα κεφάλαια έως το {chapter};"
 }

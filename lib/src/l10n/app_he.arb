@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{כותר 1} other{{count} כותרים}}",
     "localChangeCount": "{count, plural, =1{שינוי 1} other{{count} שינויים}}",
     "localEntryCount": "{count, plural, =1{רשומה 1} other{{count} רשומות}}",
-    "localReadChapterCount": "{count, plural, =1{פרק 1 שנקרא} other{{count} פרקים שנקראו}}"
+    "localReadChapterCount": "{count, plural, =1{פרק 1 שנקרא} other{{count} פרקים שנקראו}}",
+    "trackerAheadTitle": "{tracker} מתקדם יותר",
+    "trackerAheadMessage": "{tracker} מציג את פרק {chapter} כנקרא. לסמן כאן כנקראים את הפרקים עד {chapter}?"
 }

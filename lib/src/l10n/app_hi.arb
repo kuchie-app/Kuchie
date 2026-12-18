@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 शीर्षक} other{{count} शीर्षक}}",
     "localChangeCount": "{count, plural, =1{1 बदलाव} other{{count} बदलाव}}",
     "localEntryCount": "{count, plural, =1{1 प्रविष्टि} other{{count} प्रविष्टियाँ}}",
-    "localReadChapterCount": "{count, plural, =1{1 पढ़ा गया अध्याय} other{{count} पढ़े गए अध्याय}}"
+    "localReadChapterCount": "{count, plural, =1{1 पढ़ा गया अध्याय} other{{count} पढ़े गए अध्याय}}",
+    "trackerAheadTitle": "{tracker} आगे है",
+    "trackerAheadMessage": "{tracker} के अनुसार अध्याय {chapter} पढ़ा जा चुका है। यहाँ {chapter} तक के अध्याय पढ़े हुए चिह्नित करें?"
 }

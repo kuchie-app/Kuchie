@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, other{Наслова: {count}}}",
     "localChangeCount": "{count, plural, other{Измена: {count}}}",
     "localEntryCount": "{count, plural, other{Уноса: {count}}}",
-    "localReadChapterCount": "{count, plural, other{Прочитаних поглавља: {count}}}"
+    "localReadChapterCount": "{count, plural, other{Прочитаних поглавља: {count}}}",
+    "trackerAheadTitle": "{tracker} је испред",
+    "trackerAheadMessage": "{tracker} приказује поглавље {chapter} као прочитано. Означити овде поглавља до {chapter} као прочитана?"
 }

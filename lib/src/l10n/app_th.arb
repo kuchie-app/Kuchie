@@ -1694,5 +1694,7 @@
     "localTitleCount": "{count, plural, other{{count} เรื่อง}}",
     "localChangeCount": "{count, plural, other{{count} การเปลี่ยนแปลง}}",
     "localEntryCount": "{count, plural, other{{count} รายการ}}",
-    "localReadChapterCount": "{count, plural, other{อ่านแล้ว {count} ตอน}}"
+    "localReadChapterCount": "{count, plural, other{อ่านแล้ว {count} ตอน}}",
+    "trackerAheadTitle": "{tracker} อ่านไปไกลกว่า",
+    "trackerAheadMessage": "{tracker} แสดงว่าอ่านตอนที่ {chapter} แล้ว ทำเครื่องหมายว่าอ่านแล้วถึงตอนที่ {chapter} ที่นี่ด้วยไหม"
 }

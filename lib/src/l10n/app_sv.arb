@@ -1673,5 +1673,7 @@
     "localTitleCount": "{count, plural, =1{1 titel} other{{count} titlar}}",
     "localChangeCount": "{count, plural, =1{1 ändring} other{{count} ändringar}}",
     "localEntryCount": "{count, plural, =1{1 post} other{{count} poster}}",
-    "localReadChapterCount": "{count, plural, =1{1 läst kapitel} other{{count} lästa kapitel}}"
+    "localReadChapterCount": "{count, plural, =1{1 läst kapitel} other{{count} lästa kapitel}}",
+    "trackerAheadTitle": "{tracker} ligger före",
+    "trackerAheadMessage": "{tracker} visar kapitel {chapter} som läst. Markera kapitel till och med {chapter} som lästa här?"
 }

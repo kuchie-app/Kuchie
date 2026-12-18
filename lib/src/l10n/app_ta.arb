@@ -2473,5 +2473,7 @@
     "localTitleCount": "{count, plural, other{தலைப்புகள்: {count}}}",
     "localChangeCount": "{count, plural, other{மாற்றங்கள்: {count}}}",
     "localEntryCount": "{count, plural, other{பதிவுகள்: {count}}}",
-    "localReadChapterCount": "{count, plural, other{படித்த அத்தியாயங்கள்: {count}}}"
+    "localReadChapterCount": "{count, plural, other{படித்த அத்தியாயங்கள்: {count}}}",
+    "trackerAheadTitle": "{tracker} முன்னே உள்ளது",
+    "trackerAheadMessage": "{tracker} அத்தியாயம் {chapter} படித்ததாகக் காட்டுகிறது. இங்கும் {chapter} வரையிலான அத்தியாயங்களைப் படித்ததாகக் குறிக்கவா?"
 }

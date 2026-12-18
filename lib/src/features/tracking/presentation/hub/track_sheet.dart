@@ -20,6 +20,7 @@ import '../../../manga_book/presentation/manga_details/controller/manga_details_
 import '../../controller/manga_track_records_controller.dart';
 import '../../data/graphql/__generated__/query.graphql.dart';
 import '../../data/tracker_repository.dart';
+import '../tracker_ahead_prompt.dart';
 import 'widgets/track_editor.dart';
 import 'widgets/tracker_search.dart';
 
@@ -229,6 +230,8 @@ class _TrackerCard extends ConsumerWidget {
     );
     if (context.mounted) {
       ref.invalidate(mangaTrackRecordsProvider(mangaId: mangaId));
+      // Asked for, so it offers again what was turned down before.
+      await offerTrackerProgress(context, ref, mangaId, always: true);
     }
   }
 
@@ -286,6 +289,16 @@ class _TrackerCard extends ConsumerWidget {
                       ref.invalidate(
                         mangaTrackRecordsProvider(mangaId: mangaId),
                       );
+                      // Binding reads the tracker's entry, which may be
+                      // further than this library.
+                      if (context.mounted) {
+                        offerTrackerProgress(
+                          context,
+                          ref,
+                          mangaId,
+                          always: true,
+                        );
+                      }
                     },
                   ),
                 ),

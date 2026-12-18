@@ -2473,5 +2473,7 @@
     "localTitleCount": "{count, plural, other{{count} truyện}}",
     "localChangeCount": "{count, plural, other{{count} thay đổi}}",
     "localEntryCount": "{count, plural, other{{count} mục}}",
-    "localReadChapterCount": "{count, plural, other{{count} chương đã đọc}}"
+    "localReadChapterCount": "{count, plural, other{{count} chương đã đọc}}",
+    "trackerAheadTitle": "{tracker} đi trước",
+    "trackerAheadMessage": "{tracker} ghi chương {chapter} là đã đọc. Đánh dấu đã đọc các chương đến {chapter} ở đây?"
 }

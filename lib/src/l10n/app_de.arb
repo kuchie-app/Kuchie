@@ -2371,5 +2371,7 @@
     "localTitleCount": "{count, plural, =1{1 Titel} other{{count} Titel}}",
     "localChangeCount": "{count, plural, =1{1 Änderung} other{{count} Änderungen}}",
     "localEntryCount": "{count, plural, =1{1 Eintrag} other{{count} Einträge}}",
-    "localReadChapterCount": "{count, plural, =1{1 gelesenes Kapitel} other{{count} gelesene Kapitel}}"
+    "localReadChapterCount": "{count, plural, =1{1 gelesenes Kapitel} other{{count} gelesene Kapitel}}",
+    "trackerAheadTitle": "{tracker} ist weiter",
+    "trackerAheadMessage": "{tracker} zeigt Kapitel {chapter} als gelesen. Kapitel bis {chapter} hier als gelesen markieren?"
 }

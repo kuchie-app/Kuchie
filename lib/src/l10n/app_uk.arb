@@ -2284,5 +2284,7 @@
     "localTitleCount": "{count, plural, other{Тайтлів: {count}}}",
     "localChangeCount": "{count, plural, other{Змін: {count}}}",
     "localEntryCount": "{count, plural, other{Записів: {count}}}",
-    "localReadChapterCount": "{count, plural, other{Прочитаних розділів: {count}}}"
+    "localReadChapterCount": "{count, plural, other{Прочитаних розділів: {count}}}",
+    "trackerAheadTitle": "{tracker} попереду",
+    "trackerAheadMessage": "{tracker} показує розділ {chapter} прочитаним. Позначити тут розділи до {chapter} прочитаними?"
 }
