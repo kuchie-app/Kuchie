@@ -71,16 +71,11 @@ Future<void> markChaptersRead({
     ], read: isRead);
     actions.changed?.call();
     if (isRead) {
-      for (final mangaId in {for (final c in chapters) c.mangaId}) {
-        unawaited(
-          maybeTrackProgressOnReadFetch(
-            containerRead,
-            mangaId: mangaId,
-            isRead: true,
-            manual: true,
-          ),
-        );
-      }
+      unawaited(
+        trackProgressForSeries(containerRead, [
+          for (final c in chapters) c.mangaId,
+        ]),
+      );
     }
     // More was cleared than the row tapped, so there is a way back.
     if (chapters.length > count && showUndoToast) {
@@ -149,16 +144,11 @@ Future<void> markChaptersRead({
     }
   }
   if (ok && isRead) {
-    for (final mangaId in {for (final c in chapters) c.mangaId}) {
-      unawaited(
-        maybeTrackProgressOnReadFetch(
-          containerRead,
-          mangaId: mangaId,
-          isRead: true,
-          manual: true,
-        ),
-      );
-    }
+    unawaited(
+      trackProgressForSeries(containerRead, [
+        for (final c in chapters) c.mangaId,
+      ]),
+    );
     for (final entry in expandedByManga.entries) {
       for (final id in entry.value) {
         unawaited(
