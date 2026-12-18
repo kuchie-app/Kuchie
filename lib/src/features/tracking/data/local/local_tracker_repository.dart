@@ -308,7 +308,11 @@ class LocalTrackerRepository implements TrackerRepository {
     final tracker = _tracker(trackerId);
     final text = query.trim();
     if (text.isEmpty) return const [];
-    final byId = RegExp(r'^id:\s*(\S+)$').firstMatch(text);
+    // iOS may capitalise the first letter: Id:123 works too.
+    final byId = RegExp(
+      r'^id:\s*(\S+)$',
+      caseSensitive: false,
+    ).firstMatch(text);
     final titles = await _signedIn(
       tracker,
       (s) async => byId != null

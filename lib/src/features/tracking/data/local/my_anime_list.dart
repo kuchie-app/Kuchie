@@ -202,7 +202,10 @@ class MyAnimeListApi {
   /// Titles for [query]; `id:123` looks one up by its MAL id.
   Future<List<MalManga>> search(String token, String query) async {
     final text = query.trim();
-    final byId = RegExp(r'^id:\s*(\d+)$').firstMatch(text);
+    final byId = RegExp(
+      r'^id:\s*(\d+)$',
+      caseSensitive: false,
+    ).firstMatch(text);
     if (byId != null) {
       return [await manga(token, int.parse(byId.group(1)!))];
     }

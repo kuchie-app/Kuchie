@@ -204,10 +204,13 @@ class ComickTracker extends HttpTracker {
     TrackerSession session,
     String query,
   ) async {
+    // Comick answers 400 outside 2–100 characters.
+    if (query.length < 2) return const [];
+    final q = query.length > 100 ? query.substring(0, 100) : query;
     final found = _data(
       decode(
         await client.get(
-          _url('/titles', {'q': query, 'media_type': 'manga', 'limit': '20'}),
+          _url('/titles', {'q': q, 'media_type': 'manga', 'limit': '20'}),
           headers: headers(session),
         ),
       ),

@@ -578,5 +578,8 @@ void main() {
     expect(found!.single.title, 'Akutsu');
     final byId = await r.search(trackerId: site.id, query: 'id:42');
     expect(byId!.single.title, 'Series 42');
+    // iOS capitalises the first letter of a search.
+    final capital = await r.search(trackerId: site.id, query: 'Id:42');
+    expect(capital!.single.title, 'Series 42');
   });
 }

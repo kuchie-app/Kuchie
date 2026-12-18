@@ -803,6 +803,21 @@ void main() {
       );
     });
 
+    test('search stays within the 2–100 characters Comick takes', () async {
+      final asked = <String>[];
+      final server = _Server({
+        'GET /integrations/v1/titles': (request) {
+          asked.add(request.url.queryParameters['q']!);
+          return _json({'data': <Object>[]});
+        },
+      });
+      final tracker = ComickTracker(client: server.client, clientId: 'id');
+      expect(await tracker.search(_session, 'a'), isEmpty);
+      expect(asked, isEmpty);
+      await tracker.search(_session, 'x' * 150);
+      expect(asked.single, 'x' * 100);
+    });
+
     test('reads a title by its HID, with the entry', () async {
       final server = _Server({
         'GET /integrations/v1/titles/aB7kP2xQ': (_) =>

@@ -774,6 +774,8 @@ Future<void> _markLocal(
   required bool read,
 }) async {
   final l10n = context.l10n;
+  // Read before awaiting: the selection UI may be gone by then.
+  final containerRead = ProviderScope.containerOf(context, listen: false).read;
   final index = await ref.read(localLibraryIndexProvider.future);
   final services = await ref.read(localCollectionServicesProvider.future);
   for (final id in ids) {
@@ -793,6 +795,19 @@ Future<void> _markLocal(
   final count = ids.length + combined.length;
   ref.read(localLibraryActionsProvider).changed?.call();
   ref.invalidate(localLibraryIndexProvider);
+  // As in Server mode: marking read skips the reader, so trackers are told.
+  if (read) {
+    for (final id in [...ids, ...combined.keys]) {
+      unawaited(
+        maybeTrackProgressOnReadFetch(
+          containerRead,
+          mangaId: id,
+          isRead: true,
+          manual: true,
+        ),
+      );
+    }
+  }
   showAppNotice(
     read ? '${l10n.markAsRead}: $count' : '${l10n.markAsUnread}: $count',
   );
