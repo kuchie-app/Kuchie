@@ -563,6 +563,13 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
     visible: (_, _) => true,
   ),
   SettingsSearchEntry(
+    id: 'pageSharpen',
+    title: (l) => l.pageSharpen,
+    breadcrumb: (l) => '${l.reader} › ${l.readerGroupDisplay}',
+    open: (c) => const ReaderSettingsRoute(highlight: 'pageSharpen').push(c),
+    visible: (_, _) => !kIsWeb,
+  ),
+  SettingsSearchEntry(
     id: 'readerFullscreen',
     title: (l) => l.readerFullscreen,
     breadcrumb: (l) => '${l.reader} › ${l.readerGroupDisplay}',

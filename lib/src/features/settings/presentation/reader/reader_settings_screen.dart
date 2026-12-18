@@ -222,6 +222,17 @@ class ReaderSettingsScreen extends ConsumerWidget {
               onSelected: setEnum(readerBackgroundColorKeyProvider.notifier),
             ),
           ),
+          if (!kIsWeb)
+            SettingsHighlightTarget(
+              id: 'pageSharpen',
+              child: ReaderChoiceChips<PageSharpen>(
+                label: context.l10n.pageSharpen,
+                values: PageSharpen.values,
+                selected: enumOf(pageSharpenKeyProvider) ?? PageSharpen.off,
+                labelOf: (v) => v.toLocale(context),
+                onSelected: setEnum(pageSharpenKeyProvider.notifier),
+              ),
+            ),
           SettingsHighlightTarget(
             id: 'readerFullscreen',
             child: ReaderBoolTile(

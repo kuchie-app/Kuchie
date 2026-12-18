@@ -108,6 +108,7 @@ flutter:
   generate: true
   shaders:
     - shaders/progressive_blur.frag
+    - shaders/page_sharpen.frag
   assets:
     - assets/icons/
     - assets/kuchie/character/

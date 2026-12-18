@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
 import '../../../../../../widgets/server_image.dart';
+import '../../sharpen/sharpened_image_provider.dart';
 import '../../translation/page_translation_overlay.dart';
 import '../local_page_gate.dart';
 import '../reader_page_loader.dart';
@@ -35,6 +36,7 @@ class DoublePageView extends StatelessWidget {
     required this.onNaturalSize,
     this.naturalSize = false,
     this.cropBorders = false,
+    this.sharpen = PageSharpen.off,
     this.preparePage,
     this.retryCount,
     this.localDecodeSize,
@@ -67,6 +69,9 @@ class DoublePageView extends StatelessWidget {
   final bool naturalSize;
 
   final bool cropBorders;
+
+  /// How much the page on screen is sharpened.
+  final PageSharpen sharpen;
   final Future<File> Function(String uri)? preparePage;
   final ValueListenable<int>? retryCount;
   final Size? localDecodeSize;
@@ -138,6 +143,7 @@ class DoublePageView extends StatelessWidget {
         onPageWide: onPageWide,
         onNaturalSize: onNaturalSize,
         naturalSize: naturalSize,
+        sharpen: sharpen,
       ),
       progressRetryBuilder: (context, downloadProgress, retry) => Center(
         child: ReaderPageLoader(
@@ -180,10 +186,13 @@ class _SpreadImage extends StatefulWidget {
     required this.onPageWide,
     required this.onNaturalSize,
     required this.naturalSize,
+
+    required this.sharpen,
   });
 
   final String imageUrl;
   final ImageProvider imageProvider;
+  final PageSharpen sharpen;
   final int raw;
   final PageHalf half;
   final bool rotateWide;
@@ -300,7 +309,9 @@ class _SpreadImageState extends State<_SpreadImage> {
   }
 
   Widget _image({BoxFit? fit}) => Image(
-    image: widget.imageProvider,
+    image: sharpenedPage(widget.imageProvider, widget.sharpen),
+    // Turning sharpening on or off keeps the page until the new one is ready.
+    gaplessPlayback: true,
     fit: fit,
     alignment: widget.alignment,
     errorBuilder: (context, _, _) => readerPageRetry(context, () async {

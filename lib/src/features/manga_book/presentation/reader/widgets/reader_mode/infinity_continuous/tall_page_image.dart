@@ -10,7 +10,9 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/avif/avif_codec.dart';
+import '../../../sharpen/sharpened_image_provider.dart';
 import '../../../translation/page_translation_overlay.dart';
 import 'measure_size.dart';
 
@@ -223,6 +225,7 @@ class TallPageImage extends HookWidget {
     required this.naturalSize,
     required this.placeholder,
     required this.onSize,
+    this.sharpen = PageSharpen.off,
     required this.fallback,
   });
 
@@ -237,6 +240,7 @@ class TallPageImage extends HookWidget {
   final bool naturalSize;
   final Widget placeholder;
   final ValueChanged<Size> onSize;
+  final PageSharpen sharpen;
   final Widget fallback;
 
   @override
@@ -282,7 +286,7 @@ class TallPageImage extends HookWidget {
               width: width,
               height: width * source.heightAt(i) / source.size.width,
               child: _LazyStrip(
-                image: _StripImageProvider(source, i),
+                image: sharpenedPage(_StripImageProvider(source, i), sharpen),
                 onFrame: () {
                   if (!ready.value && context.mounted) ready.value = true;
                 },

@@ -114,6 +114,7 @@ class PagedReaderViewport extends StatefulWidget {
     required this.reversePair,
     required this.offsetDoublePages,
     required this.cropBorders,
+    this.sharpen = PageSharpen.off,
     required this.onPageWide,
     required this.onChapterPageChanged,
     required this.transitionBuilder,
@@ -162,6 +163,7 @@ class PagedReaderViewport extends StatefulWidget {
   final bool reversePair;
   final bool offsetDoublePages;
   final bool cropBorders;
+  final PageSharpen sharpen;
   final Future<File> Function(String uri)? preparePage;
   final ValueListenable<int>? retryCount;
   final bool constrainLocalDecode;
@@ -1357,6 +1359,7 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
                 _recordNaturalSize(index, spread, raw, natural),
             naturalSize: widget.pagesAtNaturalSize,
             cropBorders: widget.cropBorders,
+            sharpen: widget.sharpen,
             preparePage: widget.preparePage,
             retryCount: widget.retryCount,
             localDecodeSize: _decodeBounds(context, spread.entry.isPair),
