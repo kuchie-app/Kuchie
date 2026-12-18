@@ -228,7 +228,14 @@ class LocalTrackerRepository implements TrackerRepository {
   Future<TrackerSession> _refresh(LocalTracker tracker, TrackerSession old) =>
       _refreshing[tracker.id] ??= () async {
         try {
-          final fresh = await tracker.refresh(old);
+          // Another call refreshed since [old] was read: its token is the
+          // one to use. A refresh token works once at MangaBaka, Comick and
+          // Shikimori; sending a spent one signs the user out.
+          final current = await _session(tracker.id) ?? old;
+          if (current.access != old.access && !current.expiresSoon) {
+            return current;
+          }
+          final fresh = await tracker.refresh(current);
           await _saveSession(tracker.id, fresh);
           return fresh;
         } on TrackerUnauthorized {
@@ -498,16 +505,26 @@ class LocalTrackerRepository implements TrackerRepository {
     final records = _store.recordsFor(mangaId);
     if (records.isEmpty) return;
     double? read;
+    Object? failure;
+    StackTrace? failureStack;
     for (final before in records) {
       if (await _session(before.trackerId) == null) continue;
       final tracker = _tracker(before.trackerId);
       read ??= await _readProgress(mangaId);
       final next = withReadProgress(before, read, tracker: tracker);
       if (identical(next, before)) continue;
-      final saved = await _push(before, next);
-      await _store.put(saved);
-      _changed(mangaId, membership: _nodeChanged(before, saved));
+      // One tracker failing (offline, signed out) does not hold the others
+      // back; its record stays as it was, to be sent next time.
+      try {
+        final saved = await _push(before, next);
+        await _store.put(saved);
+        _changed(mangaId, membership: _nodeChanged(before, saved));
+      } on Object catch (e, stack) {
+        failure ??= e;
+        failureStack ??= stack;
+      }
     }
+    if (failure != null) Error.throwWithStackTrace(failure, failureStack!);
   }
 
   @override

@@ -843,6 +843,188 @@ void main() {
     });
   });
 
+  group('An entry already on the list is read whole; removing works', () {
+    test('Kitsu', () async {
+      final server = _Server({
+        'POST /api/graphql': (request) {
+          final query = _body(request)['query'] as String;
+          if (query.contains('delete')) {
+            return _json({
+              'data': {
+                'libraryEntry': {
+                  'delete': {'errors': <Object>[]},
+                },
+              },
+            });
+          }
+          return _json({
+            'data': {
+              'findMangaById': {
+                'id': '42',
+                'titles': {'preferred': 'Series'},
+                'chapterCount': 10,
+                'myLibraryEntry': {
+                  'id': '900',
+                  'status': 'ON_HOLD',
+                  'progress': 7,
+                  'rating': 16,
+                  'private': true,
+                  'startedAt': '2026-01-02T00:00:00Z',
+                  'finishedAt': null,
+                },
+              },
+            },
+          });
+        },
+      });
+      final tracker = KitsuTracker(client: server.client);
+      final entry = (await tracker.title(_session, '42')).entry!;
+      expect(entry.status, KitsuStatus.onHold);
+      expect(entry.chaptersRead, 7);
+      expect(entry.score, 16);
+      expect(entry.private, isTrue);
+      expect(entry.libraryId, '900');
+      expect(entry.startDate, isNot('0'));
+      await tracker.delete(_session, _record(trackerId: 3, libraryId: '900'));
+      expect(_body(server.requests.last)['variables'], {'id': '900'});
+    });
+
+    test('MangaUpdates', () async {
+      final server = _Server({
+        'GET /v1/series/42': (_) => _json({'series_id': 42, 'title': 'Series'}),
+        'GET /v1/lists/series/42': (_) => _json({
+          'list_id': MangaUpdatesStatus.onHold,
+          'status': {'chapter': 7},
+        }),
+        'GET /v1/series/42/rating': (_) => _json({'rating': 8.5}),
+        'POST /v1/lists/series/delete': (_) => _json({'status': 'success'}),
+      });
+      final tracker = MangaUpdatesTracker(client: server.client);
+      final entry = (await tracker.title(_session, '42')).entry!;
+      expect(entry.status, MangaUpdatesStatus.onHold);
+      expect(entry.chaptersRead, 7);
+      expect(entry.score, 8.5);
+      await tracker.delete(_session, _record(trackerId: 7));
+      expect(jsonDecode(server.last('POST', '/v1/lists/series/delete').body), [
+        42,
+      ]);
+    });
+
+    test('Bangumi', () async {
+      final server = _Server({
+        'GET /v0/subjects/42': (_) => _json({'id': 42, 'name': 'Series'}),
+        'GET /v0/users/me/collections/42': (_) => _json({
+          'type': BangumiStatus.onHold,
+          'rate': 8,
+          'ep_status': 7,
+          'private': true,
+        }),
+      });
+      final tracker = BangumiTracker(
+        client: server.client,
+        clientId: 'id',
+        clientSecret: 's',
+      );
+      final session = _session.withExtra({'username': 'me'});
+      final entry = (await tracker.title(session, '42')).entry!;
+      expect(entry.status, BangumiStatus.onHold);
+      expect(entry.score, 8);
+      expect(entry.chaptersRead, 7);
+      expect(entry.private, isTrue);
+      expect(tracker.supportsDeletion, isFalse);
+    });
+
+    test('Shikimori', () async {
+      final server = _Server({
+        'GET /api/mangas/42': (_) => _json({'id': 42, 'name': 'Series'}),
+        'GET /api/v2/user_rates': (request) {
+          expect(request.url.queryParameters['user_id'], '31');
+          return _json([
+            {'id': 900, 'status': 'on_hold', 'score': 8, 'chapters': 7},
+          ]);
+        },
+        'DELETE /api/v2/user_rates/900': (_) => http.Response('', 204),
+      });
+      final tracker = ShikimoriTracker(
+        client: server.client,
+        clientId: 'id',
+        clientSecret: 's',
+      );
+      final session = _session.withExtra({'userId': '31'});
+      final entry = (await tracker.title(session, '42')).entry!;
+      expect(entry.status, ShikimoriStatus.onHold);
+      expect(entry.score, 8);
+      expect(entry.chaptersRead, 7);
+      expect(entry.libraryId, '900');
+      await tracker.delete(session, _record(trackerId: 4, libraryId: '900'));
+      expect(server.requests.last.method, 'DELETE');
+    });
+
+    test('MangaBaka', () async {
+      final server = _Server({
+        'GET /v1/series/42': (_) => _json({
+          'data': {'id': 42, 'title': 'Series'},
+        }),
+        'GET /v1/my/library/42': (_) => _json({
+          'data': {
+            'state': 'paused',
+            'rating': 85,
+            'progress_chapter': 7,
+            'start_date': '2026-01-02',
+            'finish_date': null,
+            'is_private': true,
+          },
+        }),
+        'DELETE /v1/my/library/42': (_) => http.Response('', 204),
+      });
+      final tracker = MangaBakaTracker(client: server.client, clientId: 'id');
+      final entry = (await tracker.title(_session, '42')).entry!;
+      expect(entry.status, MangaBakaStatus.paused);
+      expect(entry.score, 85);
+      expect(entry.chaptersRead, 7);
+      expect(entry.private, isTrue);
+      expect(entry.startDate, isNot('0'));
+      await tracker.delete(_session, _record(trackerId: 11));
+      expect(server.requests.last.method, 'DELETE');
+    });
+
+    test('Comick', () async {
+      final server = _Server({
+        'DELETE /integrations/v1/me/library/aB7kP2xQ': (_) =>
+            http.Response('', 204),
+      });
+      await ComickTracker(
+        client: server.client,
+        clientId: 'id',
+      ).delete(_session, _record(trackerId: 12, remoteId: 'aB7kP2xQ'));
+      expect(server.requests.single.method, 'DELETE');
+    });
+
+    test('an entry already gone counts as removed', () async {
+      final gone = _Server({
+        'DELETE /v1/my/library/42': (_) => _json({'status': 404}, 404),
+        'DELETE /integrations/v1/me/library/42': (_) => _json({}, 404),
+        'DELETE /api/v2/user_rates/900': (_) => _json({}, 404),
+      });
+      await MangaBakaTracker(
+        client: gone.client,
+        clientId: 'id',
+      ).delete(_session, _record(trackerId: 11));
+      await ComickTracker(
+        client: gone.client,
+        clientId: 'id',
+      ).delete(_session, _record(trackerId: 12));
+      await ShikimoriTracker(
+        client: gone.client,
+        clientId: 'id',
+        clientSecret: 's',
+      ).delete(
+        _session.withExtra({'userId': '31'}),
+        _record(trackerId: 4, libraryId: '900'),
+      );
+    });
+  });
+
   group('Every tracker', () {
     test('status values read alike in the Library', () {
       for (final tracker in defaultLocalTrackers()) {
