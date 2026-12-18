@@ -18,7 +18,7 @@ import 'mangabaka_tracker.dart' show pkceChallenge;
 /// the secret.
 const kComickClientId = String.fromEnvironment(
   'COMICK_CLIENT_ID',
-  defaultValue: '',
+  defaultValue: 'PTsjCaGHZatfeMqHKevAjAMmEcTBdOoX',
 );
 
 /// Comick's five list statuses; it has no rereading.
