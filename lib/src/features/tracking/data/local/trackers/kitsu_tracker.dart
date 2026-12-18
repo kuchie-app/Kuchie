@@ -110,6 +110,11 @@ class KitsuTracker extends HttpTracker with GraphQlTracker {
       if (form['grant_type'] == 'refresh_token') {
         throw TrackerUnauthorized(name);
       }
+      // Kitsu answers a wrong email or password with OAuth's long, generic
+      // invalid_grant text.
+      if (response.body.contains('invalid_grant')) {
+        throw TrackerException(name, 'email or password is wrong');
+      }
       throw TrackerException(name, errorMessage(response));
     }
     final json = decode(response) as Map;
