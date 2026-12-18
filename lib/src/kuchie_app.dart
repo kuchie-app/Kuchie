@@ -23,6 +23,7 @@ import 'features/notifications/controller/notifications_controller.dart';
 import 'features/notifications/data/background/notification_worker.dart';
 import 'features/notifications/data/local_notification_service.dart';
 import 'features/offline/data/download_live_activity.dart';
+import 'features/reading_widget/reading_widget_host.dart';
 import 'features/security/app_security.dart';
 import 'features/settings/presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
 import 'features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart';
@@ -193,6 +194,7 @@ class KuchieApp extends HookConsumerWidget {
                             serverEnabled: serverEnabled,
                           ),
                           const LocalDownloadLifecycleHost(),
+                          ReadingWidgetHost(enabled: !sessionChanging),
                           Offstage(
                             offstage: sessionChanging,
                             child: TickerMode(

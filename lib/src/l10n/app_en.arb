@@ -1414,6 +1414,18 @@
   "pageSharpenLow": "Low",
   "pageSharpenMedium": "Medium",
   "pageSharpenHigh": "High",
+  "readingWidgetName": "Continue reading",
+  "readingWidgetDescription": "Pick up where you left off.",
+  "readingWidgetEmpty": "Read something in Kuchie to see it here.",
+  "readingWidgetLocked": "Kuchie is locked",
+  "readingWidgetNew": "{count} new",
+  "@readingWidgetNew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "readerFullscreen": "Fullscreen",
   "showActionsOnLongTap": "Show actions on long tap",
   "showContentInCutoutArea": "Show content in cutout area",

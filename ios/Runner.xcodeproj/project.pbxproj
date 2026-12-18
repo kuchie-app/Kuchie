@@ -38,6 +38,10 @@
 		D1A00000000000000000000A /* DownloadLiveActivity.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = D1A000000000000000000017 /* DownloadLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D1A00000000000000000003B /* IslandArtwork.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D1A00000000000000000003A /* IslandArtwork.xcassets */; };
 		D1A00000000000000000003D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D1A00000000000000000003C /* PrivacyInfo.xcprivacy */; };
+		D1A0000000000000000001A1 /* ReadingWidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000001B1 /* ReadingWidgetStore.swift */; };
+		D1A0000000000000000001A2 /* ReadingWidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000001B1 /* ReadingWidgetStore.swift */; };
+		D1A0000000000000000001A3 /* ReadingWidgetBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000001B2 /* ReadingWidgetBridge.swift */; };
+		D1A0000000000000000001A4 /* ContinueReadingWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A0000000000000000001B3 /* ContinueReadingWidget.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -114,6 +118,11 @@
 		D1A00000000000000000001A /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		D1A00000000000000000003A /* IslandArtwork.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = IslandArtwork.xcassets; sourceTree = "<group>"; };
 		D1A00000000000000000003C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		D1A0000000000000000001B1 /* ReadingWidgetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingWidgetStore.swift; sourceTree = "<group>"; };
+		D1A0000000000000000001B2 /* ReadingWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingWidgetBridge.swift; sourceTree = "<group>"; };
+		D1A0000000000000000001B3 /* ContinueReadingWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueReadingWidget.swift; sourceTree = "<group>"; };
+		D1A0000000000000000001B4 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		D1A0000000000000000001B5 /* DownloadLiveActivity.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DownloadLiveActivity.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -197,6 +206,8 @@
 				7A11A5E0C0DE4F1A9B2C3D50 /* PageCleanBridge.swift */,
 				D1A00000000000000000003C /* PrivacyInfo.xcprivacy */,
 				D1A000000000000000000011 /* DownloadLiveActivityBridge.swift */,
+				D1A0000000000000000001B2 /* ReadingWidgetBridge.swift */,
+				D1A0000000000000000001B4 /* Runner.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -206,6 +217,7 @@
 			isa = PBXGroup;
 			children = (
 				D1A000000000000000000012 /* DownloadActivityAttributes.swift */,
+				D1A0000000000000000001B1 /* ReadingWidgetStore.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -215,6 +227,8 @@
 			children = (
 				D1A00000000000000000003A /* IslandArtwork.xcassets */,
 				D1A000000000000000000013 /* DownloadLiveActivityWidget.swift */,
+				D1A0000000000000000001B3 /* ContinueReadingWidget.swift */,
+				D1A0000000000000000001B5 /* DownloadLiveActivity.entitlements */,
 				D1A000000000000000000014 /* Info.plist */,
 				D1A00000000000000000001B /* Localizable.strings */,
 			);
@@ -404,6 +418,8 @@
 				7A11A5E0C0DE4F1A9B2C3D51 /* PageCleanBridge.swift in Sources */,
 				D1A000000000000000000001 /* DownloadLiveActivityBridge.swift in Sources */,
 				D1A000000000000000000002 /* DownloadActivityAttributes.swift in Sources */,
+				D1A0000000000000000001A1 /* ReadingWidgetStore.swift in Sources */,
+				D1A0000000000000000001A3 /* ReadingWidgetBridge.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -414,6 +430,8 @@
 			files = (
 				D1A000000000000000000003 /* DownloadActivityAttributes.swift in Sources */,
 				D1A000000000000000000004 /* DownloadLiveActivityWidget.swift in Sources */,
+				D1A0000000000000000001A2 /* ReadingWidgetStore.swift in Sources */,
+				D1A0000000000000000001A4 /* ContinueReadingWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -520,6 +538,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kuchie.reader;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
@@ -649,6 +668,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kuchie.reader;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
@@ -673,6 +693,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kuchie.reader;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
@@ -697,6 +718,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				CODE_SIGN_ENTITLEMENTS = DownloadLiveActivity/DownloadLiveActivity.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kuchie.reader.DownloadLiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -721,6 +743,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				CODE_SIGN_ENTITLEMENTS = DownloadLiveActivity/DownloadLiveActivity.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kuchie.reader.DownloadLiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -744,6 +767,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				CODE_SIGN_ENTITLEMENTS = DownloadLiveActivity/DownloadLiveActivity.entitlements;
 				PRODUCT_BUNDLE_IDENTIFIER = app.kuchie.reader.DownloadLiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

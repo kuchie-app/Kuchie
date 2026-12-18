@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide LocalHistoryEntry;
 import '../../history/domain/history_item.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
+import 'local_collection_services.dart';
 import 'local_history.dart';
 import 'local_library_bridge.dart';
 
@@ -39,15 +40,24 @@ final localHistoryIndexProvider = FutureProvider<LocalHistoryIndex>((
   ref,
 ) async {
   final services = await ref.watch(localCollectionServicesProvider.future);
+  return readLocalHistoryIndex(services, ref.read(localChapterRegistryProvider));
+});
+
+/// History as the catalog holds it right now, also while an open reader
+/// holds back [localHistoryIndexProvider]'s reload.
+Future<LocalHistoryIndex> readLocalHistoryIndex(
+  LocalCollectionServices services,
+  LocalChapterRegistry registry,
+) async {
   final catalog = services.catalog;
   final books = await catalog.list();
   final reads = await catalog.remoteHistory();
   return buildLocalHistoryIndex(
     mergeLocalHistory(books, reads),
     keptCover: catalog.keptCover,
-    registry: ref.read(localChapterRegistryProvider),
+    registry: registry,
   );
-});
+}
 
 LocalHistoryIndex buildLocalHistoryIndex(
   List<LocalHistoryEntry> merged, {

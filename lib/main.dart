@@ -48,6 +48,7 @@ import 'src/features/offline/data/offline_download_coordinator.dart';
 import 'src/features/offline/data/offline_repository.dart';
 import 'src/features/offline/data/offline_runtime_storage.dart';
 import 'src/features/offline/data/offline_server_identity_repository.dart';
+import 'src/features/reading_widget/reading_widget_host.dart';
 import 'src/features/settings/data/preference_migrations.dart';
 import 'src/features/settings/data/server_connection/auth_username.dart';
 import 'src/features/settings/data/server_connection/basic_auth_credentials.dart';
@@ -472,6 +473,10 @@ void _onFatalError(Object error, StackTrace stack) {
 void _setupDeepLinkListener(ProviderContainer Function() currentContainer) {
   var downloadOpenRequest = 0;
   Future<void> handleUri(Uri uri) async {
+    if (isReadingWidgetLink(uri)) {
+      currentContainer().read(readingWidgetLinkProvider.notifier).open(uri);
+      return;
+    }
     if (isDownloadLiveActivityLink(uri)) {
       final tab = uri.queryParameters['tab'];
       Future<void> openDownloads() async {
@@ -550,7 +555,9 @@ void _setupDeepLinkListener(ProviderContainer Function() currentContainer) {
       .getInitialLink()
       .then((uri) {
         // On iOS the stream also delivers the launch URL for Live Activities.
-        if (uri != null && !isDownloadLiveActivityLink(uri)) {
+        if (uri != null &&
+            !isDownloadLiveActivityLink(uri) &&
+            !isReadingWidgetLink(uri)) {
           unawaited(handleUri(uri));
         }
       })
