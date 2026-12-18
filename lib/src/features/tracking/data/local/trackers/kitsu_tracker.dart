@@ -44,7 +44,7 @@ class KitsuTracker extends HttpTracker with GraphQlTracker {
       'dd031b32d2f56c990b1425efe6c42ad847e7fe3ab46bf1299f05ecd856bdb7dd';
   static const _clientSecret =
       '54d7307928f63414defd96399fc31ba847961ceaecef3a5fd93144e960c0e151';
-  static final _tokenUrl = Uri.parse('https://kitsu.app/api/oauth/token');
+  static final _tokenUrl = Uri.parse('https://kitsu.io/api/oauth/token');
 
   @override
   int get id => trackerId;
@@ -58,7 +58,7 @@ class KitsuTracker extends HttpTracker with GraphQlTracker {
   bool get supportsPrivate => true;
 
   @override
-  Uri get graphQlUrl => Uri.parse('https://kitsu.app/api/graphql');
+  Uri get graphQlUrl => Uri.parse('https://kitsu.io/api/graphql');
 
   @override
   List<(String, int)> get statuses => const [

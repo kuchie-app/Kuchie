@@ -56,6 +56,12 @@ class _TrackerCredentialsSheetState extends State<TrackerCredentialsSheet> {
             decoration: InputDecoration(labelText: l10n.userName),
             textInputAction: TextInputAction.next,
             autofillHints: const [AutofillHints.username],
+            // A username or email goes as typed: no autocorrect, no
+            // capital letter, which would make the sign-in fail.
+            keyboardType: TextInputType.emailAddress,
+            textCapitalization: TextCapitalization.none,
+            autocorrect: false,
+            enableSuggestions: false,
           ),
           const SizedBox(height: 12),
           TextField(
@@ -73,6 +79,9 @@ class _TrackerCredentialsSheetState extends State<TrackerCredentialsSheet> {
               ),
             ),
             obscureText: _obscurePassword,
+            // Shown, the password must not be autocorrected either.
+            autocorrect: false,
+            enableSuggestions: false,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.password],
             onSubmitted: (_) => _submit(),

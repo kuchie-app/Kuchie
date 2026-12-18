@@ -251,7 +251,12 @@ abstract class HttpTracker extends LocalTracker {
     try {
       final body = jsonDecode(utf8.decode(response.bodyBytes));
       if (body is Map) {
-        for (final key in const ['message', 'error_description', 'error']) {
+        for (final key in const [
+          'message',
+          'reason', // MangaUpdates
+          'error_description',
+          'error',
+        ]) {
           if (body[key] case final String text when text.isNotEmpty) {
             return text;
           }
@@ -262,7 +267,12 @@ abstract class HttpTracker extends LocalTracker {
         }
       }
     } on Object {
-      // Keep the status code.
+      // Not JSON: a page in front of the API, such as Cloudflare's check.
+      if (utf8
+          .decode(response.bodyBytes, allowMalformed: true)
+          .contains('Just a moment')) {
+        return 'the site is checking connections, try again later';
+      }
     }
     return 'HTTP ${response.statusCode}';
   }

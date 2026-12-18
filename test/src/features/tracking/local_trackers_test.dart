@@ -244,6 +244,9 @@ void main() {
       expect(form['grant_type'], 'password');
       expect(form['username'], 'me@x.y');
       expect(form['client_id'], isNotEmpty);
+      // kitsu.app puts Cloudflare's check in front of sign-in.
+      expect(server.requests.single.url.host, 'kitsu.io');
+      expect(tracker.graphQlUrl.host, 'kitsu.io');
     });
 
     test('a wrong password says why, without signing out', () async {
@@ -348,6 +351,38 @@ void main() {
         'username': 'me',
         'password': 'pw',
       });
+    });
+
+    test('a wrong password says why', () async {
+      final server = _Server({
+        'PUT /v1/account/login': (_) => _json({
+          'status': 'exception',
+          'reason': 'No user found or the password was incorrect. Try again.',
+        }, 401),
+      });
+      await expectLater(
+        MangaUpdatesTracker(
+          client: server.client,
+        ).signInWithPassword('me', 'bad'),
+        throwsA(
+          isA<TrackerException>().having(
+            (e) => e.message,
+            'message',
+            contains('password was incorrect'),
+          ),
+        ),
+      );
+    });
+
+    test("Cloudflare's check in front of a site says so", () {
+      final page = http.Response(
+        '<!DOCTYPE html><title>Just a moment...</title>',
+        403,
+      );
+      expect(
+        MangaUpdatesTracker().errorMessage(page),
+        contains('try again later'),
+      );
     });
 
     test('a series on no list has no entry', () async {
