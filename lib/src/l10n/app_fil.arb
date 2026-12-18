@@ -1109,6 +1109,7 @@
     "trackRemoveConfirmBody": "Aalisin nito ang entry sa pagsubaybay mula sa {trackerName}.",
     "trackChangeEntry": "Baguhin ang entry",
     "trackPrivateBadge": "Pribado",
+    "trackKuchieAt": "Nasa kabanata {chapter} na ang Kuchie",
     "group": "Grupo",
     "groupByDefault": "Default",
     "groupBySource": "Sa pamamagitan ng pinagmulan",

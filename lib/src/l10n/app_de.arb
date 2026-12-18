@@ -996,6 +996,7 @@
     "trackRemoveConfirmBody": "Die Verknüpfung mit {trackerName} wird entfernt.",
     "trackChangeEntry": "Eintrag wechseln",
     "trackPrivateBadge": "Privat",
+    "trackKuchieAt": "Kuchie ist bei Kapitel {chapter}",
     "group": "Gruppieren",
     "groupByDefault": "Standard",
     "groupBySource": "Nach Quelle",

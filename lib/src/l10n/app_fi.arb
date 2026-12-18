@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Seuraa julkisesti",
     "trackChangeEntry": "Muuta merkintää",
     "trackPrivateBadge": "Yksityinen",
+    "trackKuchieAt": "Kuchie on luvussa {chapter}",
     "group": "ryhmä",
     "groupByDefault": "Oletus",
     "groupBySource": "Lähteen mukaan",

@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "עקוב בפומבי",
     "trackChangeEntry": "שנה ערך",
     "trackPrivateBadge": "פרטי",
+    "trackKuchieAt": "Kuchie נמצא בפרק {chapter}",
     "group": "קבוצה",
     "groupByDefault": "ברירת מחדל",
     "groupBySource": "לפי מקור",

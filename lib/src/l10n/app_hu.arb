@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Nyomon követni nyilvánosan",
     "trackChangeEntry": "Bejegyzés módosítása",
     "trackPrivateBadge": "Privát",
+    "trackKuchieAt": "A Kuchie a(z) {chapter}. fejezetnél tart",
     "group": "Csoport",
     "groupByDefault": "Alapértelmezett",
     "groupBySource": "Forrás szerint",

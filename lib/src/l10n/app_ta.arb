@@ -1902,6 +1902,7 @@
     "trackRemoveConfirmBody": "இது {trackerName} இலிருந்து கண்காணிப்பு உள்ளீட்டை அகற்றும்.",
     "trackChangeEntry": "நுழைவை மாற்றவும்",
     "trackPrivateBadge": "தனியார்",
+    "trackKuchieAt": "Kuchie அத்தியாயம் {chapter}-இல் உள்ளது",
     "group": "குழு",
     "groupByDefault": "இயல்புநிலை",
     "groupBySource": "மூலம்",

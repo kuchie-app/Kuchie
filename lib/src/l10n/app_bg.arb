@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Проследявайте публично",
     "trackChangeEntry": "Промяна на запис",
     "trackPrivateBadge": "Частно",
+    "trackKuchieAt": "Kuchie е на глава {chapter}",
     "group": "Група",
     "groupByDefault": "По подразбиране",
     "groupBySource": "По източник",

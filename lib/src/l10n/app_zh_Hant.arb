@@ -2746,6 +2746,7 @@
         "description": "Overflow menu item that opens the tracker search to rebind to a different entry"
     },
     "trackPrivateBadge": "私密",
+    "trackKuchieAt": "Kuchie 已讀到第 {chapter} 話",
     "@trackPrivateBadge": {
         "description": "Badge shown on a private track record in the track editor header"
     },

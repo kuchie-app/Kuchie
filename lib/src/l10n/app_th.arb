@@ -1119,6 +1119,7 @@
     "trackMarkPublic": "ติดตามแบบสาธารณะ",
     "trackChangeEntry": "เปลี่ยนรายการ",
     "trackPrivateBadge": "ส่วนตัว",
+    "trackKuchieAt": "Kuchie อ่านถึงตอนที่ {chapter} แล้ว",
     "group": "กลุ่ม",
     "groupByDefault": "ค่าเริ่มต้น",
     "groupBySource": "ตามแหล่งที่มา",

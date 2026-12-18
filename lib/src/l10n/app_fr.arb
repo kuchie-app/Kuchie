@@ -2756,6 +2756,7 @@
     "trackRemoveConfirmBody": "Cela supprimera l’entrée de suivi de {trackerName}.",
     "trackChangeEntry": "Modifier l'entrée",
     "trackPrivateBadge": "Privé",
+    "trackKuchieAt": "Kuchie est au chapitre {chapter}",
     "group": "Groupe",
     "groupByDefault": "Par défaut",
     "groupBySource": "Par source",

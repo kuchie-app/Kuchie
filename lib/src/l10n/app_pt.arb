@@ -1148,6 +1148,7 @@
     "trackRemoveConfirmBody": "Isto remove a associação a {trackerName}.",
     "trackChangeEntry": "Alterar item associado",
     "trackPrivateBadge": "Privado",
+    "trackKuchieAt": "O Kuchie está no capítulo {chapter}",
     "group": "Agrupar",
     "groupByDefault": "Padrão",
     "groupBySource": "Por fonte",

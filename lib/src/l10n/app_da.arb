@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Spor offentligt",
     "trackChangeEntry": "Skift indtastning",
     "trackPrivateBadge": "Privat",
+    "trackKuchieAt": "Kuchie er ved kapitel {chapter}",
     "group": "Gruppe",
     "groupByDefault": "Standard",
     "groupBySource": "Efter kilde",

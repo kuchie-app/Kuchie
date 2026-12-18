@@ -1712,6 +1712,7 @@
     "trackRemoveConfirmBody": "Це видалить запис відстеження з {trackerName}.",
     "trackChangeEntry": "Змінити запис",
     "trackPrivateBadge": "Приватний",
+    "trackKuchieAt": "У Kuchie прочитано розділ {chapter}",
     "group": "Група",
     "groupByDefault": "За замовчуванням",
     "groupBySource": "За джерелом",

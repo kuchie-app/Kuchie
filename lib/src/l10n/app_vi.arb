@@ -1912,6 +1912,7 @@
     "trackRemoveConfirmBody": "Điều này sẽ xóa mục theo dõi khỏi {trackerName}.",
     "trackChangeEntry": "Thay đổi mục nhập",
     "trackPrivateBadge": "Riêng tư",
+    "trackKuchieAt": "Kuchie đã đến chương {chapter}",
     "group": "Nhóm",
     "groupByDefault": "Mặc định",
     "groupBySource": "Theo nguồn",

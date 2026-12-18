@@ -1515,6 +1515,7 @@
     "trackRemoveConfirmBody": "Bu, izleme girişini {trackerName}'den kaldıracaktır.",
     "trackChangeEntry": "Girişi değiştir",
     "trackPrivateBadge": "Özel",
+    "trackKuchieAt": "Kuchie {chapter}. bölümde",
     "group": "Grup",
     "groupByDefault": "Varsayılan",
     "groupBySource": "Kaynağa göre",

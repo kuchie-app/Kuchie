@@ -1283,6 +1283,7 @@
     "trackMarkPublic": "Spor offentlig",
     "trackChangeEntry": "Endre oppføring",
     "trackPrivateBadge": "Privat",
+    "trackKuchieAt": "Kuchie er på kapittel {chapter}",
     "group": "Gruppe",
     "groupByDefault": "Standard",
     "groupBySource": "Etter kilde",

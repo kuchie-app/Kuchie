@@ -594,6 +594,7 @@
     "trackRemoveConfirmBody": "Isso remove o vínculo com {trackerName}.",
     "trackChangeEntry": "Alterar item vinculado",
     "trackPrivateBadge": "Privado",
+    "trackKuchieAt": "O Kuchie está no capítulo {chapter}",
     "group": "Agrupar",
     "groupByDefault": "Padrão",
     "groupBySource": "Por fonte",

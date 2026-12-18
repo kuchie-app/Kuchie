@@ -1556,6 +1556,7 @@
     "trackRemoveConfirmBody": "Entri pelacakan ini akan dihapus dari {trackerName}.",
     "trackChangeEntry": "Ganti entri",
     "trackPrivateBadge": "Pribadi",
+    "trackKuchieAt": "Kuchie sudah di chapter {chapter}",
     "group": "Kelompokkan",
     "groupByDefault": "Bawaan",
     "groupBySource": "Menurut sumber",

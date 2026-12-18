@@ -1111,6 +1111,7 @@
     "trackRemoveConfirmBody": "Hiermee wordt de trackinginvoer uit {trackerName} verwijderd.",
     "trackChangeEntry": "Wijzig invoer",
     "trackPrivateBadge": "Privé",
+    "trackKuchieAt": "Kuchie is bij hoofdstuk {chapter}",
     "group": "Groep",
     "groupByDefault": "Standaard",
     "groupBySource": "Per bron",

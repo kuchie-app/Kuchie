@@ -3027,6 +3027,7 @@
         "description": "Overflow menu item that opens the tracker search to rebind to a different entry"
     },
     "trackPrivateBadge": "Privat",
+    "trackKuchieAt": "Kuchie és al capítol {chapter}",
     "@trackPrivateBadge": {
         "description": "Badge shown on a private track record in the track editor header"
     },

@@ -1805,6 +1805,7 @@
     "trackRemoveConfirmBody": "سيؤدي هذا إلى إزالة إدخال التتبع من {trackerName}.",
     "trackChangeEntry": "تغيير الإدخال",
     "trackPrivateBadge": "خاص",
+    "trackKuchieAt": "وصل Kuchie إلى الفصل {chapter}",
     "group": "المجموعة",
     "groupByDefault": "الافتراضي",
     "groupBySource": "حسب المصدر",

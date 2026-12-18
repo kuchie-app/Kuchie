@@ -1211,6 +1211,7 @@
     "trackRemoveConfirmBody": "이렇게 하면 {trackerName}에서 추적 항목이 제거됩니다.",
     "trackChangeEntry": "항목 변경",
     "trackPrivateBadge": "비공개",
+    "trackKuchieAt": "Kuchie에서는 {chapter}화까지 읽음",
     "group": "그룹",
     "groupByDefault": "기본값",
     "groupBySource": "소스별",

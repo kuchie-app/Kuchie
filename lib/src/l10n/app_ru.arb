@@ -2675,6 +2675,7 @@
         "description": "Overflow menu item that opens the tracker search to rebind to a different entry"
     },
     "trackPrivateBadge": "Приватная",
+    "trackKuchieAt": "В Kuchie прочитана глава {chapter}",
     "@trackPrivateBadge": {
         "description": "Badge shown on a private track record in the track editor header"
     },

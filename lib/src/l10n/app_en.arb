@@ -3546,6 +3546,13 @@
   "@trackPrivateBadge": {
     "description": "Badge shown on a private track record in the track editor header"
   },
+  "trackKuchieAt": "Kuchie is at chapter {chapter}",
+  "@trackKuchieAt": {
+    "description": "Tracking card: Kuchie has read further than the tracker shows; an Update button follows",
+    "placeholders": {
+      "chapter": { "type": "String" }
+    }
+  },
   "group": "Group",
   "@group": {
     "description": "Label for the Group tab in the library organizer sheet (Filter/Sort/Display/Group)"

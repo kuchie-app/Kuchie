@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Pratite javno",
     "trackChangeEntry": "Promjena unosa",
     "trackPrivateBadge": "Privatno",
+    "trackKuchieAt": "Kuchie je na poglavlju {chapter}",
     "group": "grupa",
     "groupByDefault": "Zadano",
     "groupBySource": "Prema izvoru",

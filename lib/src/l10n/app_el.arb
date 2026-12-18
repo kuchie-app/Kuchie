@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Παρακολούθηση δημόσια",
     "trackChangeEntry": "Αλλαγή καταχώρισης",
     "trackPrivateBadge": "Ιδιωτικό",
+    "trackKuchieAt": "Το Kuchie είναι στο κεφάλαιο {chapter}",
     "group": "Ομάδα",
     "groupByDefault": "Προεπιλογή",
     "groupBySource": "Κατά πηγή",

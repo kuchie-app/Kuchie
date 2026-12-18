@@ -1715,6 +1715,7 @@
     "trackRemoveConfirmBody": "Ciò rimuoverà la voce di tracciamento da {trackerName}.",
     "trackChangeEntry": "Modifica voce",
     "trackPrivateBadge": "Privato",
+    "trackKuchieAt": "Kuchie è al capitolo {chapter}",
     "group": "Gruppo",
     "groupByDefault": "Predefinito",
     "groupBySource": "Per fonte",

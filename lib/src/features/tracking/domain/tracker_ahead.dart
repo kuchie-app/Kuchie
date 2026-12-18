@@ -26,18 +26,8 @@ TrackerAhead? trackerAhead({
     if (entry.chapter > (best?.chapter ?? 0)) best = entry;
   }
   if (best == null || best.chapter <= declined) return null;
-  // A chapter without a number of its own only has its place in the list.
-  final numbered = [
-    for (final chapter in chapters)
-      if (!chapter.meta.any((meta) => meta.key == unnumberedChapterMetaKey))
-        chapter,
-  ];
-  var readHere = 0.0;
-  for (final chapter in numbered) {
-    if (chapter.user.isRead && chapter.chapterNumber > readHere) {
-      readHere = chapter.chapterNumber;
-    }
-  }
+  final numbered = _numbered(chapters);
+  final readHere = chapterReadHere(chapters);
   // Trackers count whole chapters: 45 read here and 45 on the tracker agree.
   if (best.chapter <= readHere.floorToDouble()) return null;
   final unread = [
@@ -52,6 +42,25 @@ TrackerAhead? trackerAhead({
 }
 
 /// 45.0 as "45", 45.5 as "45.5".
+// A chapter without a number of its own only has its place in the list.
+List<ChapterDto> _numbered(List<ChapterDto> chapters) => [
+  for (final chapter in chapters)
+    if (!chapter.meta.any((meta) => meta.key == unnumberedChapterMetaKey))
+      chapter,
+];
+
+/// The highest chapter number read in Kuchie; 0 when none is, or when the
+/// chapters have no numbers (Local mode's files).
+double chapterReadHere(List<ChapterDto> chapters) {
+  var readHere = 0.0;
+  for (final chapter in _numbered(chapters)) {
+    if (chapter.user.isRead && chapter.chapterNumber > readHere) {
+      readHere = chapter.chapterNumber;
+    }
+  }
+  return readHere;
+}
+
 String trackerChapterLabel(double chapter) => chapter == chapter.truncate()
     ? chapter.toInt().toString()
     : chapter.toString();

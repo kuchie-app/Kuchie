@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Sledovať verejne",
     "trackChangeEntry": "Zmeniť záznam",
     "trackPrivateBadge": "Súkromné",
+    "trackKuchieAt": "Kuchie je pri kapitole {chapter}",
     "group": "Skupina",
     "groupByDefault": "Predvolené",
     "groupBySource": "Podľa zdroja",

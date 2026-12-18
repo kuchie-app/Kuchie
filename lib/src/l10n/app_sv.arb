@@ -1075,6 +1075,7 @@
     "trackMarkPublic": "Spåra offentligt",
     "trackChangeEntry": "Ändra post",
     "trackPrivateBadge": "Privat",
+    "trackKuchieAt": "Kuchie är på kapitel {chapter}",
     "group": "Grupp",
     "groupByDefault": "Standard",
     "groupBySource": "Efter källa",

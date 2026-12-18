@@ -1700,6 +1700,7 @@
     "trackRemoveConfirmBody": "{trackerName} との連携を解除します。",
     "trackChangeEntry": "連携先を変更",
     "trackPrivateBadge": "非公開",
+    "trackKuchieAt": "Kuchie では第{chapter}話まで読了",
     "group": "グループ化",
     "groupByDefault": "既定",
     "groupBySource": "ソース別",
