@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -58,18 +60,24 @@ Future<void> showTrackSheet(
     next,
   ) {
     final records = next.value;
-    if (records == null || !container.read(page.exists)) return;
-    container.read(page.notifier).showTrackRecords([
-      for (final record in records)
-        Fragment$MangaDto$trackRecords$nodes(
-          id: record.id,
-          trackerId: record.trackerId,
-          remoteId: record.remoteId,
-          status: record.status,
-          score: record.score,
-          title: record.title,
-        ),
-    ]);
+    if (records == null) return;
+    // This runs while Riverpod rebuilds providers; changing the series then
+    // can rebuild its readers twice in one frame, which stops the scheduler.
+    // Right after the rebuild it starts a frame of its own.
+    scheduleMicrotask(() {
+      if (!container.read(page.exists)) return;
+      container.read(page.notifier).showTrackRecords([
+        for (final record in records)
+          Fragment$MangaDto$trackRecords$nodes(
+            id: record.id,
+            trackerId: record.trackerId,
+            remoteId: record.remoteId,
+            status: record.status,
+            score: record.score,
+            title: record.title,
+          ),
+      ]);
+    });
   });
   try {
     await showAppBottomSheet<void>(

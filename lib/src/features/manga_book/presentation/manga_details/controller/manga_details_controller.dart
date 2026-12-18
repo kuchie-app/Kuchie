@@ -181,7 +181,15 @@ class MangaWithId extends _$MangaWithId {
   /// Shows the series' tracker records after a Local-mode change.
   void showTrackRecords(List<Fragment$MangaDto$trackRecords$nodes> nodes) {
     final manga = state.value;
-    if (manga == null) return;
+    // Local mode tells the page twice (repository and Tracking sheet); the
+    // same records again would rebuild every reader of the series for nothing.
+    if (manga == null ||
+        const ListEquality<Fragment$MangaDto$trackRecords$nodes>().equals(
+          manga.trackRecords.nodes,
+          nodes,
+        )) {
+      return;
+    }
     state = AsyncData(
       manga.copyWith(trackRecords: manga.trackRecords.copyWith(nodes: nodes)),
     );
