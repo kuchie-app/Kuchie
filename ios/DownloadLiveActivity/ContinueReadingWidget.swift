@@ -147,7 +147,21 @@ struct ContinueReadingView: View {
     } else if family == .systemSmall, let first = entry.data?.items.first,
       entry.data?.locked == false, let cover = entry.covers[first.id]
     {
-      Image(uiImage: cover).resizable().scaledToFill()
+      // The shade belongs to the background, so it reaches every edge; the
+      // content sits inside the widget's margins. Both are sized to the
+      // widget, not to the cover, which is taller than the widget.
+      Color.clear
+        .overlay { Image(uiImage: cover).resizable().scaledToFill() }
+        .overlay {
+          LinearGradient(
+            stops: [
+              .init(color: .clear, location: 0.2),
+              .init(color: .black.opacity(0.35), location: 0.45),
+              .init(color: .black.opacity(0.75), location: 0.75),
+              .init(color: .black.opacity(0.85), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom)
+        }
     } else {
       Color(.systemBackground)
     }
@@ -178,13 +192,6 @@ private struct SmallLayout: View {
     .foregroundStyle(cover == nil ? Color.primary : Color.white)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .padding(14)
-    .background(alignment: .bottom) {
-      if cover != nil {
-        LinearGradient(
-          colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom
-        )
-      }
-    }
   }
 }
 
