@@ -80,6 +80,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>kuchie</string>
+				<string>app.kuchie.reader</string>
 			</array>
 		</dict>
 	</array>

@@ -21,6 +21,7 @@ import 'package:kuchie/src/features/tracking/data/local/trackers/local_tracker.d
 import 'package:kuchie/src/features/tracking/data/local/trackers/manga_updates_tracker.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/mangabaka_tracker.dart';
 import 'package:kuchie/src/features/tracking/data/local/trackers/shikimori_tracker.dart';
+import 'package:kuchie/src/features/tracking/data/local/web_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _MemoryVault implements TrackTokenVault {
@@ -716,7 +717,14 @@ void main() {
           'https://api.comick.dev/integrations/v1',
         );
         final state = url.queryParameters['state'];
-        return Uri.parse('kuchie://tracking/comick?code=c&state=$state');
+        expect(
+          url.queryParameters['redirect_uri'],
+          'app.kuchie.reader://tracking/comick',
+        );
+        expect(signInScheme(url), 'app.kuchie.reader');
+        return Uri.parse(
+          'app.kuchie.reader://tracking/comick?code=c&state=$state',
+        );
       });
       expect(session!.extra['username'], 'Reader');
       final form = Uri.splitQueryString(
@@ -724,6 +732,18 @@ void main() {
       );
       expect(form['resource'], 'https://api.comick.dev/integrations/v1');
       expect(form['code_verifier'], isNotEmpty);
+    });
+
+    test('other trackers come back on kuchie://', () {
+      expect(
+        signInScheme(
+          Uri.parse(
+            'https://bgm.tv/oauth/authorize?redirect_uri=kuchie://tracking/bangumi',
+          ),
+        ),
+        'kuchie',
+      );
+      expect(signInScheme(Uri.parse('https://anilist.co/authorize')), 'kuchie');
     });
 
     test('a sign-in without write access says why', () async {
