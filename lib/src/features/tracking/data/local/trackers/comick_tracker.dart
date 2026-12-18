@@ -13,8 +13,8 @@ import 'local_tracker.dart';
 import 'mangabaka_tracker.dart' show pkceChallenge;
 
 /// Kuchie's own Comick application: a public (native) client with the
-/// callback app.kuchie.reader://tracking/comick (Comick only takes a
-/// reverse-domain scheme) and library writes on. PKCE replaces
+/// callback app.kuchie.reader:/tracking/comick (Comick only takes a
+/// reverse-domain scheme with no authority, RFC 8252) and library writes on. PKCE replaces
 /// the secret.
 const kComickClientId = String.fromEnvironment(
   'COMICK_CLIENT_ID',
@@ -38,7 +38,7 @@ class ComickTracker extends HttpTracker {
   static const trackerId = 12;
   static const _auth = 'https://comick.dev/api/auth/oauth2';
   static const _resource = 'https://api.comick.dev/integrations/v1';
-  static const _redirect = 'app.kuchie.reader://tracking/comick';
+  static const _redirect = 'app.kuchie.reader:/tracking/comick';
   static const _scopes = 'library:read library:write offline_access';
 
   @override

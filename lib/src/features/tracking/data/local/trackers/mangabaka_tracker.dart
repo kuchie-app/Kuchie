@@ -15,7 +15,7 @@ import 'local_tracker.dart';
 /// redirect kuchie://tracking/mangabaka. PKCE replaces the secret.
 const kMangaBakaClientId = String.fromEnvironment(
   'MANGABAKA_CLIENT_ID',
-  defaultValue: '',
+  defaultValue: 'WAPmzGUnmqnGeLeNbAFdYYFBWnPgqGBE',
 );
 
 /// Status values as Mihon and Suwayomi number MangaBaka's.

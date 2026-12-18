@@ -617,6 +617,10 @@ void main() {
       expect(form.containsKey('client_secret'), isFalse);
     });
 
+    test("Kuchie's MangaBaka client is set", () {
+      expect(MangaBakaTracker().available, isTrue);
+    });
+
     test('Coming soon until Kuchie has a MangaBaka client', () {
       expect(MangaBakaTracker(clientId: '').available, isFalse);
       expect(MangaBakaTracker(clientId: '').comingSoon, isTrue);
@@ -719,11 +723,11 @@ void main() {
         final state = url.queryParameters['state'];
         expect(
           url.queryParameters['redirect_uri'],
-          'app.kuchie.reader://tracking/comick',
+          'app.kuchie.reader:/tracking/comick',
         );
         expect(signInScheme(url), 'app.kuchie.reader');
         return Uri.parse(
-          'app.kuchie.reader://tracking/comick?code=c&state=$state',
+          'app.kuchie.reader:/tracking/comick?code=c&state=$state',
         );
       });
       expect(session!.extra['username'], 'Reader');
