@@ -263,7 +263,7 @@ void main() {
           isA<TrackerException>().having(
             (e) => e.message,
             'message',
-            'email or password is wrong',
+            'username or password is wrong',
           ),
         ),
       );
