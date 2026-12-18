@@ -308,7 +308,10 @@ enum DBKeys<T> {
   colorFilterValue(0),
   colorFilterBlendMode(ColorFilterBlendMode.defaultBlend),
   grayscale(false),
-  invertedColors(false);
+  invertedColors(false),
+  // Continue reading widget.
+  readingWidgetStyle(ReadingWidgetStyle.shelf),
+  readingWidgetNextChapter(true);
 
   const DBKeys(this.initial);
 

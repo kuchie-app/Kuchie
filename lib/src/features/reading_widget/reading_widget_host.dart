@@ -14,6 +14,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../constants/enum.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../routes/router_config.dart';
 import '../../widgets/server_image.dart';
@@ -27,11 +28,14 @@ import '../local_collection/data/local_history_bridge.dart';
 import '../local_collection/data/local_library_bridge.dart';
 import '../manga_book/presentation/manga_details/controller/series_chapters.dart';
 import '../security/app_security.dart';
+import 'reading_widget_preferences.dart';
 
 const _channel = MethodChannel('kuchie/reading_widget');
 
-/// Series shown at most: the medium widget has room for three.
+/// Series shown at most: the medium widget has room for three, the large
+/// one for six.
 const readingWidgetItemCount = 3;
+const readingWidgetLargeItemCount = 6;
 
 /// Cover width sent to the widget, in pixels: sharp on the medium widget's
 /// covers without a large file.
@@ -66,6 +70,8 @@ class ReadingWidgetItem {
     required this.progress,
     required this.newChapters,
     required this.link,
+    this.number,
+    this.next = false,
   });
 
   final int mangaId;
@@ -80,6 +86,14 @@ class ReadingWidgetItem {
   final String? newChapters;
   final String link;
 
+  /// The chapter's number alone ("213", "12.5"), for the round Lock Screen
+  /// widget; null when the source gives none.
+  final String? number;
+
+  /// The chapter is finished and a newer one waits: a tap opens it, as in
+  /// History, so the widget says so.
+  final bool next;
+
   Map<String, Object?> toJson() => {
     'id': mangaId,
     'title': title,
@@ -87,7 +101,19 @@ class ReadingWidgetItem {
     'progress': progress,
     'newChapters': newChapters,
     'link': link,
+    'number': number,
+    'next': next,
   };
+}
+
+/// "213" for 213.0, "12.5" for 12.5; null for a chapter without a number.
+String? readingWidgetChapterNumber(double number) {
+  if (number < 0 || !number.isFinite) return null;
+  if (number == number.roundToDouble()) return '${number.round()}';
+  return number
+      .toStringAsFixed(2)
+      .replaceFirst(RegExp(r'0+$'), '')
+      .replaceFirst(RegExp(r'\.$'), '');
 }
 
 /// The widget's data from History's newest series, one row each.
@@ -96,13 +122,16 @@ List<ReadingWidgetItem> readingWidgetItems(
   required bool local,
   required AppLocalizations l10n,
   String Function(HistoryItemDto item)? chapterName,
+  int limit = readingWidgetItemCount,
+  bool nextChapter = true,
 }) {
   final seen = <int>{};
   final items = <ReadingWidgetItem>[];
   for (final item in history) {
     if (!seen.add(item.mangaId)) continue;
     final unread = item.manga.user.unreadCount;
-    final progress = isHistoryChapterCompleted(item)
+    final completed = isHistoryChapterCompleted(item);
+    final progress = completed
         ? 1.0
         : item.pageCount > 0
         ? (historyResumePage(item) / item.pageCount).clamp(0.0, 1.0)
@@ -124,9 +153,12 @@ List<ReadingWidgetItem> readingWidgetItems(
             'chapter': '${item.id}',
           },
         ).toString(),
+        // Local chapters are files without a number; History gives them 0.
+        number: local ? null : readingWidgetChapterNumber(item.chapterNumber),
+        next: nextChapter && completed && unread > 0,
       ),
     );
-    if (items.length == readingWidgetItemCount) break;
+    if (items.length >= limit) break;
   }
   return items;
 }
@@ -151,6 +183,7 @@ class ReadingWidgetHost extends HookConsumerWidget {
     final active =
         enabled && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     final lastSent = useRef<String?>(null);
+    final large = useRef(false);
     final covers = useRef(<ImageProvider, Uint8List>{});
     final busy = useRef(false);
     final again = useRef<bool?>(null);
@@ -169,8 +202,12 @@ class ReadingWidgetHost extends HookConsumerWidget {
       // 'done', so an update started on the way to the background finishes.
       var holding = false;
       try {
-        holding = await _channel.invokeMethod<bool>('isInUse') == true;
+        final families =
+            await _channel.invokeListMethod<String>('placedFamilies') ??
+            const <String>[];
+        holding = families.isNotEmpty;
         inUse.value = holding;
+        large.value = families.contains('systemLarge');
         if (!holding || !context.mounted) return;
         // An unreachable server must not keep Kuchie awake until iOS ends
         // the background time; the widget keeps its last rows instead.
@@ -180,6 +217,7 @@ class ReadingWidgetHost extends HookConsumerWidget {
           l10n,
           covers: covers.value,
           background: background,
+          large: large.value,
         ).timeout(const Duration(seconds: 12));
         if (payload == null || payload.json == lastSent.value) return;
         holding = false;
@@ -235,6 +273,16 @@ class ReadingWidgetHost extends HookConsumerWidget {
         (_, _) => refreshSoon(const Duration(seconds: 2)),
       );
     }
+    // A changed look shows on the widget at once.
+    ref
+      ..listen(
+        readingWidgetStyleKeyProvider,
+        (_, _) => refreshSoon(Duration.zero),
+      )
+      ..listen(
+        readingWidgetNextChapterProvider,
+        (_, _) => refreshSoon(Duration.zero),
+      );
 
     // Handled after the build, as it clears the link.
     final handled = useRef<Uri?>(null);
@@ -266,6 +314,7 @@ Future<({String json, Map<String, Uint8List> covers})?> _payload(
   AppLocalizations l10n, {
   required Map<ImageProvider, Uint8List> covers,
   required bool background,
+  required bool large,
 }) async {
   final security = AppSecurityPreferences.instance;
   await security.load();
@@ -274,7 +323,10 @@ Future<({String json, Map<String, Uint8List> covers})?> _payload(
     'description': l10n.readingWidgetDescription,
     'empty': l10n.readingWidgetEmpty,
     'locked': l10n.readingWidgetLocked,
+    'next': l10n.readingWidgetNext,
   };
+  final style =
+      ref.read(readingWidgetStyleKeyProvider) ?? ReadingWidgetStyle.shelf;
   // App lock or a covered app switcher: no titles or covers on the Home or
   // Lock Screen either.
   if (security.appLock.value || security.secureScreen.value) {
@@ -306,6 +358,9 @@ Future<({String json, Map<String, Uint8List> covers})?> _payload(
     history,
     local: local,
     l10n: l10n,
+    // Covers are only made for the rows a placed widget shows.
+    limit: large ? readingWidgetLargeItemCount : readingWidgetItemCount,
+    nextChapter: ref.read(readingWidgetNextChapterProvider) ?? true,
     chapterName: (item) => [
       item.name,
       ?ref
@@ -336,6 +391,7 @@ Future<({String json, Map<String, Uint8List> covers})?> _payload(
   return (
     json: jsonEncode({
       'locked': false,
+      'style': style.name,
       'labels': labels,
       'items': [for (final item in items) item.toJson()],
       // Covers change without the rows changing (a refreshed cover).

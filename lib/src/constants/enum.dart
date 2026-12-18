@@ -715,3 +715,13 @@ enum AnimationsMode {
   light,
   off,
 }
+
+/// How the medium and large Continue reading widgets show their series.
+/// Stored by index: append only.
+enum ReadingWidgetStyle {
+  /// Covers side by side.
+  shelf,
+
+  /// The newest large, the rest in rows below it.
+  list,
+}

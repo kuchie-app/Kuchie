@@ -22,10 +22,10 @@ enum ReadingWidgetBridge {
     channel.setMethodCallHandler { call, result in
       MainActor.assumeIsolated {
         switch call.method {
-        case "isInUse":
-          isInUse { used in
-            if used { beginBackgroundTask() }
-            result(used)
+        case "placedFamilies":
+          placedFamilies { families in
+            if !families.isEmpty { beginBackgroundTask() }
+            result(families)
           }
         case "update":
           guard let args = call.arguments as? [String: Any],
@@ -57,18 +57,31 @@ enum ReadingWidgetBridge {
     }
   }
 
-  /// True only with a Continue reading widget placed, so Kuchie does no
-  /// widget work for anyone without one.
+  /// The sizes of the Continue reading widgets placed ("systemLarge"…);
+  /// empty without one, so Kuchie does no widget work for anyone without
+  /// one, and covers for six rows are only made for a large one.
   @MainActor
-  private static func isInUse(_ done: @escaping @MainActor (Bool) -> Void) {
+  private static func placedFamilies(_ done: @escaping @MainActor ([String]) -> Void) {
     guard ReadingWidgetStore.directory != nil else {
-      done(false)
+      done([])
       return
     }
     WidgetCenter.shared.getCurrentConfigurations { configurations in
-      let used = (try? configurations.get())?
-        .contains { $0.kind == ReadingWidgetStore.kind } ?? false
-      Task { @MainActor in done(used) }
+      let families = Set(
+        ((try? configurations.get()) ?? [])
+          .filter { $0.kind == ReadingWidgetStore.kind }
+          .map { name($0.family) })
+      Task { @MainActor in done(Array(families)) }
+    }
+  }
+
+  private static func name(_ family: WidgetFamily) -> String {
+    switch family {
+    case .systemSmall: "systemSmall"
+    case .systemMedium: "systemMedium"
+    case .systemLarge: "systemLarge"
+    // Lock Screen sizes are iOS 16 cases; the app still runs on iOS 15.
+    default: "other"
     }
   }
 

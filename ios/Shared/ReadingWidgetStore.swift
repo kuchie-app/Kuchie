@@ -14,6 +14,8 @@ struct ReadingWidgetData: Codable {
     var description: String
     var empty: String
     var locked: String
+    /// "Next chapter"; missing in rows written by Kuchie 2.5.
+    var next: String?
   }
 
   struct Item: Codable, Identifiable {
@@ -23,11 +25,20 @@ struct ReadingWidgetData: Codable {
     var progress: Double
     var newChapters: String?
     var link: String
+    /// The chapter's number alone, for the round Lock Screen widget.
+    var number: String?
+    /// Finished, with a newer chapter waiting: a tap opens that one.
+    var next: Bool?
   }
 
   var locked: Bool
+  /// "shelf" (covers side by side) or "list", for the medium and large
+  /// widgets; set in Kuchie's Appearance settings.
+  var style: String?
   var labels: Labels
   var items: [Item]
+
+  var shelf: Bool { style != "list" }
 }
 
 enum ReadingWidgetStore {

@@ -109,6 +109,60 @@ void main() {
     expect(items[1].newChapters, isNull);
   });
 
+  test('a large widget gets six rows', () {
+    final history = [
+      for (var i = 1; i <= 8; i++) _item(chapterId: i * 10, mangaId: i),
+    ];
+    expect(
+      readingWidgetItems(history, local: false, l10n: l10n).length,
+      readingWidgetItemCount,
+    );
+    expect(
+      readingWidgetItems(
+        history,
+        local: false,
+        l10n: l10n,
+        limit: readingWidgetLargeItemCount,
+      ).map((i) => i.mangaId),
+      [1, 2, 3, 4, 5, 6],
+    );
+  });
+
+  test('a finished chapter with newer ones waiting offers the next', () {
+    List<bool> next({bool nextChapter = true}) => readingWidgetItems(
+      [
+        _item(chapterId: 1, mangaId: 1, isRead: true, unread: 2),
+        _item(chapterId: 2, mangaId: 2, isRead: true),
+        _item(chapterId: 3, mangaId: 3, unread: 4),
+      ],
+      local: false,
+      l10n: l10n,
+      nextChapter: nextChapter,
+    ).map((i) => i.next).toList();
+    // Finished with unread chapters; finished and caught up; halfway.
+    expect(next(), [true, false, false]);
+    // Turned off in Appearance: never.
+    expect(next(nextChapter: false), [false, false, false]);
+  });
+
+  test('the chapter number is short, and missing without one', () {
+    expect(readingWidgetChapterNumber(213), '213');
+    expect(readingWidgetChapterNumber(12.5), '12.5');
+    expect(readingWidgetChapterNumber(3.10), '3.1');
+    expect(readingWidgetChapterNumber(1.25), '1.25');
+    expect(readingWidgetChapterNumber(0), '0');
+    expect(readingWidgetChapterNumber(-1), isNull);
+    Map<String, Object?> json({required bool local}) => readingWidgetItems(
+      [_item(chapterId: 7, mangaId: 7)],
+      local: local,
+      l10n: l10n,
+    ).single.toJson();
+    expect(json(local: false)['number'], '1');
+    expect(json(local: false)['next'], false);
+    // Local chapters have no number: none rather than History's 0.
+    expect(json(local: true)['number'], isNull);
+  });
+
   test('a row links to its chapter in the mode it came from', () {
     Uri link(bool local) => Uri.parse(
       readingWidgetItems(

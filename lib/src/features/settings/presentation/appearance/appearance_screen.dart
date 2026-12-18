@@ -27,6 +27,7 @@ import 'widgets/download_island/download_island_settings_tile.dart';
 import 'widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import 'widgets/is_true_black/is_true_black_tile.dart';
 import 'widgets/liquid_glass/liquid_glass_tile.dart';
+import 'widgets/reading_widget/reading_widget_settings_tile.dart';
 
 class AppearanceScreen extends ConsumerWidget {
   const AppearanceScreen({super.key});
@@ -91,6 +92,11 @@ class AppearanceScreen extends ConsumerWidget {
                       const SettingsHighlightTarget(
                         id: 'downloadIsland',
                         child: DownloadIslandSettingsTile(),
+                      ),
+                    if (ReadingWidgetSettingsTile.isIOS)
+                      const SettingsHighlightTarget(
+                        id: 'readingWidget',
+                        child: ReadingWidgetSettingsTile(),
                       ),
                     // Rotation is how the app looks on a phone, so it sits
                     // with the rest of the display settings.

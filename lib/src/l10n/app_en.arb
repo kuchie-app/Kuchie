@@ -1418,6 +1418,15 @@
   "readingWidgetDescription": "Pick up where you left off.",
   "readingWidgetEmpty": "Read something in Kuchie to see it here.",
   "readingWidgetLocked": "Kuchie is locked",
+  "readingWidgetNext": "Next chapter",
+  "readingWidgetSettings": "Continue reading widget",
+  "readingWidgetShelf": "Shelf",
+  "readingWidgetShelfInfo": "Covers side by side",
+  "readingWidgetList": "List",
+  "readingWidgetListInfo": "The newest large, the rest below",
+  "readingWidgetNextSetting": "Next chapter button",
+  "readingWidgetNextSettingInfo": "Shown on the widget once a chapter is finished.",
+  "readingWidgetStyleFooter": "For the medium and large widget. Add a widget from the Home Screen or Lock Screen.",
   "readingWidgetNew": "{count} new",
   "@readingWidgetNew": {
     "placeholders": {

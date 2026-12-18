@@ -16,9 +16,9 @@ struct KuchieWidgets: WidgetBundle {
   }
 }
 
-/// Home Screen (small, medium) and Lock Screen widget: the series read last,
-/// opened in the reader with one tap. Kuchie writes its rows, already in the
-/// app's language, whenever it goes to the background.
+/// Home Screen (small, medium, large) and Lock Screen widget: the series
+/// read last, opened in the reader with one tap. Kuchie writes its rows,
+/// already in the app's language, whenever it goes to the background.
 struct ContinueReadingWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: ReadingWidgetStore.kind, provider: ContinueReadingProvider()) {
@@ -26,7 +26,23 @@ struct ContinueReadingWidget: Widget {
     }
     .configurationDisplayName(GalleryText.name)
     .description(GalleryText.description)
-    .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
+    .supportedFamilies([
+      .systemSmall, .systemMedium, .systemLarge,
+      .accessoryRectangular, .accessoryCircular, .accessoryInline,
+    ])
+    // Each layout keeps its own 14-point margin, as on iOS 16, so the
+    // covers have the room iOS 17's own margins would take.
+    .contentMarginsDisabledIfAvailable()
+  }
+}
+
+extension WidgetConfiguration {
+  func contentMarginsDisabledIfAvailable() -> some WidgetConfiguration {
+    if #available(iOSApplicationExtension 17.0, *) {
+      return contentMarginsDisabled()
+    } else {
+      return self
+    }
   }
 }
 
@@ -70,7 +86,7 @@ struct ContinueReadingEntry: TimelineEntry {
     data: ReadingWidgetData(
       locked: false,
       labels: .init(title: "Kuchie", description: "", empty: "", locked: ""),
-      items: (1...3).map {
+      items: (1...6).map {
         .init(id: $0, title: "Kuchie manga", chapter: "Chapter 10", progress: 0.4, newChapters: nil, link: "")
       }
     ),
@@ -84,6 +100,8 @@ struct ContinueReadingEntry: TimelineEntry {
     ContinueReadingEntry(
       data: ReadingWidgetData(
         locked: false,
+        // One series fills the list; a shelf would show two empty places.
+        style: "list",
         labels: .init(
           title: GalleryText.name, description: GalleryText.description, empty: "", locked: ""),
         items: [.init(id: 0, title: "Kuchie", chapter: "", progress: 0.4, newChapters: nil, link: "")]
@@ -117,18 +135,32 @@ struct ContinueReadingView: View {
   var body: some View {
     Group {
       if let data = entry.data, data.locked {
-        Notice(symbol: "lock.fill", text: data.labels.locked)
+        Notice(symbol: "lock.fill", text: data.labels.locked, short: data.labels.locked)
       } else if let data = entry.data, let first = data.items.first {
         switch family {
         case .accessoryRectangular:
-          LockScreenRow(title: data.labels.title, item: first)
+          LockScreenRow(title: data.labels.title, item: first, next: data.labels.next)
+        case .accessoryCircular:
+          LockScreenCircle(item: first)
+        case .accessoryInline:
+          LockScreenInline(item: first)
         case .systemMedium:
-          MediumLayout(data: data, covers: entry.covers)
+          if data.shelf {
+            ShelfLayout(data: data, covers: entry.covers, rows: 1)
+          } else {
+            MediumLayout(data: data, covers: entry.covers)
+          }
+        case .systemLarge:
+          if data.shelf {
+            ShelfLayout(data: data, covers: entry.covers, rows: 2)
+          } else {
+            LargeLayout(data: data, covers: entry.covers)
+          }
         default:
-          SmallLayout(item: first, cover: entry.covers[first.id])
+          SmallLayout(item: first, cover: entry.covers[first.id], next: data.labels.next)
         }
       } else {
-        Notice(text: entry.data?.labels.empty ?? GalleryText.empty)
+        Notice(text: entry.data?.labels.empty ?? GalleryText.empty, short: GalleryText.name)
       }
     }
     .redacted(reason: entry.isPlaceholder ? .placeholder : [])
@@ -142,7 +174,7 @@ struct ContinueReadingView: View {
   }
 
   @ViewBuilder private var background: some View {
-    if family == .accessoryRectangular {
+    if family.isAccessory {
       Color.clear
     } else if family == .systemSmall, let first = entry.data?.items.first,
       entry.data?.locked == false, let cover = entry.covers[first.id]
@@ -173,6 +205,7 @@ struct ContinueReadingView: View {
 private struct SmallLayout: View {
   let item: ReadingWidgetData.Item
   let cover: UIImage?
+  let next: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
@@ -187,7 +220,11 @@ private struct SmallLayout: View {
           .lineLimit(1)
           .opacity(0.85)
       }
-      ProgressBar(value: item.progress, tint: .white).padding(.top, 4)
+      if item.next == true, let next {
+        NextPill(text: next).padding(.top, 4)
+      } else {
+        ProgressBar(value: item.progress, tint: cover == nil ? accent : .white).padding(.top, 4)
+      }
     }
     .foregroundStyle(cover == nil ? Color.primary : Color.white)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -199,6 +236,8 @@ private struct SmallLayout: View {
 private struct MediumLayout: View {
   let data: ReadingWidgetData
   let covers: [Int: UIImage]
+  /// The next two series below the first; the large widget lists its own.
+  var rows = true
 
   var body: some View {
     let first = data.items[0]
@@ -220,9 +259,13 @@ private struct MediumLayout: View {
         if !first.chapter.isEmpty {
           Text(first.chapter).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        ProgressBar(value: first.progress, tint: accent).padding(.vertical, 2)
+        if first.next == true, let next = data.labels.next {
+          NextPill(text: next).padding(.vertical, 2)
+        } else {
+          ProgressBar(value: first.progress, tint: accent).padding(.vertical, 2)
+        }
         Spacer(minLength: 0)
-        ForEach(data.items.dropFirst()) { item in
+        ForEach(rows ? Array(data.items.dropFirst().prefix(2)) : []) { item in
           Link(destination: URL(string: item.link) ?? URL(string: "kuchie://")!) {
             HStack(spacing: 4) {
               Text(item.title).font(.caption.weight(.medium)).lineLimit(1)
@@ -238,18 +281,179 @@ private struct MediumLayout: View {
   }
 }
 
+/// Covers side by side, three to a row: one row on the medium widget, two
+/// on the large one. Each cover opens its own series.
+private struct ShelfLayout: View {
+  let data: ReadingWidgetData
+  let covers: [Int: UIImage]
+  let rows: Int
+
+  private let columns = 3
+
+  var body: some View {
+    let items = Array(data.items.prefix(rows * columns))
+    VStack(alignment: .leading, spacing: 10) {
+      if rows > 1 {
+        Text(data.labels.title)
+          .font(.caption2.weight(.semibold))
+          .foregroundStyle(accent)
+          .textCase(.uppercase)
+          .lineLimit(1)
+      }
+      ForEach(0..<rows, id: \.self) { row in
+        HStack(alignment: .top, spacing: 10) {
+          ForEach(0..<columns, id: \.self) { column in
+            let index = row * columns + column
+            if index < items.count {
+              ShelfItem(
+                item: items[index], cover: covers[items[index].id], next: data.labels.next)
+            } else {
+              Color.clear.frame(maxWidth: .infinity)
+            }
+          }
+        }
+        .frame(maxHeight: .infinity)
+      }
+    }
+    .padding(14)
+  }
+}
+
+private struct ShelfItem: View {
+  let item: ReadingWidgetData.Item
+  let cover: UIImage?
+  let next: String?
+
+  var body: some View {
+    Link(destination: URL(string: item.link) ?? URL(string: "kuchie://")!) {
+      VStack(spacing: 4) {
+        CoverView(image: cover)
+          .aspectRatio(2 / 3, contentMode: .fit)
+          .overlay(alignment: .topTrailing) {
+            if let new = item.newChapters { Badge(text: new).padding(4) }
+          }
+          .overlay(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 3) {
+              if item.next == true, let next {
+                NextPill(text: next, compact: true)
+              } else {
+                if let number = item.number {
+                  Text(number).font(.caption2.weight(.bold)).lineLimit(1)
+                }
+                ProgressBar(value: item.progress, tint: .white)
+              }
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.top, 14)
+            .padding(.bottom, 6)
+            .background(
+              LinearGradient(
+                colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+          }
+          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        Text(item.title)
+          .font(.caption2.weight(.semibold))
+          .lineLimit(1)
+      }
+      .frame(maxWidth: .infinity)
+    }
+  }
+}
+
+/// The newest series large, as on the medium widget, and up to four more
+/// in rows with their covers, as many as the widget has room for.
+private struct LargeLayout: View {
+  let data: ReadingWidgetData
+  let covers: [Int: UIImage]
+
+  var body: some View {
+    let rest = Array(data.items.dropFirst().prefix(4))
+    VStack(alignment: .leading, spacing: 0) {
+      MediumLayout(data: data, covers: covers, rows: false)
+        .frame(height: 150)
+      GeometryReader { proxy in
+        let count = min(rest.count, max(0, Int((proxy.size.height + 10) / 52)))
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(rest.prefix(count)) { item in
+            Link(destination: URL(string: item.link) ?? URL(string: "kuchie://")!) {
+              HStack(spacing: 10) {
+                CoverView(image: covers[item.id]).frame(width: 28, height: 42)
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(item.title).font(.subheadline.weight(.medium)).lineLimit(1)
+                  if !item.chapter.isEmpty {
+                    Text(item.chapter).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                  }
+                }
+                Spacer(minLength: 4)
+                if let new = item.newChapters {
+                  Badge(text: new)
+                } else if item.next == true {
+                  Image(systemName: "play.circle.fill").foregroundStyle(accent)
+                }
+              }
+            }
+          }
+        }
+      }
+      .padding(.horizontal, 14)
+      .padding(.bottom, 14)
+    }
+  }
+}
+
 private struct LockScreenRow: View {
   let title: String
   let item: ReadingWidgetData.Item
+  let next: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
       Text(title).font(.caption2).widgetAccentable().lineLimit(1)
       Text(item.title).font(.headline).lineLimit(1)
       if !item.chapter.isEmpty { Text(item.chapter).font(.caption).lineLimit(1) }
-      ProgressView(value: item.progress).tint(.primary)
+      if item.next == true, let next {
+        Label(next, systemImage: "play.fill").font(.caption.weight(.semibold)).lineLimit(1)
+      } else {
+        ProgressView(value: item.progress).tint(.primary)
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// The round Lock Screen widget: how far into the chapter, around its
+/// number.
+private struct LockScreenCircle: View {
+  let item: ReadingWidgetData.Item
+
+  var body: some View {
+    Gauge(value: min(max(item.progress, 0), 1)) {
+      EmptyView()
+    } currentValueLabel: {
+      if item.next == true {
+        Image(systemName: "play.fill")
+      } else if let number = item.number {
+        Text(number).minimumScaleFactor(0.5)
+      } else {
+        ScarfGlyph(size: 14)
+      }
+    }
+    .gaugeStyle(.accessoryCircularCapacity)
+  }
+}
+
+/// The one line above the clock.
+private struct LockScreenInline: View {
+  let item: ReadingWidgetData.Item
+
+  var body: some View {
+    Label {
+      Text(item.number.map { "\($0) · \(item.title)" } ?? item.title)
+    } icon: {
+      Image(systemName: item.next == true ? "play.fill" : "book")
+    }
   }
 }
 
@@ -258,18 +462,33 @@ private struct Notice: View {
   /// An SF Symbol; nil shows Kuchie's icon.
   var symbol: String?
   let text: String
+  /// For the one line above the clock.
+  var short: String
 
   var body: some View {
-    if family == .accessoryRectangular {
+    if family == .accessoryInline {
+      Label {
+        Text(short)
+      } icon: {
+        Image(systemName: symbol ?? "book")
+      }
+    } else if family == .accessoryCircular {
+      ZStack {
+        AccessoryWidgetBackground()
+        if let symbol {
+          Image(systemName: symbol).font(.title3)
+        } else {
+          ScarfGlyph(size: 24)
+        }
+      }
+    } else if family == .accessoryRectangular {
       Label {
         Text(text)
       } icon: {
         if let symbol {
           Image(systemName: symbol)
         } else {
-          // The Lock Screen draws in one colour: the scarf's outline.
-          Image("IslandBookmarkScarf").renderingMode(.template).resizable().scaledToFit()
-            .frame(width: 16, height: 16)
+          ScarfGlyph(size: 16)
         }
       }
       .font(.caption)
@@ -286,6 +505,34 @@ private struct Notice: View {
       .padding(14)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+  }
+}
+
+/// The Lock Screen draws in one colour: the scarf's outline.
+private struct ScarfGlyph: View {
+  let size: CGFloat
+
+  var body: some View {
+    Image("IslandBookmarkScarf").renderingMode(.template).resizable().scaledToFit()
+      .frame(width: size, height: size)
+  }
+}
+
+/// "Next chapter", where a finished chapter's progress bar would be.
+private struct NextPill: View {
+  let text: String
+  /// Inside a shelf cover: no fill, as the cover's shade is behind it.
+  var compact = false
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Image(systemName: "play.fill").font(.system(size: 9, weight: .bold))
+      Text(text).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+    }
+    .foregroundStyle(.white)
+    .padding(.horizontal, compact ? 0 : 8)
+    .padding(.vertical, compact ? 0 : 3)
+    .background(compact ? Color.clear : accent, in: Capsule())
   }
 }
 
@@ -332,6 +579,12 @@ private struct ProgressBar: View {
       }
     }
     .frame(height: 4)
+  }
+}
+
+private extension WidgetFamily {
+  var isAccessory: Bool {
+    self == .accessoryRectangular || self == .accessoryCircular || self == .accessoryInline
   }
 }
 

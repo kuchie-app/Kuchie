@@ -37,6 +37,7 @@ import '../data/sign_in/sign_in_repository.dart';
 import '../presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
 import '../presentation/appearance/widgets/download_island/download_island_preference.dart';
 import '../presentation/appearance/widgets/liquid_glass/liquid_glass_tile.dart';
+import '../presentation/appearance/widgets/reading_widget/reading_widget_settings_tile.dart';
 import '../presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import '../presentation/backup/widgets/backup_flags/backup_flags_dialog.dart';
 import '../presentation/general/widgets/force_portrait_tile.dart';
@@ -135,6 +136,14 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'downloadIsland').push(c),
     visible: (_, _) => DownloadIslandPreference.isIOS,
+  ),
+  SettingsSearchEntry(
+    id: 'readingWidget',
+    title: (l) => l.readingWidgetSettings,
+    breadcrumb: (l) => '${l.appearance} › ${l.display}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'readingWidget').push(c),
+    visible: (_, _) => ReadingWidgetSettingsTile.isIOS,
   ),
   SettingsSearchEntry(
     id: 'appThemeMode',
