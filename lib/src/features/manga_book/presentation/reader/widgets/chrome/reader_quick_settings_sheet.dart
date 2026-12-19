@@ -107,7 +107,8 @@ class _ReaderQuickSettings extends ConsumerWidget {
     final cropBorders = paged
         ? settings.cropBorders
         : settings.cropBordersWebtoon;
-    final sharpen = ref.watch(pageSharpenKeyProvider) ?? PageSharpen.off;
+    final sharpen =
+        ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial;
     final tapZones =
         (longStripViewer
             ? ref.watch(longStripNavigationLayoutKeyProvider)

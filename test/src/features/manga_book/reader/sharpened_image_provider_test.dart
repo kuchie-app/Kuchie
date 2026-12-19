@@ -11,9 +11,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/enum.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/sharpen/sharpened_image_provider.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/sharpen/use_sharpened_page.dart';
+import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import 'package:kuchie/src/global_providers/global_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _size = 16;
 
@@ -53,6 +57,33 @@ Future<int> _grey(ui.Image image, int x, int y) async {
 }
 
 void main() {
+  group('Default', () {
+    Future<PageSharpen?> stored(Map<String, Object> values) async {
+      SharedPreferences.setMockInitialValues(values);
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+      return container.read(pageSharpenKeyProvider);
+    }
+
+    test('a new install reads Auto', () async {
+      expect(await stored({}), PageSharpen.auto);
+    });
+
+    test('a level the reader picked is kept', () async {
+      expect(
+        await stored({'pageSharpen': PageSharpen.off.index}),
+        PageSharpen.off,
+      );
+      expect(
+        await stored({'pageSharpen': PageSharpen.high.index}),
+        PageSharpen.high,
+      );
+    });
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('sharpenedPage', () {

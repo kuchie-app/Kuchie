@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../widgets/compact_switch.dart';
@@ -145,7 +146,8 @@ class CustomFilterTab extends ConsumerWidget {
           ReaderChoiceChips<PageSharpen>(
             label: context.l10n.pageSharpen,
             values: PageSharpen.choices,
-            selected: ref.watch(pageSharpenKeyProvider) ?? PageSharpen.off,
+            selected:
+                ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial,
             labelOf: (v) => v.toLocale(context),
             onSelected: ref.read(pageSharpenKeyProvider.notifier).update,
           ),

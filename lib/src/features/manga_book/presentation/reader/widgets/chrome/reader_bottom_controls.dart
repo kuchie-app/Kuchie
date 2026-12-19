@@ -295,7 +295,8 @@ class ReaderBottomControls extends ConsumerWidget {
             ),
           );
         case ReaderToolbarButton.sharpen:
-          final level = ref.watch(pageSharpenKeyProvider) ?? PageSharpen.off;
+          final level =
+              ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial;
           return action(
             button,
             active: level != PageSharpen.off,

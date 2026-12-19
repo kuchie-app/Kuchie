@@ -299,7 +299,8 @@ enum DBKeys<T> {
   // Pages after the one on screen loaded (and translated) ahead, 1..15.
   readerPagesAhead(6),
   flashColor(FlashColor.black),
-  pageSharpen(PageSharpen.off),
+  // Auto sharpens only pages drawn larger than their own pixels.
+  pageSharpen(PageSharpen.auto),
   customBrightness(false),
   // Negative values dim with an overlay; positive values require native window brightness.
   customBrightnessValue(0),

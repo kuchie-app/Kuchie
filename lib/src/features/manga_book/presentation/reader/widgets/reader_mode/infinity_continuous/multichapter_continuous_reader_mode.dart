@@ -342,7 +342,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         ref.watch(splitTallImagesProvider).ifNull(true) &&
         textureLimit != null;
     final bool cropBorders = ref.watch(cropBordersWebtoonProvider).ifNull();
-    final sharpen = ref.watch(pageSharpenKeyProvider) ?? PageSharpen.off;
+    final sharpen =
+        ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial;
     final bool alwaysShowTransition = ref
         .watch(alwaysShowChapterTransitionProvider)
         .ifNull(true);
