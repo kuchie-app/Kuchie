@@ -161,6 +161,19 @@ void main() {
       final high = await sharpenImage(source, PageSharpen.high.amount);
       expect(await _grey(high!, 6, row), lessThan(await _grey(low!, 6, row)));
     });
+
+    test('passes asked for at once take turns and all finish', () async {
+      final source = await _softEdgeImage();
+      final levels = [PageSharpen.high, PageSharpen.low, PageSharpen.medium];
+      final passes = await Future.wait([
+        for (final level in levels) sharpenImage(source, level.amount),
+      ]);
+      expect(passes, everyElement(isNotNull));
+      // Each one is its own level's result.
+      final dark = [for (final pass in passes) await _grey(pass!, 6, row)];
+      expect(dark[0], lessThan(dark[2]));
+      expect(dark[2], lessThan(dark[1]));
+    });
   });
 
   group('Auto', () {
@@ -310,6 +323,40 @@ void main() {
         SharpenedImageProvider(page, PageSharpen.high.amount),
       );
       expect(page.loads, 1);
+    });
+
+    testWidgets('Auto keeps one copy of a page it sharpened', (tester) async {
+      final cache = PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      final picture = (await tester.runAsync(_softEdgeImage))!;
+      final page = _CountingPage(picture);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: HookBuilder(
+            builder: (context) => Image(
+              image: useSharpenedPage(
+                page,
+                PageSharpen.auto,
+                scaleOf: (pixels) => 48 / pixels.width,
+              ),
+              gaplessPlayback: true,
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump();
+      }
+      final sharpened = SharpenedImageKey(page, PageSharpen.high.amount);
+      expect(cache.statusForKey(sharpened).live, isTrue);
+      expect(page.loads, 1);
+      // The plain decode is not kept beside the sharpened one.
+      expect(cache.statusForKey(page).tracked, isFalse);
     });
 
     testWidgets('Auto leaves a page at its own size alone', (tester) async {

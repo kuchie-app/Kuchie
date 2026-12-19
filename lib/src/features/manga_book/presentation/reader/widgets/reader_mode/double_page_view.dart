@@ -234,38 +234,60 @@ class _SpreadImageState extends State<_SpreadImage> {
     if (oldWidget.imageProvider != widget.imageProvider) _resolve();
   }
 
-  // The provider is already decoded by imageBuilder, so resolving it here is a cache hit.
+  // The page's size is read once, then the stream is let go: a sharpened
+  // page does not keep its plain copy in memory. Resolving is a cache hit
+  // (imageBuilder already decoded it), and a page seen lately needs none.
   void _resolve() {
     final configuration = createLocalImageConfiguration(context);
-    final stream = widget.imageProvider.resolve(configuration);
-    if (stream.key == _stream?.key) return;
+    final key = pageKeyNow(widget.imageProvider, configuration);
+    if (key != null &&
+        key == _pageKey &&
+        (_stream != null || _pixels != null)) {
+      return;
+    }
+    _stop();
+    _pageKey = key;
+    _pixels = null;
+    final seen = seenPageSize(key);
+    if (seen != null) {
+      _apply(seen, synchronous: true);
+      return;
+    }
+    _stream = widget.imageProvider.resolve(configuration)
+      ..addListener(_listener);
+  }
+
+  void _stop() {
     _stream?.removeListener(_listener);
-    // A page seen lately gets its Auto level before it decodes again.
-    _pageKey = pageKeyNow(widget.imageProvider, configuration);
-    _pixels = seenPageSize(_pageKey);
-    _stream = stream..addListener(_listener);
+    _stream = null;
   }
 
   void _onImage(ImageInfo info, bool synchronousCall) {
-    final wide = info.image.width > info.image.height;
-    final w = info.image.width.toDouble();
-    final h = info.image.height.toDouble();
-    // Rotating a wide page swaps its axes, so report the size as drawn.
-    final natural = widget.rotateWide && wide ? Size(h, w) : Size(w, h);
+    final pixels = Size(
+      info.image.width.toDouble(),
+      info.image.height.toDouble(),
+    );
     info.dispose();
+    _stop();
+    _apply(pixels, synchronous: synchronousCall);
+  }
+
+  void _apply(Size pixels, {required bool synchronous}) {
+    final wide = pixels.width > pixels.height;
+    // Rotating a wide page swaps its axes, so report the size as drawn.
+    final natural = widget.rotateWide && wide ? pixels.flipped : pixels;
     // Only full-page slots drive wide-detection; a half is already known wide.
     if (widget.half == PageHalf.full) {
       widget.onPageWide(widget.raw, wide);
       widget.onNaturalSize(widget.raw, natural);
     }
-    final pixels = Size(w, h);
     rememberPageSize(_pageKey, pixels);
     final resize = pixels != _pixels && widget.sharpen == PageSharpen.auto;
     if (wide == _isWide && !resize) {
       _pixels = pixels;
       return;
     }
-    if (synchronousCall) {
+    if (synchronous) {
       _isWide = wide;
       _pixels = pixels;
     } else if (mounted) {
@@ -299,7 +321,7 @@ class _SpreadImageState extends State<_SpreadImage> {
 
   @override
   void dispose() {
-    _stream?.removeListener(_listener);
+    _stop();
     super.dispose();
   }
 
@@ -364,8 +386,8 @@ class _SpreadImageState extends State<_SpreadImage> {
     fit: fit,
     alignment: widget.alignment,
     errorBuilder: (context, _, _) => readerPageRetry(context, () async {
-      _stream?.removeListener(_listener);
-      _stream = null;
+      _stop();
+      _pageKey = null;
       await widget.imageProvider.evict();
       if (mounted) {
         _resolve();

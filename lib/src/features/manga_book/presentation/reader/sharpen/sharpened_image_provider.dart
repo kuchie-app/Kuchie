@@ -183,11 +183,21 @@ Future<ui.FragmentProgram?> _loadProgram() =>
       'shaders/page_sharpen.frag',
     ).then<ui.FragmentProgram?>((p) => p, onError: (Object _) => null);
 
+/// The pass running now; the next one starts after it.
+Future<void> _lastPass = Future<void>.value();
+
 /// [image] sharpened by [amount], or null when it cannot be done here (no
 /// shader support, or a page larger than the GPU takes): the page then shows
-/// as it is.
+/// as it is. Passes run one after another, so changing the level or opening
+/// a chapter never stacks several GPU passes into one frame.
 @visibleForTesting
-Future<ui.Image?> sharpenImage(ui.Image image, double amount) async {
+Future<ui.Image?> sharpenImage(ui.Image image, double amount) {
+  final pass = _lastPass.then((_) => _sharpen(image, amount));
+  _lastPass = pass.then<void>((_) {}, onError: (Object _) {});
+  return pass;
+}
+
+Future<ui.Image?> _sharpen(ui.Image image, double amount) async {
   final program = await _loadProgram();
   if (program == null) return null;
   final width = image.width;
