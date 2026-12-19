@@ -9,6 +9,8 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import 'trackers/local_tracker.dart';
+
 /// Kuchie's own MyAnimeList app (type "other": PKCE, no secret), so the id
 /// is public.
 const kMalClientId = String.fromEnvironment(
@@ -123,19 +125,12 @@ class MalManga {
 }
 
 /// MAL refused the token: it expired or was revoked.
-class MalUnauthorized implements Exception {
-  const MalUnauthorized();
-
-  @override
-  String toString() => 'MyAnimeList: please log in again';
+class MalUnauthorized extends TrackerUnauthorized {
+  const MalUnauthorized() : super('MyAnimeList');
 }
 
-class MalException implements Exception {
-  const MalException(this.message);
-  final String message;
-
-  @override
-  String toString() => 'MyAnimeList: $message';
+class MalException extends TrackerException {
+  const MalException(String message) : super('MyAnimeList', message);
 }
 
 /// MyAnimeList's API v2, as Kuchie's own app.
@@ -207,7 +202,10 @@ class MyAnimeListApi {
   /// Titles for [query]; `id:123` looks one up by its MAL id.
   Future<List<MalManga>> search(String token, String query) async {
     final text = query.trim();
-    final byId = RegExp(r'^id:\s*(\d+)$').firstMatch(text);
+    final byId = RegExp(
+      r'^id:\s*(\d+)$',
+      caseSensitive: false,
+    ).firstMatch(text);
     if (byId != null) {
       return [await manga(token, int.parse(byId.group(1)!))];
     }

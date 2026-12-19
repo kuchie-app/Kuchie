@@ -28,6 +28,7 @@ enum ReaderToolbarButton {
   rotation(FluentIcons.phone_update_24_regular, 'rotate.right'),
   tapZones(FluentIcons.grid_24_regular, 'square.grid.3x3'),
   background(FluentIcons.dark_theme_24_regular, 'circle.lefthalf.filled'),
+  sharpen(FluentIcons.image_sparkle_24_regular, 'wand.and.stars'),
   sidePadding(
     FluentIcons.auto_fit_width_24_regular,
     'arrow.left.and.right.square',
@@ -49,9 +50,12 @@ enum ReaderToolbarButton {
       this == ReaderToolbarButton.nextChapter;
 
   /// Whether this device can use the button: Translation needs Apple's
-  /// on-device translation.
-  bool availableWith({required bool translation}) =>
-      this != ReaderToolbarButton.translation || translation;
+  /// on-device translation, Sharpen the GPU pass the web build lacks.
+  bool availableWith({required bool translation}) => switch (this) {
+    ReaderToolbarButton.translation => translation,
+    ReaderToolbarButton.sharpen => !kIsWeb,
+    _ => true,
+  };
 
   String toLocale(BuildContext context) {
     final l10n = context.l10n;
@@ -70,6 +74,7 @@ enum ReaderToolbarButton {
       ReaderToolbarButton.rotation => l10n.readerSectionRotation,
       ReaderToolbarButton.tapZones => l10n.readerSectionTapZones,
       ReaderToolbarButton.background => l10n.readerBackgroundColor,
+      ReaderToolbarButton.sharpen => l10n.pageSharpen,
       ReaderToolbarButton.sidePadding => l10n.sidePadding,
       ReaderToolbarButton.translation => localText(
         context,
@@ -370,33 +375,49 @@ class ReaderToolbarDraft extends _$ReaderToolbarDraft {
 
 /// The Classic toolbar. The full-width bar on devices without Liquid Glass has
 /// no other place for the quick actions, so it carries them too. Translation
-/// joins where the device can translate.
+/// joins where the device can translate, next to Settings; Sharpen moves one
+/// slot in for it. On the full-width bar Sharpen takes a slot only where one
+/// is free.
 ReaderToolbarLayout classicReaderToolbar({
   required bool floating,
   required bool paged,
   required bool doublePages,
   bool translation = false,
-}) => floating
-    ? translation
-          ? ReaderToolbarLayout({
-              ...ReaderToolbarLayout.standard.buttons,
-              4: ReaderToolbarButton.translation,
-            }, seekBar: ReaderToolbarLayout.standard.seekBar)
-          : ReaderToolbarLayout.standard
-    : ReaderToolbarLayout(
-        {
-          0: ReaderToolbarButton.previousChapter,
-          5: ReaderToolbarButton.nextChapter,
-          6: ReaderToolbarButton.chapters,
-          7: ReaderToolbarButton.readingMode,
-          8: ReaderToolbarButton.cropBorders,
-          if (paged) 9: ReaderToolbarButton.pageLayout,
-          if (doublePages)
-            10: ReaderToolbarButton.offsetPages
-          else if (translation)
-            10: ReaderToolbarButton.translation,
-          11: ReaderToolbarButton.settings,
-        },
-        seekBar: (start: 1, length: 4),
-        even: true,
-      );
+}) {
+  final sharpen = ReaderToolbarButton.sharpen.availableWith(
+    translation: translation,
+  );
+  if (floating) {
+    final buttons = {
+      ...ReaderToolbarLayout.standard.buttons,
+      if (sharpen) (translation ? 3 : 4): ReaderToolbarButton.sharpen,
+      if (translation) 4: ReaderToolbarButton.translation,
+    };
+    return ReaderToolbarLayout(
+      buttons,
+      seekBar: ReaderToolbarLayout.standard.seekBar,
+    );
+  }
+  final buttons = {
+    0: ReaderToolbarButton.previousChapter,
+    5: ReaderToolbarButton.nextChapter,
+    6: ReaderToolbarButton.chapters,
+    7: ReaderToolbarButton.readingMode,
+    8: ReaderToolbarButton.cropBorders,
+    if (paged) 9: ReaderToolbarButton.pageLayout,
+    if (doublePages)
+      10: ReaderToolbarButton.offsetPages
+    else if (translation)
+      10: ReaderToolbarButton.translation,
+    11: ReaderToolbarButton.settings,
+  };
+  if (sharpen) {
+    final free = [9, 10].where((slot) => !buttons.containsKey(slot));
+    if (free.isNotEmpty) buttons[free.first] = ReaderToolbarButton.sharpen;
+  }
+  return ReaderToolbarLayout(
+    buttons,
+    seekBar: (start: 1, length: 4),
+    even: true,
+  );
+}

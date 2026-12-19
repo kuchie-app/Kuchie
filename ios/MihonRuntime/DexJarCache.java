@@ -7,14 +7,14 @@ import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.zip.Adler32;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import com.googlecode.d2j.dex.Dex2jar;
@@ -24,68 +24,65 @@ import mextensionserver.util.BytecodeEditor;
 import mextensionserver.util.PackageTools;
 
 /**
- * Keeps the JVM classes translated from each extension APK between launches.
+ * Translates each extension APK's DEX code to JVM classes, with the
+ * constructors R8 removed put back first (see ConstructorRestorer).
+ * BytecodeOverlay routes the loader's {@code PackageTools.dex2jar} call here.
  *
- * <p>The runtime translates an APK's DEX code to JVM classes every time it loads
- * the extension. Under the Zero interpreter that translation is the slowest part
- * of opening an extension after Kuchie restarts. BytecodeOverlay routes the
- * loader's {@code PackageTools.dex2jar} call here; the translated JAR is stored
- * under the APK's SHA-256 in app-private storage and copied back on the next
- * load. Entries are dropped whenever the runtime's own JARs change.
+ * <p>The server keeps each finished conversion between launches itself
+ * (ConvertedJarCache, under {@code extension-jars}), keyed by its own
+ * revision. Kuchie's translation can change without that revision changing,
+ * so the server's copies are dropped whenever the runtime's JARs change, and
+ * only the most recently used ones are kept. The conversions Kuchie kept
+ * itself before the server did ({@code dex-jar-cache}) are removed.
  */
 public final class DexJarCache {
     // Bump when the DEX translation changes without the runtime JARs changing.
-    private static final String FORMAT = "2"; // 2: R8 constructors restored
+    private static final String FORMAT = "3"; // 3: the server keeps the conversions
     private static final int MAX_ENTRIES = 48;
-    private static final String STAMP_FILE = "runtime-stamp";
-    private static volatile File directory;
+    // Beside the server's folder: the server removes anything else in it.
+    private static final String STAMP_FILE = "extension-jars.kuchie-stamp";
+    private static final String DATES_FILE = "extension-jars.kuchie-dates";
+    private static final String SERVER_ROOT = "suwayomi.tachidesk.config.server.rootDir";
 
     private DexJarCache() {}
 
     static synchronized void configure(String dataDirectory) {
-        if (directory != null) {
+        deleteTree(new File(dataDirectory, "dex-jar-cache"));
+        // Where the server keeps its conversions: its root, set from dataDirectory.
+        String root = System.getProperty(SERVER_ROOT, dataDirectory);
+        File conversions = new File(root, "extension-jars");
+        if (!conversions.isDirectory() && !conversions.mkdirs()) {
             return;
         }
-        File candidate = new File(dataDirectory, "dex-jar-cache");
-        if (!candidate.isDirectory() && !candidate.mkdirs()) {
-            return;
-        }
-        String stamp = runtimeStamp();
-        File stampFile = new File(candidate, STAMP_FILE);
+        File stampFile = new File(root, STAMP_FILE);
+        File datesFile = new File(root, DATES_FILE);
         try {
-            String previous = stampFile.isFile()
-                    ? Files.readString(stampFile.toPath(), StandardCharsets.UTF_8)
-                    : "";
-            if (!stamp.equals(previous)) {
-                clear(candidate);
-                Files.writeString(stampFile.toPath(), stamp, StandardCharsets.UTF_8);
+            // The JARs' dates change only when Kuchie is installed or updated,
+            // and only then are their contents read: other launches compare
+            // two short files.
+            String dates = datesStamp();
+            if (!dates.equals(read(datesFile))) {
+                String stamp = runtimeStamp();
+                if (!stamp.equals(read(stampFile))) {
+                    File[] revisions = conversions.listFiles(File::isDirectory);
+                    if (revisions != null) {
+                        for (File revision : revisions) {
+                            deleteTree(revision);
+                        }
+                    }
+                    Files.writeString(stampFile.toPath(), stamp, StandardCharsets.UTF_8);
+                }
+                Files.writeString(datesFile.toPath(), dates, StandardCharsets.UTF_8);
             }
-            directory = candidate;
         } catch (IOException | RuntimeException error) {
-            // Without a trustworthy stamp the cache stays off; loading still works.
+            // The conversions stay; loading still works.
         }
+        prune(conversions);
     }
 
     /** Called instead of {@code PackageTools.INSTANCE.dex2jar(apk, jar)}. */
     public static void dex2jar(PackageTools tools, File apk, File jar) {
-        File cacheDirectory = directory;
-        String key = cacheDirectory == null ? null : key(apk);
-        if (key != null) {
-            File cached = new File(cacheDirectory, key + ".jar");
-            if (cached.isFile() && cached.length() > 0) {
-                try {
-                    Files.copy(cached.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    cached.setLastModified(System.currentTimeMillis());
-                    return;
-                } catch (IOException | RuntimeException error) {
-                    cached.delete();
-                }
-            }
-        }
         translate(tools, apk, jar);
-        if (key != null && jar.isFile() && jar.length() > 0) {
-            store(cacheDirectory, key, jar);
-        }
     }
 
     /**
@@ -155,58 +152,40 @@ public final class DexJarCache {
         }
     }
 
-    private static void store(File cacheDirectory, String key, File jar) {
-        File partial = new File(cacheDirectory, key + ".partial");
-        try {
-            Files.copy(jar.toPath(), partial.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            Files.move(partial.toPath(), new File(cacheDirectory, key + ".jar").toPath(),
-                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            prune(cacheDirectory);
-        } catch (IOException | RuntimeException error) {
-            partial.delete();
-        }
-    }
-
-    private static void prune(File cacheDirectory) {
-        File[] entries = cacheDirectory.listFiles((dir, name) -> name.endsWith(".jar"));
-        if (entries == null || entries.length <= MAX_ENTRIES) {
+    /** Keeps the most recently used conversions of each server revision. */
+    private static void prune(File conversions) {
+        File[] revisions = conversions.listFiles(File::isDirectory);
+        if (revisions == null) {
             return;
         }
-        Arrays.sort(entries, Comparator.comparingLong(File::lastModified));
-        for (int i = 0; i < entries.length - MAX_ENTRIES; i++) {
-            entries[i].delete();
-        }
-    }
-
-    private static void clear(File cacheDirectory) {
-        File[] entries = cacheDirectory.listFiles();
-        if (entries == null) {
-            return;
-        }
-        for (File entry : entries) {
-            if (entry.isFile()) {
-                entry.delete();
+        for (File revision : revisions) {
+            File[] entries = revision.listFiles((dir, name) -> name.endsWith(".jar"));
+            if (entries == null || entries.length <= MAX_ENTRIES) {
+                continue;
+            }
+            Arrays.sort(entries, Comparator.comparingLong(File::lastModified));
+            for (int i = 0; i < entries.length - MAX_ENTRIES; i++) {
+                entries[i].delete();
             }
         }
     }
 
-    private static String key(File apk) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(Files.readAllBytes(apk.toPath()));
-            var text = new StringBuilder(digest.length * 2);
-            for (byte value : digest) {
-                text.append(Character.forDigit((value >> 4) & 0xf, 16))
-                        .append(Character.forDigit(value & 0xf, 16));
+    private static void deleteTree(File root) {
+        File[] entries = root.listFiles();
+        if (entries != null) {
+            for (File entry : entries) {
+                deleteTree(entry);
             }
-            return text.toString();
-        } catch (IOException | NoSuchAlgorithmException | RuntimeException error) {
-            return null;
         }
+        root.delete();
     }
 
-    /** Identifies the runtime build: each class path JAR's name, size and date. */
-    private static String runtimeStamp() {
+    private static String read(File file) throws IOException {
+        return file.isFile() ? Files.readString(file.toPath(), StandardCharsets.UTF_8) : "";
+    }
+
+    /** Each class path entry's name, size and date. */
+    private static String datesStamp() {
         var stamp = new StringBuilder(FORMAT);
         String classPath = System.getProperty("java.class.path", "");
         for (String entry : classPath.split(File.pathSeparator)) {
@@ -215,5 +194,105 @@ public final class DexJarCache {
                     .append(':').append(file.lastModified());
         }
         return stamp.toString();
+    }
+
+    /**
+     * Identifies the runtime build by what its class path holds. Each Kuchie
+     * build writes these JARs anew, so their dates change at every app update
+     * even when nothing in them did; a stamp made of dates threw away every
+     * extension's conversion at each update.
+     */
+    private static String runtimeStamp() {
+        var stamp = new StringBuilder(FORMAT);
+        String classPath = System.getProperty("java.class.path", "");
+        for (String entry : classPath.split(File.pathSeparator)) {
+            File file = new File(entry);
+            String contents = file.isFile() ? contentsOf(file) : null;
+            stamp.append('\n').append(file.getName()).append(':').append(contents != null
+                    ? contents
+                    : file.length() + ":" + file.lastModified());
+        }
+        return stamp.toString();
+    }
+
+    /**
+     * Checksums of the JAR's table of contents, which holds each entry's
+     * name, CRC and sizes, with the dates left out. Reads the table only
+     * (a few MB for the server JAR), not the classes. Null when the JAR
+     * cannot be read this way; the caller then falls back to its date.
+     */
+    private static String contentsOf(File jar) {
+        try (var file = new RandomAccessFile(jar, "r")) {
+            long length = file.length();
+            // The end record (22 bytes) may be followed by a comment of up to 64 KB.
+            int tail = (int) Math.min(length, 22 + 0xFFFF);
+            byte[] end = new byte[tail];
+            file.seek(length - tail);
+            file.readFully(end);
+            int record = -1;
+            for (int at = tail - 22; at >= 0; at--) {
+                if (end[at] == 0x50 && end[at + 1] == 0x4b && end[at + 2] == 5 && end[at + 3] == 6) {
+                    record = at;
+                    break;
+                }
+            }
+            if (record < 0) {
+                return null;
+            }
+            long size = u32(end, record + 12);
+            long offset = u32(end, record + 16);
+            // ZIP64 (over 65,535 entries or 4 GB): not needed so far.
+            if (size >= 0xFFFFFFFFL || offset >= 0xFFFFFFFFL || offset + size > length) {
+                return null;
+            }
+            byte[] table = new byte[(int) size];
+            file.seek(offset);
+            file.readFully(table);
+            int at = 0;
+            // About 25,000 entries in the server JAR, so plain stores rather
+            // than calls: the iPhone runs this in an interpreter.
+            while (at + 46 <= table.length && table[at] == 0x50 && table[at + 1] == 0x4b
+                    && table[at + 2] == 1 && table[at + 3] == 2) {
+                int name = (table[at + 28] & 0xff) | (table[at + 29] & 0xff) << 8;
+                int extra = (table[at + 30] & 0xff) | (table[at + 31] & 0xff) << 8;
+                int comment = (table[at + 32] & 0xff) | (table[at + 33] & 0xff) << 8;
+                // Modification time and date.
+                table[at + 12] = 0;
+                table[at + 13] = 0;
+                table[at + 14] = 0;
+                table[at + 15] = 0;
+                // Where the entry starts, which an earlier entry's local fields move.
+                table[at + 42] = 0;
+                table[at + 43] = 0;
+                table[at + 44] = 0;
+                table[at + 45] = 0;
+                // Extra fields, which may hold more dates.
+                int extraStart = at + 46 + name;
+                int extraEnd = Math.min(table.length, extraStart + extra);
+                for (int i = extraStart; i < extraEnd; i++) {
+                    table[i] = 0;
+                }
+                at = extraStart + extra + comment;
+            }
+            if (at != table.length) {
+                return null;
+            }
+            var crc = new CRC32();
+            crc.update(table);
+            var adler = new Adler32();
+            adler.update(table);
+            return table.length + ":" + Long.toHexString(crc.getValue()) + ":"
+                    + Long.toHexString(adler.getValue());
+        } catch (IOException | RuntimeException error) {
+            return null;
+        }
+    }
+
+    private static int u16(byte[] bytes, int at) {
+        return (bytes[at] & 0xff) | (bytes[at + 1] & 0xff) << 8;
+    }
+
+    private static long u32(byte[] bytes, int at) {
+        return u16(bytes, at) | (long) u16(bytes, at + 2) << 16;
     }
 }

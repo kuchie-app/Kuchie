@@ -60,11 +60,23 @@ Future<void> markChaptersRead({
     final toast = ref.read(toastProvider);
     final message = context.l10n.markedAsUnread(count);
     final undoLabel = context.l10n.undo;
+    // Read before awaiting: the selection UI may be gone by then.
+    final containerRead = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read;
     final services = await ref.read(localCollectionServicesProvider.future);
     await markLocalChaptersRead(services, registry, [
       for (final chapter in chapters) chapter.id,
     ], read: isRead);
     actions.changed?.call();
+    if (isRead) {
+      unawaited(
+        trackProgressForSeries(containerRead, [
+          for (final c in chapters) c.mangaId,
+        ]),
+      );
+    }
     // More was cleared than the row tapped, so there is a way back.
     if (chapters.length > count && showUndoToast) {
       final read = [
@@ -132,16 +144,11 @@ Future<void> markChaptersRead({
     }
   }
   if (ok && isRead) {
-    for (final mangaId in {for (final c in chapters) c.mangaId}) {
-      unawaited(
-        maybeTrackProgressOnReadFetch(
-          containerRead,
-          mangaId: mangaId,
-          isRead: true,
-          manual: true,
-        ),
-      );
-    }
+    unawaited(
+      trackProgressForSeries(containerRead, [
+        for (final c in chapters) c.mangaId,
+      ]),
+    );
     for (final entry in expandedByManga.entries) {
       for (final id in entry.value) {
         unawaited(

@@ -3027,6 +3027,7 @@
         "description": "Overflow menu item that opens the tracker search to rebind to a different entry"
     },
     "trackPrivateBadge": "Privat",
+    "trackKuchieAt": "Kuchie és al capítol {chapter}",
     "@trackPrivateBadge": {
         "description": "Badge shown on a private track record in the track editor header"
     },
@@ -3711,6 +3712,26 @@
     "flashColorBlack": "Negre",
     "flashColorWhite": "Blanc",
     "readerBackgroundColor": "Color de fons",
+    "pageSharpen": "Enfoca les pàgines",
+    "pageSharpenOff": "Desactivat",
+    "pageSharpenLow": "Baix",
+    "pageSharpenMedium": "Mitjà",
+    "pageSharpenHigh": "Alt",
+    "pageSharpenAuto": "Automàtic",
+    "readingWidgetName": "Continua llegint",
+    "readingWidgetDescription": "Reprèn on ho vas deixar.",
+    "readingWidgetEmpty": "Llegeix alguna cosa a Kuchie per veure-la aquí.",
+    "readingWidgetLocked": "Kuchie està bloquejat",
+    "readingWidgetNext": "Capítol següent",
+    "readingWidgetSettings": "Giny Continua llegint",
+    "readingWidgetShelf": "Prestatge",
+    "readingWidgetShelfInfo": "Portades una al costat de l'altra",
+    "readingWidgetList": "Llista",
+    "readingWidgetListInfo": "La més recent en gran, la resta a sota",
+    "readingWidgetNextSetting": "Botó de capítol següent",
+    "readingWidgetNextSettingInfo": "Es mostra al giny quan acabes un capítol.",
+    "readingWidgetStyleFooter": "Per al giny mitjà i gran. Afegeix un giny des de la pantalla d'inici o la pantalla de bloqueig.",
+    "readingWidgetNew": "{count} de nous",
     "readerFullscreen": "Pantalla completa",
     "showPageNumber": "Mostra el número de pàgina",
     "automaticallyRefreshMetadata": "Actualitza automàticament les metadades",
@@ -4053,7 +4074,7 @@
     "accountLastManagerRequired": "Almenys un compte ha de conservar l'accés per gestionar els usuaris.",
     "confirmRemoveOwnAdminTitle": "Voleu retirar el vostre propi accés d'administrador?",
     "confirmRemoveOwnAdminMessage": "Perdreu l'accés a la configuració que controla el rol o el permís que retireu.",
-    "confirmTrackerLogoutMessage": "Això tanca la sessió d'aquest servei de seguiment per a tothom al servidor.",
+    "confirmTrackerLogoutMessage": "Kuchie tancarà la sessió d'aquest servei de seguiment. La teva llista s'hi conserva.",
     "confirmWebInterfaceChangeTitle": "Voleu canviar la interfície web?",
     "confirmWebInterfaceChangeMessage": "Això canvia la interfície web que el servidor ofereix a tothom.",
     "sourceRemoved": "Font eliminada",
@@ -4567,5 +4588,7 @@
     "localTitleCount": "{count, plural, =1{1 títol} other{{count} títols}}",
     "localChangeCount": "{count, plural, =1{1 canvi} other{{count} canvis}}",
     "localEntryCount": "{count, plural, =1{1 entrada} other{{count} entrades}}",
-    "localReadChapterCount": "{count, plural, =1{1 capítol llegit} other{{count} capítols llegits}}"
+    "localReadChapterCount": "{count, plural, =1{1 capítol llegit} other{{count} capítols llegits}}",
+    "trackerAheadTitle": "{tracker} va més avançat",
+    "trackerAheadMessage": "{tracker} mostra el capítol {chapter} com a llegit. Vols marcar com a llegits aquí els capítols fins al {chapter}?"
 }

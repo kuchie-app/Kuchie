@@ -411,6 +411,48 @@ void main() {
     expect(await chapter.pages[0].exists(), isFalse);
   });
 
+  test('a page without a named image type is judged by its bytes', () async {
+    const jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1];
+    const png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    final html = '<!DOCTYPE html><html>blocked</html>'.codeUnits;
+    final bodies = <String, (List<int>, Map<String, String>)>{
+      '/octet': (jpeg, {'content-type': 'application/octet-stream'}),
+      '/none': (png, const {}),
+      '/octet-html': (html, {'content-type': 'application/octet-stream'}),
+      '/html': (png, {'content-type': 'text/html'}),
+    };
+    final client = MockClient((request) async {
+      final (body, headers) = bodies[request.url.path]!;
+      return http.Response.bytes(body, 200, headers: headers);
+    });
+    final paths = bodies.keys.toList();
+    final pages = LocalPreviewPages(
+      directory: Directory(p.join(workspace.path, 'unnamed-preview')),
+      chapterId: 'unnamed',
+      title: 'Preview',
+      urls: [for (final path in paths) Uri.https('image.test', path)],
+      headers: List.filled(paths.length, const {}),
+      client: client,
+      isCancelled: () => false,
+    );
+    final files = pages.chapter.pages;
+    expect(
+      await (await pages.prepare(files[0].uri.toString())).readAsBytes(),
+      jpeg,
+    );
+    expect(
+      await (await pages.prepare(files[1].uri.toString())).readAsBytes(),
+      png,
+    );
+    for (final index in [2, 3]) {
+      await expectLater(
+        pages.prepare(files[index].uri.toString()),
+        throwsA(isA<http.ClientException>()),
+      );
+      expect(await files[index].exists(), isFalse);
+    }
+  });
+
   test(
     'source reader requests only visible files and retries pages independently',
     () async {

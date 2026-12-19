@@ -19,6 +19,8 @@ import '../../../../offline/data/offline_cover_warmer.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/server_reachability.dart';
+import '../../../../tracking/data/local/local_track_changes.dart';
+import '../../../../tracking/data/local/local_tracker_repository.dart';
 import '../../../data/category_repository.dart';
 import '../../../data/server_library_changes.dart';
 
@@ -33,6 +35,16 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     )).mangas.map((manga) => manga.withEdits()).toList();
   }
   reloadOnServerLibraryChange(ref);
+  // Tracking is Kuchie's own: its records replace the server's, and a
+  // binding, status or score change here reloads the list.
+  final trackers = ref.watch(serverTrackerRepositoryProvider);
+  final tracksReady = trackers.ready();
+  final trackChanges = ref
+      .read(localTrackChangesProvider)
+      .stream
+      .where((change) => change.library)
+      .listen((_) => ref.invalidateSelf());
+  ref.onDispose(trackChanges.cancel);
   final sessionCurrent = watchAuthSession(ref);
   bool current() => ref.mounted && sessionCurrent();
   if (!current()) return null;
@@ -102,9 +114,13 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     // Warm covers even for unopened series so they remain available offline.
     unawaited(coverWarmer.warmLibraryCovers(list));
   }
+  await tracksReady;
+  if (!current()) return null;
   // The reader's edits show everywhere the library does; the raw rows above
   // are what the offline catalog keeps.
-  return list?.map((manga) => manga.withEdits()).toList();
+  return list
+      ?.map((manga) => trackers.withOwnRecords(manga).withEdits())
+      .toList();
 }
 
 /// Loads the library where no page may be holding the list, which is dropped

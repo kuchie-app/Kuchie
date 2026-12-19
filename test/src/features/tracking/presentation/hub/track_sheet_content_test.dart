@@ -6,6 +6,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:kuchie/src/features/tracking/controller/manga_track_records_controller.dart';
@@ -187,4 +188,86 @@ void main() {
 
     expect(find.text('Tracking 1', skipOffstage: false), findsOneWidget);
   });
+
+  testWidgets(
+    'a removal told by the repository and the sheet together keeps the page '
+    'responsive',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var records = [_fakeRecord()];
+      final scope = ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          trackersProvider.overrideWith((ref) async => [_fakeTracker()]),
+          mangaTrackRecordsProvider(
+            mangaId: 1,
+          ).overrideWith((ref) async => records),
+          mangaWithIdProvider(mangaId: 1).overrideWith(_Manga.new),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Consumer(
+            builder: (context, ref, _) {
+              // The chapter filter reads the series too, as on the real page.
+              ref.watch(mangaPreferredScanlatorsProvider(mangaId: 1));
+              final bound =
+                  ref
+                      .watch(mangaWithIdProvider(mangaId: 1))
+                      .value
+                      ?.trackRecords
+                      .nodes
+                      .length ??
+                  0;
+              return Scaffold(
+                body: TextButton(
+                  onPressed: () => showTrackSheet(context, 1),
+                  child: Text('Tracking $bound'),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpWidget(scope);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tracking 0'));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TrackSheetContent)),
+      );
+
+      // Local mode: the repository shows the removal on the page, and the
+      // sheet asks for the records again, in one frame.
+      records = [];
+      container
+          .read(mangaWithIdProvider(mangaId: 1).notifier)
+          .showTrackRecords(const []);
+      container.invalidate(mangaTrackRecordsProvider(mangaId: 1));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tracking 0', skipOffstage: false), findsOneWidget);
+
+      // Later changes still reach the page, also when the sheet's records
+      // differ from what the page was just told.
+      records = [_fakeRecord(), _fakeRecord(trackerId: 2)];
+      container
+          .read(mangaWithIdProvider(mangaId: 1).notifier)
+          .showTrackRecords([
+            Fragment$MangaDto$trackRecords$nodes(
+              id: 1,
+              trackerId: 1,
+              remoteId: '42',
+              status: 0,
+              score: 0,
+              title: 'My Bound Manga',
+            ),
+          ]);
+      container.invalidate(mangaTrackRecordsProvider(mangaId: 1));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tracking 2', skipOffstage: false), findsOneWidget);
+    },
+  );
 }

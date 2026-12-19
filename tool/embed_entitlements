@@ -1,0 +1,32 @@
+#!/bin/sh
+# Ad-hoc signs an unsigned release build so its entitlements travel with it.
+#
+# `flutter build ios --no-codesign` leaves entitlements out. Sideloading tools
+# (AltStore, SideStore, Sideloadly, TrollStore) read them from the binary to
+# know which app group to set up, and the Continue reading widget reads its
+# rows through that group. Without it the widget stays on its placeholder.
+#
+# Usage: tool/embed_entitlements [path/to/Runner.app]
+set -eu
+cd "$(dirname "$0")/.."
+
+app="${1:-build/ios/iphoneos/Runner.app}"
+extension="$app/PlugIns/DownloadLiveActivity.appex"
+
+# Nested code first: a bundle's signature covers what it contains.
+find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) \
+  -exec codesign --force --sign - --timestamp=none {} \;
+codesign --force --sign - --timestamp=none \
+  --entitlements ios/DownloadLiveActivity/DownloadLiveActivity.entitlements "$extension"
+codesign --force --sign - --timestamp=none \
+  --entitlements ios/Runner/Runner.entitlements "$app"
+
+for bundle in "$app" "$extension"; do
+  codesign --display --entitlements - --xml "$bundle" 2>/dev/null |
+    grep -q 'group.app.kuchie.reader' || {
+    echo "No app group in $bundle" >&2
+    exit 1
+  }
+done
+codesign --verify --deep --strict "$app"
+echo "Entitlements embedded in $app"

@@ -63,6 +63,10 @@ jobs:
       - name: Build the app (release, unsigned)
         run: flutter build ios --release --no-codesign
 
+      # Sideloading tools set up the widget's app group from these.
+      - name: Embed the entitlements
+        run: tool/embed_entitlements
+
       - name: Verify the extension runtime is in the app
         run: |
           test -f build/ios/iphoneos/Runner.app/Frameworks/OpenJDKRuntime.framework/OpenJDKRuntime

@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
 import '../../../../../../widgets/server_image.dart';
+import '../../sharpen/sharpened_image_provider.dart';
 import '../../translation/page_translation_overlay.dart';
 import '../local_page_gate.dart';
 import '../reader_page_loader.dart';
@@ -35,6 +36,7 @@ class DoublePageView extends StatelessWidget {
     required this.onNaturalSize,
     this.naturalSize = false,
     this.cropBorders = false,
+    this.sharpen = PageSharpen.off,
     this.preparePage,
     this.retryCount,
     this.localDecodeSize,
@@ -67,6 +69,9 @@ class DoublePageView extends StatelessWidget {
   final bool naturalSize;
 
   final bool cropBorders;
+
+  /// How much the page on screen is sharpened.
+  final PageSharpen sharpen;
   final Future<File> Function(String uri)? preparePage;
   final ValueListenable<int>? retryCount;
   final Size? localDecodeSize;
@@ -138,6 +143,7 @@ class DoublePageView extends StatelessWidget {
         onPageWide: onPageWide,
         onNaturalSize: onNaturalSize,
         naturalSize: naturalSize,
+        sharpen: sharpen,
       ),
       progressRetryBuilder: (context, downloadProgress, retry) => Center(
         child: ReaderPageLoader(
@@ -180,10 +186,13 @@ class _SpreadImage extends StatefulWidget {
     required this.onPageWide,
     required this.onNaturalSize,
     required this.naturalSize,
+
+    required this.sharpen,
   });
 
   final String imageUrl;
   final ImageProvider imageProvider;
+  final PageSharpen sharpen;
   final int raw;
   final PageHalf half;
   final bool rotateWide;
@@ -206,6 +215,10 @@ class _SpreadImageState extends State<_SpreadImage> {
   );
   bool _isWide = false;
 
+  /// The page's decoded size and cache key, for Auto sharpening.
+  Size? _pixels;
+  Object? _pageKey;
+
   // The actual Image widget presents its own retry UI.
   void _ignoreImageError(Object error, StackTrace? stack) {}
 
@@ -221,44 +234,114 @@ class _SpreadImageState extends State<_SpreadImage> {
     if (oldWidget.imageProvider != widget.imageProvider) _resolve();
   }
 
-  // The provider is already decoded by imageBuilder, so resolving it here is a cache hit.
+  // The page's size is read once, then the stream is let go: a sharpened
+  // page does not keep its plain copy in memory. Resolving is a cache hit
+  // (imageBuilder already decoded it), and a page seen lately needs none.
   void _resolve() {
-    final stream = widget.imageProvider.resolve(
-      createLocalImageConfiguration(context),
-    );
-    if (stream.key == _stream?.key) return;
+    final configuration = createLocalImageConfiguration(context);
+    final key = pageKeyNow(widget.imageProvider, configuration);
+    if (key == null) {
+      // A key that is not known at once: listen on, as a stream is the only
+      // way to tell the same page from a new one.
+      final stream = widget.imageProvider.resolve(configuration);
+      if (stream.key == _stream?.key) return;
+      _stop();
+      _pageKey = null;
+      _pixels = null;
+      _stream = stream..addListener(_listener);
+      return;
+    }
+    if (key == _pageKey && (_stream != null || _pixels != null)) return;
+    _stop();
+    _pageKey = key;
+    _pixels = null;
+    final seen = seenPageSize(key);
+    if (seen != null) {
+      _apply(seen, synchronous: true);
+      return;
+    }
+    _stream = widget.imageProvider.resolve(configuration)
+      ..addListener(_listener);
+  }
+
+  void _stop() {
     _stream?.removeListener(_listener);
-    _stream = stream..addListener(_listener);
+    _stream = null;
   }
 
   void _onImage(ImageInfo info, bool synchronousCall) {
-    final wide = info.image.width > info.image.height;
-    final w = info.image.width.toDouble();
-    final h = info.image.height.toDouble();
-    // Rotating a wide page swaps its axes, so report the size as drawn.
-    final natural = widget.rotateWide && wide ? Size(h, w) : Size(w, h);
+    final pixels = Size(
+      info.image.width.toDouble(),
+      info.image.height.toDouble(),
+    );
     info.dispose();
+    if (_pageKey != null) _stop();
+    _apply(pixels, synchronous: synchronousCall);
+  }
+
+  void _apply(Size pixels, {required bool synchronous}) {
+    final wide = pixels.width > pixels.height;
+    // Rotating a wide page swaps its axes, so report the size as drawn.
+    final natural = widget.rotateWide && wide ? pixels.flipped : pixels;
     // Only full-page slots drive wide-detection; a half is already known wide.
     if (widget.half == PageHalf.full) {
       widget.onPageWide(widget.raw, wide);
       widget.onNaturalSize(widget.raw, natural);
     }
-    if (wide == _isWide) return;
-    if (synchronousCall) {
-      _isWide = wide;
-    } else if (mounted) {
-      setState(() => _isWide = wide);
+    rememberPageSize(_pageKey, pixels);
+    final resize = pixels != _pixels && widget.sharpen == PageSharpen.auto;
+    if (wide == _isWide && !resize) {
+      _pixels = pixels;
+      return;
     }
+    if (synchronous) {
+      _isWide = wide;
+      _pixels = pixels;
+    } else if (mounted) {
+      setState(() {
+        _isWide = wide;
+        _pixels = pixels;
+      });
+    }
+  }
+
+  /// How much Auto sees this page enlarged in [slot]: screen pixels per
+  /// page pixel, as the page is laid out.
+  double? _scale(BoxConstraints slot) {
+    final pixels = _pixels;
+    if (pixels == null || pixels.isEmpty) return null;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // Original size draws one page pixel per point.
+    if (widget.naturalSize) return dpr;
+    final half = widget.half != PageHalf.full;
+    var page = half ? Size(pixels.width / 2, pixels.height) : pixels;
+    if (!half && widget.rotateWide && _isWide) page = page.flipped;
+    final box = slot.biggest;
+    if (!box.isFinite || box.isEmpty) return null;
+    final shown = applyBoxFit(
+      half ? BoxFit.contain : widget.fit,
+      page,
+      box,
+    ).destination;
+    return shown.width * dpr / page.width;
   }
 
   @override
   void dispose() {
-    _stream?.removeListener(_listener);
+    _stop();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.sharpen != PageSharpen.auto) return _page(widget.sharpen);
+    return LayoutBuilder(
+      builder: (context, slot) =>
+          _page(shownSharpen(PageSharpen.auto, _scale(slot))),
+    );
+  }
+
+  Widget _page(PageSharpen sharpen) {
     if (widget.half != PageHalf.full) {
       final alignment = widget.half == PageHalf.left
           ? Alignment.centerLeft
@@ -266,7 +349,11 @@ class _SpreadImageState extends State<_SpreadImage> {
       return FittedBox(
         fit: BoxFit.contain,
         child: ClipRect(
-          child: Align(alignment: alignment, widthFactor: 0.5, child: _image()),
+          child: Align(
+            alignment: alignment,
+            widthFactor: 0.5,
+            child: _image(sharpen),
+          ),
         ),
       );
     }
@@ -280,9 +367,9 @@ class _SpreadImageState extends State<_SpreadImage> {
             maxWidth: double.infinity,
             maxHeight: double.infinity,
             alignment: widget.alignment,
-            child: _image(),
+            child: _image(sharpen),
           )
-        : _image(fit: widget.fit);
+        : _image(sharpen, fit: widget.fit);
     if (widget.rotateWide && _isWide) {
       return RotatedBox(
         quarterTurns: widget.rotateWideInvert ? -1 : 1,
@@ -299,13 +386,15 @@ class _SpreadImageState extends State<_SpreadImage> {
     );
   }
 
-  Widget _image({BoxFit? fit}) => Image(
-    image: widget.imageProvider,
+  Widget _image(PageSharpen sharpen, {BoxFit? fit}) => Image(
+    image: sharpenedPage(widget.imageProvider, sharpen),
+    // Turning sharpening on or off keeps the page until the new one is ready.
+    gaplessPlayback: true,
     fit: fit,
     alignment: widget.alignment,
     errorBuilder: (context, _, _) => readerPageRetry(context, () async {
-      _stream?.removeListener(_listener);
-      _stream = null;
+      _stop();
+      _pageKey = null;
       await widget.imageProvider.evict();
       if (mounted) {
         _resolve();

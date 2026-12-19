@@ -51,6 +51,7 @@ import '../../../security/app_security.dart';
 import '../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import '../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import '../../../tracking/presentation/tracker_ahead_prompt.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/manga/manga_model.dart';
 import '../../widgets/chapter_actions/chapter_bulk_actions.dart';
@@ -214,6 +215,21 @@ class MangaDetailsScreen extends HookConsumerWidget {
       }
       return;
     }, []);
+
+    // A tracker that read further than this library offers its progress,
+    // once a launch per series. Only series bound to a tracker ask it.
+    final tracked = manga.value?.trackRecords.nodes.isNotEmpty ?? false;
+    final chaptersShown = chapters != null;
+    useEffect(() {
+      if (tracked && chaptersShown && !offline) {
+        runAfterAnimations(() {
+          if (context.mounted) {
+            offerTrackerProgressOnOpen(context, ref, mangaId);
+          }
+        });
+      }
+      return null;
+    }, [tracked, chaptersShown, mangaId]);
 
     void openEditCategories() => Future.microtask(() {
       if (!context.mounted) return null;

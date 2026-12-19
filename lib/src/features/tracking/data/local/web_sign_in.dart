@@ -14,7 +14,15 @@ const _channel = MethodChannel('kuchie/web_sign_in');
 Future<Uri?> openWebSignIn(Uri url) async {
   final back = await _channel.invokeMethod<String>('start', {
     'url': url.toString(),
-    'scheme': 'kuchie',
+    'scheme': signInScheme(url),
   });
   return back == null ? null : Uri.tryParse(back);
+}
+
+/// The scheme the sign-in comes back on: its redirect's, kuchie:// when it
+/// names none. Some sites (Comick) only take a reverse-domain scheme.
+String signInScheme(Uri url) {
+  final redirect = Uri.tryParse(url.queryParameters['redirect_uri'] ?? '');
+  final scheme = redirect?.scheme ?? '';
+  return scheme.isEmpty || scheme.startsWith('http') ? 'kuchie' : scheme;
 }

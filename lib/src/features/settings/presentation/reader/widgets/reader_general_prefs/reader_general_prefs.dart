@@ -26,6 +26,14 @@ class ReaderBackgroundColorKey extends _$ReaderBackgroundColorKey
 }
 
 @riverpod
+class PageSharpenKey extends _$PageSharpenKey
+    with SharedPreferenceEnumClientMixin<PageSharpen> {
+  @override
+  PageSharpen? build() =>
+      initialize(DBKeys.pageSharpen, enumList: PageSharpen.values);
+}
+
+@riverpod
 class ShowPageNumber extends _$ShowPageNumber
     with SharedPreferenceClientMixin<bool> {
   @override

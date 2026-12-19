@@ -8,7 +8,6 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-@main
 struct DownloadLiveActivityWidget: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: DownloadActivityAttributes.self) { context in

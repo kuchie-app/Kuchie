@@ -14,6 +14,48 @@ const _next = ReaderToolbarButton.nextChapter;
 const _standard = ReaderToolbarLayout.standard;
 
 void main() {
+  test('Classic has Sharpen next to Settings, or where the bar has room', () {
+    const sharpen = ReaderToolbarButton.sharpen;
+    const translate = ReaderToolbarButton.translation;
+    expect(
+      classicReaderToolbar(
+        floating: true,
+        paged: false,
+        doublePages: false,
+      ).buttons[4],
+      sharpen,
+    );
+    // Translate takes Sharpen's place next to Settings; Sharpen moves in.
+    final glass = classicReaderToolbar(
+      floating: true,
+      paged: true,
+      doublePages: true,
+      translation: true,
+    );
+    expect(glass.buttons[3], sharpen);
+    expect(glass.buttons[4], translate);
+    expect(glass.buttons[5], _settings);
+
+    ReaderToolbarLayout bar({
+      bool paged = false,
+      bool doublePages = false,
+      bool translation = false,
+    }) => classicReaderToolbar(
+      floating: false,
+      paged: paged,
+      doublePages: doublePages,
+      translation: translation,
+    );
+    expect(bar().buttons[9], sharpen);
+    expect(bar(translation: true).buttons[9], sharpen);
+    expect(bar(paged: true).buttons[10], sharpen);
+    // A full bar keeps what it had.
+    final full = bar(paged: true, doublePages: true);
+    expect(full.contains(sharpen), isFalse);
+    expect(full.buttons[10], ReaderToolbarButton.offsetPages);
+    expect(sharpen.availableWith(translation: false), isTrue);
+  });
+
   test(
     'Classic gets a Translate button only where pages can be translated',
     () {

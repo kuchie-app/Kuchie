@@ -48,7 +48,19 @@ class SettingsWindow extends StatelessWidget {
       SettingsWindowScope(child: _window(context));
 
   Widget _window(BuildContext context) {
-    if (context.windowSizeClass < WindowSizeClass.expanded) return child;
+    if (context.windowSizeClass < WindowSizeClass.expanded) {
+      // GoRouter lets this window be swiped away while only its own pages
+      // are in it. A plain page pushed here (Translation › Google Cloud, AI
+      // Translate, drawing model) does not count, so the swipe took that
+      // page and Translation away together. While the inner navigator can
+      // pop, the swipe is its page's.
+      return Builder(
+        builder: (inside) => NavigatorPopHandler(
+          onPopWithResult: (_) => _innerNavigator(inside)?.maybePop(),
+          child: child,
+        ),
+      );
+    }
     final router = GoRouter.of(context);
     void close() {
       // Pop the outer navigator to dismiss the window and all its inner pages.
@@ -105,6 +117,23 @@ class SettingsWindow extends StatelessWidget {
       },
     );
   }
+}
+
+/// The first navigator under [context]: the window's own. Looked up only
+/// when a back is asked for.
+NavigatorState? _innerNavigator(BuildContext context) {
+  NavigatorState? found;
+  void visit(Element element) {
+    if (found != null) return;
+    if (element is StatefulElement && element.state is NavigatorState) {
+      found = element.state as NavigatorState;
+      return;
+    }
+    element.visitChildren(visit);
+  }
+
+  context.visitChildElements(visit);
+  return found;
 }
 
 bool _isServerPath(String path) =>

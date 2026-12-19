@@ -4,14 +4,18 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 
-/// A series whose Local track records changed, with the records now.
+/// A series whose track records (kept by Kuchie) changed, with the records
+/// now. [library] when what the Library reads (bound trackers, status,
+/// score) changed.
 typedef LocalTrackChange = ({
   int mangaId,
   List<Fragment$MangaDto$trackRecords$nodes> records,
+  bool library,
 });
 
-/// Told of every Local track record change, so the series page shows it
-/// without the tracking data reaching into the page's own state.
+/// Told of every change of Kuchie's track records, in both modes, so the
+/// series page and the Library show it without the tracking data reaching
+/// into their state.
 final localTrackChangesProvider = Provider<StreamController<LocalTrackChange>>((
   ref,
 ) {
