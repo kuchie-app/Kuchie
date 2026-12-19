@@ -13,11 +13,13 @@ import 'local_tracker.dart';
 /// kuchie://tracking/shikimori and the user_rates scope.
 const kShikimoriClientId = String.fromEnvironment(
   'SHIKIMORI_CLIENT_ID',
-  defaultValue: '',
+  defaultValue:
+      '26a8f806fa42718999c102ed89e7ace612e1bc87b9f964a8ef5385ce9a751fee',
 );
 const kShikimoriClientSecret = String.fromEnvironment(
   'SHIKIMORI_CLIENT_SECRET',
-  defaultValue: '',
+  defaultValue:
+      '048cc8543f1e9fc1bc897418ea17058bf4e1b6966239b1f3d71660b60f33955a',
 );
 
 /// Status values as Mihon and Suwayomi number Shikimori's.
