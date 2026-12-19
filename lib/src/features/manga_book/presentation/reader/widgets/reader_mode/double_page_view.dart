@@ -240,11 +240,18 @@ class _SpreadImageState extends State<_SpreadImage> {
   void _resolve() {
     final configuration = createLocalImageConfiguration(context);
     final key = pageKeyNow(widget.imageProvider, configuration);
-    if (key != null &&
-        key == _pageKey &&
-        (_stream != null || _pixels != null)) {
+    if (key == null) {
+      // A key that is not known at once: listen on, as a stream is the only
+      // way to tell the same page from a new one.
+      final stream = widget.imageProvider.resolve(configuration);
+      if (stream.key == _stream?.key) return;
+      _stop();
+      _pageKey = null;
+      _pixels = null;
+      _stream = stream..addListener(_listener);
       return;
     }
+    if (key == _pageKey && (_stream != null || _pixels != null)) return;
     _stop();
     _pageKey = key;
     _pixels = null;
@@ -268,7 +275,7 @@ class _SpreadImageState extends State<_SpreadImage> {
       info.image.height.toDouble(),
     );
     info.dispose();
-    _stop();
+    if (_pageKey != null) _stop();
     _apply(pixels, synchronous: synchronousCall);
   }
 
