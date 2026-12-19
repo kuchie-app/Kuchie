@@ -574,7 +574,7 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
   SettingsSearchEntry(
     id: 'pageSharpen',
     title: (l) => l.pageSharpen,
-    breadcrumb: (l) => '${l.reader} › ${l.readerGroupDisplay}',
+    breadcrumb: (l) => l.reader,
     open: (c) => const ReaderSettingsRoute(highlight: 'pageSharpen').push(c),
     visible: (_, _) => !kIsWeb,
   ),
