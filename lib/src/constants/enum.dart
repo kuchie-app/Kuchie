@@ -240,6 +240,33 @@ enum CenterMarginType {
   };
 }
 
+/// How much reader pages are sharpened. Stored by index: append only.
+enum PageSharpen {
+  off(0),
+  low(0.6),
+  medium(1.2),
+  high(2.0),
+
+  /// Each page gets the level its enlargement on screen calls for.
+  auto(0);
+
+  const PageSharpen(this.amount);
+
+  /// How much of an edge's brightness difference is added back.
+  final double amount;
+
+  /// In the order the reader offers them.
+  static const choices = [off, auto, low, medium, high];
+
+  String toLocale(BuildContext context) => switch (this) {
+    PageSharpen.off => context.l10n.pageSharpenOff,
+    PageSharpen.low => context.l10n.pageSharpenLow,
+    PageSharpen.medium => context.l10n.pageSharpenMedium,
+    PageSharpen.high => context.l10n.pageSharpenHigh,
+    PageSharpen.auto => context.l10n.pageSharpenAuto,
+  };
+}
+
 /// Declaration order matches stored values 0–3.
 enum ReaderBackgroundColor {
   white,
@@ -694,4 +721,14 @@ enum AnimationsMode {
   full,
   light,
   off,
+}
+
+/// How the medium and large Continue reading widgets show their series.
+/// Stored by index: append only.
+enum ReadingWidgetStyle {
+  /// Covers side by side.
+  shelf,
+
+  /// The newest large, the rest in rows below it.
+  list,
 }

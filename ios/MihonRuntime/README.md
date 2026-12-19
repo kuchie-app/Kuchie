@@ -25,25 +25,25 @@ OpenJDK Zero executes extension bytecode that users choose to download. Confirm 
 
 - If iOS closed the loopback listener while Kuchie was suspended, the next start opens a new one; loaded extensions stay in memory.
 - `DELETE /cookies` empties the cookie jar extensions share (Settings → Advanced → Clear cookies).
-- `BytecodeOverlay.java` routes the loader's `PackageTools.dex2jar` call to `DexJarCache`, which keeps each translated JAR under the APK's SHA-256 in `MihonExtensions/dex-jar-cache`. Entries are dropped when the runtime JARs change; bump `DexJarCache.FORMAT` when the translation changes without them changing.
-- `InvocationLanes.java` gives a series' details and a chapter's pages (requests with `Kuchie-Lane: reading`) a lock of their own per extension. The server runs one request per extension at a time, so a chapter opened during a check for new chapters waited for the whole list. `BytecodeOverlay` routes `ExtensionInstanceCache` through it.
+- `BytecodeOverlay.java` routes the loader's `PackageTools.dex2jar` call to `DexJarCache`, which restores R8's constructors before translating. The server keeps each converted JAR between launches (`extension-jars`); `DexJarCache` drops those when the runtime JARs' contents change (each entry's name, CRC and sizes, not the files' dates, which every build renews; the contents are read only on a launch where the dates changed) and keeps the 48 most recently used. Bump `DexJarCache.FORMAT` when the translation changes without the JARs changing.
+- `InvocationLanes.java` gives a series' details and a chapter's pages (requests with `Kuchie-Lane: reading`) a lock of their own per extension. The server runs one request per extension at a time, so a chapter opened during a check for new chapters waited for the whole list. `BytecodeOverlay` routes `ExtensionInstanceCache` through it. It also makes extensions load in turns, one at a time with the 256 MB heap of 2 GB devices and two at a time otherwise, with details and pages requests first: the server loads every extension asked for at once, which during a Local update check meant eight conversions side by side.
 - `ConstructorRestorer.java` puts back the constructors R8 strips from minified extensions before dex2jar runs. R8 replaces a constructor that only calls its parent's with a direct call to the parent's, which ART allows but dex2jar turns into creating the parent class. Extensions' filters then came out as the wrong class or an abstract one, and searching those sources failed (a `ClassCastException` or an `InstantiationError` in `getSearchManga`).
 
 The app sends a `User-Agent` header with every `/dalvik` request (Settings → Advanced → User agent), which the runtime makes the extensions' default, and forwards the WebView's cookies for the source's site with `Cookie` and `Source-Base-Url`.
 
 ## Server JAR
 
-`fetch_server.sh` downloads `MExtensionServer-ios.jar` from this repository's `ios-runtime-v17` release and checks its SHA-256. It is built from [1Selxo/M-Extension-Server@6a11ad7](https://github.com/1Selxo/M-Extension-Server/tree/6a11ad771bc1c59303ce5d1e2b6f610211dcb819) (v1.0.8.1) with the patches in `patches/`:
+`fetch_server.sh` downloads `MExtensionServer-ios.jar` from this repository's `ios-runtime-v18` release and checks its SHA-256. It is built from [1Selxo/M-Extension-Server@0f17e34](https://github.com/1Selxo/M-Extension-Server/tree/0f17e3498a7ff471866dc32354050dd5ea1d7785) (v1.0.10.0, which adds the extensions-lib 1.6 models such as `SManga.ContentRating`) with the patches in `patches/`:
 
 - `0001-keep-extension-user-agent.patch`: the default user-agent only fills in a missing header, as in Mihon, so extensions that set their own (MangaDex) are not rejected.
 - `0002-detached-view-has-no-parent.patch`: `View.getParent()` returns `null`, as for a detached view on Android, instead of throwing; Turnstile solvers check it.
-- `0003-bitmap-webp-and-pixel-access.patch`: `BitmapFactory` falls back to the pure-Java WebP reader when the native one cannot load (always on iOS), and `Bitmap` gains `setPixels`, `getPixel` and `setPixel`, so extensions that descramble pages work.
+- `0003-bitmap-webp-and-pixel-access.patch`: `BitmapFactory` falls back to the pure-Java WebP reader when the native one cannot load (always on iOS), and `Bitmap` gains `setPixel` and `isRecycled` and checks `getPixel`'s bounds, so extensions that descramble pages work.
 
 To rebuild it with JDK 21:
 
 ```sh
 git clone https://github.com/1Selxo/M-Extension-Server && cd M-Extension-Server
-git checkout 6a11ad771bc1c59303ce5d1e2b6f610211dcb819
+git checkout 0f17e3498a7ff471866dc32354050dd5ea1d7785
 git apply /path/to/Kuchie/ios/MihonRuntime/patches/*.patch
 ./AndroidCompat/getAndroid.sh
 ./gradlew :server:test :server:shadowJar -PiosRuntime=true

@@ -94,3 +94,20 @@ Future<void> maybeTrackProgressOnReadFetch(
     offlineCaptureActive: offlineCaptureActive,
   );
 }
+
+/// Marking many series read sends their progress one series after another,
+/// in the background: no burst of tracker requests (AniList and MAL limit
+/// requests per minute), and the screen does not wait for it.
+Future<void> trackProgressForSeries(
+  TrackRead read,
+  Iterable<int> mangaIds,
+) async {
+  for (final mangaId in mangaIds.toSet()) {
+    await maybeTrackProgressOnReadFetch(
+      read,
+      mangaId: mangaId,
+      isRead: true,
+      manual: true,
+    );
+  }
+}

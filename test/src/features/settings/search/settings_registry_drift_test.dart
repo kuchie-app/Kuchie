@@ -363,6 +363,7 @@ void main() {
                         'appIcon',
                         'downloadIsland',
                         'liquidGlass',
+                        'readingWidget',
                       }.contains(entry.id),
                 )
                 .toList(),

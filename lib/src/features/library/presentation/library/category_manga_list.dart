@@ -190,6 +190,7 @@ class CategoryMangaList extends HookConsumerWidget {
         listen: false,
       ).read;
       var allOk = true;
+      final tracked = <int>[];
       for (final id in picked) {
         List<int> cids;
         try {
@@ -212,17 +213,11 @@ class CategoryMangaList extends HookConsumerWidget {
           final ok = await recordReadState(ref, chapterIds: cids, isRead: read);
           if (!ok) allOk = false;
           // Bulk mark-read bypasses the reader, so tracker progress needs an explicit push.
-          if (read && ok) {
-            unawaited(
-              maybeTrackProgressOnReadFetch(
-                containerRead,
-                mangaId: id,
-                isRead: true,
-                manual: true,
-              ),
-            );
-          }
+          if (read && ok) tracked.add(id);
         }
+      }
+      if (tracked.isNotEmpty) {
+        unawaited(trackProgressForSeries(containerRead, tracked));
       }
       // refresh() only re-buckets cached DTOs; unreadCount needs a refetch.
       ref.invalidate(libraryMangaListProvider);
@@ -774,6 +769,8 @@ Future<void> _markLocal(
   required bool read,
 }) async {
   final l10n = context.l10n;
+  // Read before awaiting: the selection UI may be gone by then.
+  final containerRead = ProviderScope.containerOf(context, listen: false).read;
   final index = await ref.read(localLibraryIndexProvider.future);
   final services = await ref.read(localCollectionServicesProvider.future);
   for (final id in ids) {
@@ -793,6 +790,12 @@ Future<void> _markLocal(
   final count = ids.length + combined.length;
   ref.read(localLibraryActionsProvider).changed?.call();
   ref.invalidate(localLibraryIndexProvider);
+  // As in Server mode: marking read skips the reader, so trackers are told.
+  if (read) {
+    unawaited(
+      trackProgressForSeries(containerRead, [...ids, ...combined.keys]),
+    );
+  }
   showAppNotice(
     read ? '${l10n.markAsRead}: $count' : '${l10n.markAsUnread}: $count',
   );

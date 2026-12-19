@@ -842,6 +842,26 @@
     "flashOnPageChange": "Мигать при смене страницы",
     "flashWith": "Вспышка с",
     "readerBackgroundColor": "Цвет фона",
+    "pageSharpen": "Повысить резкость",
+    "pageSharpenOff": "Выкл.",
+    "pageSharpenLow": "Слабо",
+    "pageSharpenMedium": "Средне",
+    "pageSharpenHigh": "Сильно",
+    "pageSharpenAuto": "Авто",
+    "readingWidgetName": "Продолжить чтение",
+    "readingWidgetDescription": "Продолжайте с того места, где остановились.",
+    "readingWidgetEmpty": "Прочитайте что-нибудь в Kuchie, чтобы увидеть это здесь.",
+    "readingWidgetLocked": "Kuchie заблокирован",
+    "readingWidgetNext": "Следующая глава",
+    "readingWidgetSettings": "Виджет «Продолжить чтение»",
+    "readingWidgetShelf": "Полка",
+    "readingWidgetShelfInfo": "Обложки рядом",
+    "readingWidgetList": "Список",
+    "readingWidgetListInfo": "Последняя крупно, остальные ниже",
+    "readingWidgetNextSetting": "Кнопка следующей главы",
+    "readingWidgetNextSettingInfo": "Появляется на виджете, когда глава дочитана.",
+    "readingWidgetStyleFooter": "Для среднего и большого виджета. Добавьте виджет с экрана «Домой» или экрана блокировки.",
+    "readingWidgetNew": "Новых: {count}",
     "readerFullscreen": "Полноэкранный режим",
     "showActionsOnLongTap": "Показать действия при долгом нажатии",
     "showContentInCutoutArea": "Показывать содержимое в вырезанной области",
@@ -2656,6 +2676,7 @@
         "description": "Overflow menu item that opens the tracker search to rebind to a different entry"
     },
     "trackPrivateBadge": "Приватная",
+    "trackKuchieAt": "В Kuchie прочитана глава {chapter}",
     "@trackPrivateBadge": {
         "description": "Badge shown on a private track record in the track editor header"
     },
@@ -3476,7 +3497,7 @@
     "accountLastManagerRequired": "Хотя бы один аккаунт должен сохранять доступ к управлению пользователями.",
     "confirmRemoveOwnAdminTitle": "Удалить собственный доступ администратора?",
     "confirmRemoveOwnAdminMessage": "Вы потеряете доступ к настройкам, которые контролируются удаляемой ролью или правом.",
-    "confirmTrackerLogoutMessage": "Это выведет всех пользователей сервера из этого трекера.",
+    "confirmTrackerLogoutMessage": "Kuchie выйдет из этого трекера. Ваш список там сохранится.",
     "confirmWebInterfaceChangeTitle": "Изменить веб-интерфейс?",
     "confirmWebInterfaceChangeMessage": "Это изменит веб-интерфейс, который сервер отдаёт всем.",
     "removeCustomCovers": "Удалить свои обложки",
@@ -3948,5 +3969,7 @@
     "localTitleCount": "{count, plural, other{Тайтлов: {count}}}",
     "localChangeCount": "{count, plural, other{Изменений: {count}}}",
     "localEntryCount": "{count, plural, other{Записей: {count}}}",
-    "localReadChapterCount": "{count, plural, other{Прочитанных глав: {count}}}"
+    "localReadChapterCount": "{count, plural, other{Прочитанных глав: {count}}}",
+    "trackerAheadTitle": "{tracker} впереди",
+    "trackerAheadMessage": "{tracker} показывает главу {chapter} прочитанной. Отметить здесь главы до {chapter} прочитанными?"
 }

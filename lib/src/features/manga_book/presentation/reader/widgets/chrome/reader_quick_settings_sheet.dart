@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,7 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
@@ -23,8 +25,8 @@ import 'reader_settings_dialog.dart';
 import 'tabs/reading_mode_tab.dart';
 
 /// The reader's settings, kept short like Tachimanga: reading mode,
-/// rotation, tap zones, background, side padding, crop borders and auto
-/// scroll, with every other option one tap away under Advanced. Server and
+/// rotation, tap zones, background, side padding, crop borders, sharpen and
+/// auto scroll, with every other option one tap away under Advanced. Server and
 /// on-device series open the same sheet; [localSeriesId] picks the storage.
 Future<void> showReaderQuickSettings({
   required BuildContext context,
@@ -105,6 +107,8 @@ class _ReaderQuickSettings extends ConsumerWidget {
     final cropBorders = paged
         ? settings.cropBorders
         : settings.cropBordersWebtoon;
+    final sharpen =
+        ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial;
     final tapZones =
         (longStripViewer
             ? ref.watch(longStripNavigationLayoutKeyProvider)
@@ -212,6 +216,19 @@ class _ReaderQuickSettings extends ConsumerWidget {
                   ? model.setCropBorders
                   : model.setCropBordersWebtoon,
             ),
+            if (!kIsWeb)
+              ListTile(
+                leading: const Icon(FluentIcons.image_sparkle_24_regular),
+                title: Text(l10n.pageSharpen),
+                subtitle: Text(sharpen.toLocale(context)),
+                onTap: () => pick<PageSharpen>(
+                  title: l10n.pageSharpen,
+                  options: PageSharpen.choices,
+                  value: sharpen,
+                  label: (level) => level.toLocale(context),
+                  onChanged: ref.read(pageSharpenKeyProvider.notifier).update,
+                ),
+              ),
             SwitchListTile(
               secondary: const Icon(FluentIcons.play_circle_24_regular),
               title: Text(paged ? l10n.autoAdvance : l10n.autoScroll),

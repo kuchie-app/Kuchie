@@ -25,6 +25,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/widget
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/chapter_list_tile.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/small_screen_manga_details.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
+import 'package:kuchie/src/features/tracking/data/tracker_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
@@ -240,6 +241,8 @@ Widget _app(
         mangaId: 1,
       ).overrideWith((ref) => list[list.length > 1 ? 1 : 0]),
       mangaNextUpdateProvider(mangaId: 1).overrideWith((ref) => null),
+      // Kuchie's trackers read the keychain, which tests cannot reach.
+      trackersProvider.overrideWith((ref) async => const []),
     ],
     child: MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,

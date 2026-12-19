@@ -4,6 +4,36 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-19
+
+Sharper pages, a Continue reading widget, and trackers that work in Local and Server mode.
+
+### Reader
+- Sharpen pages: Off, Auto, Low, Medium or High, in Settings › Reader, the reader's settings sheet and a new toolbar button. Auto is the default and sharpens only pages shown larger than their own pixels, so pages at their own size cost nothing extra.
+- Each page is sharpened once on the GPU and kept. JPEG blocks and noise are not boosted, and lines get no halo. Translation still reads the original page.
+
+### Widget
+- Continue reading widget for the Home Screen (small, medium, large) and the Lock Screen (rectangular, round, one line). It shows the latest series from History with cover, chapter, progress and new chapters; a tap opens the reader where you left off, or the next chapter when one is waiting.
+- Medium and large show a shelf of covers or a list, chosen in Appearance › Continue reading widget, with a live preview.
+- With App lock or Secure screen the widget only says Kuchie is locked. It costs nothing while no widget is placed. iOS 16.2 and later.
+
+### Tracking
+- Trackers live in the app and work in Local and Server mode: MyAnimeList, AniList, Kitsu, MangaUpdates, Shikimori, Bangumi, MangaBaka and Comick. In Server mode Kuchie sends progress itself; bindings already on the server are left untouched.
+- Opening a tracked series checks the tracker once per launch. When the tracker read further, Kuchie asks before marking those chapters read.
+- New Tracking sheet: one card per tracker with chapters read, status, score and dates, and a menu to open, refresh, change, make private or remove.
+- Marking chapters read in Local mode updates trackers too; bulk mark-read sends them one series at a time.
+- Binding or removing a tracker no longer freezes the series page. One tracker failing no longer stops the others, and a used sign-in token is never sent again.
+
+### Extensions
+- Extensions built on extensions-lib 1.6 (new Keiyoushi builds) load again; before, every new build failed.
+- Pages the runtime sends without an image type load instead of showing "Page didn't load".
+- Extensions load in turns again, as in 2.5.1. An app update keeps converted extensions, so the first launch after an update no longer converts each one again.
+
+### Fixes
+- Swiping back from a Translation page (Google Cloud, AI Translate, clean model) returns to Translation, not More.
+- A running Local Updates check shows its progress instead of an empty page.
+- Local History keeps the page count of chapters read online, so a finished chapter goes on to the next one.
+
 ## [2.5.1] - 2026-12-17
 
 Taps and scrolls answer sooner, sync no longer hangs on "Syncing…", and More opens Appearance and Reader again.

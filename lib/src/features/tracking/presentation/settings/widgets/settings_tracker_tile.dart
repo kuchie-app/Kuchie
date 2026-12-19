@@ -4,17 +4,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../widgets/coming_soon_badge.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
-import '../../../../../widgets/server_image.dart';
 import '../../../data/graphql/__generated__/query.graphql.dart';
 import '../../../data/tracker_repository.dart';
+import '../../tracker_icon.dart';
 import 'login_to_tracker.dart';
 
 class SettingsTrackerTile extends ConsumerWidget {
@@ -25,12 +25,7 @@ class SettingsTrackerTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
-      leading: ServerImage(
-        imageUrl: tracker.icon,
-        size: const Size.square(40),
-        progressIndicatorBuilder: (_, _, _) =>
-            const Icon(FluentIcons.arrow_sync_24_regular, size: 40),
-      ),
+      leading: TrackerIcon(tracker.icon, size: 40),
       title: Text(tracker.name),
       subtitle: tracker.isLoggedIn && tracker.isTokenExpired
           ? Text(
@@ -50,9 +45,7 @@ class SettingsTrackerTile extends ConsumerWidget {
               return;
             }
             await AppUtils.guard(
-              () => ref
-                  .read(trackerRepositoryProvider)
-                  .logout(tracker.id),
+              () => ref.read(trackerRepositoryProvider).logout(tracker.id),
               ref.read(toastProvider),
             );
             if (context.mounted) ref.invalidate(trackersProvider);
@@ -66,4 +59,24 @@ class SettingsTrackerTile extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A tracker Kuchie will offer soon: shown, not usable.
+class ComingSoonTrackerTile extends StatelessWidget {
+  const ComingSoonTrackerTile({
+    super.key,
+    required this.name,
+    required this.icon,
+  });
+
+  final String name;
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    enabled: false,
+    leading: Opacity(opacity: 0.5, child: TrackerIcon(icon, size: 40)),
+    title: Text(name),
+    trailing: const ComingSoonBadge(),
+  );
 }

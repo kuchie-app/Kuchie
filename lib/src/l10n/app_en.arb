@@ -1409,6 +1409,33 @@
   "forceHorizontalSeekbar": "Force horizontal seekbar",
   "leftHandedVerticalSeekbar": "Left-handed vertical seekbar",
   "readerBackgroundColor": "Background color",
+  "pageSharpen": "Sharpen pages",
+  "pageSharpenOff": "Off",
+  "pageSharpenLow": "Low",
+  "pageSharpenMedium": "Medium",
+  "pageSharpenHigh": "High",
+  "pageSharpenAuto": "Auto",
+  "readingWidgetName": "Continue reading",
+  "readingWidgetDescription": "Pick up where you left off.",
+  "readingWidgetEmpty": "Read something in Kuchie to see it here.",
+  "readingWidgetLocked": "Kuchie is locked",
+  "readingWidgetNext": "Next chapter",
+  "readingWidgetSettings": "Continue reading widget",
+  "readingWidgetShelf": "Shelf",
+  "readingWidgetShelfInfo": "Covers side by side",
+  "readingWidgetList": "List",
+  "readingWidgetListInfo": "The newest large, the rest below",
+  "readingWidgetNextSetting": "Next chapter button",
+  "readingWidgetNextSettingInfo": "Shown on the widget once a chapter is finished.",
+  "readingWidgetStyleFooter": "For the medium and large widget. Add a widget from the Home Screen or Lock Screen.",
+  "readingWidgetNew": "{count} new",
+  "@readingWidgetNew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "readerFullscreen": "Fullscreen",
   "showActionsOnLongTap": "Show actions on long tap",
   "showContentInCutoutArea": "Show content in cutout area",
@@ -3520,6 +3547,13 @@
   "@trackPrivateBadge": {
     "description": "Badge shown on a private track record in the track editor header"
   },
+  "trackKuchieAt": "Kuchie is at chapter {chapter}",
+  "@trackKuchieAt": {
+    "description": "Tracking card: Kuchie has read further than the tracker shows; an Update button follows",
+    "placeholders": {
+      "chapter": { "type": "String" }
+    }
+  },
   "group": "Group",
   "@group": {
     "description": "Label for the Group tab in the library organizer sheet (Filter/Sort/Display/Group)"
@@ -4410,7 +4444,7 @@
   "accountLastManagerRequired": "At least one account must keep access to manage users.",
   "confirmRemoveOwnAdminTitle": "Remove your own admin access?",
   "confirmRemoveOwnAdminMessage": "You will lose access to the settings controlled by the role or permission you remove.",
-  "confirmTrackerLogoutMessage": "This signs everyone on the server out of this tracker.",
+  "confirmTrackerLogoutMessage": "Kuchie signs out of this tracker. Your list there is kept.",
   "confirmWebInterfaceChangeTitle": "Change web interface?",
   "confirmWebInterfaceChangeMessage": "This changes the web interface the server serves for everyone.",
   "removeCustomCovers": "Remove custom covers",
@@ -4725,5 +4759,17 @@
     "localEntryCount": "{count, plural, =1{1 entry} other{{count} entries}}",
     "@localEntryCount": {"placeholders": {"count": {"type": "int"}}},
     "localReadChapterCount": "{count, plural, =1{1 read chapter} other{{count} read chapters}}",
-    "@localReadChapterCount": {"placeholders": {"count": {"type": "int"}}}
+    "@localReadChapterCount": {"placeholders": {"count": {"type": "int"}}},
+    "trackerAheadTitle": "{tracker} is ahead",
+    "@trackerAheadTitle": {
+      "description": "Dialog title when a tracker has read further than the library",
+      "placeholders": { "tracker": { "type": "String" } }
+    },
+    "trackerAheadMessage": "{tracker} shows chapter {chapter} as read. Mark chapters up to {chapter} as read here?",
+    "@trackerAheadMessage": {
+      "placeholders": {
+        "tracker": { "type": "String" },
+        "chapter": { "type": "String" }
+      }
+    }
 }

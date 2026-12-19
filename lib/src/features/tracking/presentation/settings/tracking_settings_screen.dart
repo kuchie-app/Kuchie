@@ -17,6 +17,7 @@ import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../settings/search/settings_search_registry.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../data/local/local_tracker_repository.dart';
 import '../../data/tracker_repository.dart';
 import '../../domain/tracking_settings_providers.dart';
 import 'widgets/settings_tracker_tile.dart';
@@ -93,16 +94,25 @@ class TrackingSettingsScreen extends ConsumerWidget {
                     ],
                   ),
                   SettingsGroupHeading(label: context.l10n.trackers),
-                  trackersAsync.showUiWhenData(
-                    context,
-                    (trackers) => trackers.isEmpty
+                  trackersAsync.showUiWhenData(context, (trackers) {
+                    final repo = ref.read(trackerRepositoryProvider);
+                    final soon = repo is LocalTrackerRepository
+                        ? repo.comingSoon
+                        : const <({String name, String icon})>[];
+                    return trackers.isEmpty && soon.isEmpty
                         ? const SizedBox.shrink()
                         : SettingsGroupCard(
-                            children: trackers
-                                .map((t) => SettingsTrackerTile(tracker: t))
-                                .toList(),
-                          ),
-                  ),
+                            children: [
+                              for (final t in trackers)
+                                SettingsTrackerTile(tracker: t),
+                              for (final t in soon)
+                                ComingSoonTrackerTile(
+                                  name: t.name,
+                                  icon: t.icon,
+                                ),
+                            ],
+                          );
+                  }),
                 ],
               ),
             ),

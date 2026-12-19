@@ -53,6 +53,8 @@ const _allowlist = <String, String>{
       'the black swatch for the pure-black option',
   'lib/src/features/settings/presentation/appearance/widgets/download_island/download_island_settings_tile.dart':
       'picture of the Dynamic Island, which iOS draws black in both themes',
+  'lib/src/features/settings/presentation/appearance/widgets/reading_widget/reading_widget_settings_tile.dart':
+      'picture of the Home Screen widget, in the colours iOS draws it with',
 };
 
 bool _isGenerated(String path) =>

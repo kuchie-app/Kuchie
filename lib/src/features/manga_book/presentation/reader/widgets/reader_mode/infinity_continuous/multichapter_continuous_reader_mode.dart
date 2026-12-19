@@ -45,6 +45,7 @@ import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
 import '../../../controller/reader_settings_model.dart';
+import '../../../sharpen/use_sharpened_page.dart';
 import '../../../translation/page_translation_overlay.dart';
 import '../../../utils/download_ahead.dart';
 import '../../../utils/reader_initial_page.dart';
@@ -341,6 +342,8 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         ref.watch(splitTallImagesProvider).ifNull(true) &&
         textureLimit != null;
     final bool cropBorders = ref.watch(cropBordersWebtoonProvider).ifNull();
+    final sharpen =
+        ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial;
     final bool alwaysShowTransition = ref
         .watch(alwaysShowChapterTransitionProvider)
         .ifNull(true);
@@ -1235,50 +1238,72 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         imageUrl: loc.imageUrl,
         progressRetryBuilder: (_, progress, retry) =>
             loadingPlaceholder(progress.progress, retry),
-        imageBuilder: (context, imageProvider) {
-          final image = Image(
-            image: imageProvider,
-            fit: pagesAtNaturalSize ? BoxFit.scaleDown : fit,
-            width: pagesAtNaturalSize
-                ? null
-                : (isHorizontal ? null : double.infinity),
-            height: pagesAtNaturalSize
-                ? null
-                : (isHorizontal ? double.infinity : null),
-            // Deleted offline files need stable-extent placeholders when the user scrolls back.
-            errorBuilder: (context, error, stackTrace) => placeholderBox(
-              child: Center(
-                child: Icon(
-                  FluentIcons.image_off_24_regular,
-                  color: context.theme.colorScheme.onSurfaceVariant,
+        imageBuilder: (context, imageProvider) => HookBuilder(
+          builder: (context) {
+            // Turning sharpening on or off keeps the page on screen until its
+            // new version is ready, instead of the loading placeholder.
+            final shown = useRef(false);
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            final page = useSharpenedPage(
+              imageProvider,
+              sharpen,
+              scaleOf: (pixels) {
+                final side = isHorizontal ? pixels.height : pixels.width;
+                if (side <= 0) return 1;
+                // At natural size a page narrower than the strip keeps its
+                // own width in points.
+                final shownSide = pagesAtNaturalSize
+                    ? math.min(crossAxisExtent, side)
+                    : crossAxisExtent;
+                return shownSide * dpr / side;
+              },
+            );
+            final image = Image(
+              image: page,
+              gaplessPlayback: true,
+              fit: pagesAtNaturalSize ? BoxFit.scaleDown : fit,
+              width: pagesAtNaturalSize
+                  ? null
+                  : (isHorizontal ? null : double.infinity),
+              height: pagesAtNaturalSize
+                  ? null
+                  : (isHorizontal ? double.infinity : null),
+              // Deleted offline files need stable-extent placeholders when the user scrolls back.
+              errorBuilder: (context, error, stackTrace) => placeholderBox(
+                child: Center(
+                  child: Icon(
+                    FluentIcons.image_off_24_regular,
+                    color: context.theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-            // Reserve offline page extent until decode; file:// bypasses the network progress placeholder.
-            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-              if (frame == null && !wasSynchronouslyLoaded) {
-                return loadingPlaceholder();
-              }
-              // Measure decoded images only so re-entry reserves real extent rather than placeholder size.
-              return MeasureSize(
-                onChange: (size) {
-                  final extent = isHorizontal ? size.width : size.height;
-                  if (extent <= 0) return;
-                  pageHeights.value[loc.imageUrl] = extent;
-                },
-                child: child,
-              );
-            },
-          );
-          // Center loosens cross-axis constraints so scaleDown can shrink to native size.
-          if (pagesAtNaturalSize) return Center(child: image);
-          return PageTranslationOverlay(
-            imageUrl: loc.imageUrl,
-            imageProvider: imageProvider,
-            fit: fit,
-            child: image,
-          );
-        },
+              // Reserve offline page extent until decode; file:// bypasses the network progress placeholder.
+              frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                if (frame == null && !wasSynchronouslyLoaded && !shown.value) {
+                  return loadingPlaceholder();
+                }
+                shown.value = true;
+                // Measure decoded images only so re-entry reserves real extent rather than placeholder size.
+                return MeasureSize(
+                  onChange: (size) {
+                    final extent = isHorizontal ? size.width : size.height;
+                    if (extent <= 0) return;
+                    pageHeights.value[loc.imageUrl] = extent;
+                  },
+                  child: child,
+                );
+              },
+            );
+            // Center loosens cross-axis constraints so scaleDown can shrink to native size.
+            if (pagesAtNaturalSize) return Center(child: image);
+            return PageTranslationOverlay(
+              imageUrl: loc.imageUrl,
+              imageProvider: imageProvider,
+              fit: fit,
+              child: image,
+            );
+          },
+        ),
       );
       // Local mode's online pages download on demand in the shared reader.
       page = LocalPageGate(
@@ -1309,6 +1334,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             final extent = isHorizontal ? size.width : size.height;
             if (extent > 0) pageHeights.value[loc.imageUrl] = extent;
           },
+          sharpen: sharpen,
           fallback: page,
         );
       }

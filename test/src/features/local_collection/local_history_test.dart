@@ -14,14 +14,19 @@ void main() {
     locator: '/demon',
   );
 
-  LocalRemoteRead online(String chapterId, DateTime at, {int progress = 0}) =>
-      LocalRemoteRead(
+  LocalRemoteRead online(
+    String chapterId,
+    DateTime at, {
+    int progress = 0,
+    int? pageCount,
+  }) => LocalRemoteRead(
         seriesId: 'demon',
         seriesTitle: 'Crazy Demon',
         source: source,
         chapterId: chapterId,
         chapterTitle: 'Chapter $chapterId',
         progress: progress,
+        pageCount: pageCount,
         lastReadAt: at,
       );
 
@@ -36,6 +41,17 @@ void main() {
     expect(entry.chapter.title, 'Chapter 165');
     expect(entry.chapter.progress, 2);
     expect(entry.chapter.lastReadAt, day);
+  });
+
+  test('a chapter read online keeps its page count for History', () {
+    final history = mergeLocalHistory(const [], [
+      online('165', day, progress: 3, pageCount: 5),
+      online('164', day.subtract(const Duration(days: 1))),
+    ]);
+    expect(history.map((entry) => entry.pageCount), [5, null]);
+    final index = buildLocalHistoryIndex(history);
+    expect(index.items.map((item) => item.pageCount), [5]);
+    expect(index.items.single.user.lastPageRead, 3);
   });
 
   test('a title only History knows still opens, with its source', () {

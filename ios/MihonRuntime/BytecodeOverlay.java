@@ -35,6 +35,7 @@ public final class BytecodeOverlay {
     private static final String INSTANCE_CACHE = "mextensionserver/impl/ExtensionInstanceCache";
     private static final String LOCK_SIGNATURE = "()Ljava/util/concurrent/locks/ReentrantLock;";
     private static final String INVOCATION_LANES = "io/kuchie/runtime/InvocationLanes";
+    private static final String FUNCTION = "kotlin/jvm/functions/Function1";
 
     public static void main(String[] arguments) throws Exception {
         if (arguments.length != 2) {
@@ -51,7 +52,8 @@ public final class BytecodeOverlay {
             String loaderClass = LOADER + ".class";
             writeClass(output, loaderClass, cacheDexTranslation(readClass(input, loaderClass)));
             String instanceCacheClass = INSTANCE_CACHE + ".class";
-            writeClass(output, instanceCacheClass, separateLanes(readClass(input, instanceCacheClass)));
+            writeClass(output, instanceCacheClass, takeTurnsToLoad(
+                    new ClassReader(separateLanes(readClass(input, instanceCacheClass)))));
         }
     }
 
@@ -199,6 +201,42 @@ public final class BytecodeOverlay {
         }, 0);
         if (replaced[0] != 2) {
             throw new IllegalArgumentException("Expected 2 extension locks. Found " + replaced[0]);
+        }
+        return writer.toByteArray();
+    }
+
+    private static byte[] takeTurnsToLoad(ClassReader input) {
+        // The one load in entryFor goes through InvocationLanes, which lets
+        // extensions load one or two at a time.
+        int[] replaced = {0};
+        var writer = new ClassWriter(0);
+        input.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor,
+                    String signature, String[] exceptions) {
+                var delegate = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!"entryFor".equals(name)) {
+                    return delegate;
+                }
+                return new MethodVisitor(Opcodes.ASM9, delegate) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String name,
+                            String descriptor, boolean isInterface) {
+                        if (opcode == Opcodes.INVOKEINTERFACE && FUNCTION.equals(owner)
+                                && "invoke".equals(name)
+                                && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(descriptor)) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, INVOCATION_LANES, "load",
+                                    "(L" + FUNCTION + ";Ljava/lang/Object;)Ljava/lang/Object;", false);
+                            replaced[0]++;
+                            return;
+                        }
+                        super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                    }
+                };
+            }
+        }, 0);
+        if (replaced[0] != 1) {
+            throw new IllegalArgumentException("Expected 1 extension load. Found " + replaced[0]);
         }
         return writer.toByteArray();
     }

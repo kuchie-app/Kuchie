@@ -700,6 +700,8 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
         reversePair: reversePair,
         offsetDoublePages: offsetDoublePages,
         cropBorders: settings.cropBorders,
+        sharpen:
+            ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial,
         onPageWide: onPageWide,
         onChapterPageChanged: onChapterPageChanged,
         transitionBuilder: transitionBuilder,

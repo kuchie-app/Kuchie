@@ -233,7 +233,10 @@ class _TrackSearchResultTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${result.publishingType} · ${result.publishingStatus}',
+                    [
+                      result.publishingType,
+                      result.publishingStatus,
+                    ].where((part) => part.isNotEmpty).join(' · '),
                     style: context.textTheme.bodySmall?.copyWith(
                       color: context.theme.colorScheme.onSurfaceVariant,
                     ),

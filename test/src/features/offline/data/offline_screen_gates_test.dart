@@ -26,6 +26,8 @@ import 'package:kuchie/src/features/offline/data/offline_database.dart';
 import 'package:kuchie/src/features/offline/data/offline_paths.dart';
 import 'package:kuchie/src/features/offline/data/offline_read_fallback.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
+import 'package:kuchie/src/features/tracking/data/local/local_track_store.dart';
+import 'package:kuchie/src/features/tracking/data/local/local_tracker_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -261,6 +263,16 @@ void main() {
           offlineSyncProvider.overrideWithValue(null),
           authCredentialsStoreProvider.overrideWith(_Session.new),
           mangaBookRepositoryProvider.overrideWith((ref) => repo),
+          // The server's track store is shared by the whole file: loaded by
+          // an earlier test, it answers in that test's zone, which fakeAsync
+          // never runs. A store of its own loads in this zone.
+          serverTrackerRepositoryProvider.overrideWith(
+            (ref) => LocalTrackerRepository(
+              ref,
+              store: LocalTrackStore(recordsKey: 'test.tracking.records'),
+              localLibrary: false,
+            ),
+          ),
         ],
       );
       addTearDown(c.dispose);

@@ -148,6 +148,19 @@ class ReaderSettingsScreen extends ConsumerWidget {
             id: 'readerRotation',
             child: ReaderOrientationTile(),
           ),
+          if (!kIsWeb)
+            SettingsHighlightTarget(
+              id: 'pageSharpen',
+              child: ReaderChoiceChips<PageSharpen>(
+                label: context.l10n.pageSharpen,
+                values: PageSharpen.choices,
+                selected:
+                    enumOf(pageSharpenKeyProvider) ??
+                    DBKeys.pageSharpen.initial,
+                labelOf: (v) => v.toLocale(context),
+                onSelected: setEnum(pageSharpenKeyProvider.notifier),
+              ),
+            ),
         ],
       ),
       const SizedBox(height: 16),

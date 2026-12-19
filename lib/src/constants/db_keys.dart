@@ -299,6 +299,8 @@ enum DBKeys<T> {
   // Pages after the one on screen loaded (and translated) ahead, 1..15.
   readerPagesAhead(6),
   flashColor(FlashColor.black),
+  // Auto sharpens only pages drawn larger than their own pixels.
+  pageSharpen(PageSharpen.auto),
   customBrightness(false),
   // Negative values dim with an overlay; positive values require native window brightness.
   customBrightnessValue(0),
@@ -307,7 +309,10 @@ enum DBKeys<T> {
   colorFilterValue(0),
   colorFilterBlendMode(ColorFilterBlendMode.defaultBlend),
   grayscale(false),
-  invertedColors(false);
+  invertedColors(false),
+  // Continue reading widget.
+  readingWidgetStyle(ReadingWidgetStyle.shelf),
+  readingWidgetNextChapter(true);
 
   const DBKeys(this.initial);
 

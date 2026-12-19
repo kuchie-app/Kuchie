@@ -11,6 +11,9 @@ typedef LocalHistoryEntry = ({
   LocalSeries book,
   LocalChapter chapter,
   bool saved,
+
+  /// Pages of a chapter read online, which keeps none; null when unknown.
+  int? pageCount,
 });
 
 /// Merges saved chapters with chapters read online, newest first.
@@ -27,7 +30,12 @@ List<LocalHistoryEntry> mergeLocalHistory(
     for (final book in books)
       for (final chapter in book.chapters)
         if (chapter.lastReadAt != null)
-          key(book.id, chapter.id): (book: book, chapter: chapter, saved: true),
+          key(book.id, chapter.id): (
+            book: book,
+            chapter: chapter,
+            saved: true,
+            pageCount: null,
+          ),
   };
   for (final read in remoteReads) {
     final id = key(read.seriesId, read.chapterId);
@@ -50,6 +58,7 @@ List<LocalHistoryEntry> mergeLocalHistory(
             lastReadAt: read.lastReadAt,
           ),
           saved: true,
+          pageCount: read.pageCount,
         );
       }
       continue;
@@ -73,6 +82,7 @@ List<LocalHistoryEntry> mergeLocalHistory(
         lastReadAt: read.lastReadAt,
       ),
       saved: false,
+      pageCount: read.pageCount,
     );
   }
   return entries.values.toList()

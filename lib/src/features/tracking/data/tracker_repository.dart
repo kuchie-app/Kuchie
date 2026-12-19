@@ -7,7 +7,6 @@
 import 'package:graphql/client.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../local_collection/data/local_library_bridge.dart';
@@ -259,10 +258,11 @@ class TrackerRepository {
 
 @riverpod
 TrackerRepository trackerRepository(Ref ref) =>
-    // Local mode talks to the trackers itself and keeps records here.
+    // Both modes talk to the trackers themselves and keep the records on
+    // this iPhone; a server's trackers are not used.
     ref.watch(localLibraryActiveProvider)
     ? ref.watch(localTrackerRepositoryProvider)
-    : TrackerRepository(ref.watch(graphQlClientProvider));
+    : ref.watch(serverTrackerRepositoryProvider);
 
 @riverpod
 Future<List<Fragment$TrackerDto>> trackers(Ref ref) async {

@@ -23,6 +23,7 @@ import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dar
 import '../../manga_book/domain/manga/source_group.dart';
 import '../../offline/data/offline_database.dart';
 import '../../offline/data/offline_repository.dart';
+import '../../tracking/data/local/local_tracker_repository.dart';
 import '../../tracking/data/tracker_repository.dart';
 import '../domain/chapter_matcher.dart';
 import '../domain/migration_models.dart';
@@ -83,8 +84,16 @@ abstract class MigrationRepository {
 class MigrationRepositoryImpl implements MigrationRepository {
   final GraphQLClient client;
   final OfflineDatabase? Function()? readOfflineDb;
+  final TrackerRepository? _trackers;
 
-  MigrationRepositoryImpl(this.client, {this.readOfflineDb});
+  MigrationRepositoryImpl(
+    this.client, {
+    this.readOfflineDb,
+    TrackerRepository? trackers,
+  }) : _trackers = trackers;
+
+  /// Kuchie's own trackers; the server's only where none were given.
+  TrackerRepository get _trackerRepo => _trackers ?? TrackerRepository(client);
 
   @override
   Future<List<MigrationSource>?> getMigrationSources(
@@ -374,7 +383,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
       final List<int> copiedSourceRecordIds = [];
       if (options.migrateTracking) {
         try {
-          final trackerRepo = TrackerRepository(client);
+          final trackerRepo = _trackerRepo;
           final useBindRecord = await trackerRepo.supportsBindTrackRecord();
           final sourceRecords = await trackerRepo.getMangaTrackRecords(
             fromMangaId,
@@ -513,7 +522,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
 
     if (copiedSourceRecordIds.isNotEmpty) {
       // Unbind only local source records; never delete the remote tracker entry.
-      final trackerRepo = TrackerRepository(client);
+      final trackerRepo = _trackerRepo;
       for (final recordId in copiedSourceRecordIds) {
         try {
           await trackerRepo.unbind(
@@ -542,7 +551,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
     int fromMangaId,
     int toMangaId,
   ) async {
-    final trackerRepo = TrackerRepository(client);
+    final trackerRepo = _trackerRepo;
     final targetResult = await client.query$GetManga(
       Options$Query$GetManga(
         variables: Variables$Query$GetManga(
@@ -582,4 +591,6 @@ MigrationRepository migrationRepository(Ref ref) =>
     : MigrationRepositoryImpl(
         ref.watch(graphQlClientProvider),
         readOfflineDb: () => ref.read(offlineReadDatabaseProvider),
+        // Tracking is Kuchie's own in Server mode too.
+        trackers: ref.watch(serverTrackerRepositoryProvider),
       );

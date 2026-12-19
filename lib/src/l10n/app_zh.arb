@@ -1357,6 +1357,26 @@
     "forceHorizontalSeekbar": "强制水平进度条",
     "leftHandedVerticalSeekbar": "左手竖向进度条",
     "readerBackgroundColor": "背景颜色",
+    "pageSharpen": "锐化页面",
+    "pageSharpenOff": "关闭",
+    "pageSharpenLow": "低",
+    "pageSharpenMedium": "中",
+    "pageSharpenHigh": "高",
+    "pageSharpenAuto": "自动",
+    "readingWidgetName": "继续阅读",
+    "readingWidgetDescription": "从上次停下的地方继续。",
+    "readingWidgetEmpty": "在 Kuchie 中阅读后会显示在这里。",
+    "readingWidgetLocked": "Kuchie 已锁定",
+    "readingWidgetNext": "下一章",
+    "readingWidgetSettings": "“继续阅读”小组件",
+    "readingWidgetShelf": "书架",
+    "readingWidgetShelfInfo": "封面并排显示",
+    "readingWidgetList": "列表",
+    "readingWidgetListInfo": "最新的大图显示，其余在下方",
+    "readingWidgetNextSetting": "“下一章”按钮",
+    "readingWidgetNextSettingInfo": "读完一章后显示在小组件上。",
+    "readingWidgetStyleFooter": "适用于中号和大号小组件。可从主屏幕或锁定屏幕添加小组件。",
+    "readingWidgetNew": "{count} 新",
     "readerFullscreen": "全屏",
     "showActionsOnLongTap": "长按时显示操作",
     "showContentInCutoutArea": "在刘海区域显示内容",
@@ -2726,6 +2746,7 @@
         "description": "Overflow menu item that opens the tracker search to rebind to a different entry"
     },
     "trackPrivateBadge": "私密",
+    "trackKuchieAt": "Kuchie 已读到第 {chapter} 话",
     "@trackPrivateBadge": {
         "description": "Badge shown on a private track record in the track editor header"
     },
@@ -3846,7 +3867,7 @@
     "accountLastManagerRequired": "至少要有一个账号保留管理用户的权限。",
     "confirmRemoveOwnAdminTitle": "移除自己的管理员权限？",
     "confirmRemoveOwnAdminMessage": "移除角色或权限后，你将无法访问由其控制的设置。",
-    "confirmTrackerLogoutMessage": "这会让服务器上的所有用户退出此追踪服务。",
+    "confirmTrackerLogoutMessage": "Kuchie 将退出此追踪服务。你在那里的列表会保留。",
     "confirmWebInterfaceChangeTitle": "更改网页界面？",
     "confirmWebInterfaceChangeMessage": "这会更改服务器为所有用户提供的网页界面。",
     "removeCustomCovers": "移除自定义封面",
@@ -4022,5 +4043,7 @@
     "localTitleCount": "{count, plural, other{{count} 部作品}}",
     "localChangeCount": "{count, plural, other{{count} 项更改}}",
     "localEntryCount": "{count, plural, other{{count} 个条目}}",
-    "localReadChapterCount": "{count, plural, other{已读 {count} 章}}"
+    "localReadChapterCount": "{count, plural, other{已读 {count} 章}}",
+    "trackerAheadTitle": "{tracker} 的进度更靠前",
+    "trackerAheadMessage": "{tracker} 显示第 {chapter} 章已读。要在这里将第 {chapter} 章及之前的章节标为已读吗？"
 }

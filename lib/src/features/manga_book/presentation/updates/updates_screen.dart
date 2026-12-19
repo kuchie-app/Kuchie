@@ -504,19 +504,16 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
           noItemsFoundIndicatorBuilder: (context) => Consumer(
             builder: (context, ref, _) {
               final local = ref.watch(localLibraryActiveProvider);
-              final (checking, checked) = ref.watch(
-                localUpdatesProvider.select(
-                  (state) => (local && state.running, state.checkedAt != null),
-                ),
+              final checking = ref.watch(
+                localUpdatesProvider.select((state) => local && state.running),
               );
-              // Local mode: nothing to say until the first check is done.
-              if (checking && !checked) return const SizedBox.shrink();
+              // Local mode: a check that runs, which can wait for the
+              // extensions to start, looks like loading, not an empty list.
+              if (checking) return const CenterKuchieShimmerIndicator();
               return Emoticons(
                 title: context.l10n.noUpdatesFound,
                 button: TextButton(
-                  onPressed: checking
-                      ? null
-                      : local
+                  onPressed: local
                       ? () => unawaited(
                           ref
                               .read(localUpdatesProvider.notifier)

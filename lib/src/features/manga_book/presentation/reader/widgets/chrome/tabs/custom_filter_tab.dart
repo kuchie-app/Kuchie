@@ -4,12 +4,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../../../constants/db_keys.dart';
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../../widgets/compact_switch.dart';
+import '../../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import '../../../../../../settings/presentation/reader/widgets/reader_setting_tiles.dart';
 import '../../../controller/reader_preview_channel.dart';
 import '../../../controller/reader_settings_model.dart';
 
@@ -137,6 +141,17 @@ class CustomFilterTab extends ConsumerWidget {
           value: settings.invertedColors,
           onChanged: model.setInvertedColors,
         ),
+        if (!kIsWeb) ...[
+          const Divider(height: 12, indent: 16, endIndent: 16),
+          ReaderChoiceChips<PageSharpen>(
+            label: context.l10n.pageSharpen,
+            values: PageSharpen.choices,
+            selected:
+                ref.watch(pageSharpenKeyProvider) ?? DBKeys.pageSharpen.initial,
+            labelOf: (v) => v.toLocale(context),
+            onSelected: ref.read(pageSharpenKeyProvider.notifier).update,
+          ),
+        ],
       ],
     );
   }
