@@ -130,6 +130,7 @@
     "pageSharpenLow": "کم",
     "pageSharpenMedium": "متوسط",
     "pageSharpenHigh": "زیاد",
+    "pageSharpenAuto": "خودکار",
     "readingWidgetName": "ادامهٔ خواندن",
     "readingWidgetDescription": "از همان جایی که ماندید ادامه دهید.",
     "readingWidgetEmpty": "چیزی در Kuchie بخوانید تا اینجا نمایش داده شود.",

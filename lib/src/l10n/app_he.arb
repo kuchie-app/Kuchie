@@ -130,6 +130,7 @@
     "pageSharpenLow": "נמוך",
     "pageSharpenMedium": "בינוני",
     "pageSharpenHigh": "גבוה",
+    "pageSharpenAuto": "אוטומטי",
     "readingWidgetName": "המשך קריאה",
     "readingWidgetDescription": "המשיכו מהמקום שבו עצרתם.",
     "readingWidgetEmpty": "קראו משהו ב-Kuchie כדי לראות אותו כאן.",

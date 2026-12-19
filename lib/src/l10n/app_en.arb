@@ -1414,6 +1414,7 @@
   "pageSharpenLow": "Low",
   "pageSharpenMedium": "Medium",
   "pageSharpenHigh": "High",
+  "pageSharpenAuto": "Auto",
   "readingWidgetName": "Continue reading",
   "readingWidgetDescription": "Pick up where you left off.",
   "readingWidgetEmpty": "Read something in Kuchie to see it here.",

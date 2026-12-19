@@ -130,6 +130,7 @@
     "pageSharpenLow": "Slabo",
     "pageSharpenMedium": "Srednje",
     "pageSharpenHigh": "Jako",
+    "pageSharpenAuto": "Automatski",
     "readingWidgetName": "Nastavi čitati",
     "readingWidgetDescription": "Nastavite gdje ste stali.",
     "readingWidgetEmpty": "Pročitajte nešto u Kuchieju da se pojavi ovdje.",

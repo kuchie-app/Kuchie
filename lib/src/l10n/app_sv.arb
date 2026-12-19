@@ -130,6 +130,7 @@
     "pageSharpenLow": "Låg",
     "pageSharpenMedium": "Medel",
     "pageSharpenHigh": "Hög",
+    "pageSharpenAuto": "Auto",
     "readingWidgetName": "Fortsätt läsa",
     "readingWidgetDescription": "Fortsätt där du slutade.",
     "readingWidgetEmpty": "Läs något i Kuchie för att se det här.",

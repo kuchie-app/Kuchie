@@ -53,6 +53,7 @@
     "pageSharpenLow": "Laag",
     "pageSharpenMedium": "Gemiddeld",
     "pageSharpenHigh": "Hoog",
+    "pageSharpenAuto": "Automatisch",
     "readingWidgetName": "Verder lezen",
     "readingWidgetDescription": "Ga verder waar je gebleven was.",
     "readingWidgetEmpty": "Lees iets in Kuchie om het hier te zien.",

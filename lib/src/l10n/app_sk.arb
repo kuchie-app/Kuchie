@@ -130,6 +130,7 @@
     "pageSharpenLow": "Slabé",
     "pageSharpenMedium": "Stredné",
     "pageSharpenHigh": "Silné",
+    "pageSharpenAuto": "Auto",
     "readingWidgetName": "Pokračovať v čítaní",
     "readingWidgetDescription": "Pokračujte tam, kde ste skončili.",
     "readingWidgetEmpty": "Prečítajte si niečo v Kuchie a zobrazí sa to tu.",

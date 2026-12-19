@@ -284,6 +284,7 @@
     "pageSharpenLow": "Lav",
     "pageSharpenMedium": "Middels",
     "pageSharpenHigh": "Høy",
+    "pageSharpenAuto": "Automatisk",
     "readingWidgetName": "Fortsett å lese",
     "readingWidgetDescription": "Fortsett der du slapp.",
     "readingWidgetEmpty": "Les noe i Kuchie for å se det her.",

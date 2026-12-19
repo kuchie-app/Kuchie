@@ -276,6 +276,12 @@ class TallPageImage extends HookWidget {
         : naturalSize
         ? math.min(crossAxisExtent, source.size.width)
         : crossAxisExtent;
+    // Strips keep the page's full width, so the whole page's enlargement
+    // sets Auto's level.
+    final level = shownSharpen(
+      sharpen,
+      width * MediaQuery.devicePixelRatioOf(context) / source.size.width,
+    );
     final column = SizedBox(
       width: width,
       child: Column(
@@ -286,7 +292,7 @@ class TallPageImage extends HookWidget {
               width: width,
               height: width * source.heightAt(i) / source.size.width,
               child: _LazyStrip(
-                image: sharpenedPage(_StripImageProvider(source, i), sharpen),
+                image: sharpenedPage(_StripImageProvider(source, i), level),
                 onFrame: () {
                   if (!ready.value && context.mounted) ready.value = true;
                 },

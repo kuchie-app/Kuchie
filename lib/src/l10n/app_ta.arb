@@ -1123,6 +1123,7 @@
     "pageSharpenLow": "குறைவு",
     "pageSharpenMedium": "நடுத்தரம்",
     "pageSharpenHigh": "அதிகம்",
+    "pageSharpenAuto": "தானி",
     "readingWidgetName": "தொடர்ந்து படி",
     "readingWidgetDescription": "விட்ட இடத்திலிருந்து தொடருங்கள்.",
     "readingWidgetEmpty": "இங்கே காண Kuchie-இல் ஏதாவது படியுங்கள்.",

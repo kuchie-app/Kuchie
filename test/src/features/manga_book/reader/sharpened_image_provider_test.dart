@@ -5,13 +5,15 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/painting.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/constants/enum.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/sharpen/sharpened_image_provider.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/sharpen/use_sharpened_page.dart';
 
 const _size = 16;
 
@@ -129,4 +131,216 @@ void main() {
       expect(await _grey(high!, 6, row), lessThan(await _grey(low!, 6, row)));
     });
   });
+
+  group('Auto', () {
+    test('sharpens only pages shown larger than their own pixels', () {
+      expect(autoSharpenFor(0.5), PageSharpen.off);
+      expect(autoSharpenFor(1.1), PageSharpen.off);
+      // 1179-px screen: an 875-px page, a 600-px one, a 450-px one.
+      expect(autoSharpenFor(1179 / 875), PageSharpen.low);
+      expect(autoSharpenFor(1179 / 600), PageSharpen.medium);
+      expect(autoSharpenFor(1179 / 450), PageSharpen.high);
+    });
+
+    test('a chosen level stays; Auto waits for the size', () {
+      expect(shownSharpen(PageSharpen.medium, 1), PageSharpen.medium);
+      expect(shownSharpen(PageSharpen.off, 3), PageSharpen.off);
+      expect(shownSharpen(PageSharpen.auto, null), PageSharpen.off);
+      expect(shownSharpen(PageSharpen.auto, double.infinity), PageSharpen.off);
+      expect(shownSharpen(PageSharpen.auto, 2.5), PageSharpen.high);
+    });
+
+    test('is never handed on as a level of its own', () {
+      final page = MemoryImage(Uint8List(1));
+      expect(sharpenedPage(page, PageSharpen.auto), same(page));
+    });
+
+    test('remembers a bounded number of page sizes', () {
+      forgetSeenPageSizes();
+      addTearDown(forgetSeenPageSizes);
+      for (var i = 0; i < 400; i++) {
+        rememberPageSize('page $i', Size(i.toDouble(), 1));
+      }
+      expect(seenPageSize('page 399'), const Size(399, 1));
+      expect(seenPageSize('page 0'), isNull);
+      expect(seenPageSize(null), isNull);
+    });
+  });
+
+  group('a page decoded for something else', () {
+    late ui.Image picture;
+    final cache = PaintingBinding.instance.imageCache;
+
+    setUp(() async {
+      cache
+        ..clear()
+        ..clearLiveImages();
+      picture = await _softEdgeImage();
+    });
+
+    test('is sharpened from that decode while it is shown', () async {
+      final page = _CountingPage(picture);
+      final stream = page.resolve(ImageConfiguration.empty);
+      final held = ImageStreamListener((info, _) => info.dispose());
+      stream.addListener(held);
+      await _frameOf(SharpenedImageProvider(page, PageSharpen.high.amount));
+      expect(page.loads, 1);
+      // Still shown: the original stays where it is.
+      expect(cache.statusForKey(page).live, isTrue);
+      stream.removeListener(held);
+    });
+
+    test('gives its place up once nothing shows it', () async {
+      final page = _CountingPage(picture);
+      final stream = page.resolve(ImageConfiguration.empty);
+      final once = ImageStreamListener((info, _) => info.dispose());
+      stream.addListener(once);
+      await _frameOf(page);
+      stream.removeListener(once);
+      expect(cache.statusForKey(page).keepAlive, isTrue);
+
+      await _frameOf(SharpenedImageProvider(page, PageSharpen.high.amount));
+      expect(page.loads, 1);
+      expect(cache.statusForKey(page).untracked, isTrue);
+    });
+
+    test('is not kept in the cache when it was never there', () async {
+      final page = _CountingPage(picture);
+      await _frameOf(SharpenedImageProvider(page, PageSharpen.high.amount));
+      expect(page.loads, 1);
+      expect(cache.statusForKey(page).untracked, isTrue);
+    });
+  });
+
+  group('useSharpenedPage', () {
+    setUp(forgetSeenPageSizes);
+    tearDown(forgetSeenPageSizes);
+
+    Future<ImageProvider> shown(
+      WidgetTester tester,
+      ImageProvider page,
+      PageSharpen level,
+    ) async {
+      late ImageProvider result;
+      await tester.pumpWidget(
+        HookBuilder(
+          key: UniqueKey(),
+          builder: (context) {
+            result = useSharpenedPage(
+              page,
+              level,
+              scaleOf: (pixels) => 48 / pixels.width,
+            );
+            return const SizedBox();
+          },
+        ),
+      );
+      return result;
+    }
+
+    testWidgets('a chosen level does not measure the page', (tester) async {
+      final picture = (await tester.runAsync(_softEdgeImage))!;
+      final page = _CountingPage(picture);
+      final result = await shown(tester, page, PageSharpen.low);
+      expect(result, SharpenedImageProvider(page, PageSharpen.low.amount));
+      expect(page.loads, 0);
+    });
+
+    testWidgets('Auto shows the page, then its level once measured', (
+      tester,
+    ) async {
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+      final picture = (await tester.runAsync(_softEdgeImage))!;
+      final page = _CountingPage(picture);
+      // 16 pixels drawn 48 wide: three times its size.
+      expect(await shown(tester, page, PageSharpen.auto), same(page));
+      late ImageProvider result;
+      await tester.pumpWidget(
+        HookBuilder(
+          builder: (context) {
+            result = useSharpenedPage(
+              page,
+              PageSharpen.auto,
+              scaleOf: (pixels) => 48 / pixels.width,
+            );
+            return const SizedBox();
+          },
+        ),
+      );
+      await tester.pump();
+      expect(result, SharpenedImageProvider(page, PageSharpen.high.amount));
+      expect(page.loads, 1);
+
+      // Back on screen later: the level is known at once.
+      expect(
+        await shown(tester, page, PageSharpen.auto),
+        SharpenedImageProvider(page, PageSharpen.high.amount),
+      );
+      expect(page.loads, 1);
+    });
+
+    testWidgets('Auto leaves a page at its own size alone', (tester) async {
+      final picture = (await tester.runAsync(_softEdgeImage))!;
+      final page = _CountingPage(picture);
+      late ImageProvider result;
+      await tester.pumpWidget(
+        HookBuilder(
+          builder: (context) {
+            result = useSharpenedPage(
+              page,
+              PageSharpen.auto,
+              scaleOf: (pixels) => 16 / pixels.width,
+            );
+            return const SizedBox();
+          },
+        ),
+      );
+      await tester.pump();
+      expect(result, same(page));
+    });
+  });
+}
+
+/// A page that counts its decodes and hands out [picture].
+class _CountingPage extends ImageProvider<_CountingPage> {
+  _CountingPage(this.picture);
+
+  final ui.Image picture;
+  int loads = 0;
+
+  @override
+  Future<_CountingPage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _CountingPage key,
+    ImageDecoderCallback decode,
+  ) {
+    loads++;
+    return OneFrameImageStreamCompleter(
+      Future.value(ImageInfo(image: picture.clone())),
+    );
+  }
+}
+
+Future<void> _frameOf(ImageProvider provider) {
+  final done = Completer<void>();
+  final stream = provider.resolve(ImageConfiguration.empty);
+  late final ImageStreamListener listener;
+  listener = ImageStreamListener(
+    (info, _) {
+      info.dispose();
+      stream.removeListener(listener);
+      done.complete();
+    },
+    onError: (error, stack) {
+      stream.removeListener(listener);
+      done.completeError(error, stack);
+    },
+  );
+  stream.addListener(listener);
+  return done.future;
 }

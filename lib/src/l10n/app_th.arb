@@ -76,6 +76,7 @@
     "pageSharpenLow": "ต่ำ",
     "pageSharpenMedium": "ปานกลาง",
     "pageSharpenHigh": "สูง",
+    "pageSharpenAuto": "อัตโนมัติ",
     "readingWidgetName": "อ่านต่อ",
     "readingWidgetDescription": "อ่านต่อจากที่ค้างไว้",
     "readingWidgetEmpty": "อ่านเรื่องใดก็ได้ใน Kuchie เพื่อให้แสดงที่นี่",

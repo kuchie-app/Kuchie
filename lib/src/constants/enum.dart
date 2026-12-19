@@ -245,18 +245,25 @@ enum PageSharpen {
   off(0),
   low(0.6),
   medium(1.2),
-  high(2.0);
+  high(2.0),
+
+  /// Each page gets the level its enlargement on screen calls for.
+  auto(0);
 
   const PageSharpen(this.amount);
 
   /// How much of an edge's brightness difference is added back.
   final double amount;
 
+  /// In the order the reader offers them.
+  static const choices = [off, auto, low, medium, high];
+
   String toLocale(BuildContext context) => switch (this) {
     PageSharpen.off => context.l10n.pageSharpenOff,
     PageSharpen.low => context.l10n.pageSharpenLow,
     PageSharpen.medium => context.l10n.pageSharpenMedium,
     PageSharpen.high => context.l10n.pageSharpenHigh,
+    PageSharpen.auto => context.l10n.pageSharpenAuto,
   };
 }
 

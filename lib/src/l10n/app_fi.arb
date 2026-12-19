@@ -130,6 +130,7 @@
     "pageSharpenLow": "Matala",
     "pageSharpenMedium": "Keskitaso",
     "pageSharpenHigh": "Korkea",
+    "pageSharpenAuto": "Auto",
     "readingWidgetName": "Jatka lukemista",
     "readingWidgetDescription": "Jatka siitä, mihin jäit.",
     "readingWidgetEmpty": "Lue jotain Kuchiessa, niin se näkyy tässä.",

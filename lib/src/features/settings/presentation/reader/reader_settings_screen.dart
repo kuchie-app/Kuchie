@@ -227,7 +227,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
               id: 'pageSharpen',
               child: ReaderChoiceChips<PageSharpen>(
                 label: context.l10n.pageSharpen,
-                values: PageSharpen.values,
+                values: PageSharpen.choices,
                 selected: enumOf(pageSharpenKeyProvider) ?? PageSharpen.off,
                 labelOf: (v) => v.toLocale(context),
                 onSelected: setEnum(pageSharpenKeyProvider.notifier),

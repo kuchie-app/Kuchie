@@ -130,6 +130,7 @@
     "pageSharpenLow": "কম",
     "pageSharpenMedium": "মাঝারি",
     "pageSharpenHigh": "বেশি",
+    "pageSharpenAuto": "অটো",
     "readingWidgetName": "পড়া চালিয়ে যান",
     "readingWidgetDescription": "যেখানে থেমেছিলেন সেখান থেকে শুরু করুন।",
     "readingWidgetEmpty": "এখানে দেখতে Kuchie-তে কিছু পড়ুন।",

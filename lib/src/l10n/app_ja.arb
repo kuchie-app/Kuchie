@@ -1152,6 +1152,7 @@
     "pageSharpenLow": "弱",
     "pageSharpenMedium": "中",
     "pageSharpenHigh": "強",
+    "pageSharpenAuto": "自動",
     "readingWidgetName": "続きを読む",
     "readingWidgetDescription": "前回の続きから読めます。",
     "readingWidgetEmpty": "Kuchie で何か読むとここに表示されます。",

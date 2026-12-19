@@ -130,6 +130,7 @@
     "pageSharpenLow": "Lav",
     "pageSharpenMedium": "Middel",
     "pageSharpenHigh": "Høj",
+    "pageSharpenAuto": "Auto",
     "readingWidgetName": "Læs videre",
     "readingWidgetDescription": "Fortsæt, hvor du slap.",
     "readingWidgetEmpty": "Læs noget i Kuchie for at se det her.",

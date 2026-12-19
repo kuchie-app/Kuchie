@@ -571,6 +571,7 @@
     "pageSharpenLow": "Düşük",
     "pageSharpenMedium": "Orta",
     "pageSharpenHigh": "Yüksek",
+    "pageSharpenAuto": "Otomatik",
     "readingWidgetName": "Okumaya devam et",
     "readingWidgetDescription": "Kaldığın yerden devam et.",
     "readingWidgetEmpty": "Burada görmek için Kuchie'de bir şey oku.",

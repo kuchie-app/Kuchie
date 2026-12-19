@@ -130,6 +130,7 @@
     "pageSharpenLow": "Слабо",
     "pageSharpenMedium": "Средно",
     "pageSharpenHigh": "Силно",
+    "pageSharpenAuto": "Авто",
     "readingWidgetName": "Продължи четенето",
     "readingWidgetDescription": "Продължете оттам, докъдето стигнахте.",
     "readingWidgetEmpty": "Прочетете нещо в Kuchie, за да се появи тук.",

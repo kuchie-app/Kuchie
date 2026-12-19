@@ -201,6 +201,7 @@
     "pageSharpenLow": "Leicht",
     "pageSharpenMedium": "Mittel",
     "pageSharpenHigh": "Stark",
+    "pageSharpenAuto": "Automatisch",
     "readingWidgetName": "Weiterlesen",
     "readingWidgetDescription": "Mach dort weiter, wo du aufgehört hast.",
     "readingWidgetEmpty": "Lies etwas in Kuchie, damit es hier erscheint.",

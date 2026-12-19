@@ -144,7 +144,7 @@ class CustomFilterTab extends ConsumerWidget {
           const Divider(height: 12, indent: 16, endIndent: 16),
           ReaderChoiceChips<PageSharpen>(
             label: context.l10n.pageSharpen,
-            values: PageSharpen.values,
+            values: PageSharpen.choices,
             selected: ref.watch(pageSharpenKeyProvider) ?? PageSharpen.off,
             labelOf: (v) => v.toLocale(context),
             onSelected: ref.read(pageSharpenKeyProvider.notifier).update,

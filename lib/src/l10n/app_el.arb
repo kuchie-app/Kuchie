@@ -130,6 +130,7 @@
     "pageSharpenLow": "Χαμηλή",
     "pageSharpenMedium": "Μεσαία",
     "pageSharpenHigh": "Υψηλή",
+    "pageSharpenAuto": "Αυτόματο",
     "readingWidgetName": "Συνέχεια ανάγνωσης",
     "readingWidgetDescription": "Συνεχίστε από εκεί που σταματήσατε.",
     "readingWidgetEmpty": "Διαβάστε κάτι στο Kuchie για να εμφανιστεί εδώ.",

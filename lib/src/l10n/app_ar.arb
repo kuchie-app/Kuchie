@@ -964,6 +964,7 @@
     "pageSharpenLow": "منخفضة",
     "pageSharpenMedium": "متوسطة",
     "pageSharpenHigh": "عالية",
+    "pageSharpenAuto": "تلقائي",
     "readingWidgetName": "متابعة القراءة",
     "readingWidgetDescription": "تابع من حيث توقفت.",
     "readingWidgetEmpty": "اقرأ شيئًا في Kuchie ليظهر هنا.",

@@ -130,6 +130,7 @@
     "pageSharpenLow": "Słabe",
     "pageSharpenMedium": "Średnie",
     "pageSharpenHigh": "Mocne",
+    "pageSharpenAuto": "Automatyczne",
     "readingWidgetName": "Czytaj dalej",
     "readingWidgetDescription": "Wróć do miejsca, w którym skończyłeś.",
     "readingWidgetEmpty": "Przeczytaj coś w Kuchie, aby to tu zobaczyć.",

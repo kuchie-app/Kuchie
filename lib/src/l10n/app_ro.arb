@@ -130,6 +130,7 @@
     "pageSharpenLow": "Redus",
     "pageSharpenMedium": "Mediu",
     "pageSharpenHigh": "Ridicat",
+    "pageSharpenAuto": "Auto",
     "readingWidgetName": "Continuă lectura",
     "readingWidgetDescription": "Continuă de unde ai rămas.",
     "readingWidgetEmpty": "Citește ceva în Kuchie ca să apară aici.",

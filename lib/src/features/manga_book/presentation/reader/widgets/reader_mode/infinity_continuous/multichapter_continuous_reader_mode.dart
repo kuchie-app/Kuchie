@@ -45,7 +45,7 @@ import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
 import '../../../controller/reader_settings_model.dart';
-import '../../../sharpen/sharpened_image_provider.dart';
+import '../../../sharpen/use_sharpened_page.dart';
 import '../../../translation/page_translation_overlay.dart';
 import '../../../utils/download_ahead.dart';
 import '../../../utils/reader_initial_page.dart';
@@ -1242,8 +1242,23 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             // Turning sharpening on or off keeps the page on screen until its
             // new version is ready, instead of the loading placeholder.
             final shown = useRef(false);
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            final page = useSharpenedPage(
+              imageProvider,
+              sharpen,
+              scaleOf: (pixels) {
+                final side = isHorizontal ? pixels.height : pixels.width;
+                if (side <= 0) return 1;
+                // At natural size a page narrower than the strip keeps its
+                // own width in points.
+                final shownSide = pagesAtNaturalSize
+                    ? math.min(crossAxisExtent, side)
+                    : crossAxisExtent;
+                return shownSide * dpr / side;
+              },
+            );
             final image = Image(
-              image: sharpenedPage(imageProvider, sharpen),
+              image: page,
               gaplessPlayback: true,
               fit: pagesAtNaturalSize ? BoxFit.scaleDown : fit,
               width: pagesAtNaturalSize

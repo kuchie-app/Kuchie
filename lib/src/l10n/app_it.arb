@@ -847,6 +847,7 @@
     "pageSharpenLow": "Bassa",
     "pageSharpenMedium": "Media",
     "pageSharpenHigh": "Alta",
+    "pageSharpenAuto": "Automatica",
     "readingWidgetName": "Continua a leggere",
     "readingWidgetDescription": "Riprendi da dove avevi lasciato.",
     "readingWidgetEmpty": "Leggi qualcosa in Kuchie per vederlo qui.",

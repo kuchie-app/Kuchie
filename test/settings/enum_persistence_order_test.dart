@@ -38,6 +38,7 @@ void main() {
       'rating'
     ],
     'PageLayout': ['singlePage', 'doublePages', 'automatic'],
+    'PageSharpen': ['off', 'low', 'medium', 'high', 'auto'],
     'ReaderBackgroundColor': ['white', 'black', 'gray', 'automatic'],
     'ReaderMode': [
       'defaultReader', 'continuousVertical', 'singleHorizontalLTR',
@@ -77,6 +78,7 @@ void main() {
     'ImageScaleType': ImageScaleType.values.map((e) => e.name).toList(),
     'MangaSort': MangaSort.values.map((e) => e.name).toList(),
     'PageLayout': PageLayout.values.map((e) => e.name).toList(),
+    'PageSharpen': PageSharpen.values.map((e) => e.name).toList(),
     'ReaderBackgroundColor':
         ReaderBackgroundColor.values.map((e) => e.name).toList(),
     'ReaderMode': ReaderMode.values.map((e) => e.name).toList(),

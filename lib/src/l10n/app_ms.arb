@@ -130,6 +130,7 @@
     "pageSharpenLow": "Rendah",
     "pageSharpenMedium": "Sederhana",
     "pageSharpenHigh": "Tinggi",
+    "pageSharpenAuto": "Auto",
     "readingWidgetName": "Teruskan membaca",
     "readingWidgetDescription": "Sambung dari tempat anda berhenti.",
     "readingWidgetEmpty": "Baca sesuatu dalam Kuchie untuk melihatnya di sini.",

@@ -1126,6 +1126,7 @@
     "pageSharpenLow": "Thấp",
     "pageSharpenMedium": "Vừa",
     "pageSharpenHigh": "Cao",
+    "pageSharpenAuto": "Tự động",
     "readingWidgetName": "Đọc tiếp",
     "readingWidgetDescription": "Tiếp tục từ chỗ bạn đã dừng.",
     "readingWidgetEmpty": "Đọc gì đó trong Kuchie để thấy ở đây.",

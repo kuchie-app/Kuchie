@@ -3717,6 +3717,7 @@
     "pageSharpenLow": "Baix",
     "pageSharpenMedium": "Mitjà",
     "pageSharpenHigh": "Alt",
+    "pageSharpenAuto": "Automàtic",
     "readingWidgetName": "Continua llegint",
     "readingWidgetDescription": "Reprèn on ho vas deixar.",
     "readingWidgetEmpty": "Llegeix alguna cosa a Kuchie per veure-la aquí.",

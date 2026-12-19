@@ -215,6 +215,10 @@ class _SpreadImageState extends State<_SpreadImage> {
   );
   bool _isWide = false;
 
+  /// The page's decoded size and cache key, for Auto sharpening.
+  Size? _pixels;
+  Object? _pageKey;
+
   // The actual Image widget presents its own retry UI.
   void _ignoreImageError(Object error, StackTrace? stack) {}
 
@@ -232,11 +236,13 @@ class _SpreadImageState extends State<_SpreadImage> {
 
   // The provider is already decoded by imageBuilder, so resolving it here is a cache hit.
   void _resolve() {
-    final stream = widget.imageProvider.resolve(
-      createLocalImageConfiguration(context),
-    );
+    final configuration = createLocalImageConfiguration(context);
+    final stream = widget.imageProvider.resolve(configuration);
     if (stream.key == _stream?.key) return;
     _stream?.removeListener(_listener);
+    // A page seen lately gets its Auto level before it decodes again.
+    _pageKey = pageKeyNow(widget.imageProvider, configuration);
+    _pixels = seenPageSize(_pageKey);
     _stream = stream..addListener(_listener);
   }
 
@@ -252,12 +258,43 @@ class _SpreadImageState extends State<_SpreadImage> {
       widget.onPageWide(widget.raw, wide);
       widget.onNaturalSize(widget.raw, natural);
     }
-    if (wide == _isWide) return;
+    final pixels = Size(w, h);
+    rememberPageSize(_pageKey, pixels);
+    final resize = pixels != _pixels && widget.sharpen == PageSharpen.auto;
+    if (wide == _isWide && !resize) {
+      _pixels = pixels;
+      return;
+    }
     if (synchronousCall) {
       _isWide = wide;
+      _pixels = pixels;
     } else if (mounted) {
-      setState(() => _isWide = wide);
+      setState(() {
+        _isWide = wide;
+        _pixels = pixels;
+      });
     }
+  }
+
+  /// How much Auto sees this page enlarged in [slot]: screen pixels per
+  /// page pixel, as the page is laid out.
+  double? _scale(BoxConstraints slot) {
+    final pixels = _pixels;
+    if (pixels == null || pixels.isEmpty) return null;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    // Original size draws one page pixel per point.
+    if (widget.naturalSize) return dpr;
+    final half = widget.half != PageHalf.full;
+    var page = half ? Size(pixels.width / 2, pixels.height) : pixels;
+    if (!half && widget.rotateWide && _isWide) page = page.flipped;
+    final box = slot.biggest;
+    if (!box.isFinite || box.isEmpty) return null;
+    final shown = applyBoxFit(
+      half ? BoxFit.contain : widget.fit,
+      page,
+      box,
+    ).destination;
+    return shown.width * dpr / page.width;
   }
 
   @override
@@ -268,6 +305,14 @@ class _SpreadImageState extends State<_SpreadImage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.sharpen != PageSharpen.auto) return _page(widget.sharpen);
+    return LayoutBuilder(
+      builder: (context, slot) =>
+          _page(shownSharpen(PageSharpen.auto, _scale(slot))),
+    );
+  }
+
+  Widget _page(PageSharpen sharpen) {
     if (widget.half != PageHalf.full) {
       final alignment = widget.half == PageHalf.left
           ? Alignment.centerLeft
@@ -275,7 +320,11 @@ class _SpreadImageState extends State<_SpreadImage> {
       return FittedBox(
         fit: BoxFit.contain,
         child: ClipRect(
-          child: Align(alignment: alignment, widthFactor: 0.5, child: _image()),
+          child: Align(
+            alignment: alignment,
+            widthFactor: 0.5,
+            child: _image(sharpen),
+          ),
         ),
       );
     }
@@ -289,9 +338,9 @@ class _SpreadImageState extends State<_SpreadImage> {
             maxWidth: double.infinity,
             maxHeight: double.infinity,
             alignment: widget.alignment,
-            child: _image(),
+            child: _image(sharpen),
           )
-        : _image(fit: widget.fit);
+        : _image(sharpen, fit: widget.fit);
     if (widget.rotateWide && _isWide) {
       return RotatedBox(
         quarterTurns: widget.rotateWideInvert ? -1 : 1,
@@ -308,8 +357,8 @@ class _SpreadImageState extends State<_SpreadImage> {
     );
   }
 
-  Widget _image({BoxFit? fit}) => Image(
-    image: sharpenedPage(widget.imageProvider, widget.sharpen),
+  Widget _image(PageSharpen sharpen, {BoxFit? fit}) => Image(
+    image: sharpenedPage(widget.imageProvider, sharpen),
     // Turning sharpening on or off keeps the page until the new one is ready.
     gaplessPlayback: true,
     fit: fit,

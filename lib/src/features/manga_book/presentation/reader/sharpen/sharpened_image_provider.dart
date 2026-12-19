@@ -15,11 +15,58 @@ import '../../../../../utils/texture_limit.dart';
 
 /// [provider] sharpened by [level], or [provider] itself when sharpening is
 /// off. Only the page on screen is sharpened: text reading for translation
-/// keeps the original.
+/// keeps the original. Auto is first turned into a level by [shownSharpen].
 ImageProvider sharpenedPage(ImageProvider provider, PageSharpen level) =>
-    level == PageSharpen.off || kIsWeb
+    level.amount <= 0 || kIsWeb
     ? provider
     : SharpenedImageProvider(provider, level.amount);
+
+/// The level Auto gives a page drawn [scale] times its own pixel size on
+/// screen. A page at about its own size or smaller stays as it is.
+PageSharpen autoSharpenFor(double scale) => switch (scale) {
+  < 1.2 => PageSharpen.off,
+  < 1.6 => PageSharpen.low,
+  < 2.3 => PageSharpen.medium,
+  _ => PageSharpen.high,
+};
+
+/// The level a page is shown at: [level] itself, or for Auto the one
+/// [scale] calls for. Before its size is known a page shows as it is.
+PageSharpen shownSharpen(PageSharpen level, double? scale) =>
+    level != PageSharpen.auto
+    ? level
+    : scale == null || !scale.isFinite
+    ? PageSharpen.off
+    : autoSharpenFor(scale);
+
+/// Pixel sizes of pages shown lately, by image key: a page that comes back
+/// on screen gets its Auto level at once instead of after decoding.
+final _seenSizes = <Object, Size>{};
+const _seenLimit = 300;
+
+/// [page]'s cache key when it is known without waiting, as it is for the
+/// reader's pages.
+Object? pageKeyNow(ImageProvider page, ImageConfiguration configuration) {
+  Object? key;
+  page
+      .obtainKey(configuration)
+      .then<void>((value) => key = value, onError: (Object _) {});
+  return key;
+}
+
+/// The pixel size [key]'s page was last seen at.
+Size? seenPageSize(Object? key) => key == null ? null : _seenSizes[key];
+
+void rememberPageSize(Object? key, Size size) {
+  if (key == null) return;
+  _seenSizes
+    ..remove(key)
+    ..[key] = size;
+  if (_seenSizes.length > _seenLimit) _seenSizes.remove(_seenSizes.keys.first);
+}
+
+@visibleForTesting
+void forgetSeenPageSizes() => _seenSizes.clear();
 
 /// Decodes [inner] as it would on its own, then runs the page through one
 /// GPU pass of an unsharp mask. Done once per page; the result is what the
@@ -43,19 +90,36 @@ class SharpenedImageProvider extends ImageProvider<SharpenedImageKey> {
     SharpenedImageKey key,
     ImageDecoderCallback decode,
   ) {
-    // Loaded straight from the inner provider, not through the cache, so
-    // the unsharpened copy is not kept beside the sharpened one.
-    final source = inner.loadImage(key.inner, decode);
+    // A page the cache already has or is decoding (the paged reader reads
+    // its size, Auto measures it) is used as it is, not decoded again.
+    // Otherwise it is loaded straight from the inner provider, not through
+    // the cache, so the unsharpened copy is not kept beside the sharpened one.
+    final cache = PaintingBinding.instance.imageCache;
+    final shared = cache.statusForKey(key.inner).tracked
+        ? cache.putIfAbsent(key.inner, () => inner.loadImage(key.inner, decode))
+        : null;
     return OneFrameImageStreamCompleter(
-      _load(source),
+      _load(shared ?? inner.loadImage(key.inner, decode), key.inner, shared),
       informationCollector: () => <DiagnosticsNode>[
         DiagnosticsProperty<ImageProvider>('Sharpened provider', inner),
       ],
     );
   }
 
-  Future<ImageInfo> _load(ImageStreamCompleter source) async {
+  Future<ImageInfo> _load(
+    ImageStreamCompleter source,
+    Object innerKey,
+    ImageStreamCompleter? shared,
+  ) async {
     final info = await _firstFrame(source);
+    if (shared != null) {
+      final cache = PaintingBinding.instance.imageCache;
+      // Nothing else shows the original any more: the sharpened page takes
+      // its place instead of being kept beside it.
+      if (!cache.statusForKey(innerKey).live) {
+        cache.evict(innerKey, includeLive: false);
+      }
+    }
     final sharpened = await sharpenImage(info.image, amount);
     if (sharpened == null) return info;
     info.dispose();

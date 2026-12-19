@@ -1332,6 +1332,7 @@
     "pageSharpenLow": "低",
     "pageSharpenMedium": "中",
     "pageSharpenHigh": "高",
+    "pageSharpenAuto": "自動",
     "readingWidgetName": "繼續閱讀",
     "readingWidgetDescription": "從上次停下的地方繼續。",
     "readingWidgetEmpty": "在 Kuchie 中閱讀後會顯示在這裡。",

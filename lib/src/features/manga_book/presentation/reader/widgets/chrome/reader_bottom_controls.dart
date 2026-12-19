@@ -10,6 +10,7 @@ import 'dart:ui';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSlider;
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:gap/gap.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -292,6 +293,21 @@ class ReaderBottomControls extends ConsumerWidget {
                   .read(readerBackgroundColorKeyProvider.notifier)
                   .update,
             ),
+          );
+        case ReaderToolbarButton.sharpen:
+          final level = ref.watch(pageSharpenKeyProvider) ?? PageSharpen.off;
+          return action(
+            button,
+            active: level != PageSharpen.off,
+            onPressed: kIsWeb
+                ? null
+                : () => pick<PageSharpen>(
+                    button,
+                    options: PageSharpen.choices,
+                    value: level,
+                    label: (value) => value.toLocale(context),
+                    onPicked: ref.read(pageSharpenKeyProvider.notifier).update,
+                  ),
           );
         case ReaderToolbarButton.tapZones:
           return action(

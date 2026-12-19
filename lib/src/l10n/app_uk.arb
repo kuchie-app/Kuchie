@@ -845,6 +845,7 @@
     "pageSharpenLow": "Слабко",
     "pageSharpenMedium": "Середньо",
     "pageSharpenHigh": "Сильно",
+    "pageSharpenAuto": "Авто",
     "readingWidgetName": "Продовжити читання",
     "readingWidgetDescription": "Продовжуйте з того місця, де зупинилися.",
     "readingWidgetEmpty": "Прочитайте щось у Kuchie, щоб побачити це тут.",
