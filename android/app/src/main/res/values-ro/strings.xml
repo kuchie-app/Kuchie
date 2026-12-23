@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Continuă lectura</string>
+    <string name="reading_widget_description">Continuă de unde ai rămas.</string>
+    <string name="reading_widget_empty">Citește ceva în Kuchie ca să apară aici.</string>
+</resources>

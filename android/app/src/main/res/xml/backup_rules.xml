@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Up to Android 11; keep in sync with data_extraction_rules.xml. The secure storage files are
+     encrypted with a key that never leaves the device, so elsewhere they could not be read. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="FlutterSecureStorage.xml" />
+    <exclude domain="sharedpref" path="FlutterSecureKeyStorage.xml" />
+</full-backup-content>

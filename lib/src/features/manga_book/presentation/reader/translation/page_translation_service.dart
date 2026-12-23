@@ -17,6 +17,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../utils/page_cache_names.dart';
+import '../../../../../utils/platform/device_channel.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import 'ai_translate.dart';
 import 'google_cloud_translate.dart';
 import 'page_translation_bubbles.dart';
@@ -174,7 +176,8 @@ double? wordLetterSize(List<ui.Rect> words, {required double aspect}) {
   return height > width * 1.5 ? width : height;
 }
 
-/// The native side (`ios/Runner/PageTranslationBridge.swift`).
+/// The native side: `ios/Runner/PageTranslationBridge.swift`, and
+/// `PageTranslationBridge.kt` on Android.
 class PageTranslationChannel {
   const PageTranslationChannel();
 
@@ -188,7 +191,7 @@ class PageTranslationChannel {
   );
 
   Future<PageTranslationCapabilities> capabilities() async {
-    if (kIsWeb || !Platform.isIOS) return PageTranslationCapabilities.none;
+    if (!isMobileRuntime) return PageTranslationCapabilities.none;
     try {
       final map = await _channel.invokeMapMethod<String, Object?>(
         'capabilities',
@@ -238,6 +241,11 @@ class PageTranslationChannel {
       'path': path,
     }),
   );
+
+  /// The language [text] is written in, or null when unsure. Android only: on
+  /// iOS the web view tells it with the page's texts.
+  Future<String?> languageOf(String text) =>
+      _channel.invokeMethod<String>('identifyLanguage', text);
 
   Future<List<String>> translate(
     List<String> texts, {
@@ -500,14 +508,12 @@ class PageTranslationService {
   /// The most pixels a page is looked at with on this device.
   Future<int> get pixelBudget => _pixelBudget ??= () async {
     try {
-      final memory = await const MethodChannel(
-        'kuchie/apple_liquid_glass',
-      ).invokeMethod<int>('physicalMemory');
+      final memory = await deviceChannel.invokeMethod<int>('physicalMemory');
       if (memory != null && memory < _smallDeviceMemory) {
         return _smallDevicePixels;
       }
     } on MissingPluginException {
-      // Not on iOS: the usual size.
+      // Not on a phone: the usual size.
     } on PlatformException {
       // The usual size.
     }

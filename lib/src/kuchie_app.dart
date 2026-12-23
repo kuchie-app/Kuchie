@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -42,6 +44,7 @@ import 'utils/launch_url_in_web.dart';
 import 'utils/misc/toast/toast.dart';
 import 'utils/motion/reduce_motion.dart';
 import 'utils/theme/app_theme_builder.dart';
+import 'utils/theme/material_you.dart';
 import 'widgets/desktop/desktop_page_frame.dart';
 import 'widgets/desktop/desktop_window_scaffold.dart';
 import 'widgets/ios/apple_glass_capability.dart';
@@ -160,6 +163,12 @@ class KuchieApp extends HookConsumerWidget {
     final appLocale = ref.watch(l10nProvider);
     final appTheme = ref.watch(appThemeKeyProvider) ?? AppTheme.indigoNight;
     final customSeed = ref.watch(customThemeColorProvider);
+    useValueListenable(wallpaperPalettes);
+    useOnAppLifecycleStateChange((_, state) {
+      if (state == AppLifecycleState.resumed) {
+        unawaited(readWallpaperPalettes());
+      }
+    });
     final isTrueBlack = effectiveTrueBlack(
       saved: ref.watch(isTrueBlackProvider),
       theme: appTheme,

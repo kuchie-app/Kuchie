@@ -4,7 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/toast/toast.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../settings/presentation/settings/settings_pane_scope.dart';
@@ -22,7 +22,7 @@ import '../../../data/tracker_oauth.dart';
 import '../../../data/tracker_repository.dart';
 import '../../login/tracker_credentials_sheet.dart';
 
-bool get _signInSheet => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+bool get _signInSheet => isMobileRuntime;
 
 /// OAuth completes asynchronously through the callback listener; credentials invalidate trackers on success.
 Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {

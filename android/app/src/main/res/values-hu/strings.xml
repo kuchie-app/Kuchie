@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Olvasás folytatása</string>
+    <string name="reading_widget_description">Folytasd ott, ahol abbahagytad.</string>
+    <string name="reading_widget_empty">Olvass valamit a Kuchie-ban, hogy itt megjelenjen.</string>
+</resources>

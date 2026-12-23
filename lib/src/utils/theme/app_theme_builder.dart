@@ -4,13 +4,22 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/app_theme.dart';
+import '../platform/platform_runtime.dart';
+import 'android_theme.dart';
 import 'app_color_scheme.dart';
 import 'brand.dart';
+import 'material_you.dart';
 import 'oklch_contrast.dart';
 import 'theme_tokens.dart';
 
-/// The [ColorScheme] a theme uses at [brightness]; Custom is seed-derived.
+/// The [ColorScheme] a theme uses at [brightness]; Custom is seed-derived,
+/// and Material You comes from the wallpaper, or is Kuchie's own colours on a
+/// phone without it.
 ColorScheme schemeFor(AppTheme theme, Brightness brightness, Color customSeed) {
+  if (theme == AppTheme.materialYou) {
+    return wallpaperPalettes.value?.scheme(brightness) ??
+        schemeFor(AppTheme.indigoNight, brightness, customSeed);
+  }
   if (theme != AppTheme.custom) {
     return schemeFromTokens(tokensFor(theme, brightness), brightness);
   }
@@ -37,8 +46,9 @@ ThemeData buildAppTheme({
   required Color customSeed,
   required bool amoled,
 }) {
-  final tokens = theme == AppTheme.custom ? null : tokensFor(theme, brightness);
+  final tokens = theme.hasTokens ? tokensFor(theme, brightness) : null;
   ColorScheme scheme = schemeFor(theme, brightness, customSeed);
+  if (isAndroidRuntime && tokens != null) scheme = tonalSurfaces(scheme);
 
   if (brightness == Brightness.dark && amoled) {
     scheme = applyAmoled(scheme);
@@ -46,7 +56,9 @@ ThemeData buildAppTheme({
 
   final navFill =
       tokens?.accentFill ??
-      (brightness == Brightness.dark
+      (theme == AppTheme.materialYou
+          ? null
+          : brightness == Brightness.dark
           ? solveContrast(scheme.primary, scheme.onSurface, 7, lighten: false)
           : null);
 
@@ -80,10 +92,10 @@ ThemeData buildAppTheme({
     ),
   );
 
-  return ThemeData(
+  final shared = ThemeData(
     useMaterial3: true,
     // Apple platforms use the system font (SF Pro), as native apps and
-    // Tachimanga do; elsewhere Inter, with platform fallback for scripts it
+    // Tachimanga do, and Android its own; elsewhere Inter, with platform fallback for scripts it
     // does not cover.
     fontFamily: _usesSystemFont ? null : 'Inter',
     colorScheme: scheme,
@@ -265,6 +277,7 @@ ThemeData buildAppTheme({
       ),
     ),
   );
+  return isAndroidRuntime ? androidTheme(shared) : shared;
 }
 
 ScrollbarThemeData wideScreenScrollbarTheme(ColorScheme scheme) =>
@@ -289,5 +302,6 @@ ScrollbarThemeData wideScreenScrollbarTheme(ColorScheme scheme) =>
     );
 
 bool get _usesSystemFont =>
+    isAndroidRuntime ||
     defaultTargetPlatform == TargetPlatform.iOS ||
     defaultTargetPlatform == TargetPlatform.macOS;

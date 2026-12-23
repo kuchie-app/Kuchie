@@ -10,6 +10,7 @@ import 'package:pointycastle/digests/sha256.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 import '../../../utils/discard_folder.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../browse_center/domain/filter/filter_model.dart';
 import 'apk_signature.dart';
 import 'local_catalog.dart';
@@ -225,7 +226,7 @@ class LocalSources {
            MihonRuntimeClient(
              // Only the app's own runtime gets WebViews and the reader's
              // network settings; tests and other hosts keep their own clients.
-             webViewHeaders: Platform.isIOS
+             webViewHeaders: isMobileRuntime
                  ? LocalNetworkSettings.instance.runtimeHeaders
                  : null,
              siteCookies: Platform.isIOS

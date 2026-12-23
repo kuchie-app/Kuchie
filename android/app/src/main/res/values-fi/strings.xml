@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Jatka lukemista</string>
+    <string name="reading_widget_description">Jatka siitä, mihin jäit.</string>
+    <string name="reading_widget_empty">Lue jotain Kuchiessa, niin se näkyy tässä.</string>
+</resources>

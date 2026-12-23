@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Pokračovat ve čtení</string>
+    <string name="reading_widget_description">Navažte tam, kde jste skončili.</string>
+    <string name="reading_widget_empty">Přečtěte si něco v Kuchie a objeví se to tady.</string>
+</resources>

@@ -6,13 +6,13 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../graphql/__generated__/schema.graphql.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
 import '../../auth/data/auth_state.dart';
@@ -152,7 +152,7 @@ class DownloadLiveActivityHost extends HookConsumerWidget {
       return null;
     }, [updates, reduceMotion]);
     useEffect(() {
-      if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+      if (!isMobileRuntime) return null;
 
       _DownloadSnapshot? serverSnapshot;
       LocalDownloadQueue? queue;

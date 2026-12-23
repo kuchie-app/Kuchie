@@ -15,6 +15,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../global_providers/global_providers.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../../../../utils/platform/device_channel.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import 'ai_translate.dart';
 import 'google_cloud_translate.dart';
 import 'page_translation_service.dart';
@@ -80,16 +82,14 @@ enum CleanModel {
       values.firstWhere((m) => m.id == id, orElse: () => migan);
 
   /// Whether this device has memory enough for LaMa (like the page size
-  /// limit, 3.5 GB); true off iOS.
+  /// limit, 3.5 GB); true off phones.
   static Future<bool> get lamaFits async => _lamaFits ??= await _askMemory();
   static bool? _lamaFits;
 
   static Future<bool> _askMemory() async {
-    if (kIsWeb || !Platform.isIOS) return true;
+    if (!isMobileRuntime) return true;
     try {
-      final memory = await const MethodChannel(
-        'kuchie/apple_liquid_glass',
-      ).invokeMethod<int>('physicalMemory');
+      final memory = await deviceChannel.invokeMethod<int>('physicalMemory');
       return memory == null || memory >= 3500 * 1000 * 1000;
     } on MissingPluginException {
       return true;
@@ -273,7 +273,7 @@ class PageCleanChannel {
 
   static const _channel = MethodChannel('kuchie/page_clean');
 
-  static bool get _here => !kIsWeb && Platform.isIOS;
+  static bool get _here => isMobileRuntime;
 
   /// The model pages are cleaned with, as the reader chose it.
   static CleanModel inUse = CleanModel.migan;

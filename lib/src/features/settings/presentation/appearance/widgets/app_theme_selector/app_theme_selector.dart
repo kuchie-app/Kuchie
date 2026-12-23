@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/app_theme.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/theme/app_color_scheme.dart';
+import '../../../../../../utils/theme/material_you.dart';
 import '../../../../../../utils/theme/theme_tokens.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../is_true_black/is_true_black_tile.dart';
@@ -45,7 +46,8 @@ class ThemeSelector extends ConsumerWidget {
             children: [
               // Enum indices are persisted; keep display order independent.
               for (final theme in [
-                ...AppTheme.values.where((t) => t != AppTheme.custom),
+                if (wallpaperPalettes.value != null) AppTheme.materialYou,
+                ...AppTheme.values.where((t) => t.hasTokens),
                 AppTheme.custom,
               ])
                 _ThemeCard(
@@ -110,7 +112,9 @@ class _ThemeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
     // Custom has no fixed tokens; preview its swatch on a neutral background.
-    final ColorScheme preview = theme == AppTheme.custom
+    final ColorScheme preview = theme == AppTheme.materialYou
+        ? wallpaperPalettes.value!.scheme(brightness)
+        : theme == AppTheme.custom
         ? (brightness == Brightness.dark
               ? const ColorScheme.dark()
               : const ColorScheme.light())

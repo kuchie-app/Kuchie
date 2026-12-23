@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">ادامهٔ خواندن</string>
+    <string name="reading_widget_description">از همان جایی که ماندید ادامه دهید.</string>
+    <string name="reading_widget_empty">چیزی در Kuchie بخوانید تا اینجا نمایش داده شود.</string>
+</resources>

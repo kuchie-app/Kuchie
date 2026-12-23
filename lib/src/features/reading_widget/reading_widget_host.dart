@@ -8,7 +8,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -17,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../constants/enum.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../routes/router_config.dart';
+import '../../utils/platform/platform_runtime.dart';
 import '../../widgets/server_image.dart';
 import '../history/data/history_repository.dart';
 import '../history/domain/history_item.dart';
@@ -181,7 +181,7 @@ class ReadingWidgetHost extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final active =
-        enabled && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+        enabled && isMobileRuntime;
     final lastSent = useRef<String?>(null);
     final large = useRef(false);
     final covers = useRef(<ImageProvider, Uint8List>{});

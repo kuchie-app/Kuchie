@@ -13,21 +13,21 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../constants/urls.dart';
 import '../features/local_collection/presentation/local_ui.dart';
 import '../features/manga_book/presentation/reader/translation/page_translation_service.dart';
 import '../features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import '../features/manga_book/presentation/reader/translation/page_translation_text.dart';
-import '../global_providers/package_info.dart';
 import '../routes/router_config.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/launch_url_in_web.dart';
 import '../utils/misc/toast/toast.dart';
+import '../utils/platform/platform_runtime.dart';
+import 'android/android_web_page.dart';
 import 'emoticons.dart';
 import 'ios/route_glass_view.dart';
 import 'kuchie_character_motion.dart';
+import 'web_page_help.dart';
 
 const _viewType = 'kuchie/in_app_web_view';
 
@@ -56,7 +56,8 @@ Future<void> openInAppWebView(
     toast?.showError(context.l10n.webPageLoadFailed);
     return;
   }
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+  final onAndroid = isAndroidRuntime;
+  if (onAndroid || !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
     final navigator =
         Navigator.maybeOf(context, rootNavigator: true) ??
         rootNavigatorKey.currentState;
@@ -70,23 +71,22 @@ Future<void> openInAppWebView(
     if (!navigator.mounted) return;
     await navigator.push<void>(
       MaterialPageRoute(
-        builder: (_) => _InAppWebView(
-          initial: uri,
-          serverWebView: serverUri == uri ? null : serverUri,
-          toast: toast,
-          userAgent: userAgent,
-        ),
+        builder: (_) => onAndroid
+            ? AndroidWebPage(
+                initial: uri,
+                serverWebView: serverUri == uri ? null : serverUri,
+                toast: toast,
+                userAgent: userAgent,
+              )
+            : _InAppWebView(
+                initial: uri,
+                serverWebView: serverUri == uri ? null : serverUri,
+                toast: toast,
+                userAgent: userAgent,
+              ),
       ),
     );
     return;
-  }
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    final target = serverUri ?? uri;
-    final mode = await supportsLaunchMode(LaunchMode.inAppBrowserView)
-        ? LaunchMode.inAppBrowserView
-        : LaunchMode.inAppWebView;
-    if (!context.mounted) return;
-    if (await launchUrl(target, mode: mode)) return;
   }
   if (context.mounted) {
     await launchUrlExternally(context, (serverUri ?? uri).toString(), toast);
@@ -293,7 +293,7 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
       case 'translate':
         unawaited(_translate());
       case 'reportIssue':
-        unawaited(_reportIssue());
+        unawaited(reportWebsiteIssue(context, ref, _current, widget.toast));
       case 'openServerWebView':
         if (widget.serverWebView case final serverUri?) {
           unawaited(
@@ -360,47 +360,8 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
     }
   }
 
-  /// Why the page failed, as far as iOS tells.
-  String? _failureReason(BuildContext context) => switch (_failure) {
-    'offline' => localText(
-      context,
-      'No internet connection.',
-      'Tidak ada koneksi internet.',
-    ),
-    'notFound' => localText(
-      context,
-      "${_current.host} wasn't found. It may be gone, or blocked by your internet provider.",
-      '${_current.host} tidak ditemukan. Mungkin sudah tutup, atau diblokir provider internet Anda.',
-    ),
-    'noAnswer' => localText(
-      context,
-      "${_current.host} isn't answering. Try again later.",
-      '${_current.host} tidak menjawab. Coba lagi nanti.',
-    ),
-    'notSecure' => localText(
-      context,
-      "${_current.host} has no secure connection, or your internet provider blocks it.",
-      'Koneksi ke ${_current.host} tidak aman, atau diblokir provider internet Anda.',
-    ),
-    _ => null,
-  };
-
   void _openInBrowser() =>
       launchUrlExternally(context, _current.toString(), widget.toast);
-
-  /// A new issue for Kuchie about this page, for the reader to finish and send.
-  Future<void> _reportIssue() async {
-    final page = _current.replace(queryParameters: const {}, fragment: '');
-    final address = '$page'.replaceFirst(RegExp(r'[?#]+$'), '');
-    final version = ref.read(packageInfoProvider).version;
-    final issue = Uri.parse('${KuchieLinks.project}/issues/new').replace(
-      queryParameters: {
-        'title': 'Website issue: ${page.host}',
-        'body': 'Page: $address\nKuchie $version\n\nWhat goes wrong:\n',
-      },
-    );
-    await launchUrlExternally(context, '$issue', widget.toast);
-  }
 
   @override
   void dispose() {
@@ -456,7 +417,11 @@ class _InAppWebViewState extends ConsumerState<_InAppWebView> {
                       ? KuchieCharacterPhase.offline
                       : KuchieCharacterPhase.fetchFailed,
                   title: l10n.webPageLoadFailed,
-                  subTitle: _failureReason(context),
+                  subTitle: webPageFailureReason(
+                    context,
+                    _current.host,
+                    _failure,
+                  ),
                   button: Column(
                     mainAxisSize: MainAxisSize.min,
                     spacing: 8,

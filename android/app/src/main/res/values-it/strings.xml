@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">Continua a leggere</string>
+    <string name="reading_widget_description">Riprendi da dove avevi lasciato.</string>
+    <string name="reading_widget_empty">Leggi qualcosa in Kuchie per vederlo qui.</string>
+</resources>

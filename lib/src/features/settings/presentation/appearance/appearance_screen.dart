@@ -83,7 +83,7 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'liquidGlass',
                         child: LiquidGlassTile(),
                       ),
-                    if (AppleAppIcon.isIOS)
+                    if (AppleAppIcon.supported)
                       const SettingsHighlightTarget(
                         id: 'appIcon',
                         child: AppIconSettingsTile(),
@@ -93,7 +93,7 @@ class AppearanceScreen extends ConsumerWidget {
                         id: 'downloadIsland',
                         child: DownloadIslandSettingsTile(),
                       ),
-                    if (ReadingWidgetSettingsTile.isIOS)
+                    if (ReadingWidgetSettingsTile.supported)
                       const SettingsHighlightTarget(
                         id: 'readingWidget',
                         child: ReadingWidgetSettingsTile(),
