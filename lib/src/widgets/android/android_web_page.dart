@@ -361,6 +361,31 @@ class _AndroidWebPageState extends ConsumerState<AndroidWebPage> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_checkWebView());
+  }
+
+  /// A phone without WebView, or with it switched off, never creates the page:
+  /// it would load forever. The browser can still open it.
+  Future<void> _checkWebView() async {
+    try {
+      if (await InAppWebViewController.getCurrentWebViewPackage() != null) {
+        return;
+      }
+    } catch (_) {
+      return;
+    }
+    // Some phones do not name theirs; one that works is there by now.
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted || _web != null) return;
+    setState(() {
+      _failure = '';
+      _loading = false;
+    });
+  }
+
+  @override
   void dispose() {
     // The web view disposes the find controller it was given.
     _progress.dispose();
