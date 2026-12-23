@@ -466,6 +466,7 @@ class MigrationSourceMangaScreen extends HookConsumerWidget {
               query.value = '';
               searching.value = false;
             },
+            closesOnBack: true,
           )
         : null;
     final title = search ?? pageTitle;

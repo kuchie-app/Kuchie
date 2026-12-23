@@ -195,6 +195,7 @@ Widget _phoneLibrarySearchField(
         autofocus: autofocus,
         onChanged: (val) => ref.read(libraryQueryProvider.notifier).update(val),
         onClose: onClose,
+        closesOnBack: true,
       ),
     ),
     const SizedBox(width: kAppleGlassButtonGap),
@@ -572,6 +573,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                       .read(libraryQueryProvider.notifier)
                                       .update(val),
                                   onClose: () => searchToggled.value = false,
+                                  closesOnBack: true,
                                   actions: [
                                     IconButton(
                                       icon: const Icon(
@@ -1105,6 +1107,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                                     .read(libraryQueryProvider.notifier)
                                     .update(val),
                                 onClose: () => searchToggled.value = false,
+                                closesOnBack: true,
                                 actions: [
                                   IconButton(
                                     icon: const Icon(

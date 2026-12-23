@@ -57,9 +57,7 @@ class BrandColors extends ThemeExtension<BrandColors> {
   static BrandColors of(BuildContext context) {
     final theme = Theme.of(context);
     return theme.extension<BrandColors>() ??
-        BrandColors(
-          success: brandSuccessColor(theme.colorScheme.brightness),
-        );
+        BrandColors(success: brandSuccessColor(theme.colorScheme.brightness));
   }
 }
 
@@ -82,8 +80,13 @@ abstract final class OnImage {
 }
 
 /// Shared reader chrome surface; high opacity preserves contrast over white pages.
-Color readerNavSurface(ColorScheme cs) =>
-    cs.surface.withValues(alpha: cs.brightness == Brightness.dark ? 0.9 : 0.95);
+Color readerNavSurface(ColorScheme cs) => cs.surface.withValues(
+  alpha: isAndroidRuntime
+      ? 1
+      : cs.brightness == Brightness.dark
+      ? 0.9
+      : 0.95,
+);
 
 /// Brighten dark-mode text actions only; light mode retains primary contrast.
 Color brandBrightAccent(ColorScheme cs) => cs.brightness == Brightness.light

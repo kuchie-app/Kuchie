@@ -13,6 +13,7 @@ import '../utils/extensions/custom_extensions.dart';
 import '../utils/platform/platform_runtime.dart';
 import 'ios/apple_glass_search.dart';
 import 'ios/apple_glass_toolbar.dart';
+import 'selection_action_bar.dart';
 
 enum SearchFieldHintBehavior { auto, forceHint, forceLabel }
 
@@ -21,6 +22,7 @@ class SearchField extends HookWidget {
     super.key,
     this.onChanged,
     this.onClose,
+    this.closesOnBack = false,
     this.initialText,
     this.onSubmitted,
     this.labelText,
@@ -40,6 +42,10 @@ class SearchField extends HookWidget {
   final ValueChanged<String?>? onChanged;
   final ValueChanged<String?>? onSubmitted;
   final VoidCallback? onClose;
+
+  /// For a search opened from a button: Android's Back closes it before it
+  /// leaves the page. A selection made in the results is cleared first.
+  final bool closesOnBack;
   final bool autofocus;
   final List<Widget>? actions;
 
@@ -62,6 +68,16 @@ class SearchField extends HookWidget {
     final ownFocusNode = useFocusNode();
     final effectiveFocusNode = focusNode ?? ownFocusNode;
     useListenable(effectiveFocusNode);
+    useEffect(() {
+      if (!isAndroidRuntime || !autofocus) return null;
+      // Autofocus gives way to what the page focused before, as it does after
+      // coming back from a title: the search opened without a keyboard.
+      var closed = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!closed) effectiveFocusNode.requestFocus();
+      });
+      return () => closed = true;
+    }, const []);
 
     void closeAction() {
       textController.clear();
@@ -147,6 +163,15 @@ class SearchField extends HookWidget {
       ),
     );
 
+    if (isAndroidRuntime && closesOnBack && onClose != null) {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && selectionBarsShown.value == 0) closeAction();
+        },
+        child: fallback(context),
+      );
+    }
     if (highlightDsl || context.usesDesktopShell) return fallback(context);
     return AppleGlassSearch(
       fallback: fallback,

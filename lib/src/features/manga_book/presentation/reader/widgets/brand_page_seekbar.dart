@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 
 class BrandPageSeekBar extends StatelessWidget {
   const BrandPageSeekBar({
@@ -123,7 +124,11 @@ class BrandPageSeekBar extends StatelessWidget {
     return Card(
       color:
           capsuleColor ??
-          context.theme.appBarTheme.backgroundColor?.withValues(alpha: .7),
+          (isAndroidRuntime
+              ? context.theme.colorScheme.surfaceContainer
+              : context.theme.appBarTheme.backgroundColor?.withValues(
+                  alpha: .7,
+                )),
       shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r32.radius),
       child: Padding(
         padding: axis == Axis.horizontal
@@ -201,15 +206,18 @@ class _SeekPainter extends CustomPainter {
     final p2 = horizontal
         ? Offset(pos, cross + half)
         : Offset(cross + half, pos);
-    canvas.drawLine(
-      p1,
-      p2,
-      Paint()
-        ..color = scheme.primary.withValues(alpha: 0.55)
-        ..strokeWidth = mkt + 5
-        ..strokeCap = StrokeCap.round
-        ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 5),
-    );
+    // Material's thumb has no glow.
+    if (!isAndroidRuntime) {
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = scheme.primary.withValues(alpha: 0.55)
+          ..strokeWidth = mkt + 5
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const ui.MaskFilter.blur(BlurStyle.normal, 5),
+      );
+    }
     canvas.drawLine(
       p1,
       p2,

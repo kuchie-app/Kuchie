@@ -153,6 +153,7 @@ class CombinePickerScreen extends HookConsumerWidget {
             hintText: searchLabel,
             onChanged: (text) => query.value = text ?? '',
             onClose: closeSearch,
+            closesOnBack: true,
           )
         : null;
     final pageTitle = Column(

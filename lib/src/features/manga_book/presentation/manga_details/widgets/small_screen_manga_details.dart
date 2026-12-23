@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
@@ -271,7 +272,11 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
     );
     final end = SliverToBoxAdapter(
       child: SizedBox(
-        height: !context.usesDesktopShell || showResumeFab ? 96 : 16,
+        height:
+            (!context.usesDesktopShell || showResumeFab ? 96 : 16) +
+            // Android's page passes behind the navigation buttons, which the
+            // floating button sits above.
+            (isAndroidRuntime ? MediaQuery.paddingOf(context).bottom : 0),
       ),
     );
     if (context.isLandscapePhone) {

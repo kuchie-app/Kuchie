@@ -1234,6 +1234,7 @@ class UpdatesScreen extends HookConsumerWidget {
                   titleQuery.value = '';
                   searching.value = false;
                 },
+                closesOnBack: true,
               ),
             )
           : AppBar(

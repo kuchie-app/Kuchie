@@ -251,6 +251,7 @@ class HistoryScreen extends HookConsumerWidget {
                           .read(historySearchQueryProvider.notifier)
                           .updateQuery(query ?? ''),
                       onClose: closeSearch,
+                      closesOnBack: true,
                     )
                   : desktop
                   ? Align(

@@ -250,6 +250,7 @@ class BrowseScreen extends HookConsumerWidget {
                       autofocus: true,
                       onChanged: setQuery,
                       onClose: closeSearch,
+                      closesOnBack: true,
                     )
                   : ApplePageTitle(
                       context.l10n.browse,
