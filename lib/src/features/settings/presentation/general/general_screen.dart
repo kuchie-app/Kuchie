@@ -84,7 +84,7 @@ class GeneralScreen extends ConsumerWidget {
     final ios = settingsUseIOSGroups(context);
     final Widget chevron = ios
         ? const SettingsChevron()
-        : Icon(FluentIcons.chevron_right_24_regular, color: colors.primary);
+        : RowChevron(color: colors.primary);
     final startTab = _startTabLabel(context, ref.watch(startTabProvider));
     // With a server, Advanced is under Settings.
     final advanced = <Widget>[

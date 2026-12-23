@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
 private val main = Handler(Looper.getMainLooper())
@@ -19,7 +20,11 @@ internal fun onMain(block: () -> Unit) {
 }
 
 /** Answers with what [work] returns, off the main thread. */
-internal fun MethodChannel.Result.answer(code: String, work: () -> Any?) = workers.execute {
+internal fun MethodChannel.Result.answer(
+    code: String,
+    worker: Executor = workers,
+    work: () -> Any?,
+) = worker.execute {
     val outcome = try {
         Result.success(work())
     } catch (error: Throwable) {

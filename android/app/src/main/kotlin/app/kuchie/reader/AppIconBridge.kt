@@ -2,7 +2,13 @@ package app.kuchie.reader
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.media.ThumbnailUtils
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -30,9 +36,34 @@ object AppIconBridge {
                         result.success(state(context))
                     }
                 }
+                "pictureShortcut" -> {
+                    val path = call.arguments as String
+                    result.answer("shortcut_failed") { addPictureShortcut(context, path) }
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /** A shortcut to Kuchie with the picture at [path]; the launcher asks where it goes. */
+    private fun addPictureShortcut(context: Context, path: String): Boolean {
+        if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        // The size launchers draw an adaptive icon at, at the highest density.
+        val size = 432
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = (minOf(bounds.outWidth, bounds.outHeight) / size).coerceAtLeast(1)
+        }
+        val picture = BitmapFactory.decodeFile(path, options) ?: return false
+        val square = ThumbnailUtils.extractThumbnail(picture, size, size)
+        val shortcut = ShortcutInfoCompat.Builder(context, "picture-${System.currentTimeMillis()}")
+            .setShortLabel(context.getString(R.string.app_name))
+            .setIcon(IconCompat.createWithAdaptiveBitmap(square))
+            .setIntent(launch.setAction(Intent.ACTION_MAIN))
+            .build()
+        return ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
     }
 
     private fun apply(context: Context, name: String?) {

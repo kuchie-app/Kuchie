@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/faq_card.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
@@ -78,8 +79,11 @@ class ReaderTranslationPage extends ConsumerWidget {
         ),
         const SettingsGroupCard(children: [PageTranslationEngineTiles()]),
         SettingsGroupHeading(label: localText(context, 'Lettering', 'Huruf')),
-        const SettingsGroupCard(
-          children: [PageCleanTile(), PageCleanModelTile()],
+        SettingsGroupCard(
+          children: [
+            const PageCleanTile(),
+            if (CleanModel.available) const PageCleanModelTile(),
+          ],
         ),
         SettingsGroupHeading(
           label: localText(context, 'Common questions', 'Pertanyaan umum'),
@@ -122,36 +126,48 @@ class ReaderTranslationPage extends ConsumerWidget {
                 'Does Apple Translation send anything?',
                 'Apakah Apple Translation mengirim sesuatu?',
               ),
-              localText(
-                context,
-                'No, pages are read and translated on this device. The first '
-                    'time a language is needed, iOS asks to download it.',
-                'Tidak, halaman dibaca dan diterjemahkan di perangkat ini. '
-                    'Saat sebuah bahasa pertama kali dibutuhkan, iOS meminta '
-                    'izin mengunduhnya.',
-              ),
+              isAndroidRuntime
+                  ? localText(
+                      context,
+                      'Not your pages: they are read and translated on this '
+                          'device. ML Kit tells Google how well it runs, and '
+                          'downloads a language the first time it is needed.',
+                      'Bukan halamanmu: halaman dibaca dan diterjemahkan di '
+                          'perangkat ini. ML Kit melaporkan kinerjanya ke '
+                          'Google, dan mengunduh bahasa saat pertama kali '
+                          'dibutuhkan.',
+                    )
+                  : localText(
+                      context,
+                      'No, pages are read and translated on this device. The first '
+                          'time a language is needed, iOS asks to download it.',
+                      'Tidak, halaman dibaca dan diterjemahkan di perangkat ini. '
+                          'Saat sebuah bahasa pertama kali dibutuhkan, iOS meminta '
+                          'izin mengunduhnya.',
+                    ),
             ),
-            (
-              localText(
-                context,
-                'What does clean translation download?',
-                'Apa yang diunduh terjemahan bersih?',
+            if (CleanModel.available)
+              (
+                localText(
+                  context,
+                  'What does clean translation download?',
+                  'Apa yang diunduh terjemahan bersih?',
+                ),
+                localText(
+                  context,
+                  'Only a drawing model you choose, once: LaMa '
+                      '(${CleanModel.lama.sizeMb} MB, neatest) or MI-GAN '
+                      '(${CleanModel.migan.sizeMb} MB, light). It redraws art '
+                      'behind text on this device. With no model, text over '
+                      'art gets a label. Change or delete it under Lettering.',
+                  'Hanya model gambar yang kamu pilih, sekali: LaMa '
+                      '(${CleanModel.lama.sizeMb} MB, paling rapi) atau MI-GAN '
+                      '(${CleanModel.migan.sizeMb} MB, ringan). Model ini '
+                      'menggambar ulang latar di balik teks, di perangkat ini. '
+                      'Tanpa model, teks di atas gambar diberi label. Ganti '
+                      'atau hapus di bagian Huruf.',
+                ),
               ),
-              localText(
-                context,
-                'Only a drawing model you choose, once: LaMa '
-                    '(${CleanModel.lama.sizeMb} MB, neatest) or MI-GAN '
-                    '(${CleanModel.migan.sizeMb} MB, light). It redraws art '
-                    'behind text on this device. With no model, text over '
-                    'art gets a label. Change or delete it under Lettering.',
-                'Hanya model gambar yang kamu pilih, sekali: LaMa '
-                    '(${CleanModel.lama.sizeMb} MB, paling rapi) atau MI-GAN '
-                    '(${CleanModel.migan.sizeMb} MB, ringan). Model ini '
-                    'menggambar ulang latar di balik teks, di perangkat ini. '
-                    'Tanpa model, teks di atas gambar diberi label. Ganti '
-                    'atau hapus di bagian Huruf.',
-              ),
-            ),
             (
               localText(
                 context,

@@ -23,7 +23,7 @@ class ServerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final access = ref.watch(settledAccountAccessProvider);
     final canManage = access.allows(Enum$UserPermission.MANAGE_SETTINGS);
-    const chevron = Icon(FluentIcons.chevron_right_24_regular);
+    const chevron = RowChevron();
 
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.server);

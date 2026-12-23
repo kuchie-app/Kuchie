@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_theme.dart';
+import '../../../../utils/device_name.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
@@ -118,7 +119,7 @@ class AppearanceScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                SettingsGroupFooter(context.l10n.animationsFooter),
+                SettingsGroupFooter(deviceText(context.l10n.animationsFooter)),
                 SettingsGroupHeading(label: context.l10n.coverGrid),
                 const SettingsGroupCard(
                   children: [

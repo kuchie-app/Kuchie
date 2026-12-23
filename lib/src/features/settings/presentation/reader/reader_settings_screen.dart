@@ -210,7 +210,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
                       : null,
                   trailing: page == ReaderSettingsSection.translation
                       ? const TranslationRowTrailing()
-                      : const Icon(FluentIcons.chevron_right_24_regular),
+                      : const RowChevron(),
                   onTap: () => ReaderSettingsRoute(section: page).push(context),
                 ),
         ],

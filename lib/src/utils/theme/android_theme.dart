@@ -60,7 +60,7 @@ ThemeData androidTheme(ThemeData base) {
       ),
       titleTextStyle: strong(
         text.titleLarge,
-      )?.copyWith(color: colors.onSurface),
+      )?.copyWith(color: colors.onSurface, fontSize: 22),
       systemOverlayStyle: androidSystemBars(base.brightness),
     ),
     navigationBarTheme: base.navigationBarTheme.copyWith(

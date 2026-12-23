@@ -31,7 +31,7 @@ void _expectRatio(Color a, Color b, double minimum, String what) {
 }
 
 void main() {
-  for (final theme in AppTheme.values.where((t) => t != AppTheme.custom)) {
+  for (final theme in AppTheme.values.where((t) => t.hasTokens)) {
     test('${theme.name} light scheme meets WCAG contrast', () {
       final tokens = tokensFor(theme, Brightness.light);
       final s = schemeFromTokens(tokens, Brightness.light);
@@ -70,7 +70,7 @@ void main() {
 
   test('dark selected states meet WCAG contrast', () {
     final themes = {
-      for (final theme in AppTheme.values.where((t) => t != AppTheme.custom))
+      for (final theme in AppTheme.values.where((t) => t.hasTokens))
         theme.name: buildAppTheme(
           theme: theme,
           brightness: Brightness.dark,

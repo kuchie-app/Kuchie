@@ -148,6 +148,12 @@
                 android:resource="@xml/reading_widget" />
         </receiver>
 
+        <!-- PageTranslationBridge starts ML Kit itself, when a page is first translated. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+
         <!-- Copying a page to the clipboard hands over a content:// address. -->
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -209,11 +209,13 @@ class PageTranslationChannel {
     Uint8List rgba, {
     required int width,
     required int height,
+    String? language,
   }) => _reading.run(() async {
     final map = await _channel.invokeMapMethod<String, Object?>('recognize', {
       'rgba': rgba,
       'width': width,
       'height': height,
+      'language': ?language,
     });
     return recognizedPageOf(map);
   });
@@ -222,11 +224,15 @@ class PageTranslationChannel {
   /// the same file still running is joined, not started again: a tall page
   /// on a slow device outlasts a try, and each try again began a new
   /// reading beside the old one, so the page on screen was never done.
-  Future<RecognizedPage> recognizeFile(String path) => joinRunning(
-    _readingFiles,
-    path,
-    () => _reading.run(() => _recognizeFile(path)),
-  );
+  ///
+  /// [language] is what the page is most likely in. Android reads one script
+  /// at a time and starts with that one's; iOS reads them all.
+  Future<RecognizedPage> recognizeFile(String path, {String? language}) =>
+      joinRunning(
+        _readingFiles,
+        path,
+        () => _reading.run(() => _recognizeFile(path, language)),
+      );
 
   static final _readingFiles = <String, Future<RecognizedPage>>{};
 
@@ -236,11 +242,13 @@ class PageTranslationChannel {
   /// The bytes of the page file at [path].
   Future<Uint8List> readFile(String path) => File(path).readAsBytes();
 
-  Future<RecognizedPage> _recognizeFile(String path) async => recognizedPageOf(
-    await _channel.invokeMapMethod<String, Object?>('recognizeFile', {
-      'path': path,
-    }),
-  );
+  Future<RecognizedPage> _recognizeFile(String path, String? language) async =>
+      recognizedPageOf(
+        await _channel.invokeMapMethod<String, Object?>('recognizeFile', {
+          'path': path,
+          'language': ?language,
+        }),
+      );
 
   /// The language [text] is written in, or null when unsure. Android only: on
   /// iOS the web view tells it with the page's texts.
@@ -677,6 +685,7 @@ class PageTranslationService {
     qaTraceEvent('start', {'key': key, 'page': request.key, 'engine': engine});
 
     final RecognizedPage page;
+    final written = request.source ?? request.seriesLanguage;
     (Uint8List, int, int)? pixels;
     if (google != null) {
       // Google Cloud reads the page itself: no reading on the device.
@@ -686,7 +695,9 @@ class PageTranslationService {
     } else if (!await _canTranslateHere(ai != null)) {
       return null;
     } else if (request.filePath case final path?) {
-      page = await _channel.recognizeFile(path).timeout(readTimeout);
+      page = await _channel
+          .recognizeFile(path, language: written)
+          .timeout(readTimeout);
       // The pixels show each bubble's inside, as for a page in memory:
       // lines of one bubble that Vision gave as paragraphs become one
       // ("I'LL GIVE" / "YOU A LITTLE" / "TASTE OF IT." were translated
@@ -697,7 +708,7 @@ class PageTranslationService {
       if (pixels == null || cancelled()) return null;
       final (rgba, width, height) = pixels;
       page = await _channel
-          .recognize(rgba, width: width, height: height)
+          .recognize(rgba, width: width, height: height, language: written)
           .timeout(readTimeout);
     } else {
       return null;

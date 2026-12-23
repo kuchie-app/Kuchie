@@ -7,9 +7,22 @@ import 'platform/platform_runtime.dart';
 
 /// [text] with "iPhone" read as the device in hand, for copy that does not go
 /// through `localText`.
-String deviceText(String text) => kuchieDeviceName == 'iPhone'
-    ? text
-    : text.replaceAll('iPhone', kuchieDeviceName);
+String deviceText(String text) {
+  if (kuchieDeviceName == 'iPhone') return text;
+  final named = text.replaceAll('iPhone', kuchieDeviceName);
+  if (!isAndroidRuntime) return named;
+  return _androidNames.entries.fold(
+    named,
+    (text, name) => text.replaceAll(name.key, name.value),
+  );
+}
+
+/// What Apple's own things are called on Android.
+const _androidNames = {
+  'Apple Translation': 'ML Kit',
+  'Low Power Mode': 'Battery Saver',
+  'Mode Daya Rendah': 'Penghemat Baterai',
+};
 
 /// "Android" there, "iPad" on an iPad, else "iPhone". All three stand in a
 /// sentence of any language as they are. Measured on the whole screen, so an

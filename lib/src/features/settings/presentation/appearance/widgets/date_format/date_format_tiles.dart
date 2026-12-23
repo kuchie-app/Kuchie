@@ -13,6 +13,7 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
 /// Picks how dates read across the app. Each choice shows today's date in
 /// it, so nobody has to decode a pattern.
@@ -58,7 +59,7 @@ class DateFormatTile extends ConsumerWidget {
       leading: settingsLeading(context, Icon(FluentIcons.calendar_24_regular)),
       title: Text(context.l10n.dateFormat),
       subtitle: Text(_example(context, pattern)),
-      trailing: const Icon(FluentIcons.chevron_right_24_regular),
+      trailing: const RowChevron(),
       onTap: () => _choose(context, ref),
     );
   }

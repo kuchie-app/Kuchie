@@ -94,6 +94,24 @@ abstract final class SettingsArt {
   static const bubble = Color(0xFFFFFFFF);
 }
 
+/// The chevron of a row drawn the same on every platform, but left out on
+/// Android as [SettingsChevron] is.
+class RowChevron extends StatelessWidget {
+  const RowChevron({
+    super.key,
+    this.icon = FluentIcons.chevron_right_24_regular,
+    this.color,
+  });
+
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => settingsUseAndroidGroups
+      ? const SizedBox.shrink()
+      : Icon(icon, color: color);
+}
+
 /// The chevron of a row that opens a page: small and grey on iOS, and left
 /// out on Android, whose own lists have none.
 class SettingsChevron extends StatelessWidget {

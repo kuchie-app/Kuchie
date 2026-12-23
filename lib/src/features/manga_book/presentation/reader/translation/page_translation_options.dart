@@ -12,6 +12,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../global_providers/global_providers.dart';
+import '../../../../../utils/device_name.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/compact_switch.dart';
@@ -105,6 +106,7 @@ class PageCleanTile extends ConsumerWidget {
               final setting = ref.read(pageCleanEnabledProvider.notifier);
               final state = ref.read(pageCleanModelProvider);
               if (!value ||
+                  !CleanModel.available ||
                   state == CleanModelState.ready ||
                   state == CleanModelState.downloading) {
                 setting.update(value);
@@ -141,7 +143,8 @@ class PageCleanModelTile extends ConsumerWidget {
         state == CleanModelState.ready || state == CleanModelState.downloading;
     // The reader's sheet shows only a download on its way or one that
     // failed: no model is a choice, not something missing.
-    if (state == CleanModelState.checking ||
+    if (!CleanModel.available ||
+        state == CleanModelState.checking ||
         !(on || here) ||
         (onlyWhenMissing &&
             (state == CleanModelState.ready ||
@@ -226,7 +229,7 @@ class PageCleanModelTile extends ConsumerWidget {
             'Teks di atas gambar diberi label terjemahan',
           ),
         );
-        trailing = const Icon(FluentIcons.chevron_right_24_regular);
+        trailing = const RowChevron();
     }
     final name = state == CleanModelState.missing
         ? localText(context, 'No model', 'Tanpa model')
@@ -498,7 +501,7 @@ class PageTranslationEngineTiles extends ConsumerWidget {
             key: const ValueKey('translation-apple'),
             enabled: apple,
             leading: radio(appleChosen && apple, apple),
-            title: const Text('Apple Translation'),
+            title: Text(deviceText('Apple Translation')),
             subtitle: Text(
               apple || capabilities == null
                   ? localText(

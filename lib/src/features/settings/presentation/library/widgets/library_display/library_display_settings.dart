@@ -73,7 +73,7 @@ class _DisplayModeTile extends ConsumerWidget {
       subtitle: ios ? null : Text(mode.toLibraryLocale(context)),
       trailing: ios
           ? SettingsValue(mode.toLibraryLocale(context))
-          : const Icon(FluentIcons.chevron_right_24_regular),
+          : const RowChevron(),
       // iOS: its own page, with a preview of the library.
       onTap: ios
           ? () => openDisplayModePage(context)
@@ -403,7 +403,7 @@ class _BadgesTile extends ConsumerWidget {
           if (IOSSettingsGroupScope.of(context))
             const SettingsChevron()
           else
-            const Icon(FluentIcons.chevron_right_24_regular),
+            const RowChevron(),
         ],
       ),
       // iOS: its own page with a cover that shows the badges.

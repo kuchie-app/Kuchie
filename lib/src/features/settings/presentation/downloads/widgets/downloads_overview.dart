@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/motion_tier.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
@@ -611,11 +612,17 @@ Future<bool?> pickBackgroundDownloads(
     (
       value: true,
       label: localText(context, 'Enable', 'Aktif'),
-      description: localText(
-        context,
-        'Keep going for the short time iOS allows after you leave Kuchie',
-        'Lanjut selama waktu singkat yang diizinkan iOS setelah keluar Kuchie',
-      ),
+      description: isAndroidRuntime
+          ? localText(
+              context,
+              'Keep going after you leave Kuchie, with a notification',
+              'Lanjut setelah keluar Kuchie, dengan notifikasi',
+            )
+          : localText(
+              context,
+              'Keep going for the short time iOS allows after you leave Kuchie',
+              'Lanjut selama waktu singkat yang diizinkan iOS setelah keluar Kuchie',
+            ),
     ),
     (
       value: false,
@@ -696,6 +703,16 @@ Future<void> showDownloadSettingsHelp(
                           'this is always on.',
                       'Server tetap mengunduh saat Kuchie ditutup, jadi '
                           'setelan ini selalu aktif.',
+                    )
+                  : isAndroidRuntime
+                  ? localText(
+                      sheet,
+                      'Downloads go on after you leave, with their progress '
+                          'in a notification. When this is off, they pause '
+                          'and resume when you come back.',
+                      'Unduhan tetap berjalan setelah keluar, dengan progres '
+                          'di notifikasi. Jika nonaktif, unduhan dijeda lalu '
+                          'lanjut saat kembali.',
                     )
                   : localText(
                       sheet,

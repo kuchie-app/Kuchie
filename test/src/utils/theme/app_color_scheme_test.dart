@@ -26,7 +26,8 @@ void main() {
     expect(scheme.onPrimary, const Color(0xFF0A0A12));
 
     for (final theme in AppTheme.values) {
-      if (theme == AppTheme.custom) continue; // custom is ColorScheme.fromSeed
+      // Custom comes from its seed and Material You from the wallpaper.
+      if (!theme.hasTokens) continue;
       final dark = darkScheme(theme);
       final contrast =
           (dark.primary.computeLuminance() -

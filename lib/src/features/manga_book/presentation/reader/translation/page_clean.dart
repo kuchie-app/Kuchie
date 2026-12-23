@@ -70,6 +70,10 @@ enum CleanModel {
     required this.sha256,
   });
 
+  /// The models are Core ML files. Android erases text on plain paper only,
+  /// and text over art gets a label, as on iOS without a model.
+  static bool get available => !isAndroidRuntime;
+
   final String id;
   final String name;
 
@@ -267,7 +271,8 @@ String cleanBasis(List<TextBubble> bubbles) => [
         (b.vertical ? 'v' : 'h'),
 ].join(';');
 
-/// The native side (`ios/Runner/PageCleanBridge.swift`).
+/// The native side: `ios/Runner/PageCleanBridge.swift`, and
+/// `PageCleanBridge.kt` on Android.
 class PageCleanChannel {
   const PageCleanChannel();
 

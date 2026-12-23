@@ -1,5 +1,6 @@
 package app.kuchie.reader
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.view.KeyEvent
 import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownPlugin
@@ -25,6 +26,8 @@ class MainActivity : FlutterFragmentActivity() {
         ExtensionBridge.register(applicationContext, messenger)
         AppIconBridge.register(applicationContext, messenger)
         ReadingWidgetBridge.register(applicationContext, messenger)
+        PageTranslationBridge.register(applicationContext, messenger)
+        PageCleanBridge.register(messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -38,6 +41,11 @@ class MainActivity : FlutterFragmentActivity() {
         // A sign-in's answer goes to the page that asked for it, not to the app's link handler.
         if (signIn.complete(intent.data)) return
         super.onNewIntent(intent)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) PageTranslationBridge.release()
     }
 
     override fun onResume() {
