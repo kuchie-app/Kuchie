@@ -274,7 +274,7 @@ object PageTranslationBridge {
                 val bounds = block.boundingBox?.onPage(factor, part.first) ?: continue
                 // Text in both of two overlapping parts belongs to the one it is nearer the middle of.
                 if (parts.size > 1 && bounds.centerY() !in top until bottom) continue
-                val vertical = block.lines.sumOf { line -> (if (line.isColumn) 1 else -1).toInt() } > 0
+                val vertical = block.lines.count { it.isColumn } * 2 > block.lines.size
                 // Art read as letters is all unsure. Beside a line that is not, an unsure one is
                 // still text: a column of Japanese often stays just under.
                 if (block.lines.none { it.confidence >= UNREADABLE }) continue

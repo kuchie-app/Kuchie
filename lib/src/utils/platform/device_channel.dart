@@ -22,6 +22,16 @@ Future<void> readAndroidApiLevel() async {
   }
 }
 
+/// Keeps Kuchie's content out of Android's app switcher.
+Future<void> hideInAndroidRecents(bool hide) async {
+  if (!isAndroidRuntime) return;
+  try {
+    await deviceChannel.invokeMethod<void>('hideInRecents', hide);
+  } on MissingPluginException {
+    // An engine without the bridge.
+  }
+}
+
 /// What the device says about itself: `physicalMemory` in bytes and
 /// `lowPowerMode`. On iOS the glass bridge answers.
 MethodChannel get deviceChannel => MethodChannel(

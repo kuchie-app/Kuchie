@@ -180,8 +180,7 @@ class ReadingWidgetHost extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final active =
-        enabled && isMobileRuntime;
+    final active = enabled && isMobileRuntime;
     final lastSent = useRef<String?>(null);
     final large = useRef(false);
     final covers = useRef(<ImageProvider, Uint8List>{});
@@ -283,6 +282,16 @@ class ReadingWidgetHost extends HookConsumerWidget {
         readingWidgetNextChapterProvider,
         (_, _) => refreshSoon(Duration.zero),
       );
+
+    // A new lock empties the widget at once, and its end brings the covers
+    // back while Kuchie can still draw them.
+    useEffect(() {
+      final security = AppSecurityPreferences.instance;
+      final lock = Listenable.merge([security.appLock, security.secureScreen]);
+      void changed() => refreshSoon(Duration.zero);
+      lock.addListener(changed);
+      return () => lock.removeListener(changed);
+    }, [active]);
 
     // Handled after the build, as it clears the link.
     final handled = useRef<Uri?>(null);

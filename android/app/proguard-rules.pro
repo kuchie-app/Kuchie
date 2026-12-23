@@ -55,3 +55,9 @@
 
 -dontwarn androidx.window.extensions.**
 -dontwarn androidx.window.sidecar.**
+
+# ML Kit creates its registrars by reflection. Its own rule keeps the classes, but R8 removes a
+# constructor nothing calls. What it reads by reflection or from native code stays whole.
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+-keep class com.google.mlkit.** { *; }
+-keepclassmembers class com.google.android.gms.internal.mlkit_** { <fields>; }

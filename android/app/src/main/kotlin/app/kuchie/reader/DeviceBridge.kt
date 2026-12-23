@@ -41,6 +41,10 @@ class DeviceBridge(private val activity: Activity) {
                 "lowPowerMode" -> result.success(powerManager.isPowerSaveMode)
                 "apiLevel" -> result.success(Build.VERSION.SDK_INT)
                 "wallpaperPalettes" -> result.success(wallpaperPalettes())
+                "hideInRecents" -> {
+                    hideInRecents(call.arguments == true)
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -88,6 +92,20 @@ class DeviceBridge(private val activity: Activity) {
         )
         // Each palette's shades have consecutive ids, light to dark.
         return palettes.associate { (name, first) -> name to List(13) { activity.getColor(first + it) } }
+    }
+
+    /**
+     * Android may picture the app for its switcher before Flutter has drawn its cover. Before
+     * Android 13 only a secure window prevents that, which also blocks screenshots.
+     */
+    private fun hideInRecents(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity.setRecentsScreenshotEnabled(!hide)
+        } else if (hide) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     private fun drawUnderCutout(enable: Boolean) {

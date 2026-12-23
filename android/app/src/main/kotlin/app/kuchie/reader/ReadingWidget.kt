@@ -58,7 +58,7 @@ private object ReadingWidgetStore {
         val folder = folder(context).apply { mkdirs() }
         folder.listFiles { file -> file.extension == "png" && file.nameWithoutExtension !in covers }
             ?.forEach { it.delete() }
-        for ((id, bytes) in covers) File(folder, "${id.filter(Char::isLetterOrDigit)}.png").writeBytes(bytes)
+        for ((id, bytes) in covers) cover(folder, id).writeBytes(bytes)
         File(folder, "rows.json").writeText(json)
     }
 
@@ -67,8 +67,10 @@ private object ReadingWidgetStore {
         JSONObject(File(folder(context), "rows.json").readText())
     }.getOrNull()
 
+    private fun cover(folder: File, id: String) = File(folder, "${id.toLongOrNull() ?: 0}.png")
+
     fun cover(context: Context, id: String): Bitmap? =
-        BitmapFactory.decodeFile(File(folder(context), "$id.png").path)
+        BitmapFactory.decodeFile(cover(folder(context), id).path)
 }
 
 /** Home screen widget: the series read last, one tap from their next page. */

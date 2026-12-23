@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- While Android starts the process. Kuchie's own splash has the same ink, so the two meet
          without a flash in either theme. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Material.NoActionBar">
@@ -12,6 +12,8 @@
         <item name="android:windowBackground">@color/kuchie_ink</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- With a keyboard Android tints the focused view: Flutter's, which is the whole app. -->
+        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="26">false</item>
     </style>
 
     <style name="WidgetTitle">
