@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_sizes.dart';
 import '../utils/extensions/custom_extensions.dart';
+import '../utils/platform/platform_runtime.dart';
 import 'ios/apple_glass_capability.dart';
 import 'ios/apple_glass_surface.dart';
 
@@ -120,6 +121,27 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
     final bottomInset = clearsSystemNav
         ? view.viewPadding.bottom / view.devicePixelRatio
         : 0.0;
+    if (isAndroidRuntime) {
+      // Material's floating toolbar.
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + bottomInset),
+        child: Material(
+          color: context.theme.colorScheme.surfaceContainerHigh,
+          elevation: 3,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                ...leading,
+                Expanded(child: _SpreadActions(actions)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: KEdgeInsets.a8.size.add(EdgeInsets.only(bottom: bottomInset)),
       child: Card(

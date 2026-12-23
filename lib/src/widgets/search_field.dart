@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/library/domain/library_search_query.dart';
 import '../utils/extensions/custom_extensions.dart';
+import '../utils/platform/platform_runtime.dart';
 import 'ios/apple_glass_search.dart';
 import 'ios/apple_glass_toolbar.dart';
 
@@ -116,9 +117,21 @@ class SearchField extends HookWidget {
       onSubmitted: onSubmitted,
       decoration: InputDecoration(
         isDense: true,
-        border: const OutlineInputBorder(),
-        labelText: decorationLabel,
-        hintText: decorationHint,
+        // Android: Material's search bar, a filled pill without a label.
+        filled: isAndroidRuntime ? true : null,
+        fillColor: isAndroidRuntime
+            ? context.theme.colorScheme.surfaceContainerHigh
+            : null,
+        border: isAndroidRuntime
+            ? const OutlineInputBorder(
+                borderSide: BorderSide.none,
+                borderRadius: BorderRadius.all(Radius.circular(28)),
+              )
+            : const OutlineInputBorder(),
+        labelText: isAndroidRuntime ? null : decorationLabel,
+        hintText: isAndroidRuntime
+            ? decorationHint ?? decorationLabel
+            : decorationHint,
         prefixIcon: IconButton(
           icon: Icon(
             effectiveFocusNode.hasFocus

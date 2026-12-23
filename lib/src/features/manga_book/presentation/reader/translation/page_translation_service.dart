@@ -100,10 +100,10 @@ class OneAtATime {
   }
 }
 
-/// The page Apple's reader answered with. A long strip comes back in
+/// The page the device's own reader answered with. A long strip comes back in
 /// slices, each block tagged with its own; a bubble two slices read in part
 /// is joined into one. A block may carry its words' boxes ("g"), for clean
-/// translation to erase around.
+/// translation to erase around, and say that it is set in columns ("v").
 @visibleForTesting
 RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
   final pageWidth = (map?['width'] as num? ?? 0).toDouble();
@@ -140,6 +140,7 @@ RecognizedPage recognizedPageOf(Map<String, Object?>? map) {
           h.toDouble(),
         ),
         letters: letters,
+        vertical: item['v'] as bool?,
         letterSize: wordLetterSize(
           letters,
           aspect: pageWidth > 0 && pageHeight > 0 ? pageWidth / pageHeight : 1,

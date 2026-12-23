@@ -10,6 +10,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../platform/device_channel.dart';
+
 /// Kuchie on Android: Material 3 Expressive over the shared theme, whose
 /// colours stay as they are.
 ThemeData androidTheme(ThemeData base) {
@@ -182,7 +184,7 @@ ThemeData androidTheme(ThemeData base) {
       ),
       titleTextStyle: strong(
         text.titleLarge,
-      )?.copyWith(color: colors.onSurface),
+      )?.copyWith(color: colors.onSurface, fontSize: 22),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: colors.surfaceContainerLow,
@@ -228,19 +230,33 @@ ThemeData lightAndroidTheme(ThemeData theme) => theme.copyWith(
   ),
 );
 
-/// Clear bars with icons that read on the page behind them.
-SystemUiOverlayStyle androidSystemBars(Brightness brightness) {
-  final icons = brightness == Brightness.dark
-      ? Brightness.light
-      : Brightness.dark;
+/// Clear bars with icons that read on the page behind them. The page passes
+/// behind the navigation buttons under a light veil, which Android draws
+/// itself from version 10 on and leaves out when gestures replace the
+/// buttons. [onTabBar] is for a bar of Kuchie's own under them, all one
+/// colour: no veil.
+SystemUiOverlayStyle androidSystemBars(
+  Brightness brightness, {
+  bool onTabBar = false,
+}) {
+  final dark = brightness == Brightness.dark;
+  final icons = dark ? Brightness.light : Brightness.dark;
+  // Before Android 8.1 the buttons are always white.
+  final whiteOnly = androidApiLevel < 27;
+  final veil = switch (androidApiLevel) {
+    >= 29 => Colors.transparent,
+    _ when onTabBar && (dark || !whiteOnly) => Colors.transparent,
+    _ when dark || whiteOnly => const Color(0x80000000),
+    _ => const Color(0xB3FFFFFF),
+  };
   return SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: icons,
     statusBarBrightness: brightness,
-    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarColor: veil,
     systemNavigationBarDividerColor: Colors.transparent,
-    systemNavigationBarIconBrightness: icons,
-    systemNavigationBarContrastEnforced: false,
+    systemNavigationBarIconBrightness: whiteOnly ? Brightness.light : icons,
+    systemNavigationBarContrastEnforced: !onTabBar,
   );
 }
 

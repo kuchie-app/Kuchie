@@ -240,7 +240,10 @@ void main() {
     final client = MockClient((request) async {
       if (request.url.path == '/capabilities') {
         return http.Response(
-          jsonEncode({...jsonDecode(_capabilities), 'extensionUpload': true}),
+          jsonEncode({
+            ...jsonDecode(_capabilities) as Map<String, Object?>,
+            'extensionUpload': true,
+          }),
           200,
         );
       }

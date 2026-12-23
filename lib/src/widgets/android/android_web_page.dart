@@ -362,8 +362,8 @@ class _AndroidWebPageState extends ConsumerState<AndroidWebPage> {
 
   @override
   void dispose() {
+    // The web view disposes the find controller it was given.
     _progress.dispose();
-    _find.dispose();
     super.dispose();
   }
 

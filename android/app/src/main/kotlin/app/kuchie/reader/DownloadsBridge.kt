@@ -1,5 +1,6 @@
 package app.kuchie.reader
 
+import android.Manifest
 import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
@@ -17,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import kotlin.math.roundToInt
@@ -32,6 +34,7 @@ class DownloadsBridge(private val activity: Activity) {
         MethodChannel(messenger, "kuchie/download_live_activity").setMethodCallHandler { call, result ->
             when (call.method) {
                 "update" -> {
+                    askOnce()
                     DownloadNotification.show(
                         activity,
                         DownloadNotification.State(
@@ -65,6 +68,16 @@ class DownloadsBridge(private val activity: Activity) {
 
     fun dispose() {
         DownloadService.onExpired = null
+    }
+
+    /** Android 13 shows no notification unasked. The first download says what it is for. */
+    private fun askOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !activity.hasWindowFocus()) return
+        if (NotificationManagerCompat.from(activity).areNotificationsEnabled()) return
+        val asked = activity.getSharedPreferences("kuchie_downloads", Context.MODE_PRIVATE)
+        if (asked.getBoolean("asked", false)) return
+        asked.edit { putBoolean("asked", true) }
+        activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), DownloadNotification.ID)
     }
 
     private fun begin(): Boolean = try {

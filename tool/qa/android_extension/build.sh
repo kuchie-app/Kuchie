@@ -4,9 +4,10 @@
 # It needs the extensions module compiled first (android/gradlew :extensions:assembleDebug), and
 # reads the feeds of tool/qa/local_source.py:
 #   python3 tool/qa/local_source.py &
-#   python3 -m http.server 14569 --bind 127.0.0.1 --directory <output directory>/store &
-#   adb reverse tcp:14568 tcp:14568 && adb reverse tcp:14569 tcp:14569
-# Then add http://127.0.0.1:14569/index.min.json as a store in a debug build.
+#   python3 -m http.server 14570 --bind 127.0.0.1 --directory <output directory>/store &
+#   adb reverse tcp:14568 tcp:14568 && adb reverse tcp:14570 tcp:14570
+# Then add http://127.0.0.1:14570/index.min.json as a store, in a debug build or a release build
+# made with --dart-define=KUCHIE_QA_STORE=true.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -54,6 +55,6 @@ cat > "$out/store/index.min.json" <<JSON
 [{"name":"Tachiyomi: QA Lantern","pkg":"eu.kanade.tachiyomi.extension.en.qalantern","apk":"qa-lantern.apk","lang":"all","code":1,"version":"1.4.1","nsfw":0,"sources":[{"name":"QA Lantern","lang":"en","id":"1"}]}]
 JSON
 cat > "$out/store/repo.json" <<JSON
-{"meta":{"name":"Kuchie QA","website":"http://127.0.0.1:14569","signingKeyFingerprint":"$signer"}}
+{"meta":{"name":"Kuchie QA","website":"http://127.0.0.1:14570","signingKeyFingerprint":"$signer"}}
 JSON
 echo "$out/store/apk/qa-lantern.apk"

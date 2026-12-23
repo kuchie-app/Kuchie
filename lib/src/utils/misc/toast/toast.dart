@@ -18,6 +18,7 @@ import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../extensions/custom_extensions.dart';
 import '../../motion/reduce_motion.dart';
 import '../../network/graphql_errors.dart';
+import '../../platform/platform_runtime.dart';
 
 part 'toast.g.dart';
 
@@ -268,18 +269,22 @@ class ToastWidget extends StatelessWidget {
       ),
       child: ClipPath(
         clipper: const ShapeBorderClipper(shape: shape),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: DecoratedBox(
-            // No outline, as iOS draws its notices: the blur and the
-            // shadow set it apart.
-            decoration: ShapeDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.86),
-              shape: shape,
-            ),
-            child: content,
-          ),
-        ),
+        child: isAndroidRuntime
+            ? ColoredBox(color: scheme.surfaceContainerHighest, child: content)
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: DecoratedBox(
+                  // No outline, as iOS draws its notices: the blur and the
+                  // shadow set it apart.
+                  decoration: ShapeDecoration(
+                    color: scheme.surfaceContainerHighest.withValues(
+                      alpha: 0.86,
+                    ),
+                    shape: shape,
+                  ),
+                  child: content,
+                ),
+              ),
       ),
     );
     return Material(type: MaterialType.transparency, child: panel);

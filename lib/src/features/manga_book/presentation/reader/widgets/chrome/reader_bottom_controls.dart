@@ -22,6 +22,7 @@ import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
@@ -750,42 +751,76 @@ class _FloatingPageSeekBar extends StatelessWidget {
       fontWeight: FontWeight.w600,
       fontFeatures: [FontFeature.tabularFigures()],
     );
+    void moveTo(double value) {
+      final index = value.round();
+      onChanged(reversed ? lastIndex - index : index);
+    }
+
+    final slides = lastIndex == 0 ? null : moveTo;
+    final max = (lastIndex > 0 ? lastIndex : 1).toDouble();
+    return _SeekBarPanel(
+      child: Row(
+        textDirection: TextDirection.ltr,
+        children: [
+          Text('${reversed ? pageCount : current + 1}', style: numberStyle),
+          Expanded(
+            child: Semantics(
+              label: context.l10n.page(current + 1),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: isAndroidRuntime
+                    ? SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          activeTrackColor: ReaderOverlayColors.seekBarAccent,
+                          inactiveTrackColor: ReaderOverlayColors.seekBarAccent
+                              .withValues(alpha: .28),
+                          thumbColor: ReaderOverlayColors.seekBarAccent,
+                          trackHeight: 10,
+                          thumbSize: const WidgetStatePropertyAll(Size(4, 28)),
+                        ),
+                        child: Slider(
+                          value: position.toDouble(),
+                          max: max,
+                          onChanged: slides,
+                        ),
+                      )
+                    : CupertinoSlider(
+                        value: position.toDouble(),
+                        max: max,
+                        activeColor: ReaderOverlayColors.seekBarAccent,
+                        onChanged: slides,
+                      ),
+              ),
+            ),
+          ),
+          Text('${reversed ? current + 1 : pageCount}', style: numberStyle),
+        ],
+      ),
+    );
+  }
+}
+
+class _SeekBarPanel extends StatelessWidget {
+  const _SeekBarPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget panel(Color color) => Container(
+      height: 46,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      color: color,
+      child: child,
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          height: 46,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          color: ReaderOverlayColors.seekBarSurface,
-          child: Row(
-            textDirection: TextDirection.ltr,
-            children: [
-              Text('${reversed ? pageCount : current + 1}', style: numberStyle),
-              Expanded(
-                child: Semantics(
-                  label: context.l10n.page(current + 1),
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: CupertinoSlider(
-                      value: position.toDouble(),
-                      max: (lastIndex > 0 ? lastIndex : 1).toDouble(),
-                      activeColor: ReaderOverlayColors.seekBarAccent,
-                      onChanged: lastIndex == 0
-                          ? null
-                          : (value) {
-                              final index = value.round();
-                              onChanged(reversed ? lastIndex - index : index);
-                            },
-                    ),
-                  ),
-                ),
-              ),
-              Text('${reversed ? current + 1 : pageCount}', style: numberStyle),
-            ],
-          ),
-        ),
-      ),
+      child: isAndroidRuntime
+          ? panel(ReaderOverlayColors.solidPanel)
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              child: panel(ReaderOverlayColors.seekBarSurface),
+            ),
     );
   }
 }
@@ -981,6 +1016,13 @@ Future<T?> showFloatingReaderChapterPicker<T>({
                   clipBehavior: Clip.antiAlias,
                   child: Builder(builder: list),
                 ),
+              )
+            : isAndroidRuntime
+            ? Material(
+                color: ReaderOverlayColors.solidPanel,
+                borderRadius: BorderRadius.circular(28),
+                clipBehavior: Clip.antiAlias,
+                child: Builder(builder: list),
               )
             : ClipRRect(
                 borderRadius: BorderRadius.circular(30),

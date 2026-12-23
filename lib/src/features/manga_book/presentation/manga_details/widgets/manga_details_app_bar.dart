@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../utils/platform/platform_runtime.dart';
+import '../../../../../utils/theme/android_theme.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 
@@ -27,24 +29,36 @@ class MangaDetailsAppBar extends StatelessWidget
 
   @override
   Widget build(BuildContext context) {
-    final surface = Theme.of(context).scaffoldBackgroundColor;
+    final theme = Theme.of(context);
+    final surface = theme.scaffoldBackgroundColor;
+    // Without glass buttons the page cannot pass behind the bar: it fills
+    // and takes the title over once the page's own is on its way out.
+    final fills = isAndroidRuntime && !twoColumn;
+    final filled = theme.colorScheme.surfaceContainer;
     return ValueListenableBuilder<double>(
       valueListenable: scrollOffset,
       builder: (context, offset, _) {
         final t = (offset / 160).clamp(0.0, 1.0);
+        final fill = fills ? ((offset - 40) / 60).clamp(0.0, 1.0) : 0.0;
         return detailNavigationBar(
           context,
           (leading) => AppBar(
             leading: leading,
             // One column: no bar to scroll under; the page passes behind the
             // floating buttons and the title stays in the page itself.
-            backgroundColor: twoColumn ? surface : Colors.transparent,
+            backgroundColor: twoColumn
+                ? surface
+                : filled.withValues(alpha: fill),
             elevation: 0,
             scrolledUnderElevation: 0,
             systemOverlayStyle: coverBehindBar && t < .55
-                ? SystemUiOverlayStyle.light
+                ? isAndroidRuntime
+                      ? androidSystemBars(
+                          theme.brightness,
+                        ).copyWith(statusBarIconBrightness: Brightness.light)
+                      : SystemUiOverlayStyle.light
                 : null,
-            flexibleSpace: twoColumn || t >= 1
+            flexibleSpace: twoColumn || t >= 1 || fill > 0
                 ? null
                 : DecoratedBox(
                     decoration: BoxDecoration(
@@ -58,7 +72,11 @@ class MangaDetailsAppBar extends StatelessWidget
                       ),
                     ),
                   ),
-            title: twoColumn ? title : null,
+            title: twoColumn
+                ? title
+                : fill > 0
+                ? Opacity(opacity: fill, child: title)
+                : null,
             actions: actions,
           ),
         );

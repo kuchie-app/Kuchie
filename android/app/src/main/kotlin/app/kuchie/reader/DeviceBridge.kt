@@ -39,6 +39,7 @@ class DeviceBridge(private val activity: Activity) {
             when (call.method) {
                 "physicalMemory" -> result.success(memory())
                 "lowPowerMode" -> result.success(powerManager.isPowerSaveMode)
+                "apiLevel" -> result.success(Build.VERSION.SDK_INT)
                 "wallpaperPalettes" -> result.success(wallpaperPalettes())
                 else -> result.notImplemented()
             }

@@ -77,6 +77,8 @@ import '../features/settings/presentation/sync/sync_screen.dart';
 import '../features/tracking/presentation/settings/tracking_settings_screen.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
+import '../utils/platform/platform_runtime.dart';
+import '../utils/theme/android_theme.dart';
 import '../widgets/desktop/desktop_page_frame.dart';
 import '../widgets/shell/detail_navigation_shell_screen.dart';
 import '../widgets/shell/nav_tabs_preference.dart';
@@ -607,14 +609,15 @@ class QuickSearchRoute extends ShellRouteData {
   Widget builder(context, state, navigator) =>
       AnnotatedRegion<SystemUiOverlayStyle>(
         // Pages without an AppBar, as on iPad, take the status bar from here.
-        value:
-            (Theme.of(context).appBarTheme.systemOverlayStyle ??
-                    const SystemUiOverlayStyle())
-                .copyWith(
-                  systemNavigationBarColor: Theme.of(
-                    context,
-                  ).colorScheme.surface.withValues(alpha: 0.60),
-                ),
+        value: isAndroidRuntime
+            ? androidSystemBars(Theme.of(context).brightness)
+            : (Theme.of(context).appBarTheme.systemOverlayStyle ??
+                      const SystemUiOverlayStyle())
+                  .copyWith(
+                    systemNavigationBarColor: Theme.of(
+                      context,
+                    ).colorScheme.surface.withValues(alpha: 0.60),
+                  ),
         child: GlobalShortcutHost(child: SearchStackScreen(child: navigator)),
       );
 

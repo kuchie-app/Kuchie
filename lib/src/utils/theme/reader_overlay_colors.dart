@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 abstract final class ReaderOverlayColors {
   static const seekBarSurface = Color(0x99000000);
   static const seekBarAccent = Color(0xFFAFC7FF);
+  /// Android draws no blur behind a panel: it covers the page itself.
+  static const solidPanel = Color(0xF51E1E22);
   static const chapterPickerGlassTint = Color(0x30000000);
   static const chapterPickerSurface = Color(0xC4000000);
   static const selectedChapterFill = Color(0x23FFFFFF);

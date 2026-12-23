@@ -182,17 +182,31 @@ object PageTranslationBridge {
             return Tasks.await(recognizer.process(InputImage.fromBitmap(image, 0)), 60, TimeUnit.SECONDS)
         }
 
-        /** How much of [text] this script accounts for, by letters read with confidence. */
-        fun score(text: Text): Float = text.textBlocks.flatMap { it.lines }.sumOf { line ->
-            val letters = line.text.codePoints().toArray()
-                .count { Character.UnicodeScript.of(it) in own }
-            // Japanese, Chinese and Korean say with one letter what takes Latin about three.
-            val weight = if (this == LATIN) 1.0 else 3.0
-            if (line.confidence < SURE) 0.0 else letters * weight * line.confidence
-        }.toFloat()
+        /** What this script makes of [text]. */
+        fun judge(text: Text): Verdict {
+            var score = 0f
+            var kana = 0
+            for (line in text.textBlocks.flatMap { it.lines }) {
+                if (line.confidence < SURE) continue
+                val scripts = line.text.codePoints().toArray().map(Character.UnicodeScript::of)
+                kana += scripts.count { it in KANA }
+                // Japanese, Chinese and Korean say with one letter what takes Latin about three.
+                val weight = if (this == LATIN) 1 else 3
+                // Squared: Chinese read as Japanese comes out as similar letters, less surely.
+                score += scripts.count { it in own } * weight * line.confidence * line.confidence
+            }
+            // Han letters alone are Chinese, and with kana between them Japanese.
+            val fits = when (this) {
+                JAPANESE -> kana > 0
+                CHINESE -> kana == 0
+                else -> true
+            }
+            return Verdict(if (fits) score else score / 2, sure = fits && score >= ENOUGH)
+        }
 
         companion object {
-            const val SURE = .5f
+            private const val SURE = .5f
+            private val KANA = setOf(Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA)
             private val opened = HashMap<Script, TextRecognizer>()
 
             fun closeAll() {
@@ -207,10 +221,16 @@ object PageTranslationBridge {
         }
     }
 
+    private class Verdict(val score: Float, val sure: Boolean)
+
     /** The script of the last page read: the next page is most likely in it too. */
     private var lastScript = Script.LATIN
 
-    private class Block(val text: String, val bounds: Rect, val words: List<Rect>, val slice: Int?)
+    private class Block(val text: String, val bounds: Rect, val words: List<Rect>, val slice: Int?, val vertical: Boolean)
+
+    /** Set from top to bottom, as Japanese often is. */
+    private val Text.Line.isColumn
+        get() = boundingBox?.let { text.length > 1 && it.height() > it.width() * 3 / 2 } == true
 
     private fun read(page: Page, language: String?): Map<String, Any?> {
         var script = Script.of(language) ?: lastScript
@@ -226,22 +246,23 @@ object PageTranslationBridge {
                 image
             }
             var text = script.read(shown)
-            if (!sure && text.textBlocks.isNotEmpty()) {
-                var best = script.score(text)
-                if (best < ENOUGH) {
-                    // Not this script, by the look of it. The others say how much they make of it.
+            // A page with nothing on it in the language of its series has no text. While the
+            // language is not known it may be in a script this one does not see.
+            if (!sure && (text.textBlocks.isNotEmpty() || language == null)) {
+                var best = script.judge(text)
+                if (!best.sure) {
+                    // Not this script, by the look of it: the one that makes the most of it.
                     for (other in Script.entries - script) {
                         val otherText = other.read(shown)
-                        val score = other.score(otherText)
-                        if (score > best) {
-                            best = score
+                        val verdict = other.judge(otherText)
+                        if (verdict.score > best.score) {
+                            best = verdict
                             text = otherText
                             script = other
                         }
-                        if (best >= ENOUGH) break
                     }
                 }
-                sure = best >= ENOUGH
+                sure = best.sure
             }
             if (shown !== image) shown.recycle()
             image.recycle()
@@ -253,13 +274,18 @@ object PageTranslationBridge {
                 val bounds = block.boundingBox?.onPage(factor, part.first) ?: continue
                 // Text in both of two overlapping parts belongs to the one it is nearer the middle of.
                 if (parts.size > 1 && bounds.centerY() !in top until bottom) continue
-                val lines = block.lines.filter { it.confidence >= UNREADABLE }
-                if (lines.isEmpty()) continue
+                val vertical = block.lines.sumOf { line -> (if (line.isColumn) 1 else -1).toInt() } > 0
+                // Art read as letters is all unsure. Beside a line that is not, an unsure one is
+                // still text: a column of Japanese often stays just under.
+                if (block.lines.none { it.confidence >= UNREADABLE }) continue
+                val lines = block.lines.filter { it.confidence >= UNREADABLE / 2 }
+                    .let { if (vertical) it.sortedByDescending { line -> line.boundingBox?.centerX() ?: 0 } else it }
                 blocks += Block(
                     text = lines.joinToString("\n") { it.text },
                     bounds = bounds,
                     words = lines.flatMap { it.elements }.mapNotNull { it.boundingBox?.onPage(factor, part.first) },
                     slice = slice.takeIf { parts.size > 1 },
+                    vertical = vertical,
                 )
             }
         }
@@ -278,6 +304,7 @@ object PageTranslationBridge {
                     put("w", w)
                     put("h", h)
                     block.slice?.let { put("slice", it) }
+                    if (block.vertical) put("v", true)
                     if (block.words.isNotEmpty()) put("g", block.words.map { it.shares() })
                 }
             },

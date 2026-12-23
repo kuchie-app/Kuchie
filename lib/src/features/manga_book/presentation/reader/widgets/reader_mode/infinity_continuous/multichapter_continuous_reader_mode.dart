@@ -1418,7 +1418,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       // Pages are drawn two screens ahead, so a fast fling finds them
       // decoded instead of flashing a placeholder. A device with little
       // memory keeps one screen; indexed jumps rebuild both buffers.
-      cacheExtent: !kIsWeb && Platform.isIOS
+      cacheExtent: !kIsWeb && (isAndroidRuntime || Platform.isIOS)
           ? mainAxisExtent * (lightDevice ? 1 : 2)
           : null,
       minCacheExtent: isHorizontal
