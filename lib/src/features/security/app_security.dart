@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
 import '../../utils/platform/device_channel.dart';
+import '../../utils/platform/platform_runtime.dart';
 import '../../widgets/kuchie_logo.dart';
 
 /// How long Kuchie may stay in the background before App lock asks again.
@@ -129,7 +130,9 @@ class AppSecurityPreferences {
     try {
       return await LocalAuthentication().authenticate(
             localizedReason: reason,
-            persistAcrossBackgrounding: true,
+            // Before Android 11 the PIN is a screen of its own, and going on
+            // after it asked for the PIN again, without end.
+            persistAcrossBackgrounding: !isAndroidRuntime,
           )
           ? AppAuthResult.success
           : AppAuthResult.failed;
