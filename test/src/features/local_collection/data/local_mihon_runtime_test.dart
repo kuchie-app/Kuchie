@@ -278,6 +278,67 @@ void main() {
     ]);
   });
 
+  test("a sync's installs go one by one, behind a source being read", () async {
+    final asked = <String>[];
+    final browse = Completer<void>();
+    final installs = <Completer<void>>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/capabilities') {
+        return http.Response(_capabilities, 200);
+      }
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      asked.add(body['method'] as String);
+      if (body['method'] == 'getPopularManga') {
+        await browse.future;
+        return http.Response('{"mangas":[],"hasNextPage":false}', 200);
+      }
+      installs.add(Completer());
+      await installs.last.future;
+      return http.Response(
+        '{"packageName":"a","itemType":"manga",'
+        '"sources":[{"id":"1","name":"A","lang":"en"}]}',
+        200,
+      );
+    });
+    final runtime = MihonRuntimeClient(
+      client: client,
+      resolveEndpoint: () async => _endpoint,
+    );
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+    final reading = runtime.browse(
+      Uint8List.fromList([1]),
+      _source,
+      query: '',
+      latest: false,
+      page: 1,
+    );
+    await settle();
+    Future<Object?> install(int apk) => runtime.inspect(
+      Uint8List.fromList([apk]),
+      packageName: 'a',
+      background: true,
+    );
+    final synced = [install(2), install(3)];
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(asked, ['getPopularManga']);
+    browse.complete();
+    await reading;
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(asked, ['getPopularManga', 'extensionInfo']);
+    installs.first.complete();
+    await synced.first;
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(installs, hasLength(2));
+    installs.last.complete();
+    await synced.last;
+  });
+
   test('passes the native runtime token to the HTTP bridge only', () async {
     const channel = MethodChannel('m_extension_server');
     final messenger =

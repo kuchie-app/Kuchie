@@ -277,6 +277,7 @@ class MihonRuntimeClient {
   // A cold start boots the interpreter and the whole runtime; older iPhones
   // need well over a minute for it.
   static const _startTimeout = Duration(minutes: 3);
+  static const _readerFirst = Duration(seconds: 20);
   static const _maxResponseBytes = 12 * 1024 * 1024;
   static const _maxApkBytes = 16 * 1024 * 1024;
 
@@ -357,11 +358,16 @@ class MihonRuntimeClient {
     }
   }
 
+  /// A sync's installs ([background]) let what the reader opened go first:
+  /// converting one takes seconds, and the runtime does few at a time.
   Future<List<MihonRuntimeSource>> inspect(
     Uint8List apk, {
     required String packageName,
+    bool background = false,
   }) async {
-    final response = await _invoke(apk, 'extensionInfo');
+    final response = background
+        ? await _behindTheReader(() => _invoke(apk, 'extensionInfo'))
+        : await _invoke(apk, 'extensionInfo');
     final extension = _object(response.result);
     if (extension['packageName'] != packageName ||
         extension['itemType'] != 'manga') {
@@ -744,7 +750,46 @@ class MihonRuntimeClient {
     }
   }
 
+  /// Sources being read now, and who waits until none is.
+  int _reading = 0;
+  Completer<void>? _readingDone;
+  Future<void> _lastInBackground = Future.value();
+
+  /// Runs [install] once the installs asked for before it are done and the
+  /// reader isn't waiting for a source, or [_readerFirst] later.
+  Future<T> _behindTheReader<T>(Future<T> Function() install) {
+    final turn = _lastInBackground.then((_) async {
+      if (_reading > 0) {
+        await (_readingDone ??= Completer()).future.timeout(
+          _readerFirst,
+          onTimeout: () {},
+        );
+      }
+      return install();
+    });
+    _lastInBackground = turn.then<void>((_) {}, onError: (Object _) {});
+    return turn;
+  }
+
   Future<({Uri endpoint, Object? result})> _invoke(
+    Uint8List apk,
+    String method, {
+    MihonRuntimeSource? source,
+    Map<String, Object?> arguments = const {},
+  }) async {
+    if (source == null) return _call(apk, method, arguments: arguments);
+    _reading++;
+    try {
+      return await _call(apk, method, source: source, arguments: arguments);
+    } finally {
+      if (--_reading == 0) {
+        _readingDone?.complete();
+        _readingDone = null;
+      }
+    }
+  }
+
+  Future<({Uri endpoint, Object? result})> _call(
     Uint8List apk,
     String method, {
     MihonRuntimeSource? source,
@@ -830,16 +875,13 @@ class MihonRuntimeClient {
 
   /// Hands [apk] over as it is, under its hash; Android's runtime takes it
   /// this way and keeps it for its next start.
-  Future<void> _upload(
-    _RuntimeEndpoint endpoint,
-    String key,
-    Uint8List apk,
-  ) => _send(
-    endpoint.url.replace(path: '/extension/$key'),
-    token: endpoint.token,
-    method: 'PUT',
-    bytes: apk,
-  );
+  Future<void> _upload(_RuntimeEndpoint endpoint, String key, Uint8List apk) =>
+      _send(
+        endpoint.url.replace(path: '/extension/$key'),
+        token: endpoint.token,
+        method: 'PUT',
+        bytes: apk,
+      );
 
   Future<Object?> _send(
     Uri uri, {

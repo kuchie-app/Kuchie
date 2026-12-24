@@ -13,6 +13,7 @@ import '../../../../../constants/db_keys.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
+import '../../../../../utils/misc/readable_error.dart';
 import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
@@ -24,6 +25,8 @@ import '../../../../../widgets/kuchie_character_motion.dart';
 import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../widgets/paging_footer.dart';
+import '../../../../../widgets/settling_loading_view.dart';
+import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../../../domain/source/source_model.dart';
@@ -85,19 +88,24 @@ class SourceMangaGridView extends ConsumerWidget {
         fetchNextPage: fetchNextPage,
         showNewPageErrorIndicatorAsGridChild: false,
         builderDelegate: PagedChildBuilderDelegate<MangaDto>(
-          firstPageProgressIndicatorBuilder: (context) =>
-              const CenterKuchieShimmerIndicator(),
+          firstPageProgressIndicatorBuilder: (context) => SettlingLoadingView(
+            waitingFor: localText(
+              context,
+              'Getting the extension ready…',
+              'Menyiapkan ekstensi…',
+            ),
+          ),
           newPageProgressIndicatorBuilder: (context) => PagingFooter(
             loading: state.isLoading,
             child: const CenterKuchieShimmerIndicator(),
           ),
           newPageErrorIndicatorBuilder: (context) => InlineRetryRow(
-            message: state.error.toString(),
+            message: readableError(context, state.error),
             onRetry: fetchNextPage,
           ),
           firstPageErrorIndicatorBuilder: (context) => Emoticons(
             illustration: KuchieCharacterPhase.fetchFailed,
-            title: state.error.toString(),
+            title: readableError(context, state.error),
             button: TextButton(
               onPressed: () => controller.refresh(),
               child: Text(context.l10n.retry),

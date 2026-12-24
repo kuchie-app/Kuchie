@@ -1,0 +1,193 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../features/local_collection/presentation/local_ui.dart';
+import '../features/sync/controller/sync_settling.dart';
+import '../utils/extensions/custom_extensions.dart';
+import '../utils/misc/readable_error.dart';
+import 'custom_circular_progress_indicator.dart';
+
+/// Asks again while the answer only isn't ready yet: up to twice more, or
+/// for as long as a sync runs. [wanted] ends it once nobody waits any more.
+Future<T> untilReady<T>(
+  Future<T> Function() ask, {
+  required bool Function() syncing,
+  required bool Function() wanted,
+}) async {
+  for (var attempt = 0; ; attempt++) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!wanted()) rethrow;
+      final busy = syncing();
+      if (!isNotReadyYet(error, syncing: busy)) rethrow;
+      if (!busy && attempt >= 2) rethrow;
+      await Future<void>.delayed(_pause(attempt));
+      if (!wanted()) rethrow;
+    }
+  }
+}
+
+Duration _pause(int attempt) =>
+    Duration(seconds: math.min(8, 1 << math.min(attempt, 3)));
+
+/// The loading view of something that can take a while. After a few seconds
+/// it says why.
+class SettlingLoadingView extends ConsumerStatefulWidget {
+  const SettlingLoadingView({super.key, this.waitingFor, this.after = _after});
+
+  /// What takes long when no sync is running; null says nothing.
+  final String? waitingFor;
+  final Duration after;
+
+  static const _after = Duration(seconds: 4);
+
+  @override
+  ConsumerState<SettlingLoadingView> createState() =>
+      _SettlingLoadingViewState();
+}
+
+class _SettlingLoadingViewState extends ConsumerState<SettlingLoadingView> {
+  late final Timer _timer = Timer(widget.after, () {
+    if (mounted) setState(() => _long = true);
+  });
+  bool _long = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = !_long
+        ? null
+        : ref.watch(syncSettlingProvider)
+        ? localText(
+            context,
+            'Still syncing with Suwayomi. This opens by itself.',
+            'Masih sinkron dengan Suwayomi. Ini terbuka sendiri.',
+          )
+        : widget.waitingFor;
+    const loading = CenterKuchieShimmerIndicator();
+    if (reason == null) return loading;
+    final text = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Text(
+        reason,
+        textAlign: TextAlign.center,
+        style: context.textTheme.bodyMedium?.copyWith(
+          color: context.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    // Hung below the icon, which stays where it was.
+    final height = context.height * .35;
+    return Center(
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          SizedBox(width: double.infinity, height: height, child: loading),
+          Positioned(top: height, left: 0, right: 0, child: text),
+        ],
+      ),
+    );
+  }
+}
+
+/// [child] tells of an error. While a sync runs and the error may only mean
+/// "not here yet", this loads instead and asks again by itself.
+class ErrorUnlessSyncing extends ConsumerStatefulWidget {
+  const ErrorUnlessSyncing({
+    super.key,
+    required this.error,
+    required this.trace,
+    required this.onRetry,
+    required this.child,
+  });
+
+  final Object error;
+
+  /// New with every failure, also when the error is the same object.
+  final StackTrace trace;
+  final VoidCallback onRetry;
+  final Widget child;
+
+  @override
+  ConsumerState<ErrorUnlessSyncing> createState() => _ErrorUnlessSyncingState();
+}
+
+class _ErrorUnlessSyncingState extends ConsumerState<ErrorUnlessSyncing> {
+  Timer? _timer;
+  int _attempt = 0;
+
+  /// The sync ended: asked one last time, whose answer counts.
+  bool _last = false;
+  bool _waiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ref.read(syncSettlingProvider)) _wait();
+  }
+
+  void _wait() {
+    _waiting = true;
+    _timer?.cancel();
+    _timer = Timer(_pause(_attempt++), widget.onRetry);
+  }
+
+  @override
+  void didUpdateWidget(ErrorUnlessSyncing old) {
+    super.didUpdateWidget(old);
+    if (identical(old.error, widget.error) &&
+        identical(old.trace, widget.trace)) {
+      return;
+    }
+    if (_last) {
+      _timer?.cancel();
+      _waiting = _last = false;
+    } else if (ref.read(syncSettlingProvider)) {
+      _wait();
+    }
+  }
+
+  void _syncEnded() {
+    if (!_waiting) return;
+    _last = true;
+    _timer?.cancel();
+    // Nothing answers: show what went wrong after all.
+    _timer = Timer(const Duration(seconds: 30), () {
+      if (mounted) setState(() => _waiting = _last = false);
+    });
+    widget.onRetry();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(syncSettlingProvider, (was, settling) {
+      if (settling) {
+        if (!_waiting) setState(_wait);
+      } else if (was ?? false) {
+        _syncEnded();
+      }
+    });
+    return _waiting ? const SettlingLoadingView() : widget.child;
+  }
+}

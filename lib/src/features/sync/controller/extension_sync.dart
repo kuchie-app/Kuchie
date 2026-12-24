@@ -354,7 +354,7 @@ class ExtensionSync {
         } else {
           onStep?.call(extension.name);
           try {
-            await sources.install(package);
+            await sources.install(package, background: !syncAfter);
             installed.add(extension.name);
           } on LocalSourceUntrustedException {
             failed[extension.name] = "Its store didn't sign it.";

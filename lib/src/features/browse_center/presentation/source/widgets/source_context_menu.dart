@@ -42,7 +42,7 @@ Future<void> hideSource(
         .setSourceHidden(source.id, true);
     container.invalidate(sourceListProvider);
   } catch (e) {
-    if (context.mounted) toast?.showError(e.toString());
+    if (context.mounted) toast?.showFailure(e);
     return;
   }
   if (!context.mounted) return;
@@ -70,7 +70,7 @@ Future<void> toggleSourcePin(BuildContext context, SourceDto source) async {
     container.invalidate(sourceListProvider);
   } catch (e) {
     if (context.mounted) {
-      container.read(toastProvider)?.showError(e.toString());
+      container.read(toastProvider)?.showFailure(e);
     }
   }
 }

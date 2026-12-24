@@ -153,6 +153,7 @@ class ServerMirror {
             extensionName: () => name,
           ),
           onProgress: (done, total) => progress.value = progress.value.copyWith(
+            extensions: done < total ? MirrorStep.running : null,
             extensionsDone: done,
             extensionsTotal: total,
           ),
@@ -163,7 +164,7 @@ class ServerMirror {
           extensionsFailed: report.failed.keys.toList(),
         );
       } catch (_) {
-        if (force) _setExtensions(MirrorStep.failed);
+        _setExtensions(force ? MirrorStep.failed : MirrorStep.done);
       } finally {
         _extensions = null;
       }

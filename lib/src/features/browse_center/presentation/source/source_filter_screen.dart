@@ -47,7 +47,7 @@ class SourceFilterScreen extends HookConsumerWidget {
       );
       ref.invalidate(sourceListProvider);
     } catch (e) {
-      if (context.mounted) ref.read(toastProvider)?.showError(e.toString());
+      if (context.mounted) ref.read(toastProvider)?.showFailure(e);
     }
   }
 

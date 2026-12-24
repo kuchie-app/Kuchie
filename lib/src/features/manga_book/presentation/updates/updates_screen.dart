@@ -21,6 +21,7 @@ import '../../../../constants/db_keys.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
@@ -490,12 +491,12 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
             ),
           ),
           newPageErrorIndicatorBuilder: (context) => InlineRetryRow(
-            message: state.error.toString(),
+            message: readableError(context, state.error),
             onRetry: fetchNextPage,
           ),
           firstPageErrorIndicatorBuilder: (context) => Emoticons(
             face: KuchieFace.sad,
-            title: state.error.toString(),
+            title: readableError(context, state.error),
             button: TextButton(
               onPressed: widget.resetList,
               child: Text(context.l10n.retry),

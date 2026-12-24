@@ -30,10 +30,12 @@ import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/collapsing_title_scaffold.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../sync/controller/sync_settling.dart';
 import '../../data/source_repository/source_repository.dart';
 import '../../domain/filter/filter_model.dart';
 import '../../domain/source/source_model.dart';
@@ -171,6 +173,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
     // A search made here keeps its field open; a filter alone doesn't.
     final showSearch = useState(initialQuery.isNotBlank);
     final sourcePages = useMemoized(() => SourcePageSequence<MangaDto>());
+    // Counts first pages asked for: a new one ends the wait for the last.
+    final asked = useRef(0);
     final controller = useServerPagingController<MangaDto>(
       firstPageKey: 1,
       // Read per request because endpoint switches dispose the previous client.
@@ -181,7 +185,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
         );
         final currentQuery = query.value;
         final currentFilter = liveAppliedFilter.value;
-        return sourcePages.fetch(
+        Future<ServerPage<MangaDto>> fetch() => sourcePages.fetch(
           pageKey,
           (sourcePage) => _fetchPage(
             repository,
@@ -191,6 +195,19 @@ class SourceMangaListScreen extends HookConsumerWidget {
             filter: currentFilter,
           ),
         );
+        if (pageKey != 1) return fetch();
+        final request = ++asked.value;
+        final page = await untilReady(
+          fetch,
+          syncing: () => context.mounted && ref.read(syncSettlingProvider),
+          wanted: () => context.mounted && request == asked.value,
+        );
+        // The filters were asked for too early as well.
+        final filters = baseSourceMangaFilterListProvider(sourceId);
+        if (context.mounted && ref.read(filters).hasError) {
+          ref.invalidate(filters);
+        }
+        return page;
       },
     );
     void refresh() {

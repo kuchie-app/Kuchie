@@ -14,7 +14,7 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
       whenOrNull(
         error: (error, stackTrace) {
           toast.close();
-          toast.showError(error.toString());
+          toast.showFailure(error);
         },
       );
     }
@@ -57,12 +57,19 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
         final unwrapped = error is OperationMessageException
             ? error.exception
             : error;
+        // During a sync, what isn't here yet loads instead of failing.
+        Widget unlessSyncing(Widget view) =>
+            refresh == null || !isNotReadyYet(error, syncing: true)
+            ? view
+            : ErrorUnlessSyncing(
+                error: error,
+                trace: trace,
+                onRetry: refresh,
+                child: view,
+              );
+        final container = ProviderScope.containerOf(context, listen: false);
         final webBasicGated =
-            isBasicGatedNotFound(unwrapped) &&
-            ProviderScope.containerOf(
-              context,
-              listen: false,
-            ).read(isWebProvider);
+            isBasicGatedNotFound(unwrapped) && container.read(isWebProvider);
         if (webBasicGated) {
           return AppUtils.wrapOn(
             wrapper,
@@ -73,20 +80,24 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
             ),
           );
         }
-        if (isConnectionError(unwrapped)) {
+        // In Local mode it is a source's site that didn't answer.
+        if (isConnectionError(unwrapped) &&
+            !container.read(localLibraryActiveProvider)) {
           return AppUtils.wrapOn(
             wrapper,
-            ServerUnreachableView(
-              onRetry: refresh,
-              offlineEscape: offlineEscapeHatch,
+            unlessSyncing(
+              ServerUnreachableView(
+                onRetry: refresh,
+                offlineEscape: offlineEscapeHatch,
+              ),
             ),
           );
         }
         final message = isPermissionDenied(unwrapped)
             ? context.l10n.accountPermissionDenied
-            : error.toString().trim();
+            : readableError(context, error);
         // Rejected credentials need sign-in rather than another refresh.
-        final lower = message.toLowerCase();
+        final lower = error.toString().toLowerCase();
         if (isPermissionDenied(unwrapped) ||
             lower.contains('unauthor') ||
             lower.contains('http 401') ||
@@ -104,25 +115,27 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
         }
         return AppUtils.wrapOn(
           wrapper,
-          Emoticons(
-            illustration: KuchieCharacterPhase.fetchFailed,
-            title: showGenericError || message.isBlank
-                ? context.l10n.errorSomethingWentWrong
-                : message,
-            button: (refresh == null && !offlineEscapeHatch)
-                ? null
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 8,
-                    children: [
-                      if (refresh != null)
-                        TextButton(
-                          onPressed: refresh,
-                          child: Text(context.l10n.refresh),
-                        ),
-                      if (offlineEscapeHatch) const ViewOfflineButton(),
-                    ],
-                  ),
+          unlessSyncing(
+            Emoticons(
+              illustration: KuchieCharacterPhase.fetchFailed,
+              title: showGenericError || message.isBlank
+                  ? context.l10n.errorSomethingWentWrong
+                  : message,
+              button: (refresh == null && !offlineEscapeHatch)
+                  ? null
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        if (refresh != null)
+                          TextButton(
+                            onPressed: refresh,
+                            child: Text(context.l10n.refresh),
+                          ),
+                        if (offlineEscapeHatch) const ViewOfflineButton(),
+                      ],
+                    ),
+            ),
           ),
         );
       },

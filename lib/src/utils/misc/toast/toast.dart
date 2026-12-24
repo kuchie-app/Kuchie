@@ -19,6 +19,7 @@ import '../../extensions/custom_extensions.dart';
 import '../../motion/reduce_motion.dart';
 import '../../network/graphql_errors.dart';
 import '../../platform/platform_runtime.dart';
+import '../readable_error.dart';
 
 part 'toast.g.dart';
 
@@ -135,9 +136,12 @@ class Toast {
     showError(
       isConnectionError(cause)
           ? _context.l10n.needsServerConnection
-          : error.toString(),
+          : readableError(_context, error),
     );
   }
+
+  /// Shows why something failed, in words for the reader.
+  void showFailure(Object error) => showError(readableError(_context, error));
 
   void showError(
     String error, {

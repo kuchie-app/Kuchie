@@ -600,13 +600,21 @@ class LocalSources {
   /// Installs [package]. An APK whose signer is not the store's key installs
   /// only when [trustSigner] names that signer (the reader agreed) or the
   /// reader trusted this package version and signer before.
+  ///
+  /// [background] is for installs nobody waits for, a sync's: sources being
+  /// read go first.
   Future<LocalExtension> install(
     LocalSourcePackage package, {
     String? trustSigner,
+    bool background = false,
   }) async {
     _requirePackage(await _readState(), package);
     if (package._mihon) {
-      return _installMihon(package, trustSigner: trustSigner);
+      return _installMihon(
+        package,
+        trustSigner: trustSigner,
+        background: background,
+      );
     }
     final bytes = await _download(package.url, _maxManifestBytes);
     if (_sha256(bytes) != package.sha256) {
@@ -630,6 +638,7 @@ class LocalSources {
   Future<LocalExtension> _installMihon(
     LocalSourcePackage package, {
     String? trustSigner,
+    bool background = false,
   }) async {
     final signingKey = package.signingKey;
     if (signingKey == null) {
@@ -656,6 +665,7 @@ class LocalSources {
       signingKeys: {signingKey},
       package: package,
       trustSigner: trustSigner,
+      background: background,
     );
   }
 
@@ -713,6 +723,7 @@ class LocalSources {
     required Set<String> signingKeys,
     LocalSourcePackage? package,
     String? trustSigner,
+    bool background = false,
   }) async {
     final List<String> signers;
     try {
@@ -735,7 +746,11 @@ class LocalSources {
       }
       newlyTrusted = trusted != signer;
     }
-    final sources = await _runtime.inspect(apk, packageName: listed.id);
+    final sources = await _runtime.inspect(
+      apk,
+      packageName: listed.id,
+      background: background,
+    );
     if (sources.isEmpty || sources.length > 256) {
       throw const FormatException('The extension has no manga sources.');
     }

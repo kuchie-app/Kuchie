@@ -86,6 +86,7 @@ class _Runtime extends MihonRuntimeClient {
   Future<List<MihonRuntimeSource>> inspect(
     Uint8List apk, {
     required String packageName,
+    bool background = false,
   }) async {
     if (broken.contains(packageName)) throw StateError('broken');
     return const [MihonRuntimeSource(id: '1', name: 'Source', language: 'en')];

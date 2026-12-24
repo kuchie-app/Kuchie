@@ -15,6 +15,7 @@ import '../../../constants/app_sizes.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/app_utils.dart';
+import '../../../utils/misc/readable_error.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
@@ -565,7 +566,7 @@ class HistoryErrorState extends StatelessWidget {
   Widget build(BuildContext context) => Emoticons(
     face: KuchieFace.sad,
     title: context.l10n.errorOccurred,
-    subTitle: error.toString(),
+    subTitle: readableError(context, error),
     button: TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
   );
 }

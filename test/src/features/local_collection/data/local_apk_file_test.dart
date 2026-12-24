@@ -41,6 +41,7 @@ class _Runtime extends MihonRuntimeClient {
   Future<List<MihonRuntimeSource>> inspect(
     Uint8List apk, {
     required String packageName,
+    bool background = false,
   }) async {
     loaded.add(packageName);
     return const [

@@ -185,7 +185,7 @@ class _PinButton extends ConsumerWidget {
           ref.invalidate(sourceListProvider);
         } catch (e) {
           if (context.mounted) {
-            ref.read(toastProvider)?.showError(e.toString());
+            ref.read(toastProvider)?.showFailure(e);
           }
         }
       },

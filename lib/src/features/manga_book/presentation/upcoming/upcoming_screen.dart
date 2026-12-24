@@ -14,6 +14,7 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../widgets/desktop/desktop_window.dart';
@@ -342,7 +343,7 @@ class UpcomingScreen extends HookConsumerWidget {
         if (past.isLoading) const LinearProgressIndicator(),
         if (past.hasError)
           InlineRetryRow(
-            message: past.error.toString(),
+            message: readableError(context, past.error),
             onRetry: () => ref.invalidate(pastProvider),
           ),
         Expanded(

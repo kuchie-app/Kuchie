@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/app_sizes.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/compact_switch.dart';
@@ -171,7 +172,7 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
               onToggleSelection: toggleSelection,
             ),
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => Center(child: Text('$error')),
+            error: (error, _) => Center(child: Text(readableError(context, error))),
           ),
         ),
       ],
