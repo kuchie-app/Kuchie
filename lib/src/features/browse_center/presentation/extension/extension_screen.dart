@@ -21,6 +21,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../sync/controller/sync_settling.dart';
 import '../../domain/extension/extension_model.dart';
 import '../browse/browse_no_search_results.dart';
@@ -138,22 +139,24 @@ class ExtensionScreen extends HookConsumerWidget {
           ? query.isNotBlank
                 ? const BrowseNoSearchResults()
                 // A new install has no store yet; adding one is the way on.
-                : Emoticons(
-                    title: context.l10n.extensionListEmpty,
-                    button: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        FilledButton.tonal(
-                          onPressed: () =>
-                              const ExtensionStoreRoute().push(context),
-                          child: Text(context.l10n.extensionStores),
-                        ),
-                        const SizedBox(height: 4),
-                        TextButton(
-                          onPressed: refresh,
-                          child: Text(context.l10n.refresh),
-                        ),
-                      ],
+                : EmptyUnlessFilling.extensions(
+                    child: Emoticons(
+                      title: context.l10n.extensionListEmpty,
+                      button: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FilledButton.tonal(
+                            onPressed: () =>
+                                const ExtensionStoreRoute().push(context),
+                            child: Text(context.l10n.extensionStores),
+                          ),
+                          const SizedBox(height: 4),
+                          TextButton(
+                            onPressed: refresh,
+                            child: Text(context.l10n.refresh),
+                          ),
+                        ],
+                      ),
                     ),
                   )
           : null;

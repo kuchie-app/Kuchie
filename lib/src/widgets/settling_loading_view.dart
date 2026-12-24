@@ -37,10 +37,18 @@ Duration _pause(int attempt) =>
 /// The loading view of something that can take a while. After a few seconds
 /// it says why.
 class SettlingLoadingView extends ConsumerStatefulWidget {
-  const SettlingLoadingView({super.key, this.waitingFor, this.after = _after});
+  const SettlingLoadingView({
+    super.key,
+    this.waitingFor,
+    this.filling = false,
+    this.after = _after,
+  });
 
   /// What takes long when no sync is running; null says nothing.
   final String? waitingFor;
+
+  /// A list being filled rather than a page that opens by itself.
+  final bool filling;
   final Duration after;
 
   static const _after = Duration(seconds: 4);
@@ -72,6 +80,8 @@ class _SettlingLoadingViewState extends ConsumerState<SettlingLoadingView> {
   Widget build(BuildContext context) {
     final reason = !_long
         ? null
+        : widget.filling
+        ? localText(context, 'Syncing…', 'Menyinkronkan…')
         : ref.watch(syncSettlingProvider)
         ? localText(
             context,
@@ -103,6 +113,28 @@ class _SettlingLoadingViewState extends ConsumerState<SettlingLoadingView> {
       ),
     );
   }
+}
+
+/// [child] tells of an empty list. While the first copy from the server is
+/// still filling that list, this loads instead.
+class EmptyUnlessFilling extends ConsumerWidget {
+  const EmptyUnlessFilling.library({super.key, required this.child})
+    : _extensions = false;
+
+  /// Stores, extensions and sources.
+  const EmptyUnlessFilling.extensions({super.key, required this.child})
+    : _extensions = true;
+
+  final Widget child;
+  final bool _extensions;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(
+        _extensions ? extensionsFillingProvider : libraryFillingProvider,
+      )
+      ? const SettlingLoadingView(filling: true)
+      : child;
 }
 
 /// [child] tells of an error. While a sync runs and the error may only mean

@@ -42,6 +42,86 @@ void main() {
     expect(seen, [true, false]);
   });
 
+  group('an empty list', () {
+    Future<_Mirror> show(
+      WidgetTester tester, {
+      required bool local,
+      required MirrorProgress progress,
+    }) async {
+      final mirror = _Mirror()..progress.value = progress;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            serverMirrorProvider.overrideWithValue(mirror),
+            localLibraryActiveProvider.overrideWithValue(local),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Consumer(
+              builder: (context, ref, _) {
+                ref.watch(serverMirrorProvider);
+                return const Scaffold(
+                  body: Column(
+                    children: [
+                      Expanded(
+                        child: EmptyUnlessFilling.library(
+                          child: Text('No series'),
+                        ),
+                      ),
+                      Expanded(
+                        child: EmptyUnlessFilling.extensions(
+                          child: Text('No sources'),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return mirror;
+    }
+
+    const both = MirrorProgress(
+      library: MirrorStep.running,
+      extensions: MirrorStep.running,
+    );
+
+    testWidgets('loads until its own copy is here', (tester) async {
+      final mirror = await show(tester, local: true, progress: both);
+      expect(find.text('No series'), findsNothing);
+      expect(find.text('No sources'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('Syncing…'), findsNWidgets(2));
+
+      mirror.progress.value = both.copyWith(library: MirrorStep.done);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('No series'), findsOneWidget);
+      expect(find.text('No sources'), findsNothing);
+
+      mirror.progress.value = const MirrorProgress(
+        library: MirrorStep.done,
+        extensions: MirrorStep.done,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('No sources'), findsOneWidget);
+    });
+
+    testWidgets("of the server's own is empty, also during the copy", (
+      tester,
+    ) async {
+      await show(tester, local: false, progress: both);
+      expect(find.text('No series'), findsOneWidget);
+      expect(find.text('No sources'), findsOneWidget);
+    });
+  });
+
   group('a source that is not ready', () {
     Future<(Object?, int)> ask(
       WidgetTester tester,

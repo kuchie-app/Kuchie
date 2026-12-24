@@ -517,17 +517,19 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
               // Local mode: a check that runs, which can wait for the
               // extensions to start, looks like loading, not an empty list.
               if (checking) return const CenterKuchieShimmerIndicator();
-              return Emoticons(
-                title: context.l10n.noUpdatesFound,
-                button: TextButton(
-                  onPressed: local
-                      ? () => unawaited(
-                          ref
-                              .read(localUpdatesProvider.notifier)
-                              .check(force: true),
-                        )
-                      : widget.resetList,
-                  child: Text(context.l10n.refresh),
+              return EmptyUnlessFilling.library(
+                child: Emoticons(
+                  title: context.l10n.noUpdatesFound,
+                  button: TextButton(
+                    onPressed: local
+                        ? () => unawaited(
+                            ref
+                                .read(localUpdatesProvider.notifier)
+                                .check(force: true),
+                          )
+                        : widget.resetList,
+                    child: Text(context.l10n.refresh),
+                  ),
                 ),
               );
             },

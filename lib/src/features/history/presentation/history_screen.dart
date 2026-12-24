@@ -524,8 +524,9 @@ class HistoryEmptyState extends StatelessWidget {
   const HistoryEmptyState({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      Emoticons(title: context.l10n.noHistoryFound);
+  Widget build(BuildContext context) => EmptyUnlessFilling.library(
+    child: Emoticons(title: context.l10n.noHistoryFound),
+  );
 }
 
 class HistoryNoSearchResults extends StatelessWidget {

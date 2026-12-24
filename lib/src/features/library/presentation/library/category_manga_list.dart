@@ -26,6 +26,7 @@ import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/selection_action_bar.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../account/data/account_permission.dart';
 import '../../../account/data/account_providers.dart';
@@ -252,7 +253,7 @@ class CategoryMangaList extends HookConsumerWidget {
                 : () => reloadServerLibrary(ref.invalidate),
             child: Text(context.l10n.refresh),
           );
-          return Emoticons(
+          final empty = Emoticons(
             illustration: searching
                 ? KuchieCharacterPhase.noResults
                 : KuchieCharacterPhase.empty,
@@ -273,6 +274,7 @@ class CategoryMangaList extends HookConsumerWidget {
                     ],
                   ),
           );
+          return searching ? empty : EmptyUnlessFilling.library(child: empty);
         }
         final items = data!;
         final Widget grid = LibraryMangaGridView(

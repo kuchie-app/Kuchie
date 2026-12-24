@@ -34,6 +34,7 @@ import '../../../../widgets/ios/scroll_edge_blur.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/top_tabs.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
@@ -1622,12 +1623,14 @@ class _GroupedMangaList extends ConsumerWidget {
       offlineEscapeHatch: true,
       (data) {
         if (data == null || data.isEmpty) {
-          return Emoticons(
+          final searching = ref.watch(libraryQueryProvider).isNotBlank;
+          final empty = Emoticons(
             title: context.l10n.noCategoryMangaFound,
-            illustration: ref.watch(libraryQueryProvider).isNotBlank
+            illustration: searching
                 ? KuchieCharacterPhase.noResults
                 : KuchieCharacterPhase.empty,
           );
+          return searching ? empty : EmptyUnlessFilling.library(child: empty);
         }
         final items = data;
         return RefreshIndicator(

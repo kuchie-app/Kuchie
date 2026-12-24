@@ -16,6 +16,7 @@ import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../sync/controller/sync_settling.dart';
@@ -78,18 +79,23 @@ class SourceScreen extends HookConsumerWidget {
       if (!hasVisible) {
         if (query.isNotBlank) return const BrowseNoSearchResults();
         // Sources come from extensions, so a new install leads there.
-        return Emoticons(
-          title: context.l10n.noSourcesFound,
-          button: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FilledButton.tonal(
-                onPressed: () => const BrowseExtensionRoute().go(context),
-                child: Text(context.l10n.extensions),
-              ),
-              const SizedBox(height: 4),
-              TextButton(onPressed: refresh, child: Text(context.l10n.refresh)),
-            ],
+        return EmptyUnlessFilling.extensions(
+          child: Emoticons(
+            title: context.l10n.noSourcesFound,
+            button: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.tonal(
+                  onPressed: () => const BrowseExtensionRoute().go(context),
+                  child: Text(context.l10n.extensions),
+                ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: refresh,
+                  child: Text(context.l10n.refresh),
+                ),
+              ],
+            ),
           ),
         );
       }
