@@ -566,6 +566,15 @@ class ServerImage extends HookConsumerWidget {
           defaultIndicator,
     );
 
+    // Not downloading, or not any more: the same sign, in the same room.
+    Widget waiting(BuildContext context) =>
+        progressRetryBuilder?.call(
+          context,
+          DownloadProgress(fetchUrl, null, 0),
+          () => unawaited(reload.value?.call()),
+        ) ??
+        defaultIndicator;
+
     final reloadStore = ref.read(authCredentialsStoreProvider.notifier);
     final reloadEpoch = reloadStore.sessionEpoch;
     bool canReload() =>
@@ -652,6 +661,7 @@ class ServerImage extends HookConsumerWidget {
           wrapper,
           _AutoRetry(
             attempt: autoRetries.value,
+            loading: waiting(context),
             onRetry: () {
               autoRetries.value++;
               unawaited(reload.value?.call());
@@ -703,7 +713,7 @@ class ServerImage extends HookConsumerWidget {
     }
 
     if (imageBuilder != null && ref.watch(textureLimitProvider).isLoading) {
-      return AppUtils.wrapOn(wrapper, defaultIndicator);
+      return AppUtils.wrapOn(wrapper, waiting(context));
     }
 
     if (wantCrop) {
@@ -736,7 +746,7 @@ class ServerImage extends HookConsumerWidget {
           key: key.value,
           image: provider,
           frameBuilder: (ctx, child, frame, wasSync) =>
-              frame == null ? defaultIndicator : imageBuilder!(ctx, provider),
+              frame == null ? waiting(ctx) : imageBuilder!(ctx, provider),
           errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
         ),
       );
@@ -970,9 +980,14 @@ const _autoPageRetries = 3;
 /// The loading look while a failed reader page waits to try again: 1, 2 and
 /// 4 seconds, so a source that is briefly busy gets room to recover.
 class _AutoRetry extends HookWidget {
-  const _AutoRetry({required this.attempt, required this.onRetry});
+  const _AutoRetry({
+    required this.attempt,
+    required this.loading,
+    required this.onRetry,
+  });
 
   final int attempt;
+  final Widget loading;
   final VoidCallback onRetry;
 
   @override
@@ -981,6 +996,6 @@ class _AutoRetry extends HookWidget {
       final timer = Timer(Duration(seconds: 1 << attempt), onRetry);
       return timer.cancel;
     }, [attempt]);
-    return const CenterKuchieShimmerIndicator();
+    return loading;
   }
 }

@@ -29,7 +29,10 @@ class LocalPageGate extends HookConsumerWidget {
     final prepare = localPagePreparers[url];
     final attempt = useState(0);
     final future = useMemoized<Future<File>?>(
-      () => prepare == null ? null : _prepare(prepare),
+      // One already here shows at once, without a loading sign in between.
+      () => prepare == null || File(Uri.parse(url).toFilePath()).existsSync()
+          ? null
+          : _prepare(prepare),
       [url, prepare, attempt.value],
     );
     final snapshot = useFuture(future);

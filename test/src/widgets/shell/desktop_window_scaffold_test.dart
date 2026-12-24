@@ -42,6 +42,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../features/manga_book/reader/reader_test_fixtures.dart';
+
 const _png1x1 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
 
@@ -239,7 +241,11 @@ void main() {
       },
     );
     addTearDown(container.dispose);
-    await _pump(tester, container, ReaderScreen(mangaId: 1, chapterId: 1));
+    await _pump(
+      tester,
+      container,
+      const StillLoaders(child: ReaderScreen(mangaId: 1, chapterId: 1)),
+    );
     // Wide window -> spread view on the first spread: indicator reads 2 / 3.
     expect(find.text('2 / 3'), findsOneWidget);
     expect(find.byType(DesktopTitleBar), findsOneWidget);

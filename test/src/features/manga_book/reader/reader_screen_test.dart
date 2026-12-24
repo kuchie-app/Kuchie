@@ -36,6 +36,8 @@ import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'reader_test_fixtures.dart';
+
 const _png1x1 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
 
@@ -166,54 +168,59 @@ Future<void> _openReader(
   final prefs = await SharedPreferences.getInstance();
 
   await tester.pumpWidget(
-    ProviderScope(
-      retry: (_, _) => null,
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-        mangaBookRepositoryProvider.overrideWithValue(repo ?? _RecordingRepo()),
-        if (onChapterList != null)
-          mangaChapterListProvider(mangaId: 1).overrideWithBuild((ref, _) {
-            onChapterList();
-            return [chapter ?? _chapter()];
-          }),
-        mangaWithIdProvider(
-          mangaId: 1,
-        ).overrideWith(() => _FakeMangaWithId(_manga(mode))),
-        chapterProvider(
-          chapterId: 1,
-        ).overrideWithBuild((ref, _) => chapterFetch ?? chapter ?? _chapter()),
-        chapterPagesProvider(chapterId: 1).overrideWith(chapterPages),
-        if (floating)
-          mangaChapterListWithFilterProvider(
-            mangaId: 1,
-            keepChapterId: 1,
-            readerScanlatorGroup: '',
-          ).overrideWithValue(
-            AsyncData([
-              for (var id = floatingChapterCount; id > 1; id--)
-                _chapter().copyWith(id: id, name: 'Chapter $id'),
-              _chapter(),
-            ]),
+    StillLoaders(
+      child: ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          mangaBookRepositoryProvider.overrideWithValue(
+            repo ?? _RecordingRepo(),
           ),
-        getNextAndPreviousChaptersProvider(
-          mangaId: 1,
-          chapterId: 1,
-        ).overrideWithValue(null),
-      ],
-      child: MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        builder: (_, child) =>
-            AppleGlassScope(available: floating, child: child!),
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const ReaderScreen(mangaId: 1, chapterId: 1),
+          if (onChapterList != null)
+            mangaChapterListProvider(mangaId: 1).overrideWithBuild((ref, _) {
+              onChapterList();
+              return [chapter ?? _chapter()];
+            }),
+          mangaWithIdProvider(
+            mangaId: 1,
+          ).overrideWith(() => _FakeMangaWithId(_manga(mode))),
+          chapterProvider(chapterId: 1).overrideWithBuild(
+            (ref, _) => chapterFetch ?? chapter ?? _chapter(),
+          ),
+          chapterPagesProvider(chapterId: 1).overrideWith(chapterPages),
+          if (floating)
+            mangaChapterListWithFilterProvider(
+              mangaId: 1,
+              keepChapterId: 1,
+              readerScanlatorGroup: '',
+            ).overrideWithValue(
+              AsyncData([
+                for (var id = floatingChapterCount; id > 1; id--)
+                  _chapter().copyWith(id: id, name: 'Chapter $id'),
+                _chapter(),
+              ]),
+            ),
+          getNextAndPreviousChaptersProvider(
+            mangaId: 1,
+            chapterId: 1,
+          ).overrideWithValue(null),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (_, child) =>
+              AppleGlassScope(available: floating, child: child!),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const ReaderScreen(mangaId: 1, chapterId: 1),
+                  ),
                 ),
+                child: const Text('Open reader'),
               ),
-              child: const Text('Open reader'),
             ),
           ),
         ),
@@ -340,41 +347,43 @@ void main() {
       final watchedChapters = <int>{};
 
       await tester.pumpWidget(
-        ProviderScope(
-          retry: (_, _) => null,
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            offlineEnabledProvider.overrideWithValue(true),
-            offlineChapterStateProvider.overrideWith((ref, chapterId) {
-              watchedChapters.add(chapterId);
-              return Stream.value(OfflineDeviceState.none);
-            }),
-            mangaChapterListWithFilterProvider(
-              mangaId: 1,
-              keepChapterId: 35,
-              readerScanlatorGroup: '',
-            ).overrideWithValue(
-              AsyncData([
-                for (var id = 1; id <= 72; id++)
-                  _chapter().copyWith(id: id, name: 'Chapter $id'),
-              ]),
-            ),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => showReaderChapterPicker(
-                    context: context,
-                    mangaId: 1,
-                    currentChapterId: 35,
-                    readerScanlatorGroup: '',
-                    transVertical: true,
-                    floating: true,
+        StillLoaders(
+          child: ProviderScope(
+            retry: (_, _) => null,
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              offlineEnabledProvider.overrideWithValue(true),
+              offlineChapterStateProvider.overrideWith((ref, chapterId) {
+                watchedChapters.add(chapterId);
+                return Stream.value(OfflineDeviceState.none);
+              }),
+              mangaChapterListWithFilterProvider(
+                mangaId: 1,
+                keepChapterId: 35,
+                readerScanlatorGroup: '',
+              ).overrideWithValue(
+                AsyncData([
+                  for (var id = 1; id <= 72; id++)
+                    _chapter().copyWith(id: id, name: 'Chapter $id'),
+                ]),
+              ),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => showReaderChapterPicker(
+                      context: context,
+                      mangaId: 1,
+                      currentChapterId: 35,
+                      readerScanlatorGroup: '',
+                      transVertical: true,
+                      floating: true,
+                    ),
+                    child: const Text('Open chapter picker'),
                   ),
-                  child: const Text('Open chapter picker'),
                 ),
               ),
             ),
@@ -442,28 +451,30 @@ void main() {
       final repo = _RecordingRepo();
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            mangaBookRepositoryProvider.overrideWithValue(repo),
-            mangaWithIdProvider(
-              mangaId: 1,
-            ).overrideWith(() => _FakeMangaWithId(_manga())),
-            chapterProvider(
-              chapterId: 1,
-            ).overrideWithBuild((ref, _) => _chapter()),
-            chapterPagesProvider(
-              chapterId: 1,
-            ).overrideWith((ref) => _chapterPages()),
-            getNextAndPreviousChaptersProvider(
-              mangaId: 1,
-              chapterId: 1,
-            ).overrideWithValue(null),
-          ],
-          child: const MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: ReaderScreen(mangaId: 1, chapterId: 1),
+        StillLoaders(
+          child: ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              mangaBookRepositoryProvider.overrideWithValue(repo),
+              mangaWithIdProvider(
+                mangaId: 1,
+              ).overrideWith(() => _FakeMangaWithId(_manga())),
+              chapterProvider(
+                chapterId: 1,
+              ).overrideWithBuild((ref, _) => _chapter()),
+              chapterPagesProvider(
+                chapterId: 1,
+              ).overrideWith((ref) => _chapterPages()),
+              getNextAndPreviousChaptersProvider(
+                mangaId: 1,
+                chapterId: 1,
+              ).overrideWithValue(null),
+            ],
+            child: const MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: ReaderScreen(mangaId: 1, chapterId: 1),
+            ),
           ),
         ),
       );
@@ -508,28 +519,30 @@ void main() {
     final repo = _RecordingRepo();
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          mangaBookRepositoryProvider.overrideWithValue(repo),
-          mangaWithIdProvider(
-            mangaId: 1,
-          ).overrideWith(() => _FakeMangaWithId(_manga())),
-          chapterProvider(
-            chapterId: 1,
-          ).overrideWithBuild((ref, _) => _partReadChapter()),
-          chapterPagesProvider(
-            chapterId: 1,
-          ).overrideWith((ref) => _chapterPages()),
-          getNextAndPreviousChaptersProvider(
-            mangaId: 1,
-            chapterId: 1,
-          ).overrideWithValue(null),
-        ],
-        child: const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: ReaderScreen(mangaId: 1, chapterId: 1, openAtEnd: true),
+      StillLoaders(
+        child: ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            mangaBookRepositoryProvider.overrideWithValue(repo),
+            mangaWithIdProvider(
+              mangaId: 1,
+            ).overrideWith(() => _FakeMangaWithId(_manga())),
+            chapterProvider(
+              chapterId: 1,
+            ).overrideWithBuild((ref, _) => _partReadChapter()),
+            chapterPagesProvider(
+              chapterId: 1,
+            ).overrideWith((ref) => _chapterPages()),
+            getNextAndPreviousChaptersProvider(
+              mangaId: 1,
+              chapterId: 1,
+            ).overrideWithValue(null),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ReaderScreen(mangaId: 1, chapterId: 1, openAtEnd: true),
+          ),
         ),
       ),
     );
@@ -578,7 +591,7 @@ void main() {
 
       firstFetch.completeError(Exception('Chapter is locked'));
       await tester.pumpAndSettle();
-      expect(find.text('Exception: Chapter is locked'), findsOneWidget);
+      expect(find.text('Chapter is locked'), findsOneWidget);
       // No bar on an error either: only the floating back button.
       expect(find.byType(AppBar), findsNothing);
       expect(find.byType(BackButton), findsOneWidget);
@@ -588,7 +601,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(fetchCount, 2);
-      expect(find.text('Exception: Chapter is locked'), findsNothing);
+      expect(find.text('Chapter is locked'), findsNothing);
       expect(find.text('Refresh'), findsNothing);
       expect(find.byType(PagedReaderViewport), findsOneWidget);
       expect(tester.takeException(), isNull);

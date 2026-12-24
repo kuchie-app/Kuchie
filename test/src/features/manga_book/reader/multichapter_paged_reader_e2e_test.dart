@@ -12,6 +12,7 @@ import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/db_keys.dart';
 import 'package:kuchie/src/constants/enum.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
@@ -36,6 +37,8 @@ import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'reader_test_fixtures.dart';
 
 /// Reader pages ask whether translation is on: here it is off.
 class _Ltr extends StatelessWidget {
@@ -191,9 +194,7 @@ void main() {
   // The next chapter may be another source's of a combined series.
   for (final (nextNumber, nextManga) in [(2, 1), (5, 1), (2, 2)]) {
     testWidgets('paged reader crosses into chapter $nextNumber of series '
-        '$nextManga in-place', (
-      tester,
-    ) async {
+        '$nextManga in-place', (tester) async {
       tester.view.physicalSize = const Size(800, 1600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -215,44 +216,46 @@ void main() {
       );
 
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            sharedPreferencesProvider.overrideWithValue(prefs),
-            mangaBookRepositoryProvider.overrideWithValue(repo),
-            mangaWithIdProvider(
-              mangaId: 1,
-            ).overrideWith(() => _FakeMangaWithId(_manga())),
-            chapterProvider(chapterId: 1).overrideWithBuild((ref, _) => ch1),
-            chapterProvider(chapterId: 2).overrideWithBuild((ref, _) => ch2),
-            chapterPagesProvider(
-              chapterId: 1,
-            ).overrideWith((ref) => _pages(1, 3)),
-            chapterPagesProvider(
-              chapterId: 2,
-            ).overrideWith((ref) => _pages(2, 2)),
-            // Chapter 1 has a next (chapter 2); chapter 2 has a previous (1).
-            getNextAndPreviousChaptersProvider(
-              mangaId: 1,
-              chapterId: 1,
-              readerScanlatorGroup: '',
-            ).overrideWithValue((first: ch2, second: null)),
-            getNextAndPreviousChaptersProvider(
-              mangaId: nextManga,
-              chapterId: 2,
-              readerScanlatorGroup: '',
-            ).overrideWithValue((first: null, second: ch1)),
-            // Keep the external tracker path inert in the test.
-            trackerRepositoryProvider.overrideWithValue(
-              _FakeTrackerRepository(),
+        StillLoaders(
+          child: ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              mangaBookRepositoryProvider.overrideWithValue(repo),
+              mangaWithIdProvider(
+                mangaId: 1,
+              ).overrideWith(() => _FakeMangaWithId(_manga())),
+              chapterProvider(chapterId: 1).overrideWithBuild((ref, _) => ch1),
+              chapterProvider(chapterId: 2).overrideWithBuild((ref, _) => ch2),
+              chapterPagesProvider(
+                chapterId: 1,
+              ).overrideWith((ref) => _pages(1, 3)),
+              chapterPagesProvider(
+                chapterId: 2,
+              ).overrideWith((ref) => _pages(2, 2)),
+              // Chapter 1 has a next (chapter 2); chapter 2 has a previous (1).
+              getNextAndPreviousChaptersProvider(
+                mangaId: 1,
+                chapterId: 1,
+                readerScanlatorGroup: '',
+              ).overrideWithValue((first: ch2, second: null)),
+              getNextAndPreviousChaptersProvider(
+                mangaId: nextManga,
+                chapterId: 2,
+                readerScanlatorGroup: '',
+              ).overrideWithValue((first: null, second: ch1)),
+              // Keep the external tracker path inert in the test.
+              trackerRepositoryProvider.overrideWithValue(
+                _FakeTrackerRepository(),
+              ),
+              updateProgressAfterReadingProvider.overrideWith(
+                () => _FixedToggle(false),
+              ),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const ReaderScreen(mangaId: 1, chapterId: 1),
             ),
-            updateProgressAfterReadingProvider.overrideWith(
-              () => _FixedToggle(false),
-            ),
-          ],
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const ReaderScreen(mangaId: 1, chapterId: 1),
           ),
         ),
       );
@@ -323,6 +326,7 @@ void main() {
     int pageCount = 3,
     int lastPageRead = 0,
     bool isRead = false,
+    void Function(List<String> pages)? onPages,
   }) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
@@ -344,30 +348,36 @@ void main() {
     );
 
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          mangaBookRepositoryProvider.overrideWithValue(repo),
-          mangaWithIdProvider(
-            mangaId: 1,
-          ).overrideWith(() => _FakeMangaWithId(_manga(mode: mode))),
-          chapterProvider(chapterId: 1).overrideWithBuild((ref, _) => ch1),
-          chapterPagesProvider(
-            chapterId: 1,
-          ).overrideWith((ref) => _pages(1, pageCount)),
-          getNextAndPreviousChaptersProvider(
-            mangaId: 1,
-            chapterId: 1,
-          ).overrideWithValue(null),
-          trackerRepositoryProvider.overrideWithValue(_FakeTrackerRepository()),
-          updateProgressAfterReadingProvider.overrideWith(
-            () => _FixedToggle(false),
+      StillLoaders(
+        child: ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            mangaBookRepositoryProvider.overrideWithValue(repo),
+            mangaWithIdProvider(
+              mangaId: 1,
+            ).overrideWith(() => _FakeMangaWithId(_manga(mode: mode))),
+            chapterProvider(chapterId: 1).overrideWithBuild((ref, _) => ch1),
+            chapterPagesProvider(chapterId: 1).overrideWith((ref) {
+              final pages = _pages(1, pageCount);
+              onPages?.call(pages.pages);
+              return pages;
+            }),
+            getNextAndPreviousChaptersProvider(
+              mangaId: 1,
+              chapterId: 1,
+            ).overrideWithValue(null),
+            trackerRepositoryProvider.overrideWithValue(
+              _FakeTrackerRepository(),
+            ),
+            updateProgressAfterReadingProvider.overrideWith(
+              () => _FixedToggle(false),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ReaderScreen(mangaId: 1, chapterId: 1),
           ),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const ReaderScreen(mangaId: 1, chapterId: 1),
         ),
       ),
     );
@@ -380,6 +390,38 @@ void main() {
     await tester.pumpAndSettle();
     return repo;
   }
+
+  testWidgets('the pages ahead are fetched before they are reached', (
+    tester,
+  ) async {
+    final asked = <String>[];
+    await pumpSingleChapter(
+      tester,
+      mode: ReaderMode.singleHorizontalLTR,
+      pageCount: 12,
+      onPages: (pages) {
+        for (final page in pages) {
+          localPagePreparers[page] = (uri) async {
+            asked.add(Uri.parse(uri).pathSegments.last);
+            return File(Uri.parse(uri).toFilePath());
+          };
+        }
+        addTearDown(() => pages.forEach(localPagePreparers.remove));
+      },
+    );
+    // The page on screen and "Load pages ahead" (6) more, nearest first.
+    expect(asked, [for (var i = 0; i <= 6; i++) '$i.png']);
+
+    await tester.drag(find.byType(PagedReaderViewport), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 12'), findsOneWidget);
+    expect(asked, [
+      for (var i = 0; i <= 7; i++) '$i.png',
+    ], reason: 'one more after a page turn, none twice');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+  });
 
   testWidgets('a fresh one-page chapter is recorded as read on open', (
     tester,
@@ -615,7 +657,9 @@ void main() {
       chapters: [_windowChapter(2, 3)],
       forceTransition: false,
     );
-    await tester.pumpWidget(_Ltr(child: viewportWith(window1)));
+    await tester.pumpWidget(
+      StillLoaders(child: _Ltr(child: viewportWith(window1))),
+    );
     await tester.pump();
 
     // Turn a page and swap the window while that turn is still settling.
@@ -631,7 +675,9 @@ void main() {
       chapters: [_windowChapter(1, 3), _windowChapter(2, 3)],
       forceTransition: false,
     );
-    await tester.pumpWidget(_Ltr(child: viewportWith(window2)));
+    await tester.pumpWidget(
+      StillLoaders(child: _Ltr(child: viewportWith(window2))),
+    );
     await tester.pumpAndSettle();
 
     // The in-flight turn was aimed at the old window; committing it now would

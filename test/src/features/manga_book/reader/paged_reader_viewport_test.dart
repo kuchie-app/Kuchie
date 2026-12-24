@@ -7,8 +7,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:image/image.dart' as img;
 import 'package:kuchie/src/constants/enum.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/page_translation_settings.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_hold_gesture_detector.dart';
@@ -16,8 +18,11 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reade
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_display_window.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_reader_viewport.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_spread_mapping.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_page_loader.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_wrapper.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'reader_test_fixtures.dart';
 
 /// Reader pages ask whether translation is on: here it is off.
 class _Ltr extends StatelessWidget {
@@ -118,7 +123,7 @@ Future<void> _pumpViewport(
       ),
     ),
   );
-  await tester.pumpWidget(_Ltr(child: viewport));
+  await tester.pumpWidget(StillLoaders(child: _Ltr(child: viewport)));
   await tester.pump();
 }
 
@@ -140,6 +145,45 @@ void main() {
         transform.transform.storage[12],
     ];
   }
+
+  testWidgets('a page shows its loading sign until it is decoded', (
+    tester,
+  ) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/connectivity_status'),
+      (_) async => null,
+    );
+    final pages = _localPages(1);
+    File(
+      Uri.parse(pages.single).toFilePath(),
+    ).writeAsBytesSync(img.encodePng(img.Image(width: 2, height: 3)));
+    await _pumpViewport(
+      tester,
+      controller: PagedReaderController(),
+      mapping: buildSpreadMapping(
+        pageCount: 1,
+        doublePages: false,
+        splitWide: false,
+        splitInvert: false,
+        isWide: (_) => false,
+      ),
+      pages: pages,
+      initialDisplayIndex: 0,
+      onRawPageChanged: (_) {},
+      callbacks: _callbacks(),
+    );
+    // The file is there, its picture not yet: never an empty screen.
+    expect(find.byType(ReaderPageLoader), findsOneWidget);
+
+    for (var i = 0; i < 50 && find.byType(RawImage).evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(find.byType(RawImage), findsOneWidget);
+    expect(find.byType(ReaderPageLoader), findsNothing);
+  });
 
   testWidgets('a touch that stops a page turn does not become a long press', (
     tester,
