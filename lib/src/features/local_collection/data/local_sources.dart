@@ -1542,12 +1542,16 @@ class LocalSources {
     ];
   }
 
+  /// A Mihon extension's update keeps the titles and chapters listed before
+  /// it, as its saved lists do; a feed's links only fit the version that
+  /// listed them.
   static void _checkSelection(
     LocalExtension source,
     String id,
     String version,
   ) {
-    if (source.id != id || source.version != version) {
+    if (source.id != id ||
+        (source._runtimeSource == null && source.version != version)) {
       throw StateError(
         'The source changed. Open the manga from its catalog again.',
       );

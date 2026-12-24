@@ -90,6 +90,38 @@ class _Runtime extends MihonRuntimeClient {
     if (broken.contains(packageName)) throw StateError('broken');
     return const [MihonRuntimeSource(id: '1', name: 'Source', language: 'en')];
   }
+
+  @override
+  Future<({List<MihonRuntimeManga> items, bool hasMore})> browse(
+    Uint8List apk,
+    MihonRuntimeSource source, {
+    required String query,
+    required bool latest,
+    required int page,
+    List<Map<String, Object?>> filterList = const [],
+  }) async => (
+    items: const [MihonRuntimeManga(locator: '/manga/1', title: 'Lantern')],
+    hasMore: false,
+  );
+
+  @override
+  Future<List<MihonRuntimeChapter>> chapters(
+    Uint8List apk,
+    MihonRuntimeSource source,
+    MihonRuntimeManga manga,
+  ) async => const [MihonRuntimeChapter(locator: '/chapter/1', title: '1')];
+
+  @override
+  Future<List<MihonRuntimePage>> pages(
+    Uint8List apk,
+    MihonRuntimeSource source,
+    MihonRuntimeChapter chapter,
+  ) async => [
+    MihonRuntimePage(
+      url: Uri.parse('https://a.example/1.png'),
+      headers: const {},
+    ),
+  ];
 }
 
 class _Credentials extends AuthCredentialsStore {
@@ -208,6 +240,22 @@ void main() {
     expect((await installed()).version, '1.4.2');
     expect((await installed()).repository, a.index);
     expect((await listed()).hasUpdate, isFalse);
+  });
+
+  test('a title open before an update still lists and reads its chapters '
+      'after it', () async {
+    await installFromA(['example']);
+    final id = (await sources.sources()).single.id;
+    final manga = (await sources.browse(id)).single;
+    final chapter = (await sources.chapters(id, manga)).single;
+
+    a.versions['example'] = '1.4.2';
+    await readStores();
+    await container.read(extensionActionsProvider).update(_package('example'));
+    expect((await installed()).version, '1.4.2');
+
+    expect(await sources.chapters(id, manga), hasLength(1));
+    expect(await sources.chapterPages(id, chapter), hasLength(1));
   });
 
   test('stays its own store\'s once that store stops listing it or is '
