@@ -63,28 +63,15 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
 
     return SelectionActionBar(
       clearsSystemNav: true,
-      leading: [
-        if (showCount) ...[
-          IconButton(
-            tooltip: context.l10n.clearSelection,
-            icon: const Icon(FluentIcons.dismiss_24_regular),
-            onPressed: () => refresh(false),
-          ),
-          Text(
-            '${selected.length}',
-            style: context.textTheme.titleMedium,
-            semanticsLabel: context.l10n.numSelected(selected.length),
-          ),
-        ],
-      ],
+      count: showCount ? selected.length : null,
+      onClear: () => refresh(false),
+      onSelectAll: switch (chapterList) {
+        final all? => () => selectedChapters.value = {
+          for (final c in all) c.id: c,
+        },
+        null => null,
+      },
       actions: [
-        if (chapterList case final all?)
-          IconButton(
-            tooltip: context.l10n.selectAll,
-            icon: const Icon(FluentIcons.select_all_on_24_regular),
-            onPressed: () =>
-                selectedChapters.value = {for (final c in all) c.id: c},
-          ),
         IconButton(
           tooltip: allBookmarked
               ? context.l10n.removeBookmark

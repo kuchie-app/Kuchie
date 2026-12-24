@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,17 +37,47 @@ void usePruneSelection(
 /// with the last one gone, whichever way the selection ended.
 final selectionBarsShown = ValueNotifier<int>(0);
 
+/// What a selection is mostly made for, said in words at the bar's end.
+class SelectionPrimaryAction {
+  const SelectionPrimaryAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.destructive = false,
+    this.tooltip,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool destructive;
+
+  /// Why it can't be used now.
+  final String? tooltip;
+}
+
+/// The bar under every selection: close, how many, select all, then what to
+/// do with them. Many actions are icons across the bar; a few end in a
+/// [primary] one with its name.
+///
 /// Read insets from FlutterView: shell/bottomSheet MediaQuery insets are zeroed.
 class SelectionActionBar extends StatefulWidget {
   const SelectionActionBar({
     super.key,
-    this.leading = const [],
-    required this.actions,
+    this.count,
+    this.onClear,
+    this.onSelectAll,
+    this.actions = const [],
+    this.primary,
     this.clearsSystemNav = false,
   });
 
-  final List<Widget> leading;
+  /// How many are selected; null where the bar on top counts and closes.
+  final int? count;
+  final VoidCallback? onClear;
+  final VoidCallback? onSelectAll;
   final List<Widget> actions;
+  final SelectionPrimaryAction? primary;
 
   /// Add the system inset only when no app navigation bar already reserves it.
   final bool clearsSystemNav;
@@ -74,9 +105,50 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
     super.dispose();
   }
 
-  List<Widget> get leading => widget.leading;
-  List<Widget> get actions => widget.actions;
   bool get clearsSystemNav => widget.clearsSystemNav;
+
+  Widget _content(BuildContext context) {
+    final count = widget.count;
+    final primary = widget.primary;
+    final actions = [
+      if (widget.onSelectAll case final onSelectAll?)
+        IconButton(
+          tooltip: context.l10n.selectAll,
+          icon: const Icon(FluentIcons.select_all_on_24_regular),
+          onPressed: onSelectAll,
+        ),
+      ...widget.actions,
+    ];
+    return Row(
+      children: [
+        if (count != null) ...[
+          IconButton(
+            tooltip: context.l10n.clearSelection,
+            icon: const Icon(FluentIcons.dismiss_24_regular),
+            onPressed: widget.onClear,
+          ),
+          Text(
+            '$count',
+            style: context.textTheme.titleMedium,
+            semanticsLabel: context.l10n.numSelected(count),
+          ),
+          const SizedBox(width: 4),
+        ],
+        if (primary == null)
+          Expanded(child: _SpreadActions(actions))
+        else ...[
+          ...actions,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _PrimaryButton(primary),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -105,12 +177,7 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: IconTheme.merge(
                 data: IconThemeData(color: context.theme.colorScheme.onSurface),
-                child: Row(
-                  children: [
-                    ...leading,
-                    Expanded(child: _SpreadActions(actions)),
-                  ],
-                ),
+                child: _content(context),
               ),
             ),
           ),
@@ -132,12 +199,7 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
           clipBehavior: Clip.antiAlias,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                ...leading,
-                Expanded(child: _SpreadActions(actions)),
-              ],
-            ),
+            child: _content(context),
           ),
         ),
       );
@@ -150,20 +212,37 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
         shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r12.radius),
         child: Padding(
           padding: KEdgeInsets.h8v4.size,
-          child: leading.isEmpty
-              ? Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: actions,
-                )
-              : Row(
-                  children: [
-                    ...leading,
-                    Expanded(child: _SpreadActions(actions)),
-                  ],
-                ),
+          child: _content(context),
         ),
       ),
     );
+  }
+}
+
+class _PrimaryButton extends StatelessWidget {
+  const _PrimaryButton(this.action);
+
+  final SelectionPrimaryAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    final button = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        shape: const StadiumBorder(),
+        elevation: 0,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        backgroundColor: action.destructive ? colors.error : null,
+        foregroundColor: action.destructive ? colors.onError : null,
+      ),
+      onPressed: action.onPressed,
+      icon: Icon(action.icon, size: 20),
+      label: Text(action.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+    return switch (action.tooltip) {
+      final message? => Tooltip(message: message, child: button),
+      null => button,
+    };
   }
 }
 

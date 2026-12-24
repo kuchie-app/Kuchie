@@ -676,27 +676,21 @@ class _SelectionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final none = count == 0;
     return SelectionActionBar(
-      leading: [
-        IconButton(
-          tooltip: 'Clear',
-          icon: const Icon(FluentIcons.dismiss_24_regular),
-          onPressed: onClear,
-        ),
-        Text('$count', style: context.textTheme.titleMedium),
-      ],
+      count: count,
+      onClear: onClear,
       actions: [
         IconButton(
-          tooltip: 'Edit categories',
+          tooltip: context.l10n.setCategories,
           icon: const Icon(FluentIcons.tag_24_regular),
           onPressed: none ? null : onEditCategories,
         ),
         IconButton(
-          tooltip: 'Mark read',
+          tooltip: context.l10n.markAsRead,
           icon: const Icon(Icons.done_all_rounded),
           onPressed: none ? null : onMarkRead,
         ),
         IconButton(
-          tooltip: 'Mark unread',
+          tooltip: context.l10n.markAsUnread,
           icon: const Icon(Icons.remove_done_rounded),
           onPressed: none ? null : onMarkUnread,
         ),

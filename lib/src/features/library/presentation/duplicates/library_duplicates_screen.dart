@@ -172,7 +172,8 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
               onToggleSelection: toggleSelection,
             ),
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => Center(child: Text(readableError(context, error))),
+            error: (error, _) =>
+                Center(child: Text(readableError(context, error))),
           ),
         ),
       ],
@@ -206,17 +207,8 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
                 bottom: 0,
                 child: SelectionActionBar(
                   clearsSystemNav: true,
-                  leading: [
-                    IconButton(
-                      tooltip: context.l10n.cancel,
-                      icon: const Icon(FluentIcons.dismiss_24_regular),
-                      onPressed: clearSelection,
-                    ),
-                    Text(
-                      '${selection.value.length}',
-                      style: context.textTheme.titleMedium,
-                    ),
-                  ],
+                  count: selection.value.length,
+                  onClear: clearSelection,
                   actions: [
                     IconButton(
                       tooltip: localText(
@@ -236,14 +228,16 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
                               if (done && context.mounted) clearSelection();
                             },
                     ),
-                    IconButton(
-                      tooltip: offline
-                          ? context.l10n.duplicatesRemoveOfflineTooltip
-                          : context.l10n.remove,
-                      icon: const Icon(FluentIcons.delete_24_regular),
-                      onPressed: offline ? null : removeSelection,
-                    ),
                   ],
+                  primary: SelectionPrimaryAction(
+                    label: context.l10n.remove,
+                    icon: FluentIcons.delete_24_regular,
+                    destructive: true,
+                    onPressed: offline ? null : removeSelection,
+                    tooltip: offline
+                        ? context.l10n.duplicatesRemoveOfflineTooltip
+                        : null,
+                  ),
                 ),
               ),
           ],

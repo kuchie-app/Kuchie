@@ -153,23 +153,53 @@ class ServerDownloadsBody extends HookConsumerWidget {
         }
       },
     );
+    final cancelSelected = !canDownload
+        ? null
+        : () async {
+            if (selectedIds.length > 1) {
+              if (!await confirmAction(
+                    context,
+                    title: context.l10n.cancelDownloadsTitle(
+                      selectedIds.length,
+                    ),
+                    message: context.l10n.cancelDownloadsMessage,
+                    action: context.l10n.cancelDownloads,
+                    destructive: true,
+                  ) ||
+                  !context.mounted) {
+                return;
+              }
+            }
+            final message = context.l10n.stillRequestedByAnotherAccount;
+            final result = await AsyncValue.guard(
+              () => ref
+                  .read(downloadsMapProvider.notifier)
+                  .cancelQueuedChapters(selectedIds),
+            );
+            result.showToastOnError(toast);
+            if ((result.value ?? const <int>{}).isNotEmpty) {
+              toast?.show(message);
+            }
+            clear();
+          };
+    void selectAll() => selection.value = liveIds;
     final leading = <Widget>[
       IconButton(
-        tooltip: context.l10n.cancel,
+        tooltip: context.l10n.clearSelection,
         onPressed: clear,
-        icon: const Icon(Icons.close),
+        icon: const Icon(FluentIcons.dismiss_24_regular),
       ),
       Text(
         context.l10n.numSelected(selectedIds.length),
         style: context.textTheme.titleSmall,
       ),
-    ];
-    final actions = <Widget>[
       IconButton(
         tooltip: context.l10n.selectAll,
-        icon: const Icon(Icons.select_all),
-        onPressed: () => selection.value = liveIds,
+        icon: const Icon(FluentIcons.select_all_on_24_regular),
+        onPressed: selectAll,
       ),
+    ];
+    final actions = <Widget>[
       for (final toTop in [true, false])
         if (desktop)
           TextButton.icon(
@@ -201,42 +231,15 @@ class ServerDownloadsBody extends HookConsumerWidget {
                       .moveChapters(selectedIds, toTop: toTop)
                 : null,
           ),
-      TextButton.icon(
-        style: TextButton.styleFrom(
-          foregroundColor: context.theme.colorScheme.error,
+      if (desktop)
+        TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: context.theme.colorScheme.error,
+          ),
+          icon: const Icon(Icons.close),
+          label: Text(context.l10n.cancel),
+          onPressed: cancelSelected,
         ),
-        icon: const Icon(Icons.close),
-        label: Text(context.l10n.cancel),
-        onPressed: !canDownload
-            ? null
-            : () async {
-                if (selectedIds.length > 1) {
-                  if (!await confirmAction(
-                        context,
-                        title: context.l10n.cancelDownloadsTitle(
-                          selectedIds.length,
-                        ),
-                        message: context.l10n.cancelDownloadsMessage,
-                        action: context.l10n.cancelDownloads,
-                        destructive: true,
-                      ) ||
-                      !context.mounted) {
-                    return;
-                  }
-                }
-                final message = context.l10n.stillRequestedByAnotherAccount;
-                final result = await AsyncValue.guard(
-                  () => ref
-                      .read(downloadsMapProvider.notifier)
-                      .cancelQueuedChapters(selectedIds),
-                );
-                result.showToastOnError(toast);
-                if ((result.value ?? const <int>{}).isNotEmpty) {
-                  toast?.show(message);
-                }
-                clear();
-              },
-      ),
     ];
     Map<String?, List<int>> groupBySource(List<int> ids) {
       final groups = <String?, List<int>>{};
@@ -520,7 +523,18 @@ class ServerDownloadsBody extends HookConsumerWidget {
             left: 0,
             right: 0,
             bottom: 0,
-            child: SelectionActionBar(leading: leading, actions: actions),
+            child: SelectionActionBar(
+              count: selectedIds.length,
+              onClear: clear,
+              onSelectAll: selectAll,
+              actions: actions,
+              primary: SelectionPrimaryAction(
+                label: context.l10n.cancel,
+                icon: FluentIcons.dismiss_circle_24_regular,
+                destructive: true,
+                onPressed: cancelSelected,
+              ),
+            ),
           ),
       ],
     );

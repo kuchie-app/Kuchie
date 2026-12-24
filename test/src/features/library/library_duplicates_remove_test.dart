@@ -104,11 +104,10 @@ void main() {
 
       await _longPressCover(tester, 0);
       await _longPressCover(tester, 1);
-      await tester.tap(
-        find.widgetWithIcon(IconButton, FluentIcons.delete_24_regular),
-      );
+      await tester.tap(find.byIcon(FluentIcons.delete_24_regular));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Remove'));
+      // The question's own button; the bar behind it has the same word.
+      await tester.tap(find.text('Remove').last);
       await tester.pumpAndSettle();
 
       expect(calls, [1, 2]);

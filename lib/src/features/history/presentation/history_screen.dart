@@ -424,49 +424,30 @@ class HistoryScreen extends HookConsumerWidget {
                     right: 0,
                     bottom: 0,
                     child: SelectionActionBar(
-                      leading: [
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).cancelButtonLabel,
-                          icon: const Icon(FluentIcons.dismiss_24_regular),
-                          onPressed: stopPicking,
-                        ),
-                        Text(
-                          '${picked.value.length}',
-                          style: context.textTheme.titleMedium,
-                        ),
-                      ],
-                      actions: [
-                        IconButton(
-                          tooltip: l10n.selectAll,
-                          icon: const Icon(
-                            FluentIcons.select_all_on_24_regular,
-                          ),
-                          onPressed: () => picked.value = {
-                            for (final item in shown) item.id,
-                          },
-                        ),
-                        IconButton(
-                          tooltip: l10n.delete,
-                          icon: const Icon(FluentIcons.delete_24_regular),
-                          onPressed: picked.value.isEmpty
-                              ? null
-                              : () {
-                                  final items = [
-                                    for (final item in shown)
-                                      if (picked.value.contains(item.id)) item,
-                                  ];
-                                  stopPicking();
-                                  unawaited(
-                                    AppUtils.guard(
-                                      () => forgetHistoryItems(ref, items),
-                                      ref.read(toastProvider),
-                                    ),
-                                  );
-                                },
-                        ),
-                      ],
+                      count: picked.value.length,
+                      onClear: stopPicking,
+                      onSelectAll: () =>
+                          picked.value = {for (final item in shown) item.id},
+                      primary: SelectionPrimaryAction(
+                        label: l10n.delete,
+                        icon: FluentIcons.delete_24_regular,
+                        destructive: true,
+                        onPressed: picked.value.isEmpty
+                            ? null
+                            : () {
+                                final items = [
+                                  for (final item in shown)
+                                    if (picked.value.contains(item.id)) item,
+                                ];
+                                stopPicking();
+                                unawaited(
+                                  AppUtils.guard(
+                                    () => forgetHistoryItems(ref, items),
+                                    ref.read(toastProvider),
+                                  ),
+                                );
+                              },
+                      ),
                     ),
                   ),
               ],

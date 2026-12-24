@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/selection_action_bar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,5 +66,41 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(selectionBarsShown.value, 0);
+  });
+
+  testWidgets('a long name of the main action fits a small phone', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 568)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var pressed = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Material(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: SelectionActionBar(
+              count: 128,
+              onClear: () {},
+              onSelectAll: () {},
+              actions: const [SizedBox.square(dimension: 48)],
+              primary: SelectionPrimaryAction(
+                label: 'Zur Bibliothek hinzufügen und behalten',
+                icon: Icons.favorite_border,
+                onPressed: () => pressed++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byType(FilledButton));
+    expect(pressed, 1);
+    expect(tester.getRect(find.byType(FilledButton)).right, lessThan(320));
   });
 }
