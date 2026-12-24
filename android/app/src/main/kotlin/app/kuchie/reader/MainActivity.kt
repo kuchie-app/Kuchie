@@ -27,7 +27,7 @@ class MainActivity : FlutterFragmentActivity() {
         AppIconBridge.register(applicationContext, messenger)
         ReadingWidgetBridge.register(applicationContext, messenger)
         PageTranslationBridge.register(applicationContext, messenger)
-        PageCleanBridge.register(messenger)
+        PageCleanBridge.register(applicationContext, messenger)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -46,6 +46,13 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) PageTranslationBridge.release()
+        // Hidden, or short of memory while in use, which only Android 13 and earlier say.
+        if (level >= RUNNING_LOW) PageCleanBridge.release()
+    }
+
+    private companion object {
+        // ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW, deprecated without a replacement.
+        const val RUNNING_LOW = 10
     }
 
     override fun onResume() {

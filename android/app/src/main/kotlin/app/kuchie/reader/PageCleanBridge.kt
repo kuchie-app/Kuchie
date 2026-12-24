@@ -1,9 +1,12 @@
 package app.kuchie.reader
 
+import ai.onnxruntime.OrtSession
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.os.Build
+import android.util.Log
 import androidx.core.graphics.scale
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -11,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -19,29 +23,80 @@ import kotlin.math.sqrt
  * Clean page translation: erases the original lettering and hands back the cleaned parts as PNG
  * patches, which Flutter places over the page. The Dart side is
  * lib/src/features/manga_book/presentation/reader/translation/page_clean.dart.
- *
- * The models that redraw art behind text exist for Core ML only, so text over art stays, under a
- * label. [ArtRedrawer] is where one for Android goes.
  */
 object PageCleanBridge {
 
-    // One page at a time: the work is heavy and pages arrive in order.
-    private val worker = Executors.newSingleThreadExecutor {
-        Thread(it, "kuchie-clean").apply { priority = Thread.NORM_PRIORITY - 1 }
+    // One page at a time: the work is heavy and pages arrive in order. Redrawing art takes seconds,
+    // so it has its own line and never holds plain pages up.
+    private val worker = line("kuchie-clean")
+    private val artWorker = line("kuchie-clean-art")
+    private val downloads = line("kuchie-clean-model")
+
+    private var model: ArtModel? = null
+    private var download: ArtModel.Download? = null
+
+    private fun line(name: String) = Executors.newSingleThreadExecutor {
+        Thread(it, name).apply { priority = Thread.NORM_PRIORITY - 1 }
     }
 
-    fun register(messenger: BinaryMessenger) {
-        MethodChannel(messenger, "kuchie/page_clean").setMethodCallHandler { call, result ->
+    fun register(context: Context, messenger: BinaryMessenger) {
+        val channel = MethodChannel(messenger, "kuchie/page_clean")
+        val model = model ?: ArtModel(context).also { model = it }
+        val maxWindows = if (physicalMemory(context) < 3_500_000_000) 10 else 24
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "modelStatus" -> result.success("missing")
-                "cancelModel", "deleteModel" -> result.success(null)
-                "clean" -> result.answer("bad_image", worker) { clean(call) }
+                "modelStatus" -> result.success(if (model.isHere(modelId(call))) "ready" else "missing")
+                "prepareModel" -> prepare(model, call, channel, result)
+                "cancelModel" -> {
+                    download?.cancel()
+                    result.success(null)
+                }
+                "deleteModel" -> result.answer("delete_failed", artWorker) {
+                    model.delete(modelId(call))
+                    null
+                }
+                "clean" -> if (call.argument<Boolean>("inpaint") != false) {
+                    result.answer("bad_image", artWorker) { clean(call, model.session(modelId(call)), maxWindows) }
+                } else {
+                    result.answer("bad_image", worker) { clean(call, null, maxWindows) }
+                }
                 else -> result.notImplemented()
             }
         }
     }
 
-    private fun clean(call: MethodCall): Map<String, Any> {
+    /** Lets go of the model; the next page with text over art opens it again. */
+    fun release() {
+        model?.let { artWorker.execute(it::release) }
+    }
+
+    private fun modelId(call: MethodCall) = if (call.argument<String>("model") == "lama") "lama" else "migan"
+
+    private fun prepare(model: ArtModel, call: MethodCall, channel: MethodChannel, result: MethodChannel.Result) {
+        val download = ArtModel.Download().also { download = it }
+        downloads.execute {
+            val failure = try {
+                model.fetch(
+                    download,
+                    modelId(call),
+                    call.argument("url")!!,
+                    call.argument("sha256")!!,
+                    call.argument<Number>("bytes")?.toLong() ?: 0,
+                ) { onMain { channel.invokeMethod("modelProgress", it / 100.0) } }
+                null
+            } catch (_: CancellationException) {
+                "cancelled" to null
+            } catch (error: Exception) {
+                Log.w("Kuchie", "The clean translation model did not arrive", error)
+                "download_failed" to error.message
+            }
+            onMain {
+                if (failure == null) result.success("ready") else result.error(failure.first, failure.second, null)
+            }
+        }
+    }
+
+    private fun clean(call: MethodCall, session: OrtSession?, maxWindows: Int): Map<String, Any> {
         val rgba = call.argument<ByteArray>("rgba")
         val width = call.argument<Int>("width") ?: 0
         val height = call.argument<Int>("height") ?: 0
@@ -53,7 +108,8 @@ object PageCleanBridge {
         val directory = File(call.argument<String>("dir")!!).apply { mkdirs() }
         val blocks = call.argument<List<Map<*, *>>>("blocks").orEmpty()
             .mapNotNull { BlockInput.of(it, page.width, page.height) }
-        return PageCleaner(page, redrawer = null) { box, n ->
+        val redrawer = session?.let { WindowRedrawer(page, maxWindows, SessionRedraw(it)) }
+        return PageCleaner(page, redrawer) { box, n ->
             "patch-$n.png".takeIf { write(page, box, File(directory, it)) }
         }.run(blocks)
     }

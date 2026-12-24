@@ -106,7 +106,6 @@ class PageCleanTile extends ConsumerWidget {
               final setting = ref.read(pageCleanEnabledProvider.notifier);
               final state = ref.read(pageCleanModelProvider);
               if (!value ||
-                  !CleanModel.available ||
                   state == CleanModelState.ready ||
                   state == CleanModelState.downloading) {
                 setting.update(value);
@@ -143,8 +142,7 @@ class PageCleanModelTile extends ConsumerWidget {
         state == CleanModelState.ready || state == CleanModelState.downloading;
     // The reader's sheet shows only a download on its way or one that
     // failed: no model is a choice, not something missing.
-    if (!CleanModel.available ||
-        state == CleanModelState.checking ||
+    if (state == CleanModelState.checking ||
         !(on || here) ||
         (onlyWhenMissing &&
             (state == CleanModelState.ready ||

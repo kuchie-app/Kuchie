@@ -61,3 +61,6 @@
 -keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
 -keep class com.google.mlkit.** { *; }
 -keepclassmembers class com.google.android.gms.internal.mlkit_** { <fields>; }
+
+# ONNX Runtime's native code finds its Java classes by name.
+-keep class ai.onnxruntime.** { *; }

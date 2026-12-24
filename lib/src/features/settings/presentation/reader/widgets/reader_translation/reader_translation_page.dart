@@ -79,11 +79,8 @@ class ReaderTranslationPage extends ConsumerWidget {
         ),
         const SettingsGroupCard(children: [PageTranslationEngineTiles()]),
         SettingsGroupHeading(label: localText(context, 'Lettering', 'Huruf')),
-        SettingsGroupCard(
-          children: [
-            const PageCleanTile(),
-            if (CleanModel.available) const PageCleanModelTile(),
-          ],
+        const SettingsGroupCard(
+          children: [PageCleanTile(), PageCleanModelTile()],
         ),
         SettingsGroupHeading(
           label: localText(context, 'Common questions', 'Pertanyaan umum'),
@@ -146,28 +143,27 @@ class ReaderTranslationPage extends ConsumerWidget {
                           'izin mengunduhnya.',
                     ),
             ),
-            if (CleanModel.available)
-              (
-                localText(
-                  context,
-                  'What does clean translation download?',
-                  'Apa yang diunduh terjemahan bersih?',
-                ),
-                localText(
-                  context,
-                  'Only a drawing model you choose, once: LaMa '
-                      '(${CleanModel.lama.sizeMb} MB, neatest) or MI-GAN '
-                      '(${CleanModel.migan.sizeMb} MB, light). It redraws art '
-                      'behind text on this device. With no model, text over '
-                      'art gets a label. Change or delete it under Lettering.',
-                  'Hanya model gambar yang kamu pilih, sekali: LaMa '
-                      '(${CleanModel.lama.sizeMb} MB, paling rapi) atau MI-GAN '
-                      '(${CleanModel.migan.sizeMb} MB, ringan). Model ini '
-                      'menggambar ulang latar di balik teks, di perangkat ini. '
-                      'Tanpa model, teks di atas gambar diberi label. Ganti '
-                      'atau hapus di bagian Huruf.',
-                ),
+            (
+              localText(
+                context,
+                'What does clean translation download?',
+                'Apa yang diunduh terjemahan bersih?',
               ),
+              localText(
+                context,
+                'Only a drawing model you choose, once: LaMa '
+                    '(${CleanModel.lama.sizeMb} MB, neatest) or MI-GAN '
+                    '(${CleanModel.migan.sizeMb} MB, light). It redraws art '
+                    'behind text on this device. With no model, text over '
+                    'art gets a label. Change or delete it under Lettering.',
+                'Hanya model gambar yang kamu pilih, sekali: LaMa '
+                    '(${CleanModel.lama.sizeMb} MB, paling rapi) atau MI-GAN '
+                    '(${CleanModel.migan.sizeMb} MB, ringan). Model ini '
+                    'menggambar ulang latar di balik teks, di perangkat ini. '
+                    'Tanpa model, teks di atas gambar diberi label. Ganti '
+                    'atau hapus di bagian Huruf.',
+              ),
+            ),
             (
               localText(
                 context,

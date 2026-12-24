@@ -27,7 +27,8 @@ import 'qa_trace.dart';
 part 'page_clean.g.dart';
 
 /// The drawing models that redraw art behind erased text, converted to Core
-/// ML. One is downloaded when the reader chooses it; text on plain paper is
+/// ML, and from that to ONNX for Android (`tool/clean_model/to_onnx.py`). One
+/// is downloaded when the reader chooses it; text on plain paper is
 /// cleaned without either. QA builds point at a local copy, for example
 /// `--dart-define=KUCHIE_CLEAN_MODEL_URL=http://localhost:8000/MIGAN.mlmodel`.
 enum CleanModel {
@@ -37,13 +38,26 @@ enum CleanModel {
     id: 'migan',
     name: 'MI-GAN',
     sizeMb: 14,
-    url: String.fromEnvironment(
-      'KUCHIE_CLEAN_MODEL_URL',
-      defaultValue:
-          'https://github.com/kuchie-app/Kuchie/releases/download/'
-          'clean-model-v1/MIGAN.mlmodel',
+    apple: (
+      url: String.fromEnvironment(
+        'KUCHIE_CLEAN_MODEL_URL',
+        defaultValue:
+            'https://github.com/kuchie-app/Kuchie/releases/download/'
+            'clean-model-v1/MIGAN.mlmodel',
+      ),
+      sha256:
+          '4e857999cf2380d63d6ca41b9eed7e918254c931dddf9835a174c50f266eef12',
     ),
-    sha256: '4e857999cf2380d63d6ca41b9eed7e918254c931dddf9835a174c50f266eef12',
+    android: (
+      url: String.fromEnvironment(
+        'KUCHIE_CLEAN_MODEL_URL',
+        defaultValue:
+            'https://github.com/kuchie-app/Kuchie/releases/download/'
+            'clean-model-v3/MIGAN.onnx',
+      ),
+      sha256:
+          'dd19db409d9dc84a14052b79517850627271c49ad93e7e50f6af81b25761dc80',
+    ),
   ),
 
   /// LaMa tuned on manga (MIT), 8-bit: carries lines and tone on neatly,
@@ -53,34 +67,49 @@ enum CleanModel {
     id: 'lama',
     name: 'LaMa',
     sizeMb: 52,
-    url: String.fromEnvironment(
-      'KUCHIE_LAMA_MODEL_URL',
-      defaultValue:
-          'https://github.com/kuchie-app/Kuchie/releases/download/'
-          'clean-model-v2/LaMa-int8.mlmodel',
+    apple: (
+      url: String.fromEnvironment(
+        'KUCHIE_LAMA_MODEL_URL',
+        defaultValue:
+            'https://github.com/kuchie-app/Kuchie/releases/download/'
+            'clean-model-v2/LaMa-int8.mlmodel',
+      ),
+      sha256:
+          'd17dec1c275831d1b5c0f490d07e4e502de6d4781778015e0cda76ba84519c35',
     ),
-    sha256: 'd17dec1c275831d1b5c0f490d07e4e502de6d4781778015e0cda76ba84519c35',
+    android: (
+      url: String.fromEnvironment(
+        'KUCHIE_LAMA_MODEL_URL',
+        defaultValue:
+            'https://github.com/kuchie-app/Kuchie/releases/download/'
+            'clean-model-v3/LaMa-int8.onnx',
+      ),
+      sha256:
+          '0d625e94ee5d4903f77fa20a88d956b274523fd7627dcf8a9ccfeab1a4f2db88',
+    ),
   );
 
   const CleanModel({
     required this.id,
     required this.name,
     required this.sizeMb,
-    required this.url,
-    required this.sha256,
+    required this.apple,
+    required this.android,
   });
-
-  /// The models are Core ML files. Android erases text on plain paper only,
-  /// and text over art gets a label, as on iOS without a model.
-  static bool get available => !isAndroidRuntime;
 
   final String id;
   final String name;
 
   /// Shown before the download, in MB.
   final int sizeMb;
-  final String url;
-  final String sha256;
+
+  /// The same model for iPhone (Core ML) and for Android (ONNX).
+  final ({String url, String sha256}) apple;
+  final ({String url, String sha256}) android;
+
+  ({String url, String sha256}) get _file => isAndroidRuntime ? android : apple;
+  String get url => _file.url;
+  String get sha256 => _file.sha256;
 
   static CleanModel byId(String? id) =>
       values.firstWhere((m) => m.id == id, orElse: () => migan);

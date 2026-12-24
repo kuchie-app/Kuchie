@@ -37,7 +37,7 @@ class DeviceBridge(private val activity: Activity) {
 
         MethodChannel(messenger, "kuchie/device").setMethodCallHandler { call, result ->
             when (call.method) {
-                "physicalMemory" -> result.success(memory())
+                "physicalMemory" -> result.success(physicalMemory(activity))
                 "lowPowerMode" -> result.success(powerManager.isPowerSaveMode)
                 "apiLevel" -> result.success(Build.VERSION.SDK_INT)
                 "wallpaperPalettes" -> result.success(wallpaperPalettes())
@@ -73,11 +73,6 @@ class DeviceBridge(private val activity: Activity) {
     fun dispose() {
         saver?.let(activity::unregisterReceiver)
         saver = null
-    }
-
-    private fun memory(): Long {
-        val manager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        return ActivityManager.MemoryInfo().also(manager::getMemoryInfo).totalMem
     }
 
     /** Material You: five palettes of thirteen shades, for lib/.../material_you.dart. */
@@ -118,4 +113,9 @@ class DeviceBridge(private val activity: Activity) {
             }
         }
     }
+}
+
+internal fun physicalMemory(context: Context): Long {
+    val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    return ActivityManager.MemoryInfo().also(manager::getMemoryInfo).totalMem
 }

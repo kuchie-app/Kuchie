@@ -42,7 +42,7 @@ The same app, with Android's own parts where the system has them:
 - Downloads continue after you leave, with their progress in a notification (a live update on Android 16).
 - Pages in Latin, Japanese, Korean and Chinese letters are read and translated on the device with Google's ML Kit. ML Kit downloads a language when it is first needed, and reports to Google how well it runs, never your pages. Google Cloud and AI Translate work as on iPhone.
 - On a phone with little memory Kuchie keeps fewer pictures decoded and uses simpler transitions.
-- Clean translation fills the bubbles, but cannot redraw art behind text yet: its models are for Core ML.
+- Clean translation redraws art behind text with the same two models, run with ONNX Runtime.
 
 ## Install
 
@@ -158,7 +158,7 @@ git tag v1.0.0 && git push origin v1.0.0
 - **Mihon APK extensions** run in an embedded JVM on iPhone. It was tested against 80 public stores and 211 random extensions, with Suwayomi-Server as a reference: every failure left is one the extension, its site or its store has elsewhere too (dead sites, corrupt APKs, extensions built for Mihon forks). See the [compatibility report](docs/extension-compatibility.md).
 - Some extensions apply a changed setting only after Kuchie restarts, as in Mihon.
 - Apple Translation needs iOS 18 and does not run in the iOS Simulator. On earlier iOS versions, translate pages with Google Cloud or AI Translate.
-- On Android, CI does not build the app yet, and iCloud sync is not available.
+- On Android, CI does not build the app yet.
 
 ## Contributing
 
