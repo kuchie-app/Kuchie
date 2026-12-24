@@ -72,11 +72,15 @@ Future<void> _markHistoryPreviousAsRead(
 }
 
 Future<void> refreshHistory(WidgetRef ref) =>
-    ref.read(readingHistoryProvider.notifier).refresh();
+    ref.read(_openHistory(ref).notifier).refresh();
+
+/// The history of the library that is open: the server's or this iPhone's.
+ReadingHistoryProvider _openHistory(WidgetRef ref) =>
+    readingHistoryProvider(local: ref.read(localLibraryActiveProvider));
 
 /// Takes what was read since [since], or ever, off History. Progress stays.
 Future<void> forgetHistory(WidgetRef ref, {DateTime? since}) async {
-  final notifier = ref.read(readingHistoryProvider.notifier);
+  final notifier = ref.read(_openHistory(ref).notifier);
   if (ref.read(localLibraryActiveProvider)) {
     await ref
         .read(localLibraryActionsProvider)
@@ -94,7 +98,7 @@ Future<void> forgetHistoryItems(
   WidgetRef ref,
   Iterable<HistoryItemDto> items,
 ) async {
-  final notifier = ref.read(readingHistoryProvider.notifier);
+  final notifier = ref.read(_openHistory(ref).notifier);
   final ids = {
     for (final item in items) ...[
       item.mangaId,

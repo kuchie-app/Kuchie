@@ -51,14 +51,15 @@ class HistoryScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    // Local mode is a home tab with no server behind it.
+    final local = ref.watch(localLibraryActiveProvider);
+    final history = readingHistoryProvider(local: local);
     final historyGroups = ref.watch(filteredHistoryGroupsProvider);
-    final historyState = ref.watch(readingHistoryProvider);
+    final historyState = ref.watch(history);
     final searchQuery = ref.watch(historySearchQueryProvider);
     final desktop = context.usesDesktopShell;
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final compactGlass = supportsAppleGlass(context);
-    // Local mode is a home tab with no server behind it.
-    final local = ref.watch(localLibraryActiveProvider);
     final connected = !local && !ref.watch(serverUnreachableProvider);
     final incognito = compactGlass && ref.watch(incognitoModeProvider);
     final persistentBox =
@@ -228,7 +229,7 @@ class HistoryScreen extends HookConsumerWidget {
       ),
       if (!compactGlass)
         IconButton(
-          onPressed: () => ref.read(readingHistoryProvider.notifier).refresh(),
+          onPressed: () => ref.read(history.notifier).refresh(),
           icon: const Icon(FluentIcons.arrow_clockwise_24_regular),
         ),
     ];
@@ -316,6 +317,8 @@ class HistoryScreen extends HookConsumerWidget {
                         // A refresh keeps the list in place: it re-reads the
                         // same history, so it never blinks to a loading state.
                         skipLoadingOnReload: true,
+                        // Nor to an error while there are rows to show.
+                        skipError: true,
                         data: (data) {
                           if (data == null || data.isEmpty) {
                             return const HistoryEmptyState();
@@ -325,9 +328,7 @@ class HistoryScreen extends HookConsumerWidget {
                             return const HistoryNoSearchResults();
                           }
 
-                          final notifier = ref.read(
-                            readingHistoryProvider.notifier,
-                          );
+                          final notifier = ref.read(history.notifier);
                           final rows = <(int, int)>[];
                           if (desktop || compactGlass) {
                             for (var g = 0; g < historyGroups.length; g++) {
@@ -410,9 +411,7 @@ class HistoryScreen extends HookConsumerWidget {
                             const Center(child: CircularProgressIndicator()),
                         error: (error, stack) => HistoryErrorState(
                           error: error,
-                          onRetry: () => ref
-                              .read(readingHistoryProvider.notifier)
-                              .refresh(),
+                          onRetry: () => ref.read(history.notifier).refresh(),
                         ),
                       ),
                     ),

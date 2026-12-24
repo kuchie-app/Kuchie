@@ -46,7 +46,7 @@ class _FixedHistory extends ReadingHistory {
   _FixedHistory(this.items);
   final List<HistoryItemDto> items;
   @override
-  Future<List<HistoryItemDto>?> build() async => items;
+  Future<List<HistoryItemDto>?> build({required bool local}) async => items;
 }
 
 MangaDto _manga(int id, String source, {int? position, String lang = 'en'}) =>
@@ -352,8 +352,8 @@ void main() {
       },
       history: [item(2, 1700000300), item(3, 1700000200), item(1, 1700000100)],
     );
-    c.listen(readingHistoryProvider, (_, _) {});
-    await c.read(readingHistoryProvider.future);
+    c.listen(readingHistoryProvider(local: false), (_, _) {});
+    await c.read(readingHistoryProvider(local: false).future);
     final rows = [
       for (final group in c.read(historyGroupedByDateProvider)) ...group.items,
     ];

@@ -43,6 +43,7 @@ import 'utils/extensions/custom_extensions.dart';
 import 'utils/launch_url_in_web.dart';
 import 'utils/misc/toast/toast.dart';
 import 'utils/motion/reduce_motion.dart';
+import 'utils/network/timeout_http_client.dart';
 import 'utils/theme/app_theme_builder.dart';
 import 'utils/theme/material_you.dart';
 import 'widgets/desktop/desktop_page_frame.dart';
@@ -71,6 +72,12 @@ class KuchieApp extends HookConsumerWidget {
     );
     final routes = ref.watch(routerConfigProvider);
     final serverEnabled = ref.watch(serverCollectionRuntimeEnabledProvider);
+
+    // Asked first, before anything that comes back talks to the network.
+    useEffect(() {
+      final lifecycle = AppLifecycleListener(onShow: TimeoutHttpClient.appWoke);
+      return lifecycle.dispose;
+    }, const []);
 
     // iOS (Kuchie 2.1): a connected server that answers shows its own
     // screens; away from home, or with sync off, the Local library.

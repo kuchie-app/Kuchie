@@ -52,7 +52,7 @@ const _emptyCategories = AsyncData(<Fragment$CategoryDto>[]);
 
 class _FakeReadingHistory extends ReadingHistory {
   @override
-  Future<List<HistoryItemDto>?> build() async => const [];
+  Future<List<HistoryItemDto>?> build({required bool local}) async => const [];
 }
 
 Finder _overlayField() => find.descendant(

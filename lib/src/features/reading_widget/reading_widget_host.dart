@@ -268,7 +268,7 @@ class ReadingWidgetHost extends HookConsumerWidget {
     // Only with a widget placed, so nothing is loaded for it otherwise.
     if (active && inUse.value) {
       ref.listen(
-        readingHistoryProvider,
+        readingHistoryProvider(local: ref.watch(localLibraryActiveProvider)),
         (_, _) => refreshSoon(const Duration(seconds: 2)),
       );
     }
@@ -504,7 +504,7 @@ Future<void> _open(WidgetRef ref, Uri link) async {
   // Wait for the first screen, as a launch from the widget starts cold.
   await WidgetsBinding.instance.endOfFrame;
   final history = await ref
-      .read(readingHistoryProvider.future)
+      .read(readingHistoryProvider(local: local).future)
       .catchError((Object _) => null);
   final context = rootNavigatorKey.currentContext;
   if (context == null || !context.mounted) return;

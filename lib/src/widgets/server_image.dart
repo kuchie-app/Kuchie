@@ -26,6 +26,7 @@ import '../features/local_collection/data/local_library_bridge.dart';
 import '../features/manga_book/presentation/reader/crop/cropped_image_provider.dart';
 import '../features/manga_book/presentation/reader/widgets/reader_page_loader.dart';
 import '../features/offline/data/offline_image_provider.dart';
+import '../features/offline/data/server_reachability.dart';
 import '../features/settings/data/server_connection/basic_auth_credentials.dart';
 import '../features/settings/data/server_connection/server_port.dart';
 import '../features/settings/data/server_connection/server_url.dart';
@@ -58,10 +59,18 @@ Future<bool> reloadServerImage({
 }
 
 /// How each reader page that failed loads again, Server and Local alike.
-/// Back online, every failed page tries again by itself.
-final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>((
-  ref,
-) {
+final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>(
+  _reloadsOnceBack,
+);
+
+/// The same for covers, which have no Retry to tap.
+final failedCoverReloadsProvider = Provider<Set<Future<void> Function()>>(
+  _reloadsOnceBack,
+);
+
+/// What failed tries again by itself once the network, the server or Kuchie
+/// itself is back.
+Set<Future<void> Function()> _reloadsOnceBack(Ref ref) {
   final reloads = <Future<void> Function()>{};
   var offline = false;
   final subscription = Connectivity().onConnectivityChanged.listen(
@@ -74,8 +83,26 @@ final failedReaderPageReloadsProvider = Provider<Set<Future<void> Function()>>((
     onError: (Object _) {},
   );
   ref.onDispose(subscription.cancel);
+  ref.listen(serverUnreachableProvider, (was, unreachable) {
+    if (was == true && !unreachable) unawaited(_reloadAll(reloads));
+  });
+  Timer? woke;
+  final lifecycle = AppLifecycleListener(
+    onShow: () {
+      woke?.cancel();
+      // The network is a moment behind the screen.
+      woke = Timer(
+        const Duration(seconds: 1),
+        () => unawaited(_reloadAll(reloads)),
+      );
+    },
+  );
+  ref.onDispose(() {
+    woke?.cancel();
+    lifecycle.dispose();
+  });
   return reloads;
-});
+}
 
 Future<void> _reloadAll(Set<Future<void> Function()> reloads) async {
   await Future.wait([
@@ -287,11 +314,14 @@ class ServerImage extends HookConsumerWidget {
     // load the next time: they try again by themselves before asking.
     final autoRetries = useState(0);
     final reloads =
-        showReloadButton &&
-            imageUrl.isNotEmpty &&
+        imageUrl.isNotEmpty &&
             localFilePath == null &&
             !imageUrl.startsWith('file:')
-        ? ref.watch(failedReaderPageReloadsProvider)
+        ? ref.watch(
+            showReloadButton
+                ? failedReaderPageReloadsProvider
+                : failedCoverReloadsProvider,
+          )
         : null;
     useEffect(() {
       Future<void> retry() async {

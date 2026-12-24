@@ -352,6 +352,13 @@ class LibraryScreen extends HookConsumerWidget {
       lastRunning.value = running;
     });
 
+    if (ref.watch(librarySwitchingProvider)) {
+      return Scaffold(
+        appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
+        body: const OfflineViewLoading(),
+      );
+    }
+
     return groupType == LibraryGroup.byDefault
         ? _DefaultLibraryScreen(categoryId: categoryId)
         : _GroupedLibraryScreen(groupType: groupType);

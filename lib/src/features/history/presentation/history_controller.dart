@@ -24,14 +24,21 @@ import '../domain/history_item.dart';
 
 part 'history_controller.g.dart';
 
+/// What was read, in the Server's library or in this iPhone's ([local]).
+/// Each keeps its own rows: after a switch the other one's series are not
+/// here, so its rows had no cover and opened a page that never loaded.
 @riverpod
 class ReadingHistory extends _$ReadingHistory {
   @override
-  Future<List<HistoryItemDto>?> build() async {
+  Future<List<HistoryItemDto>?> build({required bool local}) async {
     // Local mode: this iPhone's history, in the same shape.
-    if (ref.watch(localLibraryActiveProvider)) {
+    if (local) {
       return (await ref.watch(localHistoryIndexProvider.future)).items;
     }
+    // Back on the server: its rows show at once, and are read again.
+    ref.listen(localLibraryActiveProvider, (_, away) {
+      if (!away) ref.invalidateSelf();
+    });
     final items = await ref
         .watch(historyRepositoryProvider)
         .getReadingHistory();
@@ -51,7 +58,7 @@ class ReadingHistory extends _$ReadingHistory {
   }
 
   Future<void> refresh() async {
-    if (ref.read(localLibraryActiveProvider)) {
+    if (local) {
       // The spinner stays until the new history is in and laid out, so the
       // list does not rebuild during the slide back.
       ref.invalidate(localHistoryIndexProvider);
@@ -133,8 +140,11 @@ List<HistoryItemDto> _asEntries(
 
 @riverpod
 List<HistoryGroup> historyGroupedByDate(Ref ref) {
+  final history = readingHistoryProvider(
+    local: ref.watch(localLibraryActiveProvider),
+  );
   final historyItems = _asEntries(
-    ref.watch(readingHistoryProvider).value ?? [],
+    ref.watch(history).value ?? [],
     ref.watch(sourceGroupsProvider),
     ref.watch(libraryMangaListProvider).value ?? const [],
     ref.watch(combinedSeriesProvider),

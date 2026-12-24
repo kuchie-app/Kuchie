@@ -110,7 +110,7 @@ final HistoryItemDto _historyItem = Fragment$HistoryChapterDto(
 
 class _FakeReadingHistory extends ReadingHistory {
   @override
-  Future<List<HistoryItemDto>?> build() async => [_historyItem];
+  Future<List<HistoryItemDto>?> build({required bool local}) async => [_historyItem];
 }
 
 void main() {
