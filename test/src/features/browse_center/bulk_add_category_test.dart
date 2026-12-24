@@ -164,7 +164,7 @@ void main() {
   ) async {
     final repo = await _select(tester, defaultCategory: -1);
     expect(find.text('2'), findsOneWidget);
-    await tester.tap(find.text('Add to library'));
+    await tester.tap(find.byTooltip('Add to library'));
     await _settle(tester);
     expect(repo.calls, isEmpty, reason: 'nothing before the answer');
     expect(find.text('2 selected'), findsOneWidget);
@@ -179,32 +179,32 @@ void main() {
     );
     await _settle(tester);
     expect(repo.calls, ['add [1, 2]', 'file [1, 2] in [2] not [1]']);
-    expect(find.text('Add to library'), findsNothing);
+    expect(find.byTooltip('Add to library'), findsNothing);
   });
 
   testWidgets('cancelled: nothing is added and the selection stays', (
     tester,
   ) async {
     final repo = await _select(tester, defaultCategory: -1);
-    await tester.tap(find.text('Add to library'));
+    await tester.tap(find.byTooltip('Add to library'));
     await _settle(tester);
     await tester.tap(find.text('Cancel'));
     await _settle(tester);
     expect(repo.calls, isEmpty);
     expect(find.text('2'), findsOneWidget);
-    expect(find.text('Add to library'), findsOneWidget);
+    expect(find.byTooltip('Add to library'), findsOneWidget);
   });
 
   testWidgets('a chosen category is used without asking', (tester) async {
     final repo = await _select(tester, defaultCategory: 1);
-    await tester.tap(find.text('Add to library'));
+    await tester.tap(find.byTooltip('Add to library'));
     await _settle(tester);
     expect(repo.calls, ['add [1, 2]', 'file [1, 2] in [1] not []']);
   });
 
   testWidgets('no category: added and left unfiled', (tester) async {
     final repo = await _select(tester, defaultCategory: 0);
-    await tester.tap(find.text('Add to library'));
+    await tester.tap(find.byTooltip('Add to library'));
     await _settle(tester);
     expect(repo.calls, ['add [1, 2]']);
   });
@@ -218,7 +218,7 @@ void main() {
       others: ['Birch', 'Cedar'],
     );
     expect(find.text('3'), findsOneWidget);
-    await tester.tap(find.text('Add to library'));
+    await tester.tap(find.byTooltip('Add to library'));
     await _settle(tester);
     expect(repo.calls, ['add [1, 2]', 'file [1, 2] in [1] not []']);
   });

@@ -813,6 +813,7 @@ const _sources = <String>[
   'On hold',
   'Dropped',
   'Considering',
+  'Invert selection',
 ];
 
 /// The Indonesian of each text with values, to confirm a match by its shape;
@@ -1625,6 +1626,7 @@ const _indonesian = <String>[
   'Ditunda',
   'Berhenti dibaca',
   'Dipertimbangkan',
+  'Balik pilihan',
 ];
 
 const _translations = <String, List<String>>{
@@ -2436,6 +2438,7 @@ const _translations = <String, List<String>>{
     'مؤجّلة',
     'متروكة',
     'قيد التفكير',
+    'عكس التحديد',
   ],
   'bg': [
     'Брой източници',
@@ -3245,6 +3248,7 @@ const _translations = <String, List<String>>{
     'На пауза',
     'Изоставени',
     'Обмислям',
+    'Обръщане на избора',
   ],
   'bn': [
     'সূত্রের সংখ্যা',
@@ -4054,6 +4058,7 @@ const _translations = <String, List<String>>{
     'স্থগিত',
     'বাদ দেওয়া',
     'ভাবছি',
+    'নির্বাচন উল্টান',
   ],
   'ca': [
     'Nombre de fonts',
@@ -4863,6 +4868,7 @@ const _translations = <String, List<String>>{
     'En pausa',
     'Abandonades',
     'M\'ho estic pensant',
+    'Inverteix la selecció',
   ],
   'cs': [
     'Počet zdrojů',
@@ -5672,6 +5678,7 @@ const _translations = <String, List<String>>{
     'Pozastaveno',
     'Zahozeno',
     'Zvažuji',
+    'Obrátit výběr',
   ],
   'da': [
     'Antal kilder',
@@ -6481,6 +6488,7 @@ const _translations = <String, List<String>>{
     'På pause',
     'Droppet',
     'Overvejer',
+    'Omvend markering',
   ],
   'de': [
     'Anzahl der Quellen',
@@ -7290,6 +7298,7 @@ const _translations = <String, List<String>>{
     'Pausiert',
     'Abgebrochen',
     'Überlege ich',
+    'Auswahl umkehren',
   ],
   'el': [
     'Αριθμός πηγών',
@@ -8099,6 +8108,7 @@ const _translations = <String, List<String>>{
     'Σε αναμονή',
     'Εγκαταλείφθηκε',
     'Το σκέφτομαι',
+    'Αντιστροφή επιλογής',
   ],
   'es': [
     'Número de fuentes',
@@ -8908,6 +8918,7 @@ const _translations = <String, List<String>>{
     'En pausa',
     'Abandonadas',
     'Pensándolo',
+    'Invertir selección',
   ],
   'fa': [
     'تعداد منابع',
@@ -9717,6 +9728,7 @@ const _translations = <String, List<String>>{
     'متوقف‌شده',
     'رهاشده',
     'در حال بررسی',
+    'معکوس کردن انتخاب',
   ],
   'fi': [
     'Lähteiden määrä',
@@ -10526,6 +10538,7 @@ const _translations = <String, List<String>>{
     'Tauolla',
     'Jätetty kesken',
     'Harkitsen',
+    'Käännä valinta',
   ],
   'fil': [
     'Bilang ng mga mapagkukunan',
@@ -11335,6 +11348,7 @@ const _translations = <String, List<String>>{
     'Naka-hold',
     'Itinigil',
     'Pinag-iisipan',
+    'Baligtarin ang pagpili',
   ],
   'fr': [
     'Nombre de sources',
@@ -12144,6 +12158,7 @@ const _translations = <String, List<String>>{
     'En pause',
     'Abandonnée',
     'J’hésite',
+    'Inverser la sélection',
   ],
   'he': [
     'מספר מקורות',
@@ -12953,6 +12968,7 @@ const _translations = <String, List<String>>{
     'בהמתנה',
     'ננטש',
     'בשיקול',
+    'היפוך הבחירה',
   ],
   'hi': [
     'स्रोतों की संख्या',
@@ -13762,6 +13778,7 @@ const _translations = <String, List<String>>{
     'रुका हुआ',
     'छोड़ा हुआ',
     'सोच रहे हैं',
+    'चयन उलटें',
   ],
   'hr': [
     'Broj izvora',
@@ -14571,6 +14588,7 @@ const _translations = <String, List<String>>{
     'Na čekanju',
     'Odustao',
     'Razmišljam',
+    'Obrni odabir',
   ],
   'hu': [
     'Források száma',
@@ -15380,6 +15398,7 @@ const _translations = <String, List<String>>{
     'Felfüggesztve',
     'Abbahagyva',
     'Fontolgatom',
+    'Kijelölés megfordítása',
   ],
   'it': [
     'Numero di fonti',
@@ -16189,6 +16208,7 @@ const _translations = <String, List<String>>{
     'In pausa',
     'Abbandonata',
     'Ci penso',
+    'Inverti selezione',
   ],
   'ja': [
     'ソース数',
@@ -16998,6 +17018,7 @@ const _translations = <String, List<String>>{
     '保留中',
     '中止',
     '検討中',
+    '選択を反転',
   ],
   'ko': [
     '소스 수',
@@ -17807,6 +17828,7 @@ const _translations = <String, List<String>>{
     '보류 중',
     '중단함',
     '고민 중',
+    '선택 반전',
   ],
   'ms': [
     'Bilangan sumber',
@@ -18616,6 +18638,7 @@ const _translations = <String, List<String>>{
     'Ditangguhkan',
     'Dihentikan',
     'Dipertimbangkan',
+    'Songsangkan pilihan',
   ],
   'nb': [
     'Antall kilder',
@@ -19425,6 +19448,7 @@ const _translations = <String, List<String>>{
     'På vent',
     'Droppet',
     'Vurderer',
+    'Inverter utvalget',
   ],
   'nl': [
     'Aantal bronnen',
@@ -20234,6 +20258,7 @@ const _translations = <String, List<String>>{
     'In de wacht',
     'Gestopt',
     'Overweeg ik',
+    'Selectie omkeren',
   ],
   'pl': [
     'Liczba źródeł',
@@ -21043,6 +21068,7 @@ const _translations = <String, List<String>>{
     'Wstrzymane',
     'Porzucone',
     'Rozważam',
+    'Odwróć zaznaczenie',
   ],
   'pt': [
     'Número de fontes',
@@ -21852,6 +21878,7 @@ const _translations = <String, List<String>>{
     'Em pausa',
     'Abandonadas',
     'Considerando',
+    'Inverter seleção',
   ],
   'pt_BR': [
     'Número de fontes',
@@ -22661,6 +22688,7 @@ const _translations = <String, List<String>>{
     'Em pausa',
     'Abandonadas',
     'Considerando',
+    'Inverter seleção',
   ],
   'pt_PT': [
     'Número de fontes',
@@ -23470,6 +23498,7 @@ const _translations = <String, List<String>>{
     'Em pausa',
     'Abandonadas',
     'A considerar',
+    'Inverter seleção',
   ],
   'ro': [
     'Numărul de surse',
@@ -24279,6 +24308,7 @@ const _translations = <String, List<String>>{
     'În pauză',
     'Abandonate',
     'Mă gândesc',
+    'Inversează selecția',
   ],
   'ru': [
     'Количество источников',
@@ -25088,6 +25118,7 @@ const _translations = <String, List<String>>{
     'Отложено',
     'Брошено',
     'Думаю',
+    'Инвертировать выбор',
   ],
   'sk': [
     'Počet zdrojov',
@@ -25897,6 +25928,7 @@ const _translations = <String, List<String>>{
     'Pozastavené',
     'Zahodené',
     'Zvažujem',
+    'Obrátiť výber',
   ],
   'sr': [
     'Број извора',
@@ -26706,6 +26738,7 @@ const _translations = <String, List<String>>{
     'На чекању',
     'Одустао',
     'Размишљам',
+    'Обрни избор',
   ],
   'sv': [
     'Antal källor',
@@ -27515,6 +27548,7 @@ const _translations = <String, List<String>>{
     'Pausad',
     'Avbruten',
     'Överväger',
+    'Invertera markeringen',
   ],
   'ta': [
     'ஆதாரங்களின் எண்ணிக்கை',
@@ -28324,6 +28358,7 @@ const _translations = <String, List<String>>{
     'நிறுத்தி வைத்தவை',
     'கைவிட்டவை',
     'பரிசீலிக்கிறேன்',
+    'தேர்வைத் தலைகீழாக்கு',
   ],
   'th': [
     'จำนวนแหล่งที่มา',
@@ -29133,6 +29168,7 @@ const _translations = <String, List<String>>{
     'พักไว้',
     'เลิกอ่าน',
     'กำลังตัดสินใจ',
+    'สลับการเลือก',
   ],
   'tr': [
     'Kaynak sayısı',
@@ -29942,6 +29978,7 @@ const _translations = <String, List<String>>{
     'Beklemede',
     'Bırakıldı',
     'Düşünüyorum',
+    'Seçimi ters çevir',
   ],
   'uk': [
     'Кількість джерел',
@@ -30751,6 +30788,7 @@ const _translations = <String, List<String>>{
     'Відкладено',
     'Кинуто',
     'Обмірковую',
+    'Інвертувати вибір',
   ],
   'ur': [
     'ذرائع کی تعداد',
@@ -31560,6 +31598,7 @@ const _translations = <String, List<String>>{
     'روکا ہوا',
     'چھوڑ دیا',
     'سوچ رہے ہیں',
+    'انتخاب الٹ دیں',
   ],
   'vi': [
     'Số lượng nguồn',
@@ -32369,6 +32408,7 @@ const _translations = <String, List<String>>{
     'Tạm dừng',
     'Đã bỏ',
     'Đang cân nhắc',
+    'Đảo ngược lựa chọn',
   ],
   'zh': [
     '图源数量',
@@ -33178,6 +33218,7 @@ const _translations = <String, List<String>>{
     '搁置',
     '弃读',
     '考虑中',
+    '反选',
   ],
   'zh_Hant': [
     '漫畫來源數量',
@@ -33987,5 +34028,6 @@ const _translations = <String, List<String>>{
     '擱置',
     '棄讀',
     '考慮中',
+    '反向選取',
   ],
 };

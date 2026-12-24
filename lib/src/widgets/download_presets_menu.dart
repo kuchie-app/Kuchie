@@ -11,6 +11,7 @@ import '../features/manga_book/domain/chapter/chapter_download_presets.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/motion/reduce_motion.dart';
 import 'ios/apple_glass_popup_button.dart';
+import 'ios/apple_glass_toolbar.dart';
 
 String downloadPresetLabel(BuildContext context, DownloadPreset preset) =>
     switch (preset) {
@@ -29,6 +30,39 @@ const shownDownloadPresets = [
   DownloadPreset.next10,
   DownloadPreset.unread,
   DownloadPreset.all,
+];
+
+String _presetSymbol(DownloadPreset preset) => switch (preset) {
+  DownloadPreset.nextChapter => 'arrow.down.circle',
+  DownloadPreset.next5 ||
+  DownloadPreset.next10 ||
+  DownloadPreset.next25 => 'arrow.down.circle.dotted',
+  DownloadPreset.unread => 'book',
+  DownloadPreset.all => 'books.vertical',
+};
+
+IconData _presetIcon(DownloadPreset preset) => switch (preset) {
+  DownloadPreset.nextChapter ||
+  DownloadPreset.next5 ||
+  DownloadPreset.next10 ||
+  DownloadPreset.next25 => FluentIcons.arrow_download_24_regular,
+  DownloadPreset.unread => FluentIcons.book_open_24_regular,
+  DownloadPreset.all => FluentIcons.library_24_regular,
+};
+
+/// The same choices for the menu of a glass toolbar.
+List<AppleGlassToolbarMenuItem> downloadPresetMenuItems(
+  BuildContext context,
+  ValueChanged<DownloadPreset>? onSelected,
+) => [
+  for (final preset in shownDownloadPresets)
+    AppleGlassToolbarMenuItem(
+      id: 'download-${preset.name}',
+      title: downloadPresetLabel(context, preset),
+      symbol: _presetSymbol(preset),
+      fallbackIcon: _presetIcon(preset),
+      onSelected: onSelected == null ? null : () => onSelected(preset),
+    ),
 ];
 
 class DownloadPresetsMenu extends StatelessWidget {

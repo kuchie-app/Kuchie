@@ -19,6 +19,7 @@ import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/selection_action_bar.dart';
 import '../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
@@ -387,11 +388,25 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         ),
       ],
     );
-    return PopScope(
-      canPop: !selecting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) selection.value = const {};
-      },
+    return SelectionBarHost(
+      selecting: selecting,
+      onClear: () => selection.value = const {},
+      bar: !selecting || desktop
+          ? null
+          : SelectionActionBar(
+              count: selection.value.length,
+              onClear: () => selection.value = const {},
+              onSelectAll: selectAll,
+              actions: [
+                AppleGlassToolbarAction(
+                  id: 'selection-add-to-library',
+                  symbol: 'heart',
+                  label: context.l10n.addToLibrary,
+                  fallbackIcon: FluentIcons.heart_24_regular,
+                  onPressed: addBusy.value ? null : addSelectionToLibrary,
+                ),
+              ],
+            ),
       child: desktop
           ? Shortcuts(
               shortcuts: {
@@ -411,28 +426,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
                 child: desktopBody,
               ),
             )
-          : Stack(
-              children: [
-                display,
-                if (selecting)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SelectionActionBar(
-                      clearsSystemNav: true,
-                      count: selection.value.length,
-                      onClear: () => selection.value = const {},
-                      onSelectAll: selectAll,
-                      primary: SelectionPrimaryAction(
-                        label: context.l10n.addToLibrary,
-                        icon: FluentIcons.heart_24_regular,
-                        onPressed: addBusy.value ? null : addSelectionToLibrary,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          : display,
     );
   }
 }

@@ -52,7 +52,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
   });
   final int mangaId;
   final bool showResumeFab;
-  final ({String label, String chapter, VoidCallback open})? continueReading;
+
+  /// The button above the chapters; without [open] it is dimmed.
+  final ({String label, String chapter, VoidCallback? open})? continueReading;
   final VoidCallback? onOpenChapterFilters;
   final MangaDto manga;
   final AsyncValueSetter<bool> onRefresh;
@@ -333,7 +335,7 @@ class _SideBySide extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final surface = context.theme.scaffoldBackgroundColor;
     final barHeight = MediaQuery.paddingOf(context).top;
-    // Without a bar over it (selecting, offline) the cover would be a stripe.
+    // Without a bar over it (offline) the cover would be a stripe.
     final showCover =
         barHeight > 0 &&
         manga.displayCoverUrl.isNotBlank &&

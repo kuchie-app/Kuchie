@@ -31,6 +31,7 @@ import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
 import 'package:kuchie/src/utils/theme/brand.dart';
 import 'package:kuchie/src/widgets/desktop/desktop_top_bar.dart';
+import 'package:kuchie/src/widgets/selection_action_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -358,7 +359,7 @@ void main() {
     await tester.tapAt(const Offset(1, 1));
     await tester.pumpAndSettle();
 
-    // Long-press starts a selection; the bar swaps to the selection toolbar.
+    // Long-press starts a selection, with its bar below the chapters.
     await tester.scrollUntilVisible(
       find.text('Chapter 2'),
       300,
@@ -374,24 +375,27 @@ void main() {
     await tester.pumpAndSettle();
     await tester.longPress(find.text('Chapter 2'));
     await tester.pumpAndSettle();
-    // The bar below the chapters has it; the top bar counts and closes.
-    final selectAll = find.byIcon(FluentIcons.select_all_on_24_regular);
-    expect(selectAll, findsOneWidget);
-    await tester.tap(selectAll);
-    await tester.pumpAndSettle();
+    // The bar below counts and closes; the top bar keeps the page's title
+    // and has the tools for picking.
+    final bar = find.byType(SelectionActionBar);
+    expect(find.descendant(of: bar, matching: find.text('1')), findsOneWidget);
     expect(
-      find.descendant(of: topBar, matching: find.text('6 selected')),
+      find.descendant(of: topBar, matching: find.byTooltip('Invert selection')),
       findsOneWidget,
     );
-    // Close the selection so the two-column checks below start clean.
     await tester.tap(
       find.descendant(
-        of: topBar,
-        matching: find.byIcon(FluentIcons.dismiss_24_regular),
+        of: bar,
+        matching: find.byIcon(FluentIcons.select_all_on_24_regular),
       ),
     );
     await tester.pumpAndSettle();
-    expect(selectAll, findsNothing);
+    expect(find.descendant(of: bar, matching: find.text('6')), findsOneWidget);
+    // Close the selection so the two-column checks below start clean.
+    await tester.tap(find.byTooltip('Clear selection'));
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    expect(find.byTooltip('Invert selection'), findsNothing);
 
     tester.view.physicalSize = const Size(840, 900);
     await tester.pumpAndSettle();

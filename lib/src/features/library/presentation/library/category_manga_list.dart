@@ -21,7 +21,7 @@ import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/download_presets_menu.dart';
 import '../../../../widgets/emoticons.dart';
-import '../../../../widgets/ios/apple_glass_popup_button.dart';
+import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
@@ -321,314 +321,299 @@ class CategoryMangaList extends HookConsumerWidget {
           child: grid,
         );
 
-        return PopScope(
-          canPop: !selecting,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) clear();
-          },
-          child: Stack(
-            children: [
-              list,
-              if (selecting)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _SelectionBar(
-                    count: selection.value.length,
-                    onSelectAll: () =>
-                        selection.value = {for (final m in items) m.id},
-                    onClear: clear,
-                    onMarkRead: () => markSelection(true),
-                    onMarkUnread: () => markSelection(false),
-                    onDownloadHere: !local
-                        ? null
-                        : (preset) async {
-                            final ids = selection.value.toList();
-                            if (ids.length > 1 &&
-                                !await confirmBulkDownload(
-                                  context,
-                                  summary: '${ids.length} series',
-                                  toDevice: true,
-                                  downloadDescription:
-                                      '${downloadPresetLabel(context, preset)}'
-                                      ' of each series downloads to this '
-                                      'device.',
-                                )) {
-                              return;
-                            }
-                            clear();
-                            if (context.mounted) {
-                              await _downloadLocal(context, ref, ids, preset);
-                            }
-                          },
-                    onKeepOffline: local || !canDownload
-                        ? null
-                        : () async {
-                            final current = ref
-                                .read(authCredentialsStoreProvider.notifier)
-                                .captureSession();
-                            final ids = selection.value.toList();
-                            // Capture the container while context is mounted, before opening dialogs.
-                            final container = ProviderScope.containerOf(
-                              context,
-                              listen: false,
-                            );
-                            final picked = await pickOfflineKeepRule(context);
-                            if (picked == null) return;
+        return SelectionBarHost(
+          selecting: selecting,
+          onClear: clear,
+          bar: !selecting
+              ? null
+              : _SelectionBar(
+                  count: selection.value.length,
+                  onSelectAll: () =>
+                      selection.value = {for (final m in items) m.id},
+                  onClear: clear,
+                  onMarkRead: () => markSelection(true),
+                  onMarkUnread: () => markSelection(false),
+                  onDownloadHere: !local
+                      ? null
+                      : (preset) async {
+                          final ids = selection.value.toList();
+                          if (ids.length > 1 &&
+                              !await confirmBulkDownload(
+                                context,
+                                summary: '${ids.length} series',
+                                toDevice: true,
+                                downloadDescription:
+                                    '${downloadPresetLabel(context, preset)}'
+                                    ' of each series downloads to this '
+                                    'device.',
+                              )) {
+                            return;
+                          }
+                          clear();
+                          if (context.mounted) {
+                            await _downloadLocal(context, ref, ids, preset);
+                          }
+                        },
+                  onKeepOffline: local || !canDownload
+                      ? null
+                      : () async {
+                          final current = ref
+                              .read(authCredentialsStoreProvider.notifier)
+                              .captureSession();
+                          final ids = selection.value.toList();
+                          // Capture the container while context is mounted, before opening dialogs.
+                          final container = ProviderScope.containerOf(
+                            context,
+                            listen: false,
+                          );
+                          final picked = await pickOfflineKeepRule(context);
+                          if (picked == null) return;
 
-                            if (picked.remove) {
-                              if (!context.mounted) return;
-                              final ok =
-                                  await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AdaptiveAppAlert(
-                                      icon: Icon(
-                                        FluentIcons.delete_24_regular,
-                                        color: ctx.theme.colorScheme.error,
-                                      ),
-                                      title: Text(
-                                        ctx.l10n.manageDownloadsStopDelete,
-                                      ),
-                                      content: Text(
-                                        ctx.l10n.manageDownloadsDeleteConfirm(
-                                          ids.length,
-                                        ),
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, false),
-                                          child: Text(ctx.l10n.cancel),
-                                        ),
-                                        FilledButton(
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor:
-                                                ctx.theme.colorScheme.error,
-                                          ),
-                                          onPressed: () =>
-                                              Navigator.pop(ctx, true),
-                                          child: Text(ctx.l10n.delete),
-                                        ),
-                                      ],
+                          if (picked.remove) {
+                            if (!context.mounted) return;
+                            final ok =
+                                await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AdaptiveAppAlert(
+                                    icon: Icon(
+                                      FluentIcons.delete_24_regular,
+                                      color: ctx.theme.colorScheme.error,
                                     ),
-                                    animationStyle: context.motionStyle,
-                                  ) ??
-                                  false;
-                              if (!ok || !current()) return;
-                              clear();
-                              for (final id in ids) {
-                                if (!current()) return;
-                                await removeKeepRuleAndDelete(ref, id);
-                              }
-                              return;
-                            }
-
-                            if (!await confirmKeepRuleChanges(
-                                  ref,
-                                  ids,
-                                  picked.rule,
-                                  picked.count,
-                                ) ||
-                                !context.mounted ||
-                                !current()) {
-                              return;
-                            }
-                            if (picked.rule == OfflineKeepRule.off) {
-                              // changeKeepRule also rewrites background work; bare setKeepRule leaves downloads scheduled.
-                              if (!current()) return;
-                              clear();
-                              for (final id in ids) {
-                                if (!current()) return;
-                                await changeKeepRule(
-                                  ref,
-                                  id,
-                                  OfflineKeepRule.off,
-                                  5,
-                                );
-                              }
-                              return;
-                            }
-
-                            if (ids.length > 1 &&
-                                context.mounted &&
-                                !await confirmBulkDownload(
-                                  context,
-                                  summary: '${ids.length} series',
-                                  toDevice: true,
-                                )) {
-                              return;
-                            }
-                            if (!context.mounted || !current()) return;
-                            clear();
-                            ref
-                                .read(accountPermissionGuardProvider)
-                                .require(Enum$UserPermission.DOWNLOAD_CHAPTERS);
-                            final db = ref.read(offlineDatabaseProvider);
-                            final sync = ref.read(offlineSyncProvider);
-                            final runtime = ref.read(
-                              offlineRuntimeStorageProvider.notifier,
-                            );
-                            // setKeepRule only updates existing rows; mirror selected manga before setting their rules.
-                            final selected = items
-                                .where((m) => ids.contains(m.id))
-                                .toList();
-                            for (final manga in selected) {
-                              if (!current()) return;
-                              await runtime.track(() async {
-                                await sync?.syncManga(
-                                  manga,
-                                  fetchedAtGen: sync.syncGeneration,
-                                );
-                                await db.setKeepRule(
-                                  manga.id,
-                                  picked.rule,
-                                  picked.count,
-                                );
-                              });
-                            }
-                            if (!current()) return;
-                            // Refresh serverIsDownloaded before reconciliation so downloads take the correct server/device route.
-                            unawaited(
-                              syncAndReconcileMangaSet(
-                                container,
-                                ids.toSet(),
-                                userInitiated: true,
-                              ),
-                            );
-                            if (context.mounted) {
-                              showAppNotice(
-                                '${context.l10n.keepOffline}: '
-                                '${context.l10n.migrationSeriesCount(ids.length)}',
-                              );
-                            }
-                          },
-                    onDownloadToServer: local || !canDownload
-                        ? null
-                        : (preset) async {
-                            final current = ref
-                                .read(authCredentialsStoreProvider.notifier)
-                                .captureSession();
-                            final ids = selection.value.toList();
-                            final library =
-                                ref.read(libraryMangaListProvider).value ??
-                                items;
-                            final preferences = {
-                              for (final manga in library)
-                                if (ids.contains(manga.id))
-                                  manga.id: manga
-                                      .metaData
-                                      .effectivePreferredScanlators,
-                            };
-                            if (ids.length > 1 &&
-                                !await confirmBulkDownload(
-                                  context,
-                                  summary: '${ids.length} series',
-                                  toDevice: false,
-                                  downloadDescription: context.l10n
-                                      .bulkDownloadPresetDescription(
-                                        downloadPresetLabel(context, preset),
+                                    title: Text(
+                                      ctx.l10n.manageDownloadsStopDelete,
+                                    ),
+                                    content: Text(
+                                      ctx.l10n.manageDownloadsDeleteConfirm(
+                                        ids.length,
                                       ),
-                                )) {
-                              return;
-                            }
-                            if (!context.mounted || !current()) return;
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, false),
+                                        child: Text(ctx.l10n.cancel),
+                                      ),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor:
+                                              ctx.theme.colorScheme.error,
+                                        ),
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, true),
+                                        child: Text(ctx.l10n.delete),
+                                      ),
+                                    ],
+                                  ),
+                                  animationStyle: context.motionStyle,
+                                ) ??
+                                false;
+                            if (!ok || !current()) return;
                             clear();
-                            final repo = ref.read(mangaBookRepositoryProvider);
-                            final dl = ref.read(downloadsRepositoryProvider);
-                            if (!context.mounted || !current()) return;
-                            var queuedAny = false;
-                            final result = await AsyncValue.guard(() async {
-                              final combined = await _combinedChapters(
+                            for (final id in ids) {
+                              if (!current()) return;
+                              await removeKeepRuleAndDelete(ref, id);
+                            }
+                            return;
+                          }
+
+                          if (!await confirmKeepRuleChanges(
                                 ref,
                                 ids,
+                                picked.rule,
+                                picked.count,
+                              ) ||
+                              !context.mounted ||
+                              !current()) {
+                            return;
+                          }
+                          if (picked.rule == OfflineKeepRule.off) {
+                            // changeKeepRule also rewrites background work; bare setKeepRule leaves downloads scheduled.
+                            if (!current()) return;
+                            clear();
+                            for (final id in ids) {
+                              if (!current()) return;
+                              await changeKeepRule(
+                                ref,
+                                id,
+                                OfflineKeepRule.off,
+                                5,
                               );
-                              for (final id in ids) {
-                                if (!context.mounted || !current()) return;
-                                final chapters =
-                                    combined[id]?.chapters ??
-                                    await repo.getChapterList(id);
-                                if (!context.mounted || !current()) return;
-                                final chapterIds = serverDownloadIds(
-                                  chapters,
-                                  preset: preset,
-                                  preferredScanlators:
-                                      preferences[id] ?? const [],
-                                );
-                                if (chapterIds.isNotEmpty) {
-                                  await dl.addChaptersBatchToDownloadQueue(
-                                    chapterIds,
-                                  );
-                                  queuedAny = true;
-                                }
-                              }
-                            });
-                            if (!context.mounted || !current()) return;
-                            if (result.hasError) {
-                              result.showToastOnError(ref.read(toastProvider));
-                              return;
                             }
+                            return;
+                          }
+
+                          if (ids.length > 1 &&
+                              context.mounted &&
+                              !await confirmBulkDownload(
+                                context,
+                                summary: '${ids.length} series',
+                                toDevice: true,
+                              )) {
+                            return;
+                          }
+                          if (!context.mounted || !current()) return;
+                          clear();
+                          ref
+                              .read(accountPermissionGuardProvider)
+                              .require(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+                          final db = ref.read(offlineDatabaseProvider);
+                          final sync = ref.read(offlineSyncProvider);
+                          final runtime = ref.read(
+                            offlineRuntimeStorageProvider.notifier,
+                          );
+                          // setKeepRule only updates existing rows; mirror selected manga before setting their rules.
+                          final selected = items
+                              .where((m) => ids.contains(m.id))
+                              .toList();
+                          for (final manga in selected) {
+                            if (!current()) return;
+                            await runtime.track(() async {
+                              await sync?.syncManga(
+                                manga,
+                                fetchedAtGen: sync.syncGeneration,
+                              );
+                              await db.setKeepRule(
+                                manga.id,
+                                picked.rule,
+                                picked.count,
+                              );
+                            });
+                          }
+                          if (!current()) return;
+                          // Refresh serverIsDownloaded before reconciliation so downloads take the correct server/device route.
+                          unawaited(
+                            syncAndReconcileMangaSet(
+                              container,
+                              ids.toSet(),
+                              userInitiated: true,
+                            ),
+                          );
+                          if (context.mounted) {
                             showAppNotice(
-                              queuedAny
-                                  ? '${context.l10n.downloading}: '
-                                        '${context.l10n.migrationSeriesCount(ids.length)}'
-                                  : context.l10n.nothingToDownload,
+                              '${context.l10n.keepOffline}: '
+                              '${context.l10n.migrationSeriesCount(ids.length)}',
                             );
-                          },
-                    onEditCategories: () async {
-                      final selected = items
-                          .where((m) => selection.value.contains(m.id))
-                          .toList();
-                      if (selected.isEmpty) return;
-                      clear();
-                      await showDialog<void>(
-                        context: context,
-                        builder: (context) => selected.length == 1 && !local
-                            ? EditMangaCategoryDialog(
-                                mangaId: selected.first.id,
-                                title: selected.first.title,
-                              )
-                            : EditMangasCategoryDialog(mangas: selected),
-                        animationStyle: context.motionStyle,
-                      );
-                      refresh();
-                    },
-                    onCombine:
-                        selection.value.length < 2 &&
-                            !selection.value.any(
-                              ref.watch(sourceGroupsProvider).containsKey,
+                          }
+                        },
+                  onDownloadToServer: local || !canDownload
+                      ? null
+                      : (preset) async {
+                          final current = ref
+                              .read(authCredentialsStoreProvider.notifier)
+                              .captureSession();
+                          final ids = selection.value.toList();
+                          final library =
+                              ref.read(libraryMangaListProvider).value ?? items;
+                          final preferences = {
+                            for (final manga in library)
+                              if (ids.contains(manga.id))
+                                manga.id:
+                                    manga.metaData.effectivePreferredScanlators,
+                          };
+                          if (ids.length > 1 &&
+                              !await confirmBulkDownload(
+                                context,
+                                summary: '${ids.length} series',
+                                toDevice: false,
+                                downloadDescription: context.l10n
+                                    .bulkDownloadPresetDescription(
+                                      downloadPresetLabel(context, preset),
+                                    ),
+                              )) {
+                            return;
+                          }
+                          if (!context.mounted || !current()) return;
+                          clear();
+                          final repo = ref.read(mangaBookRepositoryProvider);
+                          final dl = ref.read(downloadsRepositoryProvider);
+                          if (!context.mounted || !current()) return;
+                          var queuedAny = false;
+                          final result = await AsyncValue.guard(() async {
+                            final combined = await _combinedChapters(ref, ids);
+                            for (final id in ids) {
+                              if (!context.mounted || !current()) return;
+                              final chapters =
+                                  combined[id]?.chapters ??
+                                  await repo.getChapterList(id);
+                              if (!context.mounted || !current()) return;
+                              final chapterIds = serverDownloadIds(
+                                chapters,
+                                preset: preset,
+                                preferredScanlators:
+                                    preferences[id] ?? const [],
+                              );
+                              if (chapterIds.isNotEmpty) {
+                                await dl.addChaptersBatchToDownloadQueue(
+                                  chapterIds,
+                                );
+                                queuedAny = true;
+                              }
+                            }
+                          });
+                          if (!context.mounted || !current()) return;
+                          if (result.hasError) {
+                            result.showToastOnError(ref.read(toastProvider));
+                            return;
+                          }
+                          showAppNotice(
+                            queuedAny
+                                ? '${context.l10n.downloading}: '
+                                      '${context.l10n.migrationSeriesCount(ids.length)}'
+                                : context.l10n.nothingToDownload,
+                          );
+                        },
+                  onEditCategories: () async {
+                    final selected = items
+                        .where((m) => selection.value.contains(m.id))
+                        .toList();
+                    if (selected.isEmpty) return;
+                    clear();
+                    await showDialog<void>(
+                      context: context,
+                      builder: (context) => selected.length == 1 && !local
+                          ? EditMangaCategoryDialog(
+                              mangaId: selected.first.id,
+                              title: selected.first.title,
                             )
-                        ? null
-                        : () async {
-                            final picked = [
-                              for (final id in selection.value)
-                                ?items.where((m) => m.id == id).firstOrNull,
-                            ];
-                            final group = ref.read(
-                              sourceGroupsProvider,
-                            )[picked.firstOrNull?.id];
-                            final done = picked.length == 1 && group != null
-                                ? await editSources(context, group)
-                                : await combineSources(context, picked);
-                            if (done) clear();
-                          },
-                    combineLabel: selection.value.length == 1
-                        ? localText(context, 'Edit sources', 'Edit source')
-                        : localText(
-                            context,
-                            'Combine sources',
-                            'Gabungkan source',
-                          ),
-                    onMigrate: () {
-                      final ids = selection.value.toList();
-                      if (ids.isEmpty) return;
-                      clear();
-                      startMigration(context, mangaIds: ids);
-                    },
-                  ),
+                          : EditMangasCategoryDialog(mangas: selected),
+                      animationStyle: context.motionStyle,
+                    );
+                    refresh();
+                  },
+                  onCombine:
+                      selection.value.length < 2 &&
+                          !selection.value.any(
+                            ref.watch(sourceGroupsProvider).containsKey,
+                          )
+                      ? null
+                      : () async {
+                          final picked = [
+                            for (final id in selection.value)
+                              ?items.where((m) => m.id == id).firstOrNull,
+                          ];
+                          final group = ref.read(
+                            sourceGroupsProvider,
+                          )[picked.firstOrNull?.id];
+                          final done = picked.length == 1 && group != null
+                              ? await editSources(context, group)
+                              : await combineSources(context, picked);
+                          if (done) clear();
+                        },
+                  combineLabel: selection.value.length == 1
+                      ? localText(context, 'Edit sources', 'Edit source')
+                      : localText(
+                          context,
+                          'Combine sources',
+                          'Gabungkan source',
+                        ),
+                  onMigrate: () {
+                    final ids = selection.value.toList();
+                    if (ids.isEmpty) return;
+                    clear();
+                    startMigration(context, mangaIds: ids);
+                  },
                 ),
-            ],
-          ),
+          child: list,
         );
       },
       refresh: refresh,
@@ -665,16 +650,6 @@ class _SelectionBar extends StatelessWidget {
   final String combineLabel;
   final VoidCallback? onMigrate;
 
-  PopupMenuItem<VoidCallback> _moreItem(
-    IconData icon,
-    String label,
-    VoidCallback? onTap,
-  ) => PopupMenuItem<VoidCallback>(
-    enabled: onTap != null,
-    value: onTap,
-    child: Row(children: [Icon(icon), const SizedBox(width: 12), Text(label)]),
-  );
-
   @override
   Widget build(BuildContext context) {
     final none = count == 0;
@@ -682,59 +657,92 @@ class _SelectionBar extends StatelessWidget {
       count: count,
       onClear: onClear,
       actions: [
-        IconButton(
-          tooltip: context.l10n.setCategories,
-          icon: const Icon(FluentIcons.tag_24_regular),
+        AppleGlassToolbarAction(
+          id: 'selection-categories',
+          symbol: 'tag',
+          label: context.l10n.setCategories,
+          fallbackIcon: FluentIcons.tag_24_regular,
           onPressed: none ? null : onEditCategories,
         ),
-        IconButton(
-          tooltip: context.l10n.markAsRead,
-          icon: const Icon(Icons.done_all_rounded),
+        AppleGlassToolbarAction(
+          id: 'selection-read',
+          symbol: 'checkmark.circle',
+          label: context.l10n.markAsRead,
+          fallbackIcon: Icons.done_all_rounded,
           onPressed: none ? null : onMarkRead,
         ),
-        IconButton(
-          tooltip: context.l10n.markAsUnread,
-          icon: const Icon(Icons.remove_done_rounded),
+        AppleGlassToolbarAction(
+          id: 'selection-unread',
+          symbol: 'checkmark.circle.badge.xmark',
+          label: context.l10n.markAsUnread,
+          fallbackIcon: Icons.remove_done_rounded,
           onPressed: none ? null : onMarkUnread,
         ),
         if (onDownloadHere != null && !none)
-          DownloadPresetsMenu(
-            onSelected: onDownloadHere,
-            onDevice: true,
-            tooltip: localText(context, 'Download', 'Unduh'),
+          AppleGlassToolbarAction(
+            id: 'selection-download',
+            symbol: 'arrow.down.circle',
+            label: localText(context, 'Download', 'Unduh'),
+            fallback: DownloadPresetsMenu(
+              onSelected: onDownloadHere,
+              onDevice: true,
+              tooltip: localText(context, 'Download', 'Unduh'),
+            ),
+            onPressed: null,
+            menu: downloadPresetMenuItems(context, onDownloadHere),
           ),
         if (onDownloadToServer != null && !none)
-          DownloadPresetsMenu(onSelected: onDownloadToServer),
-        AppleGlassPopupButton<VoidCallback>(
-          tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-          icon: const Icon(FluentIcons.more_vertical_24_regular),
-          onSelected: (action) => action(),
-          itemBuilder: (context) => [
-            _moreItem(
-              FluentIcons.select_all_on_24_regular,
-              context.l10n.selectAll,
-              onSelectAll,
+          AppleGlassToolbarAction(
+            id: 'selection-download-to-server',
+            symbol: 'icloud.and.arrow.down',
+            label: context.l10n.downloadToServer,
+            fallback: DownloadPresetsMenu(onSelected: onDownloadToServer),
+            onPressed: null,
+            menu: downloadPresetMenuItems(context, onDownloadToServer),
+          ),
+        AppleGlassToolbarAction(
+          id: 'selection-more',
+          symbol: 'ellipsis',
+          label: MaterialLocalizations.of(context).moreButtonTooltip,
+          fallbackIcon: FluentIcons.more_vertical_24_regular,
+          onPressed: null,
+          menu: [
+            AppleGlassToolbarMenuItem(
+              id: 'select-all',
+              title: context.l10n.selectAll,
+              symbol: 'checkmark.square',
+              fallbackIcon: FluentIcons.select_all_on_24_regular,
+              onSelected: onSelectAll,
             ),
             if (onCombine != null)
-              _moreItem(FluentIcons.layer_24_regular, combineLabel, onCombine),
+              AppleGlassToolbarMenuItem(
+                id: 'combine',
+                title: combineLabel,
+                symbol: 'square.stack.3d.up',
+                fallbackIcon: FluentIcons.layer_24_regular,
+                onSelected: onCombine,
+              ),
             if (onKeepOffline != null && !none)
-              _moreItem(
-                FluentIcons.arrow_circle_down_24_regular,
-                localText(
+              AppleGlassToolbarMenuItem(
+                id: 'keep-offline',
+                title: localText(
                   context,
                   'Download to this device',
                   'Unduh ke perangkat ini',
                 ),
-                onKeepOffline,
+                symbol: 'square.and.arrow.down',
+                fallbackIcon: FluentIcons.arrow_circle_down_24_regular,
+                onSelected: onKeepOffline,
               ),
             if (onMigrate != null && !none)
-              _moreItem(
-                FluentIcons.arrow_swap_24_regular,
-                context.l10n.bulkMigrationTitle,
-                onMigrate,
+              AppleGlassToolbarMenuItem(
+                id: 'migrate',
+                title: context.l10n.bulkMigrationTitle,
+                symbol: 'arrow.left.arrow.right',
+                fallbackIcon: FluentIcons.arrow_swap_24_regular,
+                onSelected: onMigrate,
               ),
           ],
-          popUpAnimationStyle: context.motionStyle,
         ),
       ],
     );

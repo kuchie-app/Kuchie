@@ -131,15 +131,21 @@ class _ReaderRouteTransition extends ConsumerWidget {
 }
 
 class GlobalSearchRoute extends DetailShellRouteData with $GlobalSearchRoute {
-  const GlobalSearchRoute({this.query, this.fromSuggestion = false});
+  const GlobalSearchRoute({
+    this.query,
+    this.fromSuggestion = false,
+    this.everySource = false,
+  });
   final String? query;
   final bool fromSuggestion;
+  final bool everySource;
 
   @override
   Widget build(BuildContext context, GoRouterState state) => GlobalSearchScreen(
     key: ValueKey(query),
     initialQuery: query,
     fromSuggestion: fromSuggestion,
+    everySource: everySource,
   );
 }
 

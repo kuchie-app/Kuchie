@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -13,8 +15,10 @@ import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/fluent_expansion_tile.dart';
 import '../../../../../widgets/ios/apple_glass_floating_header.dart';
+import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/kuchie_character_motion.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
+import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/selection_action_bar.dart';
 import '../../../../account/data/account_providers.dart';
 import '../../../../browse_center/presentation/source/controller/source_controller.dart';
@@ -64,6 +68,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final headerInset = AppleGlassFloatingHeader.insetOf(context);
+    final endRoom = math.max(88.0, scrollBottomInset(context, extra: 8));
     final access = ref.watch(settledAccountAccessProvider);
     final canDownload = access.allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
     final onlyMine = ref.watch(onlyMyDownloadsProvider).ifNull();
@@ -199,47 +204,37 @@ class ServerDownloadsBody extends HookConsumerWidget {
         onPressed: selectAll,
       ),
     ];
-    final actions = <Widget>[
+    final moves = [
       for (final toTop in [true, false])
-        if (desktop)
-          TextButton.icon(
-            icon: Icon(
-              toTop
-                  ? FluentIcons.arrow_up_24_regular
-                  : FluentIcons.arrow_down_24_regular,
-            ),
-            label: Text(
-              toTop ? context.l10n.moveToTop : context.l10n.moveToBottom,
-            ),
-            onPressed: canDownload
-                ? () => ref
-                      .read(downloadsMapProvider.notifier)
-                      .moveChapters(selectedIds, toTop: toTop)
-                : null,
-          )
-        else
-          IconButton(
-            tooltip: toTop ? context.l10n.moveToTop : context.l10n.moveToBottom,
-            icon: Icon(
-              toTop
-                  ? FluentIcons.arrow_up_24_regular
-                  : FluentIcons.arrow_down_24_regular,
-            ),
-            onPressed: canDownload
-                ? () => ref
-                      .read(downloadsMapProvider.notifier)
-                      .moveChapters(selectedIds, toTop: toTop)
-                : null,
-          ),
-      if (desktop)
-        TextButton.icon(
-          style: TextButton.styleFrom(
-            foregroundColor: context.theme.colorScheme.error,
-          ),
-          icon: const Icon(Icons.close),
-          label: Text(context.l10n.cancel),
-          onPressed: cancelSelected,
+        (
+          id: toTop ? 'selection-to-top' : 'selection-to-bottom',
+          label: toTop ? context.l10n.moveToTop : context.l10n.moveToBottom,
+          symbol: toTop ? 'arrow.up.to.line' : 'arrow.down.to.line',
+          icon: toTop
+              ? FluentIcons.arrow_up_24_regular
+              : FluentIcons.arrow_down_24_regular,
+          run: canDownload
+              ? () => ref
+                    .read(downloadsMapProvider.notifier)
+                    .moveChapters(selectedIds, toTop: toTop)
+              : null,
         ),
+    ];
+    final desktopActions = <Widget>[
+      for (final move in moves)
+        TextButton.icon(
+          icon: Icon(move.icon),
+          label: Text(move.label),
+          onPressed: move.run,
+        ),
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: context.theme.colorScheme.error,
+        ),
+        icon: const Icon(Icons.close),
+        label: Text(context.l10n.cancel),
+        onPressed: cancelSelected,
+      ),
     ];
     Map<String?, List<int>> groupBySource(List<int> ids) {
       final groups = <String?, List<int>>{};
@@ -355,7 +350,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                       if (selecting)
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
-                          child: Row(children: [...leading, ...actions]),
+                          child: Row(children: [...leading, ...desktopActions]),
                         )
                       else
                         Padding(
@@ -418,7 +413,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
               edgeOffset: headerInset,
               child: ReorderableListView.builder(
                 buildDefaultDragHandles: false,
-                padding: EdgeInsets.only(top: headerInset, bottom: 88),
+                padding: EdgeInsets.only(top: headerInset, bottom: endRoom),
                 header: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -458,7 +453,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
             onRefresh: onRefresh,
             edgeOffset: headerInset,
             child: SingleChildScrollView(
-              padding: EdgeInsets.only(top: headerInset, bottom: 88),
+              padding: EdgeInsets.only(top: headerInset, bottom: endRoom),
               physics: const AlwaysScrollableScrollPhysics(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -515,39 +510,50 @@ class ServerDownloadsBody extends HookConsumerWidget {
       },
       showGenericError: true,
     );
-    final content = Stack(
-      children: [
-        body,
-        if (selecting && !desktop)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: SelectionActionBar(
+    return SelectionBarHost(
+      selecting: selecting,
+      onClear: clear,
+      bar: !selecting || desktop
+          ? null
+          : SelectionActionBar(
               count: selectedIds.length,
               onClear: clear,
               onSelectAll: selectAll,
-              actions: actions,
-              primary: SelectionPrimaryAction(
-                label: context.l10n.cancel,
-                icon: FluentIcons.dismiss_circle_24_regular,
-                destructive: true,
-                onPressed: cancelSelected,
-              ),
+              actions: [
+                for (final move in moves)
+                  AppleGlassToolbarAction(
+                    id: move.id,
+                    symbol: move.symbol,
+                    label: move.label,
+                    fallbackIcon: move.icon,
+                    onPressed: move.run,
+                  ),
+                AppleGlassToolbarAction(
+                  id: 'selection-cancel',
+                  symbol: 'xmark.circle',
+                  label: context.l10n.cancelDownloads,
+                  color: cancelSelected == null
+                      ? null
+                      : context.colorScheme.error,
+                  fallbackIcon: FluentIcons.dismiss_circle_24_regular,
+                  onPressed: cancelSelected,
+                ),
+              ],
             ),
-          ),
-      ],
-    );
-    return PopScope(
-      canPop: !selecting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) clear();
-      },
       child: CallbackShortcuts(
         bindings: selecting
             ? {const SingleActivator(LogicalKeyboardKey.escape): clear}
             : const {},
-        child: Focus(focusNode: selectionFocus, child: content),
+        child: Focus(
+          focusNode: selectionFocus,
+          // A row paints its colour on the nearest Material. The page's own
+          // showed it behind the cards above the list too.
+          child: Material(
+            type: MaterialType.transparency,
+            clipBehavior: Clip.hardEdge,
+            child: body,
+          ),
+        ),
       ),
     );
   }

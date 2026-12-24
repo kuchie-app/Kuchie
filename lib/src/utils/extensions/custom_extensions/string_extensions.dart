@@ -28,7 +28,8 @@ extension StringExtensions on String? {
   bool query([String? query]) {
     if (isNull) return false;
     if (query.isBlank) return true;
-    return this!.toLowerCase().contains(query!.toLowerCase());
+    // Keyboards leave a space behind a word they completed.
+    return this!.toLowerCase().contains(query!.trim().toLowerCase());
   }
 
   String? get toWebSocket {

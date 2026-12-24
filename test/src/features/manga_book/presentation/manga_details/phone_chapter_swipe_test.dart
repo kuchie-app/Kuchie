@@ -25,10 +25,12 @@ import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/theme/brand.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_toolbar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../../helpers/legacy_account_access.dart';
+import '../../../../../helpers/native_toolbars.dart';
 
 GraphQLClient _dummyClient() =>
     GraphQLClient(link: HttpLink('http://localhost:0'), cache: GraphQLCache());
@@ -200,28 +202,99 @@ void main() {
   testWidgets('holding a chapter picks it and opens the bar below', (
     tester,
   ) async {
+    final toolbars = NativeToolbars(tester);
     await _pumpPhone(tester, glass: true);
+    final row = find.text('Chapter 4');
+    final before = tester.getTopLeft(row);
+    VoidCallback? continueReading() =>
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed;
+    expect(continueReading(), isNotNull);
 
-    await tester.longPress(find.text('Chapter 4'));
+    await tester.longPress(row);
     await tester.pumpAndSettle();
-    expect(find.text('1 selected'), findsOneWidget);
-    final places = [
-      for (final label in [
-        'Select all',
-        'Bookmark',
-        'Mark previous as read',
-        'Mark as read',
-        'Download',
-      ])
-        tester.getCenter(find.byTooltip(label)).dx,
-    ];
-    expect(places, [...places]..sort());
-    // Spread over the width instead of gathered at one end.
-    expect(places.first, lessThan(80));
-    expect(places.last, greaterThan(240));
+    // One capsule below, the page and its chapters where they were.
+    expect(toolbars.idsWith('selection-clear').take(6), [
+      'selection-clear',
+      'selection-all',
+      'selection-bookmark',
+      'selection-read-previous',
+      'selection-read',
+      'selection-download',
+    ]);
+    expect(toolbars.barWith('selection-clear')['joined'], isTrue);
+    expect(toolbars.button('selection-clear')['title'], '1');
+    expect(tester.getTopLeft(row), before);
+    expect(find.text('Test series'), findsOneWidget);
+    // Seen, but it would leave the page in the middle of picking.
+    expect(continueReading(), isNull);
+
+    // The bar on top has the tools for picking.
+    expect(toolbars.idsWith('chapter-selection-invert'), [
+      'chapter-selection-invert',
+      'chapter-selection-options',
+    ]);
+    await toolbars.press('chapter-selection-invert');
+    expect(toolbars.button('selection-clear')['title'], '5');
+    await toolbars.press('selection-clear');
+    expect(toolbars.has('selection-clear'), isFalse);
+    expect(toolbars.has('chapter-selection-invert'), isFalse);
+    expect(tester.getTopLeft(row), before);
+    expect(continueReading(), isNotNull);
 
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+  testWidgets('the tools pick chapters in the order of the list', (
+    tester,
+  ) async {
+    final chapters = [
+      for (var id = 30; id > 0; id--) _chapter(id: id, read: id < 11),
+    ];
+    final selected = ValueNotifier<Map<int, ChapterDto>>({});
+    addTearDown(selected.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: SizedBox()),
+      ),
+    );
+    final context = tester.element(find.byType(Scaffold));
+    List<AppleGlassToolbarAction> tools() =>
+        chapterSelectionTools(context, chapters: chapters, selected: selected);
+    AppleGlassToolbarMenuItem entry(String id) =>
+        tools().last.menu.singleWhere((item) => item.id == id);
+    void pick(List<int> ids) => selected.value = {
+      for (final id in ids) id: chapters.singleWhere((c) => c.id == id),
+    };
+    Set<int> range(int newest, int oldest) => {
+      for (var id = newest; id >= oldest; id--) id,
+    };
+
+    // Nothing picked: no place to count from.
+    for (final id in ['select-next-10', 'select-below', 'select-in-between']) {
+      expect(entry(id).enabled, isFalse, reason: id);
+    }
+    entry('select-unread').onSelected!();
+    expect(selected.value.keys.toSet(), range(30, 11));
+
+    pick([25]);
+    entry('select-next-10').onSelected!();
+    expect(selected.value.keys.toSet(), range(25, 15));
+
+    pick([4]);
+    entry('select-below').onSelected!();
+    expect(selected.value.keys.toSet(), range(4, 1));
+
+    // Picked out of order, and three of them.
+    pick([12, 20, 17]);
+    entry('select-in-between').onSelected!();
+    expect(selected.value.keys.toSet(), range(20, 12));
+
+    pick([30, 29]);
+    tools().first.onPressed!();
+    expect(selected.value.keys.toSet(), range(28, 1));
+  });
 
   testWidgets(
     'swipe right marks an unread chapter read and a read one unread',

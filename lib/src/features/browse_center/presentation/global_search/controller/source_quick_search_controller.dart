@@ -56,8 +56,7 @@ class GlobalSearchScope extends _$GlobalSearchScope
       if (server != null && server != state && state == before) {
         super.update(server);
       }
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   @override
@@ -71,11 +70,13 @@ class GlobalSearchScope extends _$GlobalSearchScope
   }
 }
 
-final globalSearchOnlyHasResultsProvider = StateProvider<bool>((Ref ref) => false);
+final globalSearchOnlyHasResultsProvider = StateProvider<bool>(
+  (Ref ref) => false,
+);
 
 typedef QuickSearchResults = ({
   SourceDto source,
-  AsyncValue<List<MangaDto>> mangaList
+  AsyncValue<List<MangaDto>> mangaList,
 });
 
 // The row's Retry is the only re-fetch; a failed source must settle at once.
@@ -90,28 +91,35 @@ Future<List<MangaDto>> sourceQuickSearchMangaList(
   final rateLimiterQueue = ref.watch(rateLimitQueueProvider(query));
   // Capture before awaiting; ref may be disposed afterward.
   final sourceRepository = ref.watch(sourceRepositoryProvider);
-  final mangaPage = await rateLimiterQueue
-      .add(() => sourceRepository.fetchSourceManga(
-            page: 1,
-            sourceId: sourceId,
-            sourceType: SourceType.SEARCH,
-            query: query,
-          ));
+  final mangaPage = await rateLimiterQueue.add(
+    () => sourceRepository.fetchSourceManga(
+      page: 1,
+      sourceId: sourceId,
+      sourceType: SourceType.SEARCH,
+      query: query,
+    ),
+  );
   return [...?(mangaPage?.mangas)];
 }
 
+/// [everySource] looks past the saved choice between pinned and all.
 @riverpod
-AsyncValue<List<QuickSearchResults>> quickSearchResults(Ref ref,
-    {String? query}) {
+AsyncValue<List<QuickSearchResults>> quickSearchResults(
+  Ref ref, {
+  String? query,
+  bool everySource = false,
+}) {
   // Grouped sources exclude pins; searchableSources includes them first.
   final sourcesData = ref.watch(searchableSourcesProvider);
-  final scope = ref.watch(globalSearchScopeProvider);
+  final scope = everySource
+      ? GlobalSearchSourceFilter.all
+      : ref.watch(globalSearchScopeProvider);
   final pinned = ref.watch(pinnedSourcesProvider);
   final allSources = sourcesData.value ?? const <SourceDto>[];
   final sourceList =
       (scope == GlobalSearchSourceFilter.pinned && pinned.isNotEmpty)
-          ? pinned
-          : allSources;
+      ? pinned
+      : allSources;
 
   final List<QuickSearchResults> sourceMangaListPairList = [];
   for (SourceDto source in sourceList) {

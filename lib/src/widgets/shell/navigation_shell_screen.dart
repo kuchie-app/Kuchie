@@ -290,7 +290,7 @@ class NavigationShellScreen extends HookConsumerWidget {
               const AccountStorageRecoveryBanner(insetTop: true),
               if (glass) IncognitoBanner(insetTop: !recoveryShown),
               Expanded(
-                child: glass && !tabsOnTop && !selecting
+                child: glass && !tabsOnTop
                     ? AppleGlassDockScope(
                         height: NavigationBarTheme.of(context).height ?? 80,
                         child: content,
@@ -306,15 +306,21 @@ class NavigationShellScreen extends HookConsumerWidget {
             ? null
             // Without glass the bar sat above the home indicator; keep that
             // room so the selection bar does not drop under it.
-            : selecting
-            ? (glass
-                  ? null
-                  : SizedBox(height: MediaQuery.paddingOf(context).bottom))
-            : SmallScreenNavigationBar(
-                selectedIndex: tabSelection,
-                glassLayout: glass,
-                tabs: tabs,
-                onDestinationSelected: switchTo,
+            : selecting && !glass
+            ? SizedBox(height: MediaQuery.paddingOf(context).bottom)
+            // With glass it is only not shown: the lists keep their room, and
+            // the native bar comes back without being made again.
+            : Visibility(
+                visible: !selecting,
+                maintainState: true,
+                maintainAnimation: true,
+                maintainSize: true,
+                child: SmallScreenNavigationBar(
+                  selectedIndex: tabSelection,
+                  glassLayout: glass,
+                  tabs: tabs,
+                  onDestinationSelected: switchTo,
+                ),
               ),
       );
     }
@@ -322,12 +328,14 @@ class NavigationShellScreen extends HookConsumerWidget {
     // go_router 14.x skips shell PopScope at branch roots; intercept the manifest-enabled legacy Back path.
     return BackButtonListener(
       onBackButtonPressed: () async {
-        if (child.currentIndex != homeBranch &&
-            !GoRouter.of(context).canPop()) {
+        final router = GoRouter.of(context);
+        if (child.currentIndex == homeBranch || router.canPop()) return false;
+        // The tab's own page comes first: it may have a selection or a search
+        // to close.
+        if (!await router.routerDelegate.popRoute()) {
           child.goBranch(homeBranch);
-          return true; // handled — do not exit
         }
-        return false;
+        return true; // handled — do not exit
       },
       child: scaffold,
     );

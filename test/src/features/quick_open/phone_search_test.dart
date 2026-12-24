@@ -6,6 +6,7 @@
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/history/domain/history_item.dart';
 import 'package:kuchie/src/features/history/presentation/history_controller.dart';
@@ -82,15 +83,29 @@ Future<ProviderContainer> _pumpEntry(
   tester.view.physicalSize = _phone;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, state) => Scaffold(
+          body: Center(child: PhoneSearchEntry(origin: origin)),
+        ),
+      ),
+      GoRoute(
+        path: '/global-search',
+        builder: (context, state) =>
+            Text('Everywhere: ${state.uri.queryParameters}'),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(
+      child: MaterialApp.router(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: Center(child: PhoneSearchEntry(origin: origin)),
-        ),
+        routerConfig: router,
       ),
     ),
   );
@@ -121,5 +136,35 @@ void main() {
 
     expect(container.read(libraryQueryProvider), 'sw');
     expect(find.byType(PhoneSearchOverlay), findsNothing);
+  });
+
+  testWidgets('from Sources, Enter looks for the title in all of them', (
+    tester,
+  ) async {
+    await _pumpEntry(tester, origin: PhoneSearchOrigin.sources);
+    await _openOverlay(tester);
+    await tester.enterText(_overlayField(), 'sword ');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Everywhere: {query: sword, every-source: true}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('from the library, Enter filters the library', (tester) async {
+    final container = await _pumpEntry(
+      tester,
+      origin: PhoneSearchOrigin.library,
+      library: [_manga(1, 'Sword Chronicles')],
+    );
+    await _openOverlay(tester);
+    await tester.enterText(_overlayField(), 'sw');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Everywhere:'), findsNothing);
+    expect(container.read(libraryQueryProvider), 'sw');
   });
 }

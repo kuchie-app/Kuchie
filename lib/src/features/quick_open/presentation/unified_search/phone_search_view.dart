@@ -307,6 +307,17 @@ class PhoneSearchOverlay extends HookConsumerWidget {
     void submit() {
       final q = controller.text;
       if (q.trim().isEmpty) return;
+      // From Sources, Enter searches the title in all of them; the row on
+      // top still filters this page.
+      if (origin == PhoneSearchOrigin.sources) {
+        final title = plainQueryText(q);
+        if (title.isNotEmpty) {
+          leave(
+            () => openGlobalSearch(context, query: title, everySource: true),
+          );
+          return;
+        }
+      }
       // Local mode has no server to search beyond this page.
       if (ref.read(localLibraryActiveProvider) &&
           origin != PhoneSearchOrigin.plain) {

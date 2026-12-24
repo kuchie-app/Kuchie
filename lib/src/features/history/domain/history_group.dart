@@ -82,12 +82,10 @@ abstract class HistoryGroup with _$HistoryGroup {
   }
 
   HistoryGroup filterByQuery(String? query) {
-    if (query == null || query.trim().isEmpty) return this;
+    final searchQuery = query?.trim().toLowerCase() ?? '';
+    if (searchQuery.isEmpty) return this;
 
     final filteredItems = items.where((HistoryItemDto item) {
-      if (query.trim().isEmpty) return true;
-      final searchQuery = query.toLowerCase();
-
       return item.manga.displayTitle.toLowerCase().contains(searchQuery) ||
           item.name.toLowerCase().contains(searchQuery) ||
           (item.manga.author?.toLowerCase().contains(searchQuery) ?? false) ||

@@ -299,7 +299,7 @@
     "@help": {
         "description": "Button text of help in about screen"
     },
-    "inLibrary": "di Perpustakaan",
+    "inLibrary": "Di Perpustakaan",
     "@inLibrary": {
         "description": "Button and Chip text to show that the manga is in Library"
     },

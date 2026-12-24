@@ -17,20 +17,20 @@ import '../../../../utils/misc/readable_error.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
-import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_popup_button.dart';
-import '../../../../widgets/ios/apple_glass_search.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../controller/bulk_migration_providers.dart';
 import '../../controller/migration_source_preferences.dart';
@@ -448,27 +448,12 @@ class MigrationSourceMangaScreen extends HookConsumerWidget {
 
     void toggle(int id) =>
         selection.value = toggledSelection(selection.value, id);
-    void closeSelectionMode() => selection.value = const {};
-    void startSearch() => searching.value = true;
+    void clearSelection() => selection.value = const {};
     void selectAll() => selection.value = {for (final m in visible) m.id};
-    void invertSelection() => selection.value = {
-      for (final m in visible)
-        if (!selection.value.contains(m.id)) m.id,
-    };
+    // A migrated title leaves the list, and the selection with it.
+    usePruneSelection(selection, {for (final m in mangas) m.id}, context);
 
     final topBar = showsMergedTopBar(context);
-    final glass = supportsAppleGlass(context);
-    final backButton = detailNavigationBackButton(context);
-    final closeSelection = IconButton(
-      tooltip: l10n.close,
-      icon: const Icon(FluentIcons.dismiss_24_regular),
-      onPressed: closeSelectionMode,
-    );
-    final pageTitle = Text(
-      selecting ? l10n.numSelected(selection.value.length) : data.sourceName,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
     final search = searching.value
         ? SearchField(
             controller: searchController,
@@ -481,172 +466,129 @@ class MigrationSourceMangaScreen extends HookConsumerWidget {
             closesOnBack: true,
           )
         : null;
-    final title = search ?? pageTitle;
+    final pageTitle = Text(
+      data.sourceName,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
     final actions = <Widget>[
-      if (!searching.value)
-        IconButton(
-          tooltip: l10n.search,
-          icon: const Icon(FluentIcons.search_24_regular),
-          onPressed: startSearch,
-        ),
-      IconButton(
-        tooltip: l10n.migrationSelectAllSources,
-        icon: const Icon(FluentIcons.select_all_on_24_regular),
-        onPressed: selectAll,
+      AppleGlassToolbar(
+        joined: search == null,
+        actions: [
+          if (search == null)
+            AppleGlassToolbarAction(
+              id: 'migration-search-titles',
+              symbol: 'magnifyingglass',
+              label: l10n.search,
+              fallbackIcon: FluentIcons.search_24_regular,
+              onPressed: () => searching.value = true,
+            ),
+          AppleGlassToolbarAction(
+            id: 'migration-select-all-titles',
+            symbol: 'checkmark.square',
+            label: l10n.selectAll,
+            fallbackIcon: FluentIcons.select_all_on_24_regular,
+            onPressed: selectAll,
+          ),
+        ],
       ),
-      if (selecting)
-        IconButton(
-          tooltip: l10n.migrationInvertSelection,
-          icon: const Icon(FluentIcons.arrow_swap_24_regular),
-          onPressed: invertSelection,
-        ),
-    ];
-    final glassActions = [
-      if (!searching.value)
-        AppleGlassToolbarAction(
-          id: 'migration-search-titles',
-          symbol: 'magnifyingglass',
-          label: l10n.search,
-          fallbackIcon: FluentIcons.search_24_regular,
-          onPressed: startSearch,
-        ),
-      AppleGlassToolbarAction(
-        id: 'migration-select-all-titles',
-        symbol: 'checkmark.square',
-        label: l10n.migrationSelectAllSources,
-        fallbackIcon: FluentIcons.select_all_on_24_regular,
-        onPressed: selectAll,
-      ),
-      if (selecting)
-        AppleGlassToolbarAction(
-          id: 'migration-invert-titles',
-          symbol: 'arrow.left.arrow.right',
-          label: l10n.migrationInvertSelection,
-          fallbackIcon: FluentIcons.arrow_swap_24_regular,
-          onPressed: invertSelection,
-        ),
     ];
     final scaffold = Scaffold(
       appBar: topBar
           ? null
-          : glass
+          : search != null
+          // An open search takes the whole bar, as on a source's page.
           ? AppBar(
-              leading: selecting
-                  ? AppleGlassToolbarButton(
-                      id: 'migration-clear-title-selection',
-                      symbol: 'xmark',
-                      label: l10n.close,
-                      fallback: closeSelection,
-                      onPressed: closeSelectionMode,
-                    )
-                  : backButton,
-              title: pageTitle,
-              actions: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 12),
-                  child: AppleGlassToolbar(joined: true, actions: glassActions),
-                ),
-              ],
-              bottom: search == null
-                  ? null
-                  : PreferredSize(
-                      preferredSize: Size.fromHeight(
-                        MediaQuery.textScalerOf(
-                              context,
-                            ).scale(17).clamp(17.0, 64.0) +
-                            AppleGlassSearchControl.height -
-                            17 +
-                            8,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 12, 8),
-                        child: search,
-                      ),
-                    ),
+              automaticallyImplyLeading: false,
+              titleSpacing: kAppleGlassSearchBarSpacing,
+              title: search,
             )
-          : AppBar(
-              leading: selecting ? closeSelection : backButton,
-              title: title,
-              actions: actions,
-            ),
-      body: library.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : visible.isEmpty && q.isNotEmpty
-          ? Emoticons(face: KuchieFace.noResults, title: l10n.noSearchResults)
-          : ListView.builder(
-              itemCount: visible.length,
-              itemBuilder: (context, i) {
-                final m = visible[i];
-                final checked = selection.value.contains(m.id);
-                return ListTile(
-                  selected: checked,
-                  leading: ClipRRect(
-                    borderRadius: KBorderRadius.r8.radius,
-                    child: ServerImage(
-                      imageUrl: m.displayCoverUrl,
-                      fallbackImageUrl: m.thumbnailUrl,
-                      coverVersion: m.coverVersion,
-                      fallbackCoverVersion: m.thumbnailUrlLastFetched,
-                      size: const Size.square(40),
+          : detailNavigationAppBar(context, title: pageTitle, actions: actions),
+      body: SelectionBarHost(
+        selecting: selecting,
+        onClear: clearSelection,
+        bar: selecting
+            ? SelectionActionBar(
+                count: selection.value.length,
+                onClear: clearSelection,
+                onSelectAll: selectAll,
+                actions: [
+                  AppleGlassToolbarAction(
+                    id: 'selection-invert',
+                    symbol: 'arrow.left.arrow.right',
+                    label: localText(
+                      context,
+                      'Invert selection',
+                      'Balik pilihan',
                     ),
+                    fallbackIcon: FluentIcons.arrow_swap_24_regular,
+                    onPressed: () => selection.value = {
+                      for (final m in visible)
+                        if (!selection.value.contains(m.id)) m.id,
+                    },
                   ),
-                  title: Text(
-                    m.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: checked
-                      ? const Icon(FluentIcons.checkmark_circle_24_filled)
-                      : null,
-                  onTap: () {
-                    if (selecting) {
-                      toggle(m.id);
-                    } else {
-                      startMigration(context, mangaIds: [m.id]);
-                    }
-                  },
-                  onLongPress: () => toggle(m.id),
-                );
-              },
-            ),
-      bottomNavigationBar: selecting
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: FilledButton.icon(
-                  onPressed: () => startMigration(
+                  wordedGlassAction(
                     context,
-                    mangaIds: selection.value.toList(),
+                    id: 'selection-migrate',
+                    title: l10n.migrate,
+                    label: l10n.migrateSeriesCount(selection.value.length),
+                    color: context.colorScheme.primary,
+                    onPressed: () => startMigration(
+                      context,
+                      mangaIds: selection.value.toList(),
+                    ),
                   ),
-                  icon: const Icon(FluentIcons.arrow_swap_24_regular),
-                  label: Text(
-                    glass
-                        ? l10n.migrateSeriesCount(selection.value.length)
-                        : l10n.migrate,
-                  ),
-                ),
+                ],
+              )
+            : null,
+        child: library.isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : visible.isEmpty && q.isNotEmpty
+            ? Emoticons(face: KuchieFace.noResults, title: l10n.noSearchResults)
+            : ListView.builder(
+                itemCount: visible.length,
+                itemBuilder: (context, i) {
+                  final m = visible[i];
+                  final checked = selection.value.contains(m.id);
+                  return ListTile(
+                    selected: checked,
+                    leading: ClipRRect(
+                      borderRadius: KBorderRadius.r8.radius,
+                      child: ServerImage(
+                        imageUrl: m.displayCoverUrl,
+                        fallbackImageUrl: m.thumbnailUrl,
+                        coverVersion: m.coverVersion,
+                        fallbackCoverVersion: m.thumbnailUrlLastFetched,
+                        size: const Size.square(40),
+                      ),
+                    ),
+                    title: Text(
+                      m.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: checked
+                        ? const Icon(FluentIcons.checkmark_circle_24_filled)
+                        : null,
+                    onTap: () {
+                      if (selecting) {
+                        toggle(m.id);
+                      } else {
+                        startMigration(context, mangaIds: [m.id]);
+                      }
+                    },
+                    onLongPress: () => toggle(m.id),
+                  );
+                },
               ),
-            )
-          : null,
+      ),
     );
-    if (!topBar) return scaffold;
-    if (selecting) {
-      return TopBarSlot(
-        slotKey: 'selection',
-        content: DesktopTitleSlot(
-          leading: closeSelection,
-          title: title,
-          actions: actions,
-        ),
-        minWidth: titleTopBarSlotMinWidth(actions.length),
-        child: scaffold,
-      );
-    }
     return titleTopBarSlot(
       topBar: topBar,
-      leading: backButton,
-      title: title,
+      leading: detailNavigationBackButton(context),
+      title: search ?? pageTitle,
       actions: actions,
+      minWidth: titleTopBarSlotMinWidth(search == null ? 2 : 1),
       child: scaffold,
     );
   }

@@ -21,8 +21,10 @@ import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/cover_row_section.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -150,9 +152,9 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
                     .read(libraryDuplicatesCheckDescriptionProvider.notifier)
                     .update(value),
         ),
-        if (combinable.isNotEmpty && !selecting)
+        if (combinable.isNotEmpty)
           ListTile(
-            enabled: !offline,
+            enabled: !offline && !selecting,
             leading: const Icon(FluentIcons.layer_24_regular),
             title: Text(localText(context, 'Combine all', 'Gabungkan semua')),
             trailing: Text(
@@ -192,56 +194,48 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
       appBar: topBar
           ? null
           : detailNavigationAppBar(context, title: title, actions: actions),
-      body: PopScope(
-        canPop: !selecting,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) clearSelection();
-        },
-        child: Stack(
-          children: [
-            body,
-            if (selecting)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: SelectionActionBar(
-                  clearsSystemNav: true,
-                  count: selection.value.length,
-                  onClear: clearSelection,
-                  actions: [
-                    IconButton(
-                      tooltip: localText(
-                        context,
-                        'Combine sources',
-                        'Gabungkan source',
-                      ),
-                      icon: const Icon(FluentIcons.layer_24_regular),
-                      onPressed: offline || selection.value.length < 2
-                          ? null
-                          : () async {
-                              final done = await combineSources(context, [
-                                for (final manga
-                                    in libraryAsync.value ?? const <MangaDto>[])
-                                  if (selection.value.contains(manga.id)) manga,
-                              ]);
-                              if (done && context.mounted) clearSelection();
-                            },
+      body: SelectionBarHost(
+        selecting: selecting,
+        onClear: clearSelection,
+        bar: !selecting
+            ? null
+            : SelectionActionBar(
+                count: selection.value.length,
+                onClear: clearSelection,
+                actions: [
+                  AppleGlassToolbarAction(
+                    id: 'selection-combine',
+                    symbol: 'square.stack.3d.up',
+                    label: localText(
+                      context,
+                      'Combine sources',
+                      'Gabungkan source',
                     ),
-                  ],
-                  primary: SelectionPrimaryAction(
-                    label: context.l10n.remove,
-                    icon: FluentIcons.delete_24_regular,
-                    destructive: true,
-                    onPressed: offline ? null : removeSelection,
-                    tooltip: offline
-                        ? context.l10n.duplicatesRemoveOfflineTooltip
-                        : null,
+                    fallbackIcon: FluentIcons.layer_24_regular,
+                    onPressed: offline || selection.value.length < 2
+                        ? null
+                        : () async {
+                            final done = await combineSources(context, [
+                              for (final manga
+                                  in libraryAsync.value ?? const <MangaDto>[])
+                                if (selection.value.contains(manga.id)) manga,
+                            ]);
+                            if (done && context.mounted) clearSelection();
+                          },
                   ),
-                ),
+                  AppleGlassToolbarAction(
+                    id: 'selection-remove',
+                    symbol: 'trash',
+                    label: offline
+                        ? context.l10n.duplicatesRemoveOfflineTooltip
+                        : context.l10n.remove,
+                    color: offline ? null : context.colorScheme.error,
+                    fallbackIcon: FluentIcons.delete_24_regular,
+                    onPressed: offline ? null : removeSelection,
+                  ),
+                ],
               ),
-          ],
-        ),
+        child: body,
       ),
     );
     return titleTopBarSlot(
@@ -298,7 +292,10 @@ class _GroupList extends StatelessWidget {
     }
     final byId = {for (final manga in library) manga.id: manga};
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: EdgeInsets.only(
+        top: 8,
+        bottom: scrollBottomInset(context, extra: 8),
+      ),
       itemCount: groups.length,
       separatorBuilder: (_, _) => const Divider(),
       itemBuilder: (context, index) => _GroupTile(
