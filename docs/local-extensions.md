@@ -25,7 +25,7 @@ Kuchie follows Mihon's trust model and checks it before any extension code runs:
 - An APK signed by anyone other than the store's key is *untrusted*, as in Mihon. Kuchie shows its signer's fingerprint and installs it only if you choose to trust it; that trust covers that one version of that extension. Stores that publish no key, or a key that is not a SHA-256, work the same way.
 - Like Mihon, Kuchie lists manga extensions built for extension-lib 1.4 or 1.6 only; anime extensions from Aniyomi stores are left out.
 - A store that starts signing with a different key is treated as a different store; refreshing it fails until you remove it and add it again.
-- An extension ID installed from one store cannot be replaced by a package from another store.
+- An extension ID installed from one store cannot be replaced by a package from another store, and only its own store updates it.
 - An APK from Files gets the same checks. Kuchie reads its name, version and extension-lib from its own manifest and installs it when one of your stores' keys signed it; for any other signer it asks first. It stays separate from the stores: a store that lists the same ID offers no update for it, and a newer file updates it.
 - Downloads have size limits, redirects are HTTPS-only and limited to five, and the installed APK is re-hashed before each use.
 

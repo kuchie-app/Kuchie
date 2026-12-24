@@ -36,11 +36,9 @@ class ExtensionActions {
         repository.permissions.require(
           Enum$UserPermission.UNINSTALL_EXTENSIONS,
         );
-        await repository.checkReinstall(pkgName);
+        await repository.reinstallExtension(pkgName, current: current);
         if (!current()) return;
-        await repository.uninstallExtension(pkgName);
-        if (!current()) return;
-        await _install(pkgName, languageCode, current);
+        if (languageCode.isNotBlank) _enableSourceLanguage(languageCode!);
       });
 
   Future<void> installFile(BuildContext context, {PlatformFile? file}) =>

@@ -91,9 +91,17 @@ class ExtensionRepository {
         .getData((data) {}),
   );
 
-  /// Throws when [pkgName] could not be installed again once removed, so a
-  /// reinstall never loses it.
-  Future<void> checkReinstall(String pkgName) async {}
+  /// Removes [pkgName] and installs it again, unless [current] turns false in
+  /// between. One that could not be installed again is refused before that.
+  Future<void> reinstallExtension(
+    String pkgName, {
+    required bool Function() current,
+  }) async {
+    if (!current()) return;
+    await uninstallExtension(pkgName);
+    if (!current()) return;
+    await installExtension(pkgName);
+  }
 
   Future<void> updateExtension(String pkgName) => client
       .mutate$UpdateExtension(
