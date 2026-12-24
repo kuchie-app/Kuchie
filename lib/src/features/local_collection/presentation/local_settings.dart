@@ -12,10 +12,10 @@ import '../../../constants/db_keys.dart';
 import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../global_providers/package_info.dart';
+import '../../../l10n/shown_names.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
-import '../../../utils/freezed_converters/language_json_converter.dart';
 import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/motion_tier.dart';
@@ -28,6 +28,7 @@ import '../../../widgets/faq_card.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../widgets/kuchie_character_motion.dart';
 import '../../../widgets/kuchie_logo.dart';
 import '../../../widgets/server_image.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -2042,7 +2043,36 @@ class _LocalBackupsPageState extends State<_LocalBackupsPage> {
         FutureBuilder<List<LocalBackupFile>>(
           future: _files,
           builder: (context, snapshot) {
-            final files = snapshot.data ?? const <LocalBackupFile>[];
+            // Not "No backups" while they are still being looked for, nor
+            // when the folder could not be read.
+            if (snapshot.hasError) {
+              return SettingsGroupCard(
+                children: [
+                  ListTile(
+                    title: Text(localErrorMessage(context, snapshot.error!)),
+                    trailing: TextButton(
+                      onPressed: _reload,
+                      child: Text(context.l10n.retry),
+                    ),
+                  ),
+                ],
+              );
+            }
+            final files = snapshot.data;
+            if (files == null) {
+              return const SettingsGroupCard(
+                children: [
+                  ListTile(
+                    title: Center(
+                      child: SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
             if (files.isEmpty) {
               // In the card the list would fill, so it lines up with it.
               return SettingsGroupCard(
@@ -2114,10 +2144,18 @@ String _frequencyLabel(BuildContext context, LocalBackupFrequency value) =>
     };
 
 /// Sources that offer settings, as Tachimanga's Source Settings lists them.
-class _LocalSourceSettingsList extends StatelessWidget {
+class _LocalSourceSettingsList extends StatefulWidget {
   const _LocalSourceSettingsList({required this.sources});
 
   final LocalSources sources;
+
+  @override
+  State<_LocalSourceSettingsList> createState() =>
+      _LocalSourceSettingsListState();
+}
+
+class _LocalSourceSettingsListState extends State<_LocalSourceSettingsList> {
+  late Future<List<LocalExtension>> _all = widget.sources.sources();
 
   @override
   Widget build(BuildContext context) => ScrollUnderScaffold(
@@ -2126,11 +2164,18 @@ class _LocalSourceSettingsList extends StatelessWidget {
       title: Text(localText(context, 'Source settings', 'Pengaturan sumber')),
     ),
     body: FutureBuilder<List<LocalExtension>>(
-      future: sources.sources(),
+      future: _all,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return Center(
-            child: Text(localErrorMessage(context, snapshot.error!)),
+          return Emoticons(
+            illustration: KuchieCharacterPhase.fetchFailed,
+            title: localErrorMessage(context, snapshot.error!),
+            button: TextButton(
+              onPressed: () => setState(() {
+                _all = widget.sources.sources();
+              }),
+              child: Text(context.l10n.retry),
+            ),
           );
         }
         final all = snapshot.data;
@@ -2177,11 +2222,10 @@ class _LocalSourceSettingsList extends StatelessWidget {
                               ),
                         title: source.name,
                         // The language's name, as Browse shows it.
-                        subtitle:
-                            LanguageJsonConverter.fromJson(
-                              source.language,
-                            )?.displayName ??
-                            source.language,
+                        subtitle: browseGroupName(
+                          context.l10n,
+                          source.language.toLowerCase(),
+                        ),
                         trailing: _chevron,
                         // The same source settings screen as Server mode.
                         onTap: () => SourcePreferenceRoute(

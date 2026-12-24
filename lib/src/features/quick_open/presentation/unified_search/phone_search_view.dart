@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../l10n/shown_names.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
@@ -692,9 +693,9 @@ class _PhoneSearchResults extends ConsumerWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: (source.language?.displayName).isNotBlank
+              subtitle: source.lang.isNotBlank
                   ? Text(
-                      source.language?.displayName ?? '',
+                      browseGroupName(context.l10n, source.lang.toLowerCase()),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     )

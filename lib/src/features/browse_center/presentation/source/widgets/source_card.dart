@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/server_image.dart';
@@ -84,9 +85,9 @@ class SourceCard extends HookConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: context.theme.textTheme.titleSmall,
               ),
-              if (source.language?.displayName.isNotBlank ?? false)
+              if (source.lang.isNotBlank)
                 Text(
-                  source.language?.displayName ?? '',
+                  browseGroupName(context.l10n, source.lang.toLowerCase()),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.theme.textTheme.bodySmall?.copyWith(
