@@ -104,7 +104,7 @@ Future<ProviderContainer> _container(
       sharedPreferencesProvider.overrideWithValue(prefs),
       libraryMangaListProvider.overrideWith((ref) async => library),
       combinedChaptersProvider.overrideWith((ref) async => chapters),
-      readingHistoryProvider.overrideWith(() => _FixedHistory(history)),
+      readingHistoryProvider.overrideWith2((_) => _FixedHistory(history)),
       for (final manga in library) ...[
         mangaWithIdProvider(
           mangaId: manga.id,

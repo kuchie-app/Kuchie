@@ -74,7 +74,7 @@ Future<ProviderContainer> _pumpEntry(
       sharedPreferencesProvider.overrideWithValue(sp),
       libraryMangaListProvider.overrideWith((ref) async => library),
       visibleCategoryListProvider.overrideWithValue(_emptyCategories),
-      readingHistoryProvider.overrideWith(_FakeReadingHistory.new),
+      readingHistoryProvider.overrideWith2((_) => _FakeReadingHistory()),
       ...unreachableServerStubs,
     ],
   );

@@ -176,7 +176,7 @@ void main() {
               ).overrideWithValue(
                 AsyncData([for (var i = 1; i <= 6; i++) _manga(id * 100 + i)]),
               ),
-            readingHistoryProvider.overrideWith(_FakeReadingHistory.new),
+            readingHistoryProvider.overrideWith2((_) => _FakeReadingHistory()),
           ],
           child: MaterialApp(
             scrollBehavior: const AppScrollBehavior(),

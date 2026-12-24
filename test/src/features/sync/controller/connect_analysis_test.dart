@@ -3,6 +3,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/sync/controller/connect_analysis.dart';
 import 'package:kuchie/src/features/sync/controller/extension_sync.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
+import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine_provider.dart';
 import 'package:kuchie/src/features/sync/controller/sync_library_sizes.dart';
@@ -48,6 +49,16 @@ class _FakeMirror extends Fake implements ServerMirror {
 
   @override
   Future<void> start() async => started++;
+}
+
+class _Watcher extends Fake implements ServerAwayWatcher {
+  var checks = 0;
+
+  @override
+  Future<bool> check() async {
+    checks++;
+    return true;
+  }
 }
 
 LocalSeriesRef _local(String id, {String? source = 'p:1'}) => LocalSeriesRef(
@@ -333,6 +344,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final engine = _RecordingEngine(SyncStateStore(prefs));
     final mirror = _FakeMirror();
+    final watcher = _Watcher();
     final analysis = _analyze([], [_remote(1, 'a'), _remote(2, 'b')]);
     await tester.pumpWidget(
       ProviderScope(
@@ -341,6 +353,7 @@ void main() {
           connectAnalysisProvider.overrideWith((ref) async => analysis),
           syncEngineProvider.overrideWithValue(engine),
           serverMirrorProvider.overrideWithValue(mirror),
+          serverAwayWatcherProvider.overrideWithValue(watcher),
           extensionSuggestionsProvider.overrideWith((ref) async => null),
           syncLibrarySizesProvider.overrideWith(
             (ref) async => (library: 1, server: 1),
@@ -388,5 +401,7 @@ void main() {
     await tester.tap(find.text('Open the server library'));
     await tester.pump();
     expect(store.serverUi, isTrue);
+    // It may have gone silent while the library was being copied.
+    expect(watcher.checks, 1);
   });
 }

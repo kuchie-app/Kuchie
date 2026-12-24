@@ -12,6 +12,7 @@ import 'save_to_iphone.dart';
 import 'sync_disconnect.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
+import 'sync_scheduler.dart';
 
 /// How one part of the copy on this iPhone is going.
 enum MirrorStep { waiting, running, done, failed, off }
@@ -102,6 +103,7 @@ class ServerMirror {
   /// half hour and six hours.
   Future<void> maintain() async {
     if (!_engine.enabled) return;
+    if (progress.value.library == MirrorStep.failed) await _countLibrary();
     await _mirrorExtensions();
     await _mirrorDownloads();
   }
@@ -111,18 +113,36 @@ class ServerMirror {
     var report = await _engine.sync(manual: true);
     if (!_store.keeps(KeepOnIphone.library)) return;
     // A busy moment (another sync, the background) gets one more try.
-    if (report.outcome == SyncOutcome.failed) {
+    if (_failed(report)) {
       await Future<void>.delayed(const Duration(seconds: 3));
-      report = await _engine.sync(manual: true);
+      // By itself, so it goes on where the first one ended.
+      _engine.forgetFailures();
+      report = await _engine.sync();
     }
+    await _countLibrary();
+    if (report.outcome == SyncOutcome.unreachable) {
+      unawaited(_ref.read(syncSchedulerProvider).goOn());
+    }
+  }
+
+  bool _failed(SyncReport report) =>
+      report.outcome == SyncOutcome.failed ||
+      report.outcome == SyncOutcome.unreachable;
+
+  /// The library here is done once a cycle went through, this or a later one.
+  Future<void> _countLibrary() async {
     final services = await _ref.read(localCollectionServicesProvider.future);
     final series = (await services.catalog.syncSeries())
         .where((series) => series.inLibrary)
         .length;
     progress.value = progress.value.copyWith(
-      library: report.outcome == SyncOutcome.synced
-          ? MirrorStep.done
-          : MirrorStep.failed,
+      library:
+          _store.lastSuccessAt == null ||
+              _store.seriesErrors.containsValue(
+                SyncSeriesError.interrupted.name,
+              )
+          ? MirrorStep.failed
+          : MirrorStep.done,
       librarySeries: series,
     );
   }

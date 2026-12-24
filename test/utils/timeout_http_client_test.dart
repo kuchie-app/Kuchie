@@ -107,6 +107,7 @@ void main() {
 
   test('a download that stops halfway fails instead of hanging', () async {
     final body = StreamController<List<int>>();
+    addTearDown(body.close);
     final client = TimeoutHttpClient(
       const Duration(seconds: 5),
       stallTimeout: const Duration(milliseconds: 300),

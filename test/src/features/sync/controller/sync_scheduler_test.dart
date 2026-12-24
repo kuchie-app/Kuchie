@@ -30,6 +30,7 @@ class _CountingEngine extends SyncEngine {
   var cancels = 0;
   var forgotten = 0;
   Future<SyncReport>? cycle;
+  var outcome = SyncOutcome.synced;
 
   @override
   bool get isRunning => cycle != null;
@@ -46,7 +47,7 @@ class _CountingEngine extends SyncEngine {
   @override
   Future<SyncReport> sync({bool manual = false}) async {
     cycles++;
-    return const SyncReport(SyncOutcome.synced);
+    return SyncReport(outcome);
   }
 
   @override
@@ -201,6 +202,20 @@ void main() {
     await schedule.serverBack();
     expect((engine.cycles, engine.forgotten), (2, 2));
     schedule.dispose();
+  });
+
+  test('a cycle the server broke off goes on once if it answers', () async {
+    for (final (answers, cycles) in [(true, 2), (false, 1)]) {
+      engine = _CountingEngine(store)..outcome = SyncOutcome.unreachable;
+      final schedule = SyncScheduler(
+        engine: engine,
+        clock: () => now,
+        serverAnswers: () async => answers,
+      )..start();
+      await pumpEventQueue();
+      expect(engine.cycles, cycles, reason: 'answers: $answers');
+      schedule.dispose();
+    }
   });
 
   test('the app tells the scheduler: server back, chapter closed', () {

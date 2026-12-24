@@ -27,6 +27,7 @@ class SyncScheduler {
     this.transfers,
     this.afterSync,
     this.reading,
+    this.serverAnswers,
   }) : _connectivity = connectivity,
        _clock = clock ?? DateTime.now,
        _background = background;
@@ -46,6 +47,10 @@ class SyncScheduler {
 
   /// Whether a chapter is open: no cycle starts under the reader's scrolling.
   final bool Function()? reading;
+
+  /// Whether the server answers now; while it doesn't it is asked again and
+  /// again, and [serverBack] follows.
+  final Future<bool> Function()? serverAnswers;
 
   StreamSubscription<List<ConnectivityResult>>? _network;
   bool? _online;
@@ -130,10 +135,23 @@ class SyncScheduler {
     }
   }
 
-  void _run() {
+  /// The server went silent in a cycle: it goes on now if the server answers
+  /// after all (it restarted), else once it does.
+  Future<void> goOn() async {
+    if (!(await serverAnswers?.call() ?? false) || _disposed) return;
+    // [serverBack] was quicker.
+    if (engine.isRunning) return;
+    engine.forgetFailures();
+    _run(again: false);
+  }
+
+  void _run({bool again = true}) {
     if (!engine.enabled) return;
     unawaited(
-      engine.sync().then((_) async {
+      engine.sync().then((report) async {
+        if (report.outcome == SyncOutcome.unreachable && again) {
+          unawaited(goOn());
+        }
         await syncSettingsChanged();
         await transfers?.run().catchError((Object _) {});
         await afterSync?.call().catchError((Object _) {});
@@ -157,6 +175,7 @@ final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
     transfers: ref.watch(serverTransfersProvider),
     afterSync: () => ref.read(serverMirrorProvider).maintain(),
     reading: () => mode.reading,
+    serverAnswers: () => ref.read(serverAwayWatcherProvider).check(),
   );
   mode.readerCloses.addListener(scheduler.notifyChapterRead);
   final lifecycle = AppLifecycleListener(

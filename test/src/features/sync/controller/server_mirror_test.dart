@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
+import 'package:kuchie/src/features/local_collection/data/local_collection_providers.dart';
+import 'package:kuchie/src/features/local_collection/data/local_collection_services.dart';
 import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:kuchie/src/features/sync/controller/extension_sync.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
@@ -86,6 +89,53 @@ void main() {
     await mirror.maintain();
     expect(extensions.asked, 3, reason: 'complete: again in half an hour');
   });
+
+  test('the library here is done once a later sync brought the rest', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final store = SyncStateStore(prefs);
+    await store.setConnectChoice(ConnectChoice.merge);
+    await store.recordSuccess(DateTime.utc(2026, 12, 24));
+    final catalog = _Catalog();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        syncEngineProvider.overrideWithValue(_Engine()),
+        extensionSyncProvider.overrideWithValue(
+          _Extensions(suggestions)..report = const ServerExtensionsReport(),
+        ),
+        localCollectionServicesProvider.overrideWith(
+          (ref) async => _Services(catalog),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final mirror = container.read(serverMirrorProvider);
+    mirror.progress.value = const MirrorProgress(library: MirrorStep.failed);
+    await store.setSeriesErrors({'a': SyncSeriesError.interrupted.name});
+    await mirror.maintain();
+    expect(mirror.progress.value.library, MirrorStep.failed);
+    // A series whose source fails is no reason to call the copy unfinished.
+    await store.setSeriesErrors({'a': SyncSeriesError.requestFailed.name});
+    await mirror.maintain();
+    expect(mirror.progress.value.library, MirrorStep.done);
+    expect(mirror.progress.value.librarySeries, 1);
+  });
+}
+
+class _Catalog extends Fake implements LocalCatalog {
+  @override
+  Future<List<LocalSyncSeries>> syncSeries() async => const [
+    LocalSyncSeries(id: 'a', title: 'A', inLibrary: true),
+    LocalSyncSeries(id: 'b', title: 'B', inLibrary: false),
+  ];
+}
+
+class _Services extends Fake implements LocalCollectionServices {
+  _Services(this.catalog);
+
+  @override
+  final LocalCatalog catalog;
 }
 
 class _Engine extends Fake implements SyncEngine {

@@ -170,6 +170,8 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     // them, then show the server's library. Before, the button did nothing
     // while the server answered.
     ref.read(serverModeProvider.notifier).refresh();
+    // It may have gone silent while this flow was open.
+    unawaited(ref.read(serverAwayWatcherProvider).check());
     navigator.popUntil((route) => route.settings is Page || route.isFirst);
     router?.go(const LibraryRoute(categoryId: 0).location);
   }
