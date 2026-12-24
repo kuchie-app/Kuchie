@@ -122,12 +122,20 @@ void main() {
         library: MirrorStep.done,
         librarySeries: 3,
         extensions: MirrorStep.done,
+        extensionsDone: 1,
+        extensionsTotal: 1,
+        // The store it is in failed too.
+        extensionsFailed: ['QA Store', 'QA Lantern'],
       ),
     );
     await tester.pump();
     expect(find.text('All set'), findsOneWidget);
     expect(find.text('Server library ready'), findsOneWidget);
     expect(find.text('3 series on this iPhone'), findsOneWidget);
+    expect(
+      find.text('0 installed · not installed: QA Store, QA Lantern'),
+      findsOneWidget,
+    );
     expect(find.byType(ConnectStepMark), findsNWidgets(3));
     // Sync's page has the address; the design leaves it out here.
     expect(find.text('Connected'), findsNothing);

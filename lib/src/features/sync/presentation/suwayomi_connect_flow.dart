@@ -1534,8 +1534,8 @@ class ConnectProgress extends ConsumerWidget {
           MirrorStep.done => [
             localText(
               context,
-              '${progress.extensionsDone - progress.extensionsFailed.length} installed',
-              '${progress.extensionsDone - progress.extensionsFailed.length} terpasang',
+              '${progress.extensionsInstalled} installed',
+              '${progress.extensionsInstalled} terpasang',
             ),
             if (progress.extensionsFailed.isNotEmpty)
               localText(

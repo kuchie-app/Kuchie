@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
@@ -121,6 +122,80 @@ void main() {
     expect(mirror.progress.value.library, MirrorStep.done);
     expect(mirror.progress.value.librarySeries, 1);
   });
+
+  group('extensions copied from the server', () {
+    late _Engine engine;
+    late _Extensions extensions;
+    late ServerMirror mirror;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final store = SyncStateStore(prefs);
+      await store.setConnectChoice(ConnectChoice.merge);
+      await store.recordSuccess(DateTime.utc(2026, 12, 24));
+      engine = _Engine();
+      extensions = _Extensions(suggestions);
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          syncEngineProvider.overrideWithValue(engine),
+          extensionSyncProvider.overrideWithValue(extensions),
+          localCollectionServicesProvider.overrideWith(
+            (ref) async => _Services(_Catalog()),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      mirror = container.read(serverMirrorProvider);
+    });
+
+    const brokenOff = ServerExtensionsReport(
+      failed: {'store': 'gone', 'big': 'gone'},
+      unfinished: true,
+    );
+    const installed = ServerExtensionsReport(installed: ['big']);
+
+    test('have their series read again once, and only once installed', () {
+      fakeAsync((async) {
+        extensions.report = brokenOff;
+        mirror.start();
+        async.flushMicrotasks();
+        expect(engine.syncs, [true], reason: 'nothing new to read');
+        expect(mirror.progress.value.extensionsInstalled, 0);
+
+        engine.syncs.clear();
+        extensions.report = installed;
+        mirror.start();
+        async.flushMicrotasks();
+        expect(engine.syncs, [true, false]);
+        expect(mirror.progress.value.extensionsInstalled, 1);
+      });
+    });
+
+    test('that the network broke off go on by themselves, later each time, '
+        'until they are here', () {
+      fakeAsync((async) {
+        extensions.report = brokenOff;
+        mirror.maintain();
+        async.elapse(const Duration(seconds: 59));
+        expect(extensions.asked, 1);
+        async.elapse(const Duration(seconds: 1));
+        expect(extensions.asked, 2);
+        async.elapse(const Duration(minutes: 1));
+        expect(extensions.asked, 2);
+        async.elapse(const Duration(minutes: 1));
+        expect(extensions.asked, 3);
+        expect(engine.syncs, isEmpty);
+        extensions.report = installed;
+        async.elapse(const Duration(minutes: 4));
+        expect(extensions.asked, 4);
+        expect(engine.syncs, [false]);
+        async.elapse(const Duration(hours: 2));
+        expect(extensions.asked, 4);
+      });
+    });
+  });
 }
 
 class _Catalog extends Fake implements LocalCatalog {
@@ -139,8 +214,17 @@ class _Services extends Fake implements LocalCollectionServices {
 }
 
 class _Engine extends Fake implements SyncEngine {
+  /// Each sync asked for, true when by hand.
+  final syncs = <bool>[];
+
   @override
   bool get enabled => true;
+
+  @override
+  Future<SyncReport> sync({bool manual = false}) async {
+    syncs.add(manual);
+    return const SyncReport(SyncOutcome.synced);
+  }
 }
 
 class _Extensions extends Fake implements ExtensionSync {

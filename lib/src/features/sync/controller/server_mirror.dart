@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -26,6 +27,7 @@ class MirrorProgress {
     this.extensions = MirrorStep.waiting,
     this.extensionsDone = 0,
     this.extensionsTotal = 0,
+    this.extensionsInstalled = 0,
     this.extensionName,
     this.extensionsFailed = const [],
   });
@@ -35,8 +37,11 @@ class MirrorProgress {
   /// Series copied by the first sync.
   final int librarySeries;
   final MirrorStep extensions;
+
+  /// Gone through so far, installed or not.
   final int extensionsDone;
   final int extensionsTotal;
+  final int extensionsInstalled;
 
   /// The extension installing now.
   final String? extensionName;
@@ -48,6 +53,7 @@ class MirrorProgress {
     MirrorStep? extensions,
     int? extensionsDone,
     int? extensionsTotal,
+    int? extensionsInstalled,
     String? Function()? extensionName,
     List<String>? extensionsFailed,
   }) => MirrorProgress(
@@ -56,6 +62,7 @@ class MirrorProgress {
     extensions: extensions ?? this.extensions,
     extensionsDone: extensionsDone ?? this.extensionsDone,
     extensionsTotal: extensionsTotal ?? this.extensionsTotal,
+    extensionsInstalled: extensionsInstalled ?? this.extensionsInstalled,
     extensionName: extensionName == null ? this.extensionName : extensionName(),
     extensionsFailed: extensionsFailed ?? this.extensionsFailed,
   );
@@ -70,9 +77,13 @@ class ServerMirror {
 
   final Ref _ref;
   final progress = ValueNotifier(const MirrorProgress());
-  Future<void>? _extensions;
+  Future<bool>? _extensions;
   DateTime? _extensionsAt;
   DateTime? _downloadsAt;
+
+  /// Goes on with extensions the network broke off, later each time.
+  Timer? _goOn;
+  int _brokenOff = 0;
 
   SyncStateStore get _store => _ref.read(syncStateStoreProvider);
   SyncEngine get _engine => _ref.read(syncEngineProvider);
@@ -90,21 +101,25 @@ class ServerMirror {
           ? MirrorStep.running
           : MirrorStep.off,
     );
-    await Future.wait([_firstSync(), _mirrorExtensions(force: true)]);
-    // Extensions installed meanwhile turn "Needs server" series into
-    // regular ones.
-    if (progress.value.extensionsDone > 0) {
-      unawaited(_engine.sync(manual: true));
-    }
+    final (_, installed) = await (
+      _firstSync(),
+      _mirrorExtensions(force: true),
+    ).wait;
+    if (installed) _readHere();
     unawaited(_mirrorDownloads(force: true));
   }
+
+  /// Extensions just installed turn their "Needs server" series into regular
+  /// ones.
+  void _readHere() => unawaited(_engine.sync());
 
   /// After every sync: keeps extensions and downloads current, at most every
   /// half hour and six hours.
   Future<void> maintain() async {
     if (!_engine.enabled) return;
     if (progress.value.library == MirrorStep.failed) await _countLibrary();
-    await _mirrorExtensions();
+    // One already installing them sees to the rest.
+    if (_extensions == null && await _mirrorExtensions()) _readHere();
     await _mirrorDownloads();
   }
 
@@ -147,17 +162,19 @@ class ServerMirror {
     );
   }
 
-  Future<void> _mirrorExtensions({bool force = false}) {
+  /// Whether any was installed.
+  Future<bool> _mirrorExtensions({bool force = false}) {
     final stores = _store.keeps(KeepOnIphone.stores);
     final extensions = _store.keeps(KeepOnIphone.extensions);
-    if (!stores && !extensions) return Future.value();
+    if (!stores && !extensions) return Future.value(false);
     final last = _extensionsAt;
     if (!force &&
         last != null &&
         DateTime.now().difference(last) < const Duration(minutes: 30)) {
-      return Future.value();
+      return Future.value(false);
     }
     return _extensions ??= () async {
+      _goOn?.cancel();
       _extensionsAt = DateTime.now();
       try {
         final sync = _ref.read(extensionSyncProvider);
@@ -165,7 +182,7 @@ class ServerMirror {
         if (suggestions == null) {
           _extensionsAt = null;
           if (force) _setExtensions(MirrorStep.failed);
-          return;
+          return false;
         }
         final report = await sync.installFromServer(
           suggestions,
@@ -180,21 +197,35 @@ class ServerMirror {
             extensionsTotal: total,
           ),
         );
-        // What the network broke off goes on after the next sync, not in half
-        // an hour.
-        if (report.unfinished) _extensionsAt = null;
+        // What the network broke off goes on by itself, not in half an hour.
+        if (report.unfinished) {
+          _extensionsAt = null;
+          final wait = Duration(minutes: math.min(30, 1 << _brokenOff));
+          if (_brokenOff < 5) _brokenOff++;
+          _goOn = Timer(wait, () => unawaited(maintain()));
+        } else {
+          _brokenOff = 0;
+        }
         progress.value = progress.value.copyWith(
           extensions: MirrorStep.done,
           extensionName: () => null,
+          extensionsInstalled: report.installed.length,
           extensionsFailed: report.failed.keys.toList(),
         );
+        return report.installed.isNotEmpty;
       } catch (error) {
         if (isConnectionError(error)) _extensionsAt = null;
         _setExtensions(force ? MirrorStep.failed : MirrorStep.done);
+        return false;
       } finally {
         _extensions = null;
       }
     }();
+  }
+
+  void dispose() {
+    _goOn?.cancel();
+    progress.dispose();
   }
 
   void _setExtensions(MirrorStep step) => progress.value = progress.value
@@ -236,6 +267,6 @@ class ServerMirror {
 
 final serverMirrorProvider = Provider<ServerMirror>((ref) {
   final mirror = ServerMirror(ref);
-  ref.onDispose(mirror.progress.dispose);
+  ref.onDispose(mirror.dispose);
   return mirror;
 });
