@@ -36,6 +36,15 @@ public final class BytecodeOverlay {
     private static final String LOCK_SIGNATURE = "()Ljava/util/concurrent/locks/ReentrantLock;";
     private static final String INVOCATION_LANES = "io/kuchie/runtime/InvocationLanes";
     private static final String FUNCTION = "kotlin/jvm/functions/Function1";
+    private static final Type SOURCE_API = Type.getObjectType("io/kuchie/runtime/SourceApi");
+    private static final String CONFIGURABLE_SOURCE = "eu/kanade/tachiyomi/source/ConfigurableSource";
+    private static final String HTTP_SOURCE = "eu/kanade/tachiyomi/source/online/HttpSource";
+    private static final String APP_INFO = "eu/kanade/tachiyomi/AppInfo";
+    private static final String HOST_RATE_LIMIT =
+            "eu/kanade/tachiyomi/network/interceptor/SpecificHostRateLimitInterceptorKt";
+    private static final String CLIENT_BUILDER = "Lokhttp3/OkHttpClient$Builder;";
+    private static final Type DURATION = Type.getObjectType("kotlin/time/Duration");
+    private static final Method DURATION_MILLIS = new Method("getInWholeMilliseconds-impl", "(J)J");
 
     public static void main(String[] arguments) throws Exception {
         if (arguments.length != 2) {
@@ -54,7 +63,81 @@ public final class BytecodeOverlay {
             String instanceCacheClass = INSTANCE_CACHE + ".class";
             writeClass(output, instanceCacheClass, takeTurnsToLoad(
                     new ClassReader(separateLanes(readClass(input, instanceCacheClass)))));
+            completeSourceApi(input, output);
         }
+    }
+
+    /** A method to add to a server class: it calls SourceApi's {@code helper} with its arguments. */
+    private record Added(int access, Method method, Method helper) {
+        Added(int access, String name, String descriptor, String helper, String helperDescriptor) {
+            this(access, new Method(name, descriptor), new Method(helper, helperDescriptor));
+        }
+    }
+
+    private static void completeSourceApi(JarFile input, JarOutputStream output) throws Exception {
+        // The methods of extensions-lib 1.5 that the server's classes lack; see SourceApi.
+        int statically = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
+        String preferences = "Landroid/content/SharedPreferences;";
+        String ofSource = "(L" + CONFIGURABLE_SOURCE + ";)" + preferences;
+        addMethods(input, output, CONFIGURABLE_SOURCE, new Added(Opcodes.ACC_PUBLIC,
+                "getSourcePreferences", "()" + preferences, "getSourcePreferences", ofSource));
+        // Kotlin classes built without JVM default methods call this copy instead.
+        addMethods(input, output, CONFIGURABLE_SOURCE + "$DefaultImpls", new Added(statically,
+                "getSourcePreferences", ofSource, "getSourcePreferences", ofSource));
+
+        String id = "(Ljava/lang/String;Ljava/lang/String;I)J";
+        addMethods(input, output, HTTP_SOURCE,
+                new Added(Opcodes.ACC_PROTECTED, "generateId", id, "generateId", id));
+
+        String types = "()Ljava/util/List;";
+        addMethods(input, output, APP_INFO, new Added(Opcodes.ACC_PUBLIC,
+                "getSupportedImageMimeTypes", types, "getSupportedImageMimeTypes", types));
+
+        // Kotlin names a function that takes a Duration after its parameters,
+        // so this has the suffix of the server's own one, for an HttpUrl.
+        String limit = "(" + CLIENT_BUILDER + "Ljava/lang/String;IJ)" + CLIENT_BUILDER;
+        String limitWithDefault =
+                "(" + CLIENT_BUILDER + "Ljava/lang/String;IJILjava/lang/Object;)" + CLIENT_BUILDER;
+        addMethods(input, output, HOST_RATE_LIMIT,
+                new Added(statically, "rateLimitHost-Wn2Vu4Y", limit, "rateLimitHost", limit),
+                new Added(statically | Opcodes.ACC_SYNTHETIC, "rateLimitHost-Wn2Vu4Y$default",
+                        limitWithDefault, "rateLimitHost", limitWithDefault));
+    }
+
+    private static void addMethods(JarFile input, JarOutputStream output, String owner, Added... added)
+            throws Exception {
+        var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        readClass(input, owner + ".class").accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor,
+                    String signature, String[] exceptions) {
+                for (var addition : added) {
+                    if (addition.method.equals(new Method(name, descriptor))) {
+                        throw new IllegalArgumentException("The runtime has its own " + owner + "." + name);
+                    }
+                }
+                return super.visitMethod(access, name, descriptor, signature, exceptions);
+            }
+        }, 0);
+        for (var addition : added) {
+            var code = new GeneratorAdapter(addition.access, addition.method, null, null, writer);
+            Type[] arguments = addition.method.getArgumentTypes();
+            if (addition.helper.getArgumentTypes().length > arguments.length) {
+                // The helper asks for the source itself too.
+                code.loadThis();
+            }
+            for (int i = 0; i < arguments.length; i++) {
+                code.loadArg(i);
+                if (arguments[i] == Type.LONG_TYPE) {
+                    // The only longs here are Kotlin's packed Durations.
+                    code.invokeStatic(DURATION, DURATION_MILLIS);
+                }
+            }
+            code.invokeStatic(SOURCE_API, addition.helper);
+            code.returnValue();
+            code.endMethod();
+        }
+        writeClass(output, owner + ".class", writer.toByteArray());
     }
 
     private static ClassReader readClass(JarFile input, String name) throws Exception {
