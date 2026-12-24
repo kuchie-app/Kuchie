@@ -15,7 +15,6 @@ import '../../sync/controller/placeholder_adopter.dart';
 import '../../sync/controller/server_chapter_pages.dart';
 import '../../sync/controller/sync_controller.dart';
 import '../../sync/controller/sync_disconnect.dart';
-import '../../sync/controller/sync_scheduler.dart';
 import '../../sync/domain/sync_status.dart';
 import '../data/local_backups.dart';
 import '../data/local_catalog.dart';
@@ -34,8 +33,8 @@ import 'local_ui.dart';
 
 /// Local mode's work behind the shared screens: binds the Library's actions
 /// to this iPhone's catalog, keeps the screens current as the catalog
-/// changes, and starts sync, backups and the extension runtime. It wraps the
-/// main shell, as the Local home did.
+/// changes, and starts backups and the extension runtime. It wraps the main
+/// shell, as the Local home did.
 const _coversShrunkKey = 'local.coversShrunk.v1';
 
 class LocalModeHost extends ConsumerStatefulWidget {
@@ -54,9 +53,6 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
   @override
   void initState() {
     super.initState();
-    // Sync runs on its own from here: on opening, when the network comes
-    // back and after reading. A finished cycle shows what it pulled.
-    ref.read(syncSchedulerProvider).start();
     // Disconnected, "Needs server" series whose extension is here become
     // regular ones; the library reloads whenever that happens.
     final adopter = ref.read(placeholderAdopterProvider);
@@ -69,6 +65,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
           .finishPendingDisconnect()
           .catchError((Object _) {}),
     );
+    // A finished sync shows what it pulled.
     ref.listenManual(
       syncControllerProvider.select((overview) => overview.status),
       (previous, next) {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../../utils/network/graphql_errors.dart';
 import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_download_queue.dart';
 import '../data/sync_state_store.dart';
@@ -142,6 +143,7 @@ class ServerMirror {
         final sync = _ref.read(extensionSyncProvider);
         final suggestions = await sync.suggestions();
         if (suggestions == null) {
+          _extensionsAt = null;
           if (force) _setExtensions(MirrorStep.failed);
           return;
         }
@@ -158,12 +160,16 @@ class ServerMirror {
             extensionsTotal: total,
           ),
         );
+        // What the network broke off goes on after the next sync, not in half
+        // an hour.
+        if (report.unfinished) _extensionsAt = null;
         progress.value = progress.value.copyWith(
           extensions: MirrorStep.done,
           extensionName: () => null,
           extensionsFailed: report.failed.keys.toList(),
         );
-      } catch (_) {
+      } catch (error) {
+        if (isConnectionError(error)) _extensionsAt = null;
         _setExtensions(force ? MirrorStep.failed : MirrorStep.done);
       } finally {
         _extensions = null;

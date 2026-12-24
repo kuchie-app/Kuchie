@@ -39,8 +39,13 @@ class LocalHistoryIndex {
 final localHistoryIndexProvider = FutureProvider<LocalHistoryIndex>((
   ref,
 ) async {
+  // Read again when the Local screens come back, as the Library is.
+  ref.watch(localLibraryActiveProvider);
   final services = await ref.watch(localCollectionServicesProvider.future);
-  return readLocalHistoryIndex(services, ref.read(localChapterRegistryProvider));
+  return readLocalHistoryIndex(
+    services,
+    ref.read(localChapterRegistryProvider),
+  );
 });
 
 /// History as the catalog holds it right now, also while an open reader

@@ -30,11 +30,13 @@ import '../features/offline/data/server_reachability.dart';
 import '../features/settings/data/server_connection/basic_auth_credentials.dart';
 import '../features/settings/data/server_connection/server_port.dart';
 import '../features/settings/data/server_connection/server_url.dart';
+import '../features/sync/controller/server_mode.dart';
 import '../global_providers/global_providers.dart';
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/hooks/debounced_hook.dart';
 import '../utils/misc/app_utils.dart';
 import '../utils/motion/reduce_motion.dart';
+import '../utils/network/graphql_errors.dart';
 import '../utils/texture_limit.dart';
 import 'cover_cache/cover_cache.dart';
 import 'custom_circular_progress_indicator.dart';
@@ -86,6 +88,7 @@ Set<Future<void> Function()> _reloadsOnceBack(Ref ref) {
   ref.listen(serverUnreachableProvider, (was, unreachable) {
     if (was == true && !unreachable) unawaited(_reloadAll(reloads));
   });
+  ref.listen(serverReturnsProvider, (_, _) => unawaited(_reloadAll(reloads)));
   Timer? woke;
   final lifecycle = AppLifecycleListener(
     onShow: () {
@@ -313,6 +316,7 @@ class ServerImage extends HookConsumerWidget {
     // Reader pages that fail (a busy source, a dropped connection) usually
     // load the next time: they try again by themselves before asking.
     final autoRetries = useState(0);
+    final askedServer = useRef(false);
     final reloads =
         imageUrl.isNotEmpty &&
             localFilePath == null &&
@@ -602,7 +606,7 @@ class ServerImage extends HookConsumerWidget {
       }
     };
 
-    Widget errorWidget(BuildContext context, String error, stackTrace) {
+    Widget errorWidget(BuildContext context, String url, Object error) {
       failed.value = true;
       // Its source is gone: the cover from before the refresh stays.
       if (refreshes > 0 &&
@@ -672,9 +676,16 @@ class ServerImage extends HookConsumerWidget {
       if (showReloadButton) {
         return AppUtils.wrapOn(
           wrapper,
-          Padding(
-            padding: KEdgeInsets.a8.size,
-            child: Center(child: const ReaderPageError()),
+          _FailedPage(
+            // A server that fell silent is asked until it answers: its pages
+            // then load by themselves.
+            onServerAnswers:
+                external || askedServer.value || !isConnectionError(error)
+                ? null
+                : () {
+                    askedServer.value = true;
+                    unawaited(reload.value?.call());
+                  },
           ),
         );
       } else {
@@ -707,7 +718,7 @@ class ServerImage extends HookConsumerWidget {
           webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
           frameBuilder: (ctx, child, frame, wasSync) =>
               frame != null ? child : defaultIndicator,
-          errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
+          errorBuilder: (ctx, error, _) => errorWidget(ctx, '', error),
         ),
       );
     }
@@ -747,7 +758,7 @@ class ServerImage extends HookConsumerWidget {
           image: provider,
           frameBuilder: (ctx, child, frame, wasSync) =>
               frame == null ? waiting(ctx) : imageBuilder!(ctx, provider),
-          errorBuilder: (ctx, error, stack) => errorWidget(ctx, '', stack),
+          errorBuilder: (ctx, error, _) => errorWidget(ctx, '', error),
         ),
       );
     }
@@ -972,6 +983,33 @@ Future<String> serverPageFilePath(WidgetRef ref, String imageUrl) async {
         headers: request.headers,
       );
   return file.path;
+}
+
+/// A reader page that failed for good, with its Retry.
+class _FailedPage extends HookConsumerWidget {
+  const _FailedPage({this.onServerAnswers});
+
+  /// Set when the server didn't answer: called if it does after all. While
+  /// it stays silent it is asked again, and [serverReturnsProvider] tells.
+  final VoidCallback? onServerAnswers;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    useEffect(() {
+      final answers = onServerAnswers;
+      if (answers == null) return null;
+      unawaited(
+        ref.read(serverAwayWatcherProvider).check().then((answered) {
+          if (answered && context.mounted) answers();
+        }),
+      );
+      return null;
+    }, const []);
+    return Padding(
+      padding: KEdgeInsets.a8.size,
+      child: const Center(child: ReaderPageError()),
+    );
+  }
 }
 
 /// How many times a reader page tries again by itself before it shows Reload.

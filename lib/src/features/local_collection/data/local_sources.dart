@@ -249,6 +249,10 @@ class LocalSources {
        _allowInsecureLoopback = allowInsecureLoopback;
 
   static const _networkTimeout = Duration(seconds: 20);
+
+  /// For a whole extension file. A few MB take longer than [_networkTimeout]
+  /// on slow mobile data; only a download that stalls that long is given up.
+  static const _apkTimeout = Duration(minutes: 3);
   static const _maxManifestBytes = 128 * 1024;
   static const _maxFeedBytes = 2 * 1024 * 1024;
   static const _maxApkBytes = 16 * 1024 * 1024;
@@ -649,6 +653,7 @@ class LocalSources {
       _maxApkBytes,
       accept: 'application/vnd.android.package-archive',
       redirects: _Redirects.https,
+      limit: _apkTimeout,
     );
     return _installApk(
       apk,
@@ -1890,14 +1895,21 @@ class LocalSources {
     int maxBytes, {
     String accept = 'application/json',
     _Redirects redirects = _Redirects.none,
-  }) async =>
-      (await _fetch(url, maxBytes, accept: accept, redirects: redirects)).bytes;
+    Duration limit = _networkTimeout,
+  }) async => (await _fetch(
+    url,
+    maxBytes,
+    accept: accept,
+    redirects: redirects,
+    limit: limit,
+  )).bytes;
 
   Future<({Uint8List bytes, bool redirected})> _fetch(
     Uri url,
     int maxBytes, {
     String accept = 'application/json',
     _Redirects redirects = _Redirects.none,
+    Duration limit = _networkTimeout,
   }) async {
     final abort = Completer<void>();
     final elapsed = Stopwatch()..start();
@@ -1936,7 +1948,7 @@ class LocalSources {
       }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response.stream.timeout(_networkTimeout)) {
-        if (elapsed.elapsed > _networkTimeout) {
+        if (elapsed.elapsed > limit) {
           throw TimeoutException('Source request timed out.');
         }
         if (bytes.length + chunk.length > maxBytes) {

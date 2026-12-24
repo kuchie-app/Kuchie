@@ -143,6 +143,9 @@ Future<bool> localLibraryChanged(
 final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   ref,
 ) async {
+  // Read again when the Local screens come back: sync filled the catalog
+  // behind the server's, and the Library showed the empty one from before.
+  ref.watch(localLibraryActiveProvider);
   final services = await ref.watch(localCollectionServicesProvider.future);
   final catalog = services.catalog;
   // Taken before reading: a write during the read makes the next pull read

@@ -5,15 +5,17 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import 'server_mirror.dart';
+import 'server_mode.dart';
 import 'server_transfers.dart';
 import 'sync_background.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
 
 /// When a sync cycle runs on its own (design 4.4): Kuchie coming to the
-/// foreground at most every 5 minutes, the network coming back, and 10
-/// seconds after the reader stops reading. Manual syncs go straight to the
-/// engine. Cycles stop when Kuchie goes to the background.
+/// foreground at most every 5 minutes, the network or the server coming back,
+/// and 10 seconds after the reader stops reading. Manual syncs go straight to
+/// the engine. Cycles stop when Kuchie goes to the background, and go on when
+/// it returns.
 class SyncScheduler {
   SyncScheduler({
     required this.engine,
@@ -24,6 +26,7 @@ class SyncScheduler {
     Future<void> Function(bool enabled)? background,
     this.transfers,
     this.afterSync,
+    this.reading,
   }) : _connectivity = connectivity,
        _clock = clock ?? DateTime.now,
        _background = background;
@@ -41,16 +44,24 @@ class SyncScheduler {
   /// Runs after each cycle: keeps the copy on this iPhone current.
   final Future<void> Function()? afterSync;
 
+  /// Whether a chapter is open: no cycle starts under the reader's scrolling.
+  final bool Function()? reading;
+
   StreamSubscription<List<ConnectivityResult>>? _network;
   bool? _online;
   Timer? _afterRead;
   DateTime? _lastForeground;
   bool _started = false;
+  bool _disposed = false;
+
+  /// Going to the background stopped a cycle, or came before the one due
+  /// after reading.
+  bool _interrupted = false;
   bool? _backgroundOn;
 
   /// Begins listening; safe to call more than once.
   void start() {
-    if (_started) return;
+    if (_started || _disposed) return;
     _started = true;
     unawaited(engine.prepare().catchError((Object _) {}));
     unawaited(syncSettingsChanged());
@@ -67,26 +78,42 @@ class SyncScheduler {
   void appShown() {
     final now = _clock();
     final last = _lastForeground;
-    if (last != null && now.difference(last) < foregroundGap) return;
+    if (!_interrupted && last != null && now.difference(last) < foregroundGap) {
+      return;
+    }
+    _interrupted = false;
     _lastForeground = now;
     _run();
   }
 
   /// Kuchie went to the background: what is sent so far stays sent.
   void appHidden() {
+    if (engine.isRunning || _afterRead != null) _interrupted = true;
     _afterRead?.cancel();
     _afterRead = null;
     engine.cancel();
     transfers?.stopWatching();
   }
 
-  /// The reader stopped or finished a chapter; its progress goes out soon.
+  /// The server answers again after being silent: what changed here meanwhile
+  /// goes out now, whatever wait the failures had set.
+  Future<void> serverBack() async {
+    // One that began while the server was silent may still be failing.
+    final before = await engine.running;
+    if (_disposed || before?.outcome == SyncOutcome.synced) return;
+    engine.forgetFailures();
+    _run();
+  }
+
+  /// The reader closed: what was read goes out, and comes to this iPhone's
+  /// copy, soon.
   void notifyChapterRead() {
-    if (!engine.enabled) return;
+    if (_disposed || !engine.enabled) return;
     _afterRead?.cancel();
     _afterRead = Timer(readDelay, () {
       _afterRead = null;
-      _run();
+      // The next chapter is open; closing that one asks again.
+      if (!(reading?.call() ?? false)) _run();
     });
   }
 
@@ -115,24 +142,33 @@ class SyncScheduler {
   }
 
   void dispose() {
+    _disposed = true;
     _afterRead?.cancel();
     unawaited(_network?.cancel());
   }
 }
 
 final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
+  final mode = ref.read(serverModeProvider.notifier);
   final scheduler = SyncScheduler(
     engine: ref.watch(syncEngineProvider),
     connectivity: Connectivity().onConnectivityChanged,
     background: scheduleBackgroundSync,
     transfers: ref.watch(serverTransfersProvider),
     afterSync: () => ref.read(serverMirrorProvider).maintain(),
+    reading: () => mode.reading,
   );
+  mode.readerCloses.addListener(scheduler.notifyChapterRead);
   final lifecycle = AppLifecycleListener(
     onShow: scheduler.appShown,
     onHide: scheduler.appHidden,
   );
+  ref.listen(
+    serverReturnsProvider,
+    (_, _) => unawaited(scheduler.serverBack()),
+  );
   ref.onDispose(() {
+    mode.readerCloses.removeListener(scheduler.notifyChapterRead);
     lifecycle.dispose();
     scheduler.dispose();
   });

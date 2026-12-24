@@ -1072,6 +1072,16 @@ void main() {
     expect((await sync.sync(manual: true)).outcome, SyncOutcome.synced);
   });
 
+  test('once the server answers again the wait is over', () async {
+    reachability = const SuwayomiUnreachable();
+    final sync = engine();
+    await sync.sync();
+    reachability = const SuwayomiReachable('http://server', 'server-a');
+    expect((await sync.sync()).outcome, SyncOutcome.skipped);
+    sync.forgetFailures();
+    expect((await sync.sync()).outcome, SyncOutcome.synced);
+  });
+
   test('a trigger during a cycle runs one more after it', () async {
     final sync = engine();
     final first = sync.sync();

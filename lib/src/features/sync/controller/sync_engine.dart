@@ -189,6 +189,15 @@ class SyncEngine {
 
   bool get isRunning => _running != null;
 
+  /// The cycle running now, if any.
+  Future<SyncReport>? get running => _running;
+
+  /// The server answers again: the wait its silence set is over.
+  void forgetFailures() {
+    _failures = 0;
+    _retryAt = null;
+  }
+
   /// Whether a server is connected: a sync method is on, or a server was
   /// just connected and waits for its first sync. Paused or not.
   bool get connected =>

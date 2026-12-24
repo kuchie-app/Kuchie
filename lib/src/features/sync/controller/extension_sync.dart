@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../utils/device_name.dart';
+import '../../../utils/network/graphql_errors.dart';
 import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_sources.dart';
 import '../data/suwayomi/suwayomi_backend.dart';
@@ -161,6 +162,7 @@ class ServerExtensionsReport {
     this.storesAdded = const [],
     this.installed = const [],
     this.failed = const {},
+    this.unfinished = false,
   });
 
   final List<String> storesAdded;
@@ -168,6 +170,9 @@ class ServerExtensionsReport {
 
   /// Extension name → why it didn't install here.
   final Map<String, String> failed;
+
+  /// The network broke off some of it: worth trying again soon.
+  final bool unfinished;
 }
 
 /// Installs and compares extensions on the sync server.
@@ -301,6 +306,7 @@ class ExtensionSync {
     final sources = await localSources();
     final added = <String>[];
     final failed = <String, String>{};
+    var unfinished = false;
     for (final store in suggestions.storesToAdd) {
       onStep?.call(store.name);
       try {
@@ -308,6 +314,7 @@ class ExtensionSync {
         added.add(store.name);
       } catch (error) {
         failed[store.name] = '$error';
+        unfinished |= isConnectionError(error);
       }
     }
     final repositories = await sources.repositories();
@@ -360,6 +367,7 @@ class ExtensionSync {
             failed[extension.name] = "Its store didn't sign it.";
           } catch (error) {
             failed[extension.name] = '$error';
+            unfinished |= isConnectionError(error);
           }
         }
         onProgress?.call(++done, toInstall.length);
@@ -392,6 +400,7 @@ class ExtensionSync {
       storesAdded: added,
       installed: installed,
       failed: failed,
+      unfinished: unfinished,
     );
   }
 

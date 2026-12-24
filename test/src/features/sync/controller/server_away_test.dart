@@ -85,6 +85,56 @@ void main() {
     });
   });
 
+  test('the answer after a silence is told once', () {
+    fakeAsync((async) {
+      var returns = 0;
+      container.listen(serverReturnsProvider, (_, _) => returns++);
+      bool? answers;
+      void ask() =>
+          unawaited(watcher().check().then((value) => answers = value));
+      ask();
+      async.elapse(const Duration(seconds: 1));
+      expect((answers, returns), (true, 0), reason: 'it never was silent');
+      server.answers = [false];
+      ask();
+      async.elapse(const Duration(seconds: 3));
+      expect((answers, returns), (false, 0));
+      server.answers = [true];
+      async.elapse(const Duration(minutes: 3));
+      expect(returns, 1);
+    });
+  });
+
+  test('everyone who asks during a check gets its answer', () {
+    fakeAsync((async) {
+      final answers = <bool>[];
+      for (var i = 0; i < 3; i++) {
+        unawaited(watcher().check().then(answers.add));
+      }
+      async.elapse(const Duration(seconds: 1));
+      expect(answers, [true, true, true]);
+      expect(server.asked, 1);
+    });
+  });
+
+  test('a server silent under an open chapter is told when it is back', () {
+    fakeAsync((async) {
+      var returns = 0;
+      container.listen(serverReturnsProvider, (_, _) => returns++);
+      final close = container.read(serverModeProvider.notifier).readerOpened();
+      server.answers = [false];
+      unawaited(watcher().check());
+      async.elapse(const Duration(seconds: 3));
+      server.answers = [true];
+      async.elapse(const Duration(seconds: 6));
+      expect((onServer(), returns), (true, 1));
+      // It answers: closing the chapter switches nothing either.
+      close();
+      async.elapse(const Duration(seconds: 2));
+      expect(onServer(), isTrue);
+    });
+  });
+
   test('while it stays silent the checks slow down to one a minute', () {
     fakeAsync((async) {
       server.answers = [false];

@@ -85,8 +85,14 @@ class KuchieApp extends HookConsumerWidget {
       if (!supportsLocalCollection) return null;
       ref.read(serverAwayWatcherProvider).start();
       // Sync runs whichever screens show: the server's or the Local ones.
-      ref.read(syncSchedulerProvider).start();
-      return null;
+      // Connecting a server makes a new scheduler, so each one is started;
+      // before, sync ran no more until Kuchie was opened again.
+      final scheduler = ref.listenManual(
+        syncSchedulerProvider,
+        (_, next) => scheduleMicrotask(next.start),
+        fireImmediately: true,
+      );
+      return scheduler.close;
     }, const []);
     ref.listen<bool>(serverCollectionRuntimeEnabledProvider, (previous, next) {
       if (!supportsLocalCollection || previous == next) return;

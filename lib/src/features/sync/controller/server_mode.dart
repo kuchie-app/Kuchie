@@ -24,6 +24,11 @@ class ServerMode extends Notifier<bool> {
   bool? _awayAfterReading;
   int _readers = 0;
 
+  bool get reading => _readers > 0;
+
+  /// Goes up as a reader closes, also when the next chapter opens after it.
+  final readerCloses = ValueNotifier(0);
+
   /// Call when a reader opens; the returned function when it closes.
   void Function() readerOpened() {
     _readers++;
@@ -32,6 +37,7 @@ class ServerMode extends Notifier<bool> {
       if (!open) return;
       open = false;
       _readers--;
+      readerCloses.value++;
       if (_readers > 0 || _awayAfterReading == null) return;
       // Changing chapter closes one reader and opens the next right away.
       Timer(const Duration(milliseconds: 500), () {
@@ -94,6 +100,19 @@ final syncLeavingProvider = NotifierProvider<SyncLeaving, bool>(
   SyncLeaving.new,
 );
 
+/// Goes up each time the server answers again after staying silent: what
+/// failed meanwhile loads by itself, and what was read here goes out.
+class ServerReturns extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void mark() => state++;
+}
+
+final serverReturnsProvider = NotifierProvider<ServerReturns, int>(
+  ServerReturns.new,
+);
+
 /// Checks whether the server answers while a server is wanted: when Kuchie
 /// opens or comes back, when the network changes, and again and again while
 /// it doesn't, so the app falls back to this iPhone's copy away from home and
@@ -116,7 +135,7 @@ class ServerAwayWatcher {
   StreamSubscription<List<ConnectivityResult>>? _network;
   AppLifecycleListener? _lifecycle;
   Timer? _retry;
-  bool _checking = false;
+  Future<bool>? _checking;
 
   /// Kuchie went to the background during a check: its result says nothing.
   bool _slept = false;
@@ -134,27 +153,28 @@ class ServerAwayWatcher {
     unawaited(check());
   }
 
-  Future<void> check() async {
+  /// Whether a wanted server answers now. Asked while a check runs, its
+  /// answer counts.
+  Future<bool> check() {
+    if (!_ref.read(serverModeProvider.notifier).wanted) {
+      return Future.value(false);
+    }
+    return _checking ??= _check().whenComplete(() => _checking = null);
+  }
+
+  Future<bool> _check() async {
     final mode = _ref.read(serverModeProvider.notifier);
-    if (!mode.wanted || _checking) return;
-    _checking = true;
     _slept = false;
-    bool away;
-    try {
+    var away = await _silent();
+    if (away && !mode.away) {
+      await Future<void>.delayed(confirmAfter);
       away = await _silent();
-      if (away && !mode.away) {
-        await Future<void>.delayed(confirmAfter);
-        away = await _silent();
-      }
-    } finally {
-      _checking = false;
     }
     if (away && _slept) {
       // Back already: ask again. Still hidden: coming back asks.
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        unawaited(check());
-      }
-      return;
+      return WidgetsBinding.instance.lifecycleState ==
+              AppLifecycleState.resumed &&
+          await _check();
     }
     mode.setAway(away);
     _retry?.cancel();
@@ -162,9 +182,11 @@ class ServerAwayWatcher {
       final wait = _retries[_misses.clamp(0, _retries.length - 1)];
       _misses++;
       _retry = Timer(Duration(seconds: wait), () => unawaited(check()));
-    } else {
+    } else if (_misses > 0) {
       _misses = 0;
+      _ref.read(serverReturnsProvider.notifier).mark();
     }
+    return !away;
   }
 
   /// A login problem is the server's to show; only silence means away.

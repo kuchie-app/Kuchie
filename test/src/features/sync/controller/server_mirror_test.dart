@@ -1,0 +1,133 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
+import 'package:kuchie/src/features/sync/controller/extension_sync.dart';
+import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
+import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
+import 'package:kuchie/src/features/sync/controller/sync_engine_provider.dart';
+import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_backend.dart';
+import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_reachability.dart';
+import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
+import 'package:kuchie/src/global_providers/global_providers.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../helpers/local_collection_fakes.dart';
+
+/// The server's extensions on this iPhone: a download the network broke off
+/// left the list without it for half an hour, or until Kuchie opened again.
+void main() {
+  setUpAll(() => registerFallbackValue(_Package()));
+
+  final suggestions = compareExtensions(
+    server: const [
+      ServerExtension(
+        package: 'a.big',
+        name: 'big',
+        language: 'en',
+        installed: true,
+        storeIndexUrl: 'https://k/index.pb',
+      ),
+    ],
+    here: const {},
+  );
+
+  Future<ServerExtensionsReport> installWith(Object error) {
+    final sources = MockLocalSources();
+    when(sources.sources).thenAnswer((_) async => const []);
+    when(sources.repositories).thenAnswer((_) async => [_Store()]);
+    when(
+      () => sources.install(any(), background: any(named: 'background')),
+    ).thenThrow(error);
+    return ExtensionSync(
+      engine: _Engine(),
+      probe: () async => const SuwayomiUnreachable(),
+      backendAt: (_) => throw UnimplementedError(),
+      localSources: () async => sources,
+    ).installFromServer(suggestions, syncAfter: false);
+  }
+
+  test('only what the network broke off counts as unfinished', () async {
+    final broken = await installWith(const SocketException('gone'));
+    expect(broken.failed.keys, ['big']);
+    expect(broken.unfinished, isTrue);
+    // Trying again would download and convert the same file for nothing.
+    final bad = await installWith(const FormatException('not an extension'));
+    expect(bad.failed.keys, ['big']);
+    expect(bad.unfinished, isFalse);
+  });
+
+  test('unfinished copies go on after the next sync, others wait', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await SyncStateStore(prefs).setConnectChoice(ConnectChoice.merge);
+    final extensions = _Extensions(suggestions)
+      ..report = const ServerExtensionsReport(
+        failed: {'big': 'gone'},
+        unfinished: true,
+      );
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        syncEngineProvider.overrideWithValue(_Engine()),
+        extensionSyncProvider.overrideWithValue(extensions),
+      ],
+    );
+    addTearDown(container.dispose);
+    final mirror = container.read(serverMirrorProvider);
+    await mirror.maintain();
+    await mirror.maintain();
+    expect(extensions.asked, 2);
+
+    extensions.report = const ServerExtensionsReport(installed: ['big']);
+    await mirror.maintain();
+    await mirror.maintain();
+    expect(extensions.asked, 3, reason: 'complete: again in half an hour');
+  });
+}
+
+class _Engine extends Fake implements SyncEngine {
+  @override
+  bool get enabled => true;
+}
+
+class _Extensions extends Fake implements ExtensionSync {
+  _Extensions(this._suggestions);
+
+  final ExtensionSuggestions _suggestions;
+  late ServerExtensionsReport report;
+  int asked = 0;
+
+  @override
+  Future<ExtensionSuggestions?> suggestions() async {
+    asked++;
+    return _suggestions;
+  }
+
+  @override
+  Future<ServerExtensionsReport> installFromServer(
+    ExtensionSuggestions suggestions, {
+    void Function(String step)? onStep,
+    void Function(int done, int total)? onProgress,
+    bool syncAfter = true,
+    bool extensions = true,
+  }) async => report;
+}
+
+class _Package extends Fake implements LocalSourcePackage {
+  @override
+  String get id => 'a.big';
+
+  @override
+  Set<String> get sourceIds => const {};
+}
+
+class _Store extends Fake implements LocalSourceRepository {
+  @override
+  List<LocalSourcePackage> get packages => [_Package()];
+
+  @override
+  String? get signingKey => null;
+}

@@ -7,6 +7,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../widgets/shrink_to_fit.dart';
 
 class MangaActionButton extends StatelessWidget {
   const MangaActionButton({
@@ -38,12 +39,13 @@ class MangaActionButton extends StatelessWidget {
       ),
       child: icon,
     );
-    final text = Text(
-      label,
-      textAlign: TextAlign.center,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: horizontal ? 13 : 12, color: color),
+    final text = ShrinkToFit(
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: horizontal ? 13 : 12, color: color),
+      ),
     );
     return TextButton(
       onPressed: onPressed,
