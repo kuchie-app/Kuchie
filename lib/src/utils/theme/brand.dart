@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../widgets/custom_circular_progress_indicator.dart';
 import '../../widgets/hover_tap_target.dart';
 import '../motion/reduce_motion.dart';
+import '../platform/platform_runtime.dart';
 
 /// Shared brand gradients and glow; use these components instead of inlining colors.
 
@@ -56,9 +57,7 @@ class BrandColors extends ThemeExtension<BrandColors> {
   static BrandColors of(BuildContext context) {
     final theme = Theme.of(context);
     return theme.extension<BrandColors>() ??
-        BrandColors(
-          success: brandSuccessColor(theme.colorScheme.brightness),
-        );
+        BrandColors(success: brandSuccessColor(theme.colorScheme.brightness));
   }
 }
 
@@ -81,8 +80,13 @@ abstract final class OnImage {
 }
 
 /// Shared reader chrome surface; high opacity preserves contrast over white pages.
-Color readerNavSurface(ColorScheme cs) =>
-    cs.surface.withValues(alpha: cs.brightness == Brightness.dark ? 0.9 : 0.95);
+Color readerNavSurface(ColorScheme cs) => cs.surface.withValues(
+  alpha: isAndroidRuntime
+      ? 1
+      : cs.brightness == Brightness.dark
+      ? 0.9
+      : 0.95,
+);
 
 /// Brighten dark-mode text actions only; light mode retains primary contrast.
 Color brandBrightAccent(ColorScheme cs) => cs.brightness == Brightness.light
@@ -157,6 +161,29 @@ class BrandButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final disabled = onPressed == null && !loading;
+    if (isAndroidRuntime) {
+      return SizedBox(
+        height: height,
+        child: FilledButton(
+          onPressed: loading ? () {} : onPressed,
+          child: loading
+              ? MiniCircularProgressIndicator(
+                  size: 16,
+                  padding: const EdgeInsets.all(8),
+                  color: cs.onPrimary,
+                )
+              : _brandRow(
+                  context: context,
+                  label: label,
+                  icon: icon,
+                  expand: expand,
+                  content: disabled
+                      ? cs.onSurface.withValues(alpha: 0.38)
+                      : cs.onPrimary,
+                ),
+        ),
+      );
+    }
     // The theme's primary, as every filled button in the app.
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -438,6 +465,14 @@ class BrandFab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isAndroidRuntime) {
+      return FloatingActionButton.extended(
+        heroTag: null,
+        onPressed: onPressed,
+        icon: icon,
+        label: label,
+      );
+    }
     final cs = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(

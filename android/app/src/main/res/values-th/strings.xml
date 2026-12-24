@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">อ่านต่อ</string>
+    <string name="reading_widget_description">อ่านต่อจากที่ค้างไว้</string>
+    <string name="reading_widget_empty">อ่านเรื่องใดก็ได้ใน Kuchie เพื่อให้แสดงที่นี่</string>
+</resources>

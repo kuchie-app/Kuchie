@@ -44,7 +44,7 @@ class SuwayomiDetailScreen extends ConsumerWidget {
               icon: Icons.dns_outlined,
               title: localText(context, 'Address', 'Alamat'),
               subtitle: address,
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const ConnectionScreen()),
             ),
             SettingsGroupRow(
@@ -72,7 +72,7 @@ class SuwayomiDetailScreen extends ConsumerWidget {
                   '${unsynced.length} series only on this iPhone',
                   '${unsynced.length} series hanya di iPhone',
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                trailing: const RowChevron(icon: Icons.chevron_right_rounded),
                 onTap: () => _push(context, const UnsyncedSeriesScreen()),
               ),
             ],
@@ -86,13 +86,13 @@ class SuwayomiDetailScreen extends ConsumerWidget {
             SettingsGroupRow(
               icon: Icons.tune_rounded,
               title: localText(context, 'Advanced', 'Lanjutan'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const SuwayomiAdvancedScreen()),
             ),
             SettingsGroupRow(
               icon: Icons.receipt_long_outlined,
               title: localText(context, 'Sync log', 'Log sinkronisasi'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const SyncLogScreen()),
             ),
           ],
@@ -144,7 +144,7 @@ class _DownloadsTargetRow extends ConsumerWidget {
     icon: Icons.download_rounded,
     title: localText(context, 'Downloaded chapters', 'Chapter yang diunduh'),
     subtitle: downloadsTargetLabel(context, ref.watch(downloadsTargetProvider)),
-    trailing: const Icon(Icons.chevron_right_rounded),
+    trailing: const RowChevron(icon: Icons.chevron_right_rounded),
     onTap: () => _push(context, const DownloadsTargetScreen()),
   );
 }
@@ -250,7 +250,7 @@ class _SuwayomiAdvancedScreenState
                 'Tried when the main address does not answer.',
                 'Dicoba kalau alamat utama tidak menjawab.',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => _push(context, const ConnectionScreen()),
             ),
           ],
@@ -266,7 +266,7 @@ class _SuwayomiAdvancedScreenState
                 'Sign-in, network, WebUI, OPDS, images, logs',
                 'Login, jaringan, WebUI, OPDS, gambar, log',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const ServerSettingsRoute().push(context),
             ),
             SettingsGroupRow(
@@ -281,7 +281,7 @@ class _SuwayomiAdvancedScreenState
                 'Location, CBZ, auto-download, download ahead',
                 'Lokasi, CBZ, unduh otomatis, unduh di depan',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const DownloadsSettingsRoute().push(context),
             ),
             SettingsGroupRow(
@@ -292,7 +292,7 @@ class _SuwayomiAdvancedScreenState
                 'Sign in to AniList, MyAnimeList and others',
                 'Masuk ke AniList, MyAnimeList, dan lainnya',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const TrackingSettingsRoute().push(context),
             ),
             SettingsGroupRow(
@@ -302,7 +302,7 @@ class _SuwayomiAdvancedScreenState
                 'Backups on the server',
                 'Backup di server',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
+              trailing: const RowChevron(icon: Icons.chevron_right_rounded),
               onTap: () => const BackupRoute().push(context),
             ),
           ],

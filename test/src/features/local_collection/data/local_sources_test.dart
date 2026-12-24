@@ -1314,6 +1314,7 @@ class _FixtureRuntime extends MihonRuntimeClient {
   Future<List<MihonRuntimeSource>> inspect(
     Uint8List apk, {
     required String packageName,
+    bool background = false,
   }) async {
     expect(apk, expectedApk);
     expect(packageName, package);

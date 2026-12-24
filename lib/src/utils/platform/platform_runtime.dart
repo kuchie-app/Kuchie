@@ -43,3 +43,9 @@ bool get isLinuxRuntime =>
 
 bool get isAndroidRuntime =>
     debugAndroidOverride ?? (!kIsWeb && Platform.isAndroid);
+
+/// Kuchie as its own reader, with the Local library and the native bridges:
+/// iPhone, iPad and Android.
+bool get isMobileRuntime =>
+    isAndroidRuntime ||
+    (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);

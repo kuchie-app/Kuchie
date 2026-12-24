@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_hooks/material_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/after_transition.dart';
@@ -28,6 +29,7 @@ import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../migration/controller/bulk_migration_providers.dart';
 import '../../../offline/data/server_reachability.dart';
 import '../../../quick_open/presentation/unified_search/desktop_search_field.dart';
+import '../../../quick_open/presentation/unified_search/unified_search_providers.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../sync/presentation/sync_settings_screen.dart';
 import '../extension/controller/extension_controller.dart';
@@ -128,6 +130,14 @@ class BrowseScreen extends HookConsumerWidget {
     void closeSearch() {
       setQuery(null);
       searching.value = false;
+    }
+
+    // Typing filters the sources by name; Enter looks for the title in all
+    // of them.
+    void searchSources(String? text) {
+      final title = text?.trim() ?? '';
+      if (tabIndex != 0 || title.isEmpty) return;
+      openGlobalSearch(context, query: title, everySource: true);
     }
 
     final phoneSearch = phone && searching.value;
@@ -249,7 +259,9 @@ class BrowseScreen extends HookConsumerWidget {
                       initialText: ref.read(sourceSearchQueryProvider),
                       autofocus: true,
                       onChanged: setQuery,
+                      onSubmitted: searchSources,
                       onClose: closeSearch,
+                      closesOnBack: true,
                     )
                   : ApplePageTitle(
                       context.l10n.browse,
@@ -369,6 +381,15 @@ class _BrowseDesktopSearch extends ConsumerWidget {
       query: query,
       onChanged: onChanged,
       onNavigate: () => onChanged(''),
+      // As on phones: from Sources, Enter searches every source.
+      onSubmitLeading: tabIndex != 0
+          ? null
+          : () {
+              final title = plainQueryText(query);
+              if (title.isEmpty) return false;
+              openGlobalSearch(context, query: title, everySource: true);
+              return true;
+            },
       hintText: hint,
     );
   }

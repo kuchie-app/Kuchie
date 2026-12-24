@@ -11,8 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/motion/reduce_motion.dart';
-import '../../../../widgets/ios/apple_glass_popup_button.dart';
+import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/selection_action_bar.dart';
 import '../../../account/data/account_providers.dart';
 import '../../domain/chapter/chapter_model.dart';
@@ -25,18 +24,18 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
     super.key,
     required this.selectedChapters,
     required this.afterOptionSelected,
+    required this.onSelectAll,
     this.chapterList,
     this.seriesUrl,
-    this.showCount = true,
   });
 
   final ValueNotifier<Map<int, ChapterDto>> selectedChapters;
   final AsyncCallback afterOptionSelected;
+  final VoidCallback onSelectAll;
+
+  /// The series' chapters, to mark those before a chapter as read.
   final List<ChapterDto>? chapterList;
   final String? seriesUrl;
-
-  /// False where the bar on top counts and closes the selection.
-  final bool showCount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -62,38 +61,19 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
     );
 
     return SelectionActionBar(
-      clearsSystemNav: true,
-      leading: [
-        if (showCount) ...[
-          IconButton(
-            tooltip: context.l10n.clearSelection,
-            icon: const Icon(FluentIcons.dismiss_24_regular),
-            onPressed: () => refresh(false),
-          ),
-          Text(
-            '${selected.length}',
-            style: context.textTheme.titleMedium,
-            semanticsLabel: context.l10n.numSelected(selected.length),
-          ),
-        ],
-      ],
+      count: selected.length,
+      onClear: () => refresh(false),
+      onSelectAll: onSelectAll,
       actions: [
-        if (chapterList case final all?)
-          IconButton(
-            tooltip: context.l10n.selectAll,
-            icon: const Icon(FluentIcons.select_all_on_24_regular),
-            onPressed: () =>
-                selectedChapters.value = {for (final c in all) c.id: c},
-          ),
-        IconButton(
-          tooltip: allBookmarked
+        AppleGlassToolbarAction(
+          id: 'selection-bookmark',
+          symbol: allBookmarked ? 'bookmark.fill' : 'bookmark',
+          label: allBookmarked
               ? context.l10n.removeBookmark
               : context.l10n.bookmark,
-          icon: Icon(
-            allBookmarked
-                ? FluentIcons.bookmark_24_filled
-                : FluentIcons.bookmark_24_regular,
-          ),
+          fallbackIcon: allBookmarked
+              ? FluentIcons.bookmark_24_filled
+              : FluentIcons.bookmark_24_regular,
           onPressed: none
               ? null
               : () => setChaptersBookmark(
@@ -104,9 +84,11 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                 ),
         ),
         if (chapterList case final all?)
-          IconButton(
-            tooltip: context.l10n.markPreviousAsRead,
-            icon: const Icon(FluentIcons.text_bullet_list_checkmark_20_regular),
+          AppleGlassToolbarAction(
+            id: 'selection-read-previous',
+            symbol: 'text.badge.checkmark',
+            label: context.l10n.markPreviousAsRead,
+            fallbackIcon: FluentIcons.text_bullet_list_checkmark_20_regular,
             onPressed: none
                 ? null
                 : () => markPreviousAsRead(
@@ -117,13 +99,13 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                     refresh: refresh,
                   ),
           ),
-        IconButton(
-          tooltip: allRead
-              ? context.l10n.markAsUnread
-              : context.l10n.markAsRead,
-          icon: Icon(
-            allRead ? Icons.remove_done_rounded : Icons.done_all_rounded,
-          ),
+        AppleGlassToolbarAction(
+          id: 'selection-read',
+          symbol: allRead ? 'checkmark.circle.badge.xmark' : 'checkmark.circle',
+          label: allRead ? context.l10n.markAsUnread : context.l10n.markAsRead,
+          fallbackIcon: allRead
+              ? Icons.remove_done_rounded
+              : Icons.done_all_rounded,
           onPressed: none
               ? null
               : () => markChaptersRead(
@@ -134,11 +116,13 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                   refresh: refresh,
                 ),
         ),
-        IconButton(
-          tooltip: canDownload
+        AppleGlassToolbarAction(
+          id: 'selection-download',
+          symbol: 'arrow.down.circle',
+          label: canDownload
               ? context.l10n.download
               : context.l10n.accountPermissionDenied,
-          icon: const Icon(FluentIcons.cloud_arrow_down_24_regular),
+          fallbackIcon: FluentIcons.cloud_arrow_down_24_regular,
           onPressed: none || !canDownload
               ? null
               : () => queueServerDownload(
@@ -149,11 +133,13 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                 ),
         ),
         if (more.isNotEmpty)
-          AppleGlassPopupButton<void>(
-            tooltip: context.l10n.more,
-            icon: const Icon(FluentIcons.more_vertical_24_regular),
-            itemBuilder: (_) => more,
-            popUpAnimationStyle: context.motionStyle,
+          AppleGlassToolbarAction(
+            id: 'selection-more',
+            symbol: 'ellipsis',
+            label: context.l10n.more,
+            fallbackIcon: FluentIcons.more_vertical_24_regular,
+            onPressed: null,
+            popup: (_) => more,
           ),
       ],
     );

@@ -210,7 +210,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
                       : null,
                   trailing: page == ReaderSettingsSection.translation
                       ? const TranslationRowTrailing()
-                      : const Icon(FluentIcons.chevron_right_24_regular),
+                      : const RowChevron(),
                   onTap: () => ReaderSettingsRoute(section: page).push(context),
                 ),
         ],
@@ -841,7 +841,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
 
 /// Off, on (with the language) or "Needs iOS 18" on older iPhones.
 /// Page translation uses Apple's Vision and Translation: iPhone and iPad.
-bool get translationOnThisPlatform => !kIsWeb && Platform.isIOS;
+bool get translationOnThisPlatform => isMobileRuntime;
 
 /// More › Translation, right under Reader in Server and Local mode alike:
 /// an important setting, not one to dig for.

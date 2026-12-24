@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
@@ -51,7 +52,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
   });
   final int mangaId;
   final bool showResumeFab;
-  final ({String label, String chapter, VoidCallback open})? continueReading;
+
+  /// The button above the chapters; without [open] it is dimmed.
+  final ({String label, String chapter, VoidCallback? open})? continueReading;
   final VoidCallback? onOpenChapterFilters;
   final MangaDto manga;
   final AsyncValueSetter<bool> onRefresh;
@@ -271,7 +274,11 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
     );
     final end = SliverToBoxAdapter(
       child: SizedBox(
-        height: !context.usesDesktopShell || showResumeFab ? 96 : 16,
+        height:
+            (!context.usesDesktopShell || showResumeFab ? 96 : 16) +
+            // Android's page passes behind the navigation buttons, which the
+            // floating button sits above.
+            (isAndroidRuntime ? MediaQuery.paddingOf(context).bottom : 0),
       ),
     );
     if (context.isLandscapePhone) {
@@ -328,7 +335,7 @@ class _SideBySide extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final surface = context.theme.scaffoldBackgroundColor;
     final barHeight = MediaQuery.paddingOf(context).top;
-    // Without a bar over it (selecting, offline) the cover would be a stripe.
+    // Without a bar over it (offline) the cover would be a stripe.
     final showCover =
         barHeight > 0 &&
         manga.displayCoverUrl.isNotBlank &&

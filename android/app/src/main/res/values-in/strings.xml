@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downloads_channel">Unduhan</string>
+    <string name="downloads_local">Mengunduh ke perangkat ini</string>
+    <string name="downloads_server">Unduhan server</string>
+    <plurals name="downloads_remaining">
+        <item quantity="other">Sisa %d bab</item>
+    </plurals>
+    <string name="reading_widget_name">Lanjut baca</string>
+    <string name="reading_widget_description">Lanjutkan dari terakhir kamu membaca.</string>
+    <string name="reading_widget_empty">Baca sesuatu di Kuchie agar muncul di sini.</string>
+</resources>

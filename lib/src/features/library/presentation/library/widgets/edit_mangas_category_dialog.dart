@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/readable_error.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../local_collection/data/local_collection_providers.dart';
@@ -29,7 +30,8 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final defaultId = ref.watch(settledDefaultCategoryIdProvider);
-    final categories = (ref.watch(categoryControllerProvider).value ?? const [])
+    final known = ref.watch(categoryControllerProvider);
+    final categories = (known.value ?? const [])
         .where((c) => defaultId != null && c.id != defaultId)
         .toList();
 
@@ -108,7 +110,16 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
       content: categories.isEmpty
           ? Padding(
               padding: KEdgeInsets.h16.size,
-              child: Text(context.l10n.noCategoriesFoundAlt),
+              child: known.isLoading && !known.hasValue
+                  ? const Center(
+                      heightFactor: 1,
+                      child: CircularProgressIndicator(),
+                    )
+                  : Text(
+                      known.hasValue
+                          ? context.l10n.noCategoriesFoundAlt
+                          : readableError(context, known.error),
+                    ),
             )
           : ConstrainedBox(
               constraints: BoxConstraints(maxHeight: context.height * .6),

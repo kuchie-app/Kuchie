@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_providers.dart';
+import 'package:kuchie/src/features/sync/controller/server_chapter_pages.dart';
 import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/features/sync/controller/sync_disconnect.dart';
 import 'package:kuchie/src/features/sync/data/sync_journal.dart';
@@ -85,6 +86,29 @@ void main() {
     await done;
     expect((container.read(syncLeavingProvider), mode.wanted), (false, false));
     expect(store.method, SyncMethod.none);
+  });
+
+  test('a server known to be silent is not waited for', () async {
+    var asked = 0;
+    final away = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(
+          await SharedPreferences.getInstance(),
+        ),
+        serverChapterPagesProvider.overrideWith((ref) {
+          asked++;
+          throw StateError('Asked the server.');
+        }),
+      ],
+    );
+    addTearDown(away.dispose);
+    final disconnect = away.read(syncDisconnectProvider);
+    away.read(serverModeProvider.notifier).setAway(true);
+    expect(await disconnect.serverChapters(), isNull);
+    expect(asked, 0);
+    away.read(serverModeProvider.notifier).setAway(false);
+    await expectLater(disconnect.serverChapters(), throwsA(anything));
+    expect(asked, 1);
   });
 
   test('a pending disconnect finishes once nothing is downloading', () async {

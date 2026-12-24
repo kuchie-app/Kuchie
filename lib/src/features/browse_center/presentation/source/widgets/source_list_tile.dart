@@ -10,6 +10,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
@@ -39,7 +40,7 @@ class SourceListTile extends ConsumerWidget {
     );
     return SourceListTileView(
       name: source.name,
-      language: source.language?.displayName,
+      language: browseGroupName(context.l10n, source.lang.toLowerCase()),
       icon: ServerImage(imageUrl: source.iconUrl, size: const Size.square(48)),
       popularLocation: popular.location,
       latestLocation: source.supportsLatest.ifNull() ? latest.location : null,
@@ -185,7 +186,7 @@ class _PinButton extends ConsumerWidget {
           ref.invalidate(sourceListProvider);
         } catch (e) {
           if (context.mounted) {
-            ref.read(toastProvider)?.showError(e.toString());
+            ref.read(toastProvider)?.showFailure(e);
           }
         }
       },

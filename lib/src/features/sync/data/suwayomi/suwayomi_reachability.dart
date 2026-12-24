@@ -147,6 +147,11 @@ bool isSyncAuthFailure(Object error) {
   return isAuthenticationRequired(error) || isBasicGatedNotFound(error);
 }
 
+/// Whether [error] means no answer came at all, as from a silent server.
+bool isSyncConnectionError(Object error) => isConnectionError(
+  error is OperationMessageException ? error.exception : error,
+);
+
 final suwayomiReachabilityProvider = Provider<SuwayomiReachabilityProbe>((ref) {
   final client = ref.watch(suwayomiSyncClientProvider);
   final store = ref.watch(syncStateStoreProvider);

@@ -16,6 +16,8 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reade
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_spread_mapping.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'reader_test_fixtures.dart';
+
 /// Reader pages ask whether translation is on: here it is off.
 class _Ltr extends StatelessWidget {
   const _Ltr({required this.child});
@@ -73,38 +75,40 @@ void main() {
     final progress = <(int, int)>[];
     Future<void> pump(PagedDisplayWindow window) async {
       await tester.pumpWidget(
-        _Ltr(
-          child: Center(
-            child: SizedBox(
-              width: 600,
-              height: 500,
-              child: PagedReaderViewport(
-                controller: controller,
-                window: window,
-                initialDisplayIndex: initial,
-                axis: axis,
-                reverse: reverse,
-                animateTransitions: false,
-                pageFit: BoxFit.contain,
-                pageSize: null,
-                pagesAtNaturalSize: false,
-                mouseScrollSpeed: 1,
-                centerMargin: CenterMarginType.none,
-                rotateWide: false,
-                rotateWideInvert: false,
-                reversePair: false,
-                offsetDoublePages: false,
-                cropBorders: false,
-                onPageWide: (_, _, _) {},
-                onChapterPageChanged: (id, raw) => progress.add((id, raw)),
-                transitionBuilder: (_) => const Center(
-                  child: Text('Missing chapters', key: Key('gap-card')),
+        StillLoaders(
+          child: _Ltr(
+            child: Center(
+              child: SizedBox(
+                width: 600,
+                height: 500,
+                child: PagedReaderViewport(
+                  controller: controller,
+                  window: window,
+                  initialDisplayIndex: initial,
+                  axis: axis,
+                  reverse: reverse,
+                  animateTransitions: false,
+                  pageFit: BoxFit.contain,
+                  pageSize: null,
+                  pagesAtNaturalSize: false,
+                  mouseScrollSpeed: 1,
+                  centerMargin: CenterMarginType.none,
+                  rotateWide: false,
+                  rotateWideInvert: false,
+                  reversePair: false,
+                  offsetDoublePages: false,
+                  cropBorders: false,
+                  onPageWide: (_, _, _) {},
+                  onChapterPageChanged: (id, raw) => progress.add((id, raw)),
+                  transitionBuilder: (_) => const Center(
+                    child: Text('Missing chapters', key: Key('gap-card')),
+                  ),
+                  pinchEnabled: false,
+                  doubleTapToZoom: false,
+                  disableZoomIn: false,
+                  disableZoomOut: false,
+                  navigateToPan: false,
                 ),
-                pinchEnabled: false,
-                doubleTapToZoom: false,
-                disableZoomIn: false,
-                disableZoomOut: false,
-                navigateToPan: false,
               ),
             ),
           ),
@@ -223,36 +227,38 @@ void main() {
         forceTransition: false,
       );
       await tester.pumpWidget(
-        _Ltr(
-          child: Center(
-            child: SizedBox(
-              width: 600,
-              height: 500,
-              child: PagedReaderViewport(
-                controller: controller,
-                window: window,
-                initialDisplayIndex: 0,
-                axis: Axis.horizontal,
-                reverse: false,
-                animateTransitions: false,
-                pageFit: BoxFit.contain,
-                pageSize: null,
-                pagesAtNaturalSize: false,
-                mouseScrollSpeed: 1,
-                centerMargin: CenterMarginType.none,
-                rotateWide: false,
-                rotateWideInvert: false,
-                reversePair: false,
-                offsetDoublePages: offset,
-                cropBorders: false,
-                onPageWide: (_, _, _) {},
-                onChapterPageChanged: (id, raw) => progress.add((id, raw)),
-                transitionBuilder: (_) => const SizedBox.shrink(),
-                pinchEnabled: false,
-                doubleTapToZoom: false,
-                disableZoomIn: false,
-                disableZoomOut: false,
-                navigateToPan: false,
+        StillLoaders(
+          child: _Ltr(
+            child: Center(
+              child: SizedBox(
+                width: 600,
+                height: 500,
+                child: PagedReaderViewport(
+                  controller: controller,
+                  window: window,
+                  initialDisplayIndex: 0,
+                  axis: Axis.horizontal,
+                  reverse: false,
+                  animateTransitions: false,
+                  pageFit: BoxFit.contain,
+                  pageSize: null,
+                  pagesAtNaturalSize: false,
+                  mouseScrollSpeed: 1,
+                  centerMargin: CenterMarginType.none,
+                  rotateWide: false,
+                  rotateWideInvert: false,
+                  reversePair: false,
+                  offsetDoublePages: offset,
+                  cropBorders: false,
+                  onPageWide: (_, _, _) {},
+                  onChapterPageChanged: (id, raw) => progress.add((id, raw)),
+                  transitionBuilder: (_) => const SizedBox.shrink(),
+                  pinchEnabled: false,
+                  doubleTapToZoom: false,
+                  disableZoomIn: false,
+                  disableZoomOut: false,
+                  navigateToPan: false,
+                ),
               ),
             ),
           ),

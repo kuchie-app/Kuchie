@@ -10,7 +10,9 @@ import 'package:pointycastle/digests/sha256.dart';
 import 'package:pub_semver/pub_semver.dart';
 
 import '../../../utils/discard_folder.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../browse_center/domain/filter/filter_model.dart';
+import 'apk_manifest.dart';
 import 'apk_signature.dart';
 import 'local_catalog.dart';
 import 'local_mihon_runtime.dart';
@@ -43,15 +45,25 @@ class LocalSourceRetiredStoreException extends FormatException {
   final bool movedToKeiyoushi;
 }
 
-/// An APK that verifies but is not signed with its store's key. Mihon shows
-/// such extensions as untrusted and installs one only after the reader trusts
-/// its signer; Kuchie asks the same.
+/// An APK that verifies but is not signed with its store's key, or one from a
+/// file that no saved store signed. Mihon shows such extensions as untrusted
+/// and installs one only after the reader trusts its signer; Kuchie asks the
+/// same.
 class LocalSourceUntrustedException extends LocalSourceSecurityException {
-  const LocalSourceUntrustedException(this.signer)
-    : super('The extension is not signed by its store.');
+  const LocalSourceUntrustedException(
+    this.signer, {
+    required this.name,
+    required this.version,
+    this.store,
+  }) : super('The extension is not signed by its store.');
 
   /// SHA-256 of the APK's signing certificate, to show and to trust.
   final String signer;
+  final String name;
+  final String version;
+
+  /// Where its store lives; null for an APK from a file.
+  final String? store;
 }
 
 class LocalSourceRepository {
@@ -225,7 +237,7 @@ class LocalSources {
            MihonRuntimeClient(
              // Only the app's own runtime gets WebViews and the reader's
              // network settings; tests and other hosts keep their own clients.
-             webViewHeaders: Platform.isIOS
+             webViewHeaders: isMobileRuntime
                  ? LocalNetworkSettings.instance.runtimeHeaders
                  : null,
              siteCookies: Platform.isIOS
@@ -237,6 +249,10 @@ class LocalSources {
        _allowInsecureLoopback = allowInsecureLoopback;
 
   static const _networkTimeout = Duration(seconds: 20);
+
+  /// For a whole extension file. A few MB take longer than [_networkTimeout]
+  /// on slow mobile data; only a download that stalls that long is given up.
+  static const _apkTimeout = Duration(minutes: 3);
   static const _maxManifestBytes = 128 * 1024;
   static const _maxFeedBytes = 2 * 1024 * 1024;
   static const _maxApkBytes = 16 * 1024 * 1024;
@@ -588,13 +604,21 @@ class LocalSources {
   /// Installs [package]. An APK whose signer is not the store's key installs
   /// only when [trustSigner] names that signer (the reader agreed) or the
   /// reader trusted this package version and signer before.
+  ///
+  /// [background] is for installs nobody waits for, a sync's: sources being
+  /// read go first.
   Future<LocalExtension> install(
     LocalSourcePackage package, {
     String? trustSigner,
+    bool background = false,
   }) async {
     _requirePackage(await _readState(), package);
     if (package._mihon) {
-      return _installMihon(package, trustSigner: trustSigner);
+      return _installMihon(
+        package,
+        trustSigner: trustSigner,
+        background: background,
+      );
     }
     final bytes = await _download(package.url, _maxManifestBytes);
     if (_sha256(bytes) != package.sha256) {
@@ -618,6 +642,7 @@ class LocalSources {
   Future<LocalExtension> _installMihon(
     LocalSourcePackage package, {
     String? trustSigner,
+    bool background = false,
   }) async {
     final signingKey = package.signingKey;
     if (signingKey == null) {
@@ -628,24 +653,109 @@ class LocalSources {
       _maxApkBytes,
       accept: 'application/vnd.android.package-archive',
       redirects: _Redirects.https,
+      limit: _apkTimeout,
     );
+    return _installApk(
+      apk,
+      _Manifest(
+        id: package.id,
+        name: package.name,
+        version: package.version,
+        language: package.language,
+        catalog: package.repository,
+        mediaOrigins: const {},
+        icon: package.icon,
+        isNsfw: package.isNsfw,
+      ),
+      signingKeys: {signingKey},
+      package: package,
+      trustSigner: trustSigner,
+      background: background,
+    );
+  }
+
+  /// Installs an APK picked from Files, named by its own manifest. No store
+  /// vouches for it, so any saved store's key does; another signer installs
+  /// only once the reader trusts it, as for a store's APK.
+  Future<LocalExtension> _importApk(File file, {String? trustSigner}) async {
+    if (await file.length() > _maxApkBytes) {
+      throw const FormatException('Extension package is too large.');
+    }
+    final apk = await file.readAsBytes();
+    final info = await _readApkManifestInBackground(apk);
+    final id = info.packageName;
+    final version = info.versionName;
+    final name = _extensionLabel(
+      info.metaData['tachiyomix.name'] ?? info.label ?? '',
+    );
+    if (!_isMangaPackage(id) ||
+        name.length > 160 ||
+        !info.metaData.containsKey('tachiyomi.extension.class') ||
+        !_validVersion(version) ||
+        !_supportedLib(version.substring(0, version.lastIndexOf('.')))) {
+      throw const FormatException('This APK is not a supported extension.');
+    }
+    return _installApk(
+      apk,
+      _Manifest(
+        id: id,
+        name: name.trim().isEmpty ? id : name,
+        version: version,
+        language: 'all',
+        // Series are numbered by this origin; most stores share it.
+        catalog: _keiyoushiIndex,
+        mediaOrigins: const {},
+        // 0 is safe, 1 mixed and 2 NSFW; mixed does not count, as in a store.
+        // Older extensions only have the flag.
+        isNsfw: switch (info.metaData['tachiyomix.contentWarning']) {
+          final warning? => warning == '2',
+          _ => info.metaData['tachiyomi.extension.nsfw'] == '1',
+        },
+      ),
+      signingKeys: {
+        for (final repository in await repositories()) ?repository.signingKey,
+      },
+      trustSigner: trustSigner,
+    );
+  }
+
+  /// Installs [apk] as [listed] once its signature verifies and its signer is
+  /// one of [signingKeys] or trusted by the reader. Its code first runs after
+  /// that, to list its sources.
+  Future<LocalExtension> _installApk(
+    Uint8List apk,
+    _Manifest listed, {
+    required Set<String> signingKeys,
+    LocalSourcePackage? package,
+    String? trustSigner,
+    bool background = false,
+  }) async {
     final List<String> signers;
     try {
       signers = await _verifyApkSignersInBackground(apk);
     } on ApkSignatureException catch (error) {
       throw LocalSourceSecurityException(error.message);
     }
-    final trustKey = '${package.id}:${package.version}';
+    final trustKey = '${listed.id}:${listed.version}';
     final signer = signers.last;
     var newlyTrusted = false;
-    if (!signers.contains(signingKey)) {
+    if (!signers.any(signingKeys.contains)) {
       final trusted = (await _readState()).trusted[trustKey];
       if (trusted != signer && trustSigner != signer) {
-        throw LocalSourceUntrustedException(signer);
+        throw LocalSourceUntrustedException(
+          signer,
+          name: listed.name,
+          version: listed.version,
+          store: package?.repository.host,
+        );
       }
       newlyTrusted = trusted != signer;
     }
-    final sources = await _runtime.inspect(apk, packageName: package.id);
+    final sources = await _runtime.inspect(
+      apk,
+      packageName: listed.id,
+      background: background,
+    );
     if (sources.isEmpty || sources.length > 256) {
       throw const FormatException('The extension has no manga sources.');
     }
@@ -655,19 +765,24 @@ class LocalSources {
     )) {
       throw const FormatException('Invalid manga source identifiers.');
     }
-    final fingerprint = _sha256(apk);
+    final languages = {for (final source in sources) source.language};
     final manifest = _Manifest(
-      id: package.id,
-      name: package.name,
-      version: package.version,
-      language: package.language,
-      catalog: package.repository,
+      id: listed.id,
+      name: listed.name,
+      version: listed.version,
+      // An APK does not name its language; its sources do.
+      language: package == null && languages.length == 1
+          ? languages.single
+          : listed.language,
+      catalog: listed.catalog,
       mediaOrigins: const {},
-      icon: package.icon,
-      isNsfw: package.isNsfw,
-      apkFingerprint: fingerprint,
+      icon: listed.icon,
+      isNsfw: listed.isNsfw,
+      apkFingerprint: _sha256(apk),
       runtimeSources: sources,
     );
+    // One that could not be read back would take the whole list with it.
+    _parseRuntimeManifest(manifest.toJson());
     try {
       final installed = await _installManifest(
         manifest,
@@ -678,14 +793,14 @@ class LocalSources {
         await _change<void>((state) {
           // Trust covers one version of one package, as in Mihon.
           state.trusted.removeWhere(
-            (key, _) => key.startsWith('${package.id}:'),
+            (key, _) => key.startsWith('${listed.id}:'),
           );
           state.trusted[trustKey] = signer;
         });
       }
       return installed;
     } finally {
-      await _pruneApks(package.id);
+      await _pruneApks(listed.id);
     }
   }
 
@@ -738,10 +853,16 @@ class LocalSources {
     return bytes;
   }
 
-  Future<LocalExtension> importFile(File file) async {
+  /// Installs an extension from Files: an APK, or a Kuchie package. An APK
+  /// whose signer no saved store vouches for needs [trustSigner], as in
+  /// [install].
+  Future<LocalExtension> importFile(File file, {String? trustSigner}) async {
+    if (file.path.toLowerCase().endsWith('.apk')) {
+      return _importApk(file, trustSigner: trustSigner);
+    }
     if (!_isPackagePath(file.path)) {
       throw const FormatException(
-        'Choose a .kuchie-source or .json extension package.',
+        'Choose an .apk, .kuchie-source or .json extension package.',
       );
     }
     if (await file.length() > _maxManifestBytes) {
@@ -1441,12 +1562,16 @@ class LocalSources {
     ];
   }
 
+  /// A Mihon extension's update keeps the titles and chapters listed before
+  /// it, as its saved lists do; a feed's links only fit the version that
+  /// listed them.
   static void _checkSelection(
     LocalExtension source,
     String id,
     String version,
   ) {
-    if (source.id != id || source.version != version) {
+    if (source.id != id ||
+        (source._runtimeSource == null && source.version != version)) {
       throw StateError(
         'The source changed. Open the manga from its catalog again.',
       );
@@ -1638,9 +1763,7 @@ class LocalSources {
     final manifest = _object(data['manifest']);
     final _Manifest parsed;
     parsed = switch (manifest['format']) {
-      'kuchie.mihon.v1' when repository != null => _parseRuntimeManifest(
-        manifest,
-      ),
+      'kuchie.mihon.v1' => _parseRuntimeManifest(manifest),
       _ => _parseManifest(manifest),
     };
     return LocalExtension._(
@@ -1772,14 +1895,21 @@ class LocalSources {
     int maxBytes, {
     String accept = 'application/json',
     _Redirects redirects = _Redirects.none,
-  }) async =>
-      (await _fetch(url, maxBytes, accept: accept, redirects: redirects)).bytes;
+    Duration limit = _networkTimeout,
+  }) async => (await _fetch(
+    url,
+    maxBytes,
+    accept: accept,
+    redirects: redirects,
+    limit: limit,
+  )).bytes;
 
   Future<({Uint8List bytes, bool redirected})> _fetch(
     Uri url,
     int maxBytes, {
     String accept = 'application/json',
     _Redirects redirects = _Redirects.none,
+    Duration limit = _networkTimeout,
   }) async {
     final abort = Completer<void>();
     final elapsed = Stopwatch()..start();
@@ -1818,7 +1948,7 @@ class LocalSources {
       }
       final bytes = BytesBuilder(copy: false);
       await for (final chunk in response.stream.timeout(_networkTimeout)) {
-        if (elapsed.elapsed > _networkTimeout) {
+        if (elapsed.elapsed > limit) {
           throw TimeoutException('Source request timed out.');
         }
         if (bytes.length + chunk.length > maxBytes) {

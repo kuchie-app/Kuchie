@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
@@ -128,7 +129,10 @@ class TrackSheetContent extends ConsumerWidget {
 
     if (trackersAsync.hasError || recordsAsync.hasError) {
       return _ErrorState(
-        message: (trackersAsync.error ?? recordsAsync.error).toString(),
+        message: readableError(
+          context,
+          trackersAsync.error ?? recordsAsync.error,
+        ),
         onRetry: () {
           ref.invalidate(trackersProvider);
           ref.invalidate(mangaTrackRecordsProvider(mangaId: mangaId));

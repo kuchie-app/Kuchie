@@ -3,15 +3,19 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../l10n/shown_names.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../local_collection/presentation/local_ui.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../../sync/controller/sync_settling.dart';
 import '../../domain/content_rating.dart';
-import '../../domain/extension/extension_model.dart';
 import '../../domain/source/source_model.dart';
 import '../source/controller/source_controller.dart';
 import 'controller/extension_controller.dart';
@@ -31,11 +35,22 @@ class ExtensionInfoScreen extends HookConsumerWidget {
     final title = Text(context.l10n.extensionInfo);
     final body = extensions.showUiWhenData(context, (data) {
       final extension = data?.where((e) => e.pkgName == pkgName).firstOrNull;
-      if (extension == null) return const SizedBox.shrink();
+      if (extension == null) {
+        // Not listed yet while a sync brings it, gone otherwise.
+        return ref.watch(syncSettlingProvider)
+            ? const SettlingLoadingView()
+            : Emoticons(
+                title: localText(
+                  context,
+                  'Extension is missing or disabled.',
+                  'Ekstensi tidak ada atau dinonaktifkan.',
+                ),
+              );
+      }
       final store = extension.extensionStore?.name ?? extension.storeIndexUrl;
       return ExtensionInfoContent(
         name: extension.name,
-        language: extension.language?.displayName ?? extension.lang,
+        language: browseGroupName(context.l10n, extension.lang.toLowerCase()),
         version: extension.versionName,
         restricted: isNsfwFromWarning(extension.contentWarning),
         store: store.isNotBlank ? store : null,
@@ -78,7 +93,10 @@ class ExtensionInfoScreen extends HookConsumerWidget {
                       title: source.displayName,
                       // Sources of one extension differ by language.
                       subtitle: [
-                        source.language?.displayName ?? source.lang,
+                        browseGroupName(
+                          context.l10n,
+                          source.lang.toLowerCase(),
+                        ),
                         if (isNsfwFromWarning(source.contentWarning))
                           context.l10n.nsfw18,
                       ].join(' · '),

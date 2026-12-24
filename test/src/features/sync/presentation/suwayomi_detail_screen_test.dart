@@ -27,10 +27,15 @@ void main() {
         _series('missing'),
         _series('failed'),
         _series('new'),
+        _series('interrupted'),
         _series('synced'),
       ],
-      linked: {'failed', 'synced'},
-      errors: {'missing': 'notOnServer', 'failed': 'requestFailed'},
+      linked: {'failed', 'interrupted', 'synced'},
+      errors: {
+        'missing': 'notOnServer',
+        'failed': 'requestFailed',
+        'interrupted': 'interrupted',
+      },
     );
     expect(
       {for (final entry in result) entry.series.id: entry.reason},
@@ -40,6 +45,7 @@ void main() {
         'missing': UnsyncedReason.notOnServer,
         'failed': UnsyncedReason.requestFailed,
         'new': UnsyncedReason.waiting,
+        'interrupted': UnsyncedReason.waiting,
       },
     );
   });

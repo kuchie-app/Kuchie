@@ -215,6 +215,10 @@ class _SpreadImageState extends State<_SpreadImage> {
   );
   bool _isWide = false;
 
+  /// Whether this page has been drawn: a change of sharpening or cropping
+  /// then keeps it until the new version is ready.
+  bool _shown = false;
+
   /// The page's decoded size and cache key, for Auto sharpening.
   Size? _pixels;
   Object? _pageKey;
@@ -231,6 +235,7 @@ class _SpreadImageState extends State<_SpreadImage> {
   @override
   void didUpdateWidget(_SpreadImage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageUrl != widget.imageUrl) _shown = false;
     if (oldWidget.imageProvider != widget.imageProvider) _resolve();
   }
 
@@ -346,13 +351,12 @@ class _SpreadImageState extends State<_SpreadImage> {
       final alignment = widget.half == PageHalf.left
           ? Alignment.centerLeft
           : Alignment.centerRight;
-      return FittedBox(
-        fit: BoxFit.contain,
-        child: ClipRect(
-          child: Align(
-            alignment: alignment,
-            widthFactor: 0.5,
-            child: _image(sharpen),
+      return _image(
+        sharpen,
+        place: (page) => FittedBox(
+          fit: BoxFit.contain,
+          child: ClipRect(
+            child: Align(alignment: alignment, widthFactor: 0.5, child: page),
           ),
         ),
       );
@@ -360,22 +364,28 @@ class _SpreadImageState extends State<_SpreadImage> {
 
     // Original size overflows the slot on purpose; the viewport clips per-page
     // and its zoom pans the overflow.
-    final Widget image = widget.naturalSize
+    Widget natural(Widget page) => widget.naturalSize
         ? OverflowBox(
             minWidth: 0,
             minHeight: 0,
             maxWidth: double.infinity,
             maxHeight: double.infinity,
             alignment: widget.alignment,
-            child: _image(sharpen),
+            child: page,
           )
-        : _image(sharpen, fit: widget.fit);
-    if (widget.rotateWide && _isWide) {
-      return RotatedBox(
-        quarterTurns: widget.rotateWideInvert ? -1 : 1,
-        child: image,
-      );
-    }
+        : page;
+    final rotated = widget.rotateWide && _isWide;
+    final image = _image(
+      sharpen,
+      fit: widget.naturalSize ? null : widget.fit,
+      place: rotated
+          ? (page) => RotatedBox(
+              quarterTurns: widget.rotateWideInvert ? -1 : 1,
+              child: natural(page),
+            )
+          : natural,
+    );
+    if (rotated) return image;
     if (widget.naturalSize) return image;
     return PageTranslationOverlay(
       imageUrl: widget.imageUrl,
@@ -386,18 +396,32 @@ class _SpreadImageState extends State<_SpreadImage> {
     );
   }
 
-  Widget _image(PageSharpen sharpen, {BoxFit? fit}) => Image(
+  /// The page once it can be drawn, laid out by [place]; until then its
+  /// loading sign, so decoding never looks like an empty screen.
+  Widget _image(
+    PageSharpen sharpen, {
+    required Widget Function(Widget page) place,
+    BoxFit? fit,
+  }) => Image(
     image: sharpenedPage(widget.imageProvider, sharpen),
     // Turning sharpening on or off keeps the page until the new one is ready.
     gaplessPlayback: true,
     fit: fit,
     alignment: widget.alignment,
+    frameBuilder: (context, page, frame, wasSynchronouslyLoaded) {
+      if (frame == null && !wasSynchronouslyLoaded && !_shown) {
+        return Center(child: ReaderPageLoader(pageNumber: widget.raw + 1));
+      }
+      _shown = true;
+      return place(page);
+    },
     errorBuilder: (context, _, _) => readerPageRetry(context, () async {
       _stop();
       _pageKey = null;
       await widget.imageProvider.evict();
       if (mounted) {
         _resolve();
+        _shown = false;
         setState(() => _attempt++);
       }
     }),

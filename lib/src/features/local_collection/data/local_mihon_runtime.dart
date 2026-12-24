@@ -277,6 +277,7 @@ class MihonRuntimeClient {
   // A cold start boots the interpreter and the whole runtime; older iPhones
   // need well over a minute for it.
   static const _startTimeout = Duration(minutes: 3);
+  static const _readerFirst = Duration(seconds: 20);
   static const _maxResponseBytes = 12 * 1024 * 1024;
   static const _maxApkBytes = 16 * 1024 * 1024;
 
@@ -315,7 +316,7 @@ class MihonRuntimeClient {
   /// The runtime adds them to its own jar, so a check the reader passed in
   /// Kuchie's browser also lets the extension through.
   final Future<String?> Function(Uri site)? _siteCookies;
-  final Future<_RuntimeEndpoint> Function() _resolveEndpoint;
+  final Future<_RuntimeAddress> Function() _resolveEndpoint;
   final _keys = Expando<String>();
   Future<_RuntimeEndpoint>? _endpoint;
 
@@ -357,11 +358,16 @@ class MihonRuntimeClient {
     }
   }
 
+  /// A sync's installs ([background]) let what the reader opened go first:
+  /// converting one takes seconds, and the runtime does few at a time.
   Future<List<MihonRuntimeSource>> inspect(
     Uint8List apk, {
     required String packageName,
+    bool background = false,
   }) async {
-    final response = await _invoke(apk, 'extensionInfo');
+    final response = background
+        ? await _behindTheReader(() => _invoke(apk, 'extensionInfo'))
+        : await _invoke(apk, 'extensionInfo');
     final extension = _object(response.result);
     if (extension['packageName'] != packageName ||
         extension['itemType'] != 'manga') {
@@ -691,10 +697,14 @@ class MihonRuntimeClient {
         'This extension runtime version is incompatible.',
       );
     }
-    return endpoint;
+    return (
+      url: endpoint.url,
+      token: endpoint.token,
+      takesUploads: capabilities['extensionUpload'] == true,
+    );
   }
 
-  static Future<_RuntimeEndpoint> _startEmbeddedServer() async {
+  static Future<_RuntimeAddress> _startEmbeddedServer() async {
     try {
       final response = await _channel.invokeMethod<Object?>('startServer', {
         'port': _preferredPort,
@@ -740,7 +750,46 @@ class MihonRuntimeClient {
     }
   }
 
+  /// Sources being read now, and who waits until none is.
+  int _reading = 0;
+  Completer<void>? _readingDone;
+  Future<void> _lastInBackground = Future.value();
+
+  /// Runs [install] once the installs asked for before it are done and the
+  /// reader isn't waiting for a source, or [_readerFirst] later.
+  Future<T> _behindTheReader<T>(Future<T> Function() install) {
+    final turn = _lastInBackground.then((_) async {
+      if (_reading > 0) {
+        await (_readingDone ??= Completer()).future.timeout(
+          _readerFirst,
+          onTimeout: () {},
+        );
+      }
+      return install();
+    });
+    _lastInBackground = turn.then<void>((_) {}, onError: (Object _) {});
+    return turn;
+  }
+
   Future<({Uri endpoint, Object? result})> _invoke(
+    Uint8List apk,
+    String method, {
+    MihonRuntimeSource? source,
+    Map<String, Object?> arguments = const {},
+  }) async {
+    if (source == null) return _call(apk, method, arguments: arguments);
+    _reading++;
+    try {
+      return await _call(apk, method, source: source, arguments: arguments);
+    } finally {
+      if (--_reading == 0) {
+        _readingDone?.complete();
+        _readingDone = null;
+      }
+    }
+  }
+
+  Future<({Uri endpoint, Object? result})> _call(
     Uint8List apk,
     String method, {
     MihonRuntimeSource? source,
@@ -789,6 +838,18 @@ class MihonRuntimeClient {
         );
       } on MihonRuntimeException catch (error) {
         if (error.statusCode != 409) rethrow;
+        if (endpoint.takesUploads) {
+          await _upload(endpoint, key, apk);
+          return (
+            endpoint: endpoint.url,
+            result: await _send(
+              target,
+              token: endpoint.token,
+              jsonBody: {...body, 'extensionId': key},
+              extraHeaders: extraHeaders,
+            ),
+          );
+        }
         return (
           endpoint: endpoint.url,
           result: await _send(
@@ -812,10 +873,21 @@ class MihonRuntimeClient {
     }
   }
 
+  /// Hands [apk] over as it is, under its hash; Android's runtime takes it
+  /// this way and keeps it for its next start.
+  Future<void> _upload(_RuntimeEndpoint endpoint, String key, Uint8List apk) =>
+      _send(
+        endpoint.url.replace(path: '/extension/$key'),
+        token: endpoint.token,
+        method: 'PUT',
+        bytes: apk,
+      );
+
   Future<Object?> _send(
     Uri uri, {
     required String? token,
     Map<String, Object?>? jsonBody,
+    Uint8List? bytes,
     Map<String, String> extraHeaders = const {},
     String? method,
   }) async {
@@ -831,6 +903,9 @@ class MihonRuntimeClient {
       // sends the extension to pages that do not exist.
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.bodyBytes = utf8.encode(jsonEncode(jsonBody));
+    } else if (bytes != null) {
+      request.headers['Content-Type'] = 'application/octet-stream';
+      request.bodyBytes = bytes;
     }
     // A request that carries the APK makes the runtime load it first.
     final timeout = jsonBody?.containsKey('data') == true
@@ -844,16 +919,16 @@ class MihonRuntimeClient {
         detail: await _errorDetail(response, timeout),
       );
     }
-    final bytes = BytesBuilder(copy: false);
+    final received = BytesBuilder(copy: false);
     await for (final chunk in response.stream.timeout(timeout)) {
-      if (bytes.length + chunk.length > _maxResponseBytes) {
+      if (received.length + chunk.length > _maxResponseBytes) {
         throw const MihonRuntimeException(
           'The extension response is too large.',
         );
       }
-      bytes.add(chunk);
+      received.add(chunk);
     }
-    final body = bytes.takeBytes();
+    final body = received.takeBytes();
     if (body.isEmpty && response.statusCode == 204) return null;
     try {
       return body.length < _offMainDecodeBytes
@@ -1065,7 +1140,8 @@ class MihonRuntimeClient {
       value is String ? value.substring(0, value.length.clamp(0, max)) : '';
 }
 
-typedef _RuntimeEndpoint = ({Uri url, String? token});
+typedef _RuntimeAddress = ({Uri url, String? token});
+typedef _RuntimeEndpoint = ({Uri url, String? token, bool takesUploads});
 
 /// Replies at least this big are parsed off the UI isolate, as GraphQL ones
 /// are (`kOffMainDecodeBytes`).

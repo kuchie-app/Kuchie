@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
@@ -169,7 +170,10 @@ class _DialogBody extends HookConsumerWidget {
               ),
               _InfoTile(
                 label: context.l10n.extensionLanguage,
-                value: extension.language?.displayName ?? extension.lang,
+                value: browseGroupName(
+                  context.l10n,
+                  extension.lang.toLowerCase(),
+                ),
               ),
               _InfoTile(
                 label: context.l10n.extensionStore,
@@ -449,9 +453,9 @@ class _SourceRow extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: context.theme.textTheme.titleSmall,
                   ),
-                  if (source.language?.displayName.isNotBlank ?? false)
+                  if (source.lang.isNotBlank)
                     Text(
-                      source.language?.displayName ?? '',
+                      browseGroupName(context.l10n, source.lang.toLowerCase()),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.theme.textTheme.bodySmall?.copyWith(

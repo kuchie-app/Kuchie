@@ -35,7 +35,9 @@ Future<LocalCollectionServices> localCollectionServices(Ref ref) async {
   final directory = await ref.watch(localCollectionDirectoryProvider.future);
   final services = LocalCollectionServices(
     directory,
-    allowInsecureLoopback: kDebugMode,
+    // The define is for testing a release build against tool/qa.
+    allowInsecureLoopback:
+        kDebugMode || const bool.fromEnvironment('KUCHIE_QA_STORE'),
   );
   await services.downloads.load();
   unawaited(clearDiscardedFolders());

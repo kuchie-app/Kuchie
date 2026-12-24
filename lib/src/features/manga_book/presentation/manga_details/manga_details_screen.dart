@@ -5,7 +5,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:math';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
@@ -16,7 +15,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../../constants/app_sizes.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
@@ -32,7 +30,6 @@ import '../../../../widgets/desktop/desktop_window.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
-import '../../../../widgets/ios/apple_glass_popover.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
@@ -64,7 +61,6 @@ import 'manga_notes_screen.dart';
 import 'server_web_url.dart';
 import 'widgets/add_to_library_category.dart';
 import 'widgets/big_screen_manga_details.dart';
-import 'widgets/chapter_context_menu.dart';
 import 'widgets/chapter_download_presets_button.dart';
 import 'widgets/edit_manga_category_dialog.dart';
 import 'widgets/manga_chapter_organizer.dart';
@@ -362,8 +358,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
         ? ref.watch(sourceProvider(sourceId!)).value?.homeUrl
         : null;
     final page = PopScope(
+      canPop: !selecting,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) refreshLibraryAfterExit();
+        if (didPop) {
+          refreshLibraryAfterExit();
+        } else {
+          selectedChapters.value = {};
+        }
       },
       child: manga.showUiWhenData(
         context,
@@ -389,23 +390,6 @@ class MangaDetailsScreen extends HookConsumerWidget {
             builder: (_) =>
                 MangaChapterOrganizer(mangaId: mangaId, inSheet: true),
           );
-          // The bar below selects all.
-          final selectionActions = [
-            IconButton(
-              onPressed: () {
-                final chapterList = [...?filteredChapterList.value];
-                selectedChapters.value = ({
-                  for (ChapterDto i in chapterList)
-                    if (!selectedChapters.value.containsKey(i.id)) i.id: i,
-                });
-              },
-              icon: const Icon(FluentIcons.arrow_swap_24_regular),
-            ),
-            MultiSelectPopupButton(
-              filteredChapterList: filteredChapterList,
-              selectedChapters: selectedChapters,
-            ),
-          ];
           final webSources = webViewSources(ref, mangaId);
           final canReset = chapters?.any(chapterStarted) ?? false;
           final overflowMenu = <AppleGlassToolbarMenuItem>[
@@ -628,6 +612,18 @@ class MangaDetailsScreen extends HookConsumerWidget {
               else
                 AppleGlassToolbar(joined: true, actions: groupedActions),
           ];
+          final barActions = selecting && !twoColumn
+              ? [
+                  AppleGlassToolbar(
+                    joined: true,
+                    actions: chapterSelectionTools(
+                      context,
+                      chapters: filteredChapterList.value ?? const [],
+                      selected: selectedChapters,
+                    ),
+                  ),
+                ]
+              : pageActions;
           final scaffold = FocusScope(
             node: pageScope,
             onKeyEvent: (node, event) {
@@ -641,26 +637,9 @@ class MangaDetailsScreen extends HookConsumerWidget {
             },
             child: Scaffold(
               extendBodyBehindAppBar:
-                  !twoColumn &&
-                  !selecting &&
-                  !offline &&
-                  (!compactGlass || coverBehindBar),
+                  !twoColumn && !offline && (!compactGlass || coverBehindBar),
               appBar: topBar
                   ? null
-                  : selecting && !twoColumn
-                  ? AppBar(
-                      leading: AppleGlassToolbarButton(
-                        id: 'manga-close-chapter-selection',
-                        symbol: 'xmark',
-                        label: context.l10n.close,
-                        fallbackIcon: FluentIcons.dismiss_24_regular,
-                        onPressed: () => selectedChapters.value = ({}),
-                      ),
-                      title: Text(
-                        context.l10n.numSelected(selectedChapters.value.length),
-                      ),
-                      actions: selectionActions,
-                    )
                   : MangaDetailsAppBar(
                       title: twoColumn
                           ? SeriesAppBarTitle(
@@ -670,7 +649,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                       scrollOffset: scrollPx,
                       coverBehindBar: coverBehindBar,
                       twoColumn: twoColumn,
-                      actions: pageActions,
+                      actions: barActions,
                     ),
               endDrawerEnableOpenDragGesture: false,
               floatingActionButton: showResumeFab
@@ -725,7 +704,6 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                             : null,
                                         continueReading:
                                             inlineStart &&
-                                                !selecting &&
                                                 firstUnreadChapter != null
                                             ? (
                                                 // In the page there is room
@@ -737,7 +715,11 @@ class MangaDetailsScreen extends HookConsumerWidget {
                                                     : context.l10n.startReading,
                                                 chapter:
                                                     firstUnreadChapter.name,
-                                                open: openNextChapter,
+                                                // Dimmed, not gone: the
+                                                // rows stay under the finger.
+                                                open: selecting
+                                                    ? null
+                                                    : openNextChapter,
                                               )
                                             : null,
                                         chapterList: chapterListEntries,
@@ -771,12 +753,16 @@ class MangaDetailsScreen extends HookConsumerWidget {
                               top: false,
                               bottom: false,
                               child: MultiChaptersActionsBottomAppBar(
-                                // The bar on top holds the count.
-                                showCount: false,
                                 seriesUrl: data?.realUrl,
                                 afterOptionSelected: chapterListRefresh,
                                 selectedChapters: selectedChapters,
                                 chapterList: filteredChapterList.value,
+                                onSelectAll: () => selectedChapters.value = {
+                                  for (final chapter
+                                      in filteredChapterList.value ??
+                                          const <ChapterDto>[])
+                                    chapter.id: chapter,
+                                },
                               ),
                             ),
                           ),
@@ -787,30 +773,13 @@ class MangaDetailsScreen extends HookConsumerWidget {
               ),
             ),
           );
-          if (topBar && !twoColumn && selecting) {
-            return TopBarSlot(
-              slotKey: 'selection',
-              content: DesktopTitleSlot(
-                leading: IconButton(
-                  onPressed: () => selectedChapters.value = ({}),
-                  icon: const Icon(FluentIcons.dismiss_24_regular),
-                ),
-                title: Text(
-                  context.l10n.numSelected(selectedChapters.value.length),
-                ),
-                actions: selectionActions,
-              ),
-              minWidth: titleTopBarSlotMinWidth(selectionActions.length),
-              child: scaffold,
-            );
-          }
           return titleTopBarSlot(
             topBar: topBar,
             leading: detailNavigationBackButton(context),
             title: twoColumn
                 ? SeriesAppBarTitle(title: data?.title ?? context.l10n.manga)
                 : Text(data?.title ?? context.l10n.manga),
-            actions: pageActions,
+            actions: barActions,
             child: scaffold,
           );
         },
@@ -838,120 +807,85 @@ class MangaDetailsScreen extends HookConsumerWidget {
   }
 }
 
-class MultiSelectPopupButton extends StatelessWidget {
-  const MultiSelectPopupButton({
-    super.key,
-    required this.filteredChapterList,
-    required this.selectedChapters,
-  });
-
-  final AsyncValue<List<ChapterDto>?> filteredChapterList;
-  final ValueNotifier<Map<int, ChapterDto>> selectedChapters;
-
-  @override
-  Widget build(BuildContext context) {
-    List<PopupMenuEntry<void>> items(BuildContext context) => [
-      PopupMenuItem<void>(
-        onTap: () {
-          List<ChapterDto> chapterList = [...?filteredChapterList.value];
-          final lastId = selectedChapters.value.keys.lastOrNull;
-          final lastIndex = chapterList.lastIndexWhere(
-            (chapter) => chapter.id == lastId,
-          );
-          if (lastIndex < 0) return;
-          final maxIndex = min(chapterList.length, lastIndex + 11);
-          selectedChapters.value = ({
-            ...selectedChapters.value,
-            for (int i = lastIndex + 1; i < maxIndex; i++)
-              chapterList[i].id: chapterList[i],
-          });
-        },
-        child: Text(context.l10n.selectNext10),
-      ),
-      PopupMenuItem<void>(
-        onTap: () {
-          final chapterList = [...?filteredChapterList.value];
-
-          selectedChapters.value = ({
-            for (ChapterDto i in chapterList)
-              if (!i.user.isRead.ifNull()) i.id: i,
-          });
-        },
-        child: ChapterMenuRow(
-          icon: FluentIcons.multiselect_ltr_24_regular,
-          label: context.l10n.selectUnread,
+/// What the bar on top offers while chapters are picked. The bar below counts
+/// them, selects all and closes.
+List<AppleGlassToolbarAction> chapterSelectionTools(
+  BuildContext context, {
+  required List<ChapterDto> chapters,
+  required ValueNotifier<Map<int, ChapterDto>> selected,
+}) {
+  final none = selected.value.isEmpty;
+  void pick(Iterable<ChapterDto> picked, {bool keep = false}) =>
+      selected.value = {
+        if (keep) ...selected.value,
+        for (final chapter in picked) chapter.id: chapter,
+      };
+  bool isPicked(ChapterDto chapter) => selected.value.containsKey(chapter.id);
+  return [
+    AppleGlassToolbarAction(
+      id: 'chapter-selection-invert',
+      symbol: 'arrow.left.arrow.right',
+      label: localText(context, 'Invert selection', 'Balik pilihan'),
+      fallbackIcon: FluentIcons.arrow_swap_24_regular,
+      onPressed: () => pick(chapters.where((chapter) => !isPicked(chapter))),
+    ),
+    AppleGlassToolbarAction(
+      id: 'chapter-selection-options',
+      symbol: 'ellipsis',
+      label: context.l10n.more,
+      fallbackIcon: FluentIcons.more_vertical_24_regular,
+      onPressed: null,
+      menu: [
+        AppleGlassToolbarMenuItem(
+          id: 'select-next-10',
+          title: context.l10n.selectNext10,
+          symbol: '10.circle',
+          fallbackIcon: FluentIcons.task_list_ltr_24_regular,
+          onSelected: none
+              ? null
+              : () {
+                  final last = selected.value.keys.last;
+                  final from = chapters.indexWhere((c) => c.id == last);
+                  if (from < 0) return;
+                  pick(chapters.skip(from + 1).take(10), keep: true);
+                },
         ),
-      ),
-      PopupMenuItem<void>(
-        onTap: () {
-          final chapterList = [...?filteredChapterList.value];
-          final selectedChapterIds = selectedChapters.value.keys.toList(
-            growable: false,
-          );
-          final firstSelectedIndex = chapterList.indexWhere(
-            (chapter) => chapter.id == selectedChapterIds.firstOrNull,
-          );
-          final lastSelectedIndex = chapterList.indexWhere(
-            (chapter) => chapter.id == selectedChapterIds.lastOrNull,
-          );
-          final firstIndex = min(firstSelectedIndex, lastSelectedIndex);
-          final lastIndex = max(firstSelectedIndex, lastSelectedIndex);
-          if (firstIndex < 0) return;
-
-          selectedChapters.value = ({
-            for (int i = firstIndex; i <= lastIndex; i++)
-              chapterList[i].id: chapterList[i],
-          });
-        },
-        child: Text(context.l10n.selectInBetween),
-      ),
-      PopupMenuItem<void>(
-        onTap: () {
-          final chapterList = [...?filteredChapterList.value];
-          final selectedIds = selectedChapters.value.keys.toSet();
-          final anchorIndex = chapterList.indexWhere(
-            (c) => selectedIds.contains(c.id),
-          );
-          if (anchorIndex < 0) return;
-          selectedChapters.value = {
-            ...selectedChapters.value,
-            for (int i = anchorIndex + 1; i < chapterList.length; i++)
-              chapterList[i].id: chapterList[i],
-          };
-        },
-        child: Text(context.l10n.selectBelow),
-      ),
-    ];
-    final shape = RoundedRectangleBorder(
-      borderRadius: KBorderRadius.r16.radius,
-    );
-    if (supportsAppleGlass(context)) {
-      return Builder(
-        builder: (context) => AppleGlassToolbarButton(
-          id: 'chapter-selection-options',
-          label: context.l10n.more,
-          symbol: 'ellipsis',
-          fallbackIcon: FluentIcons.more_vertical_24_regular,
-          onPressed: () {
-            final box = context.findRenderObject() as RenderBox?;
-            if (box == null || !box.hasSize) return;
-            showAppleGlassMenu<void>(
-              context: context,
-              position: menuAnchorForRect(
-                context,
-                box.localToGlobal(Offset.zero) & box.size,
-              ),
-              items: items(context),
-            );
-          },
+        AppleGlassToolbarMenuItem(
+          id: 'select-below',
+          title: context.l10n.selectBelow,
+          symbol: 'arrow.down',
+          fallbackIcon: FluentIcons.arrow_down_24_regular,
+          onSelected: none
+              ? null
+              : () {
+                  final from = chapters.indexWhere(isPicked);
+                  if (from < 0) return;
+                  pick(chapters.skip(from + 1), keep: true);
+                },
         ),
-      );
-    }
-    return PopupMenuButton<void>(
-      shape: shape,
-      icon: const Icon(FluentIcons.more_vertical_24_regular),
-      itemBuilder: items,
-      popUpAnimationStyle: context.motionStyle,
-    );
-  }
+        AppleGlassToolbarMenuItem(
+          id: 'select-in-between',
+          title: context.l10n.selectInBetween,
+          symbol: 'arrow.up.and.down.text.horizontal',
+          fallbackIcon: FluentIcons.arrow_autofit_height_24_regular,
+          onSelected: none
+              ? null
+              : () {
+                  final from = chapters.indexWhere(isPicked);
+                  if (from < 0) return;
+                  final to = chapters.lastIndexWhere(isPicked);
+                  pick(chapters.getRange(from, to + 1));
+                },
+        ),
+        AppleGlassToolbarMenuItem(
+          id: 'select-unread',
+          title: context.l10n.selectUnread,
+          symbol: 'checklist.unchecked',
+          fallbackIcon: FluentIcons.multiselect_ltr_24_regular,
+          onSelected: () =>
+              pick(chapters.where((c) => !c.user.isRead.ifNull())),
+        ),
+      ],
+    ),
+  ];
 }

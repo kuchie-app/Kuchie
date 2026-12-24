@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import '../../features/onboarding/data/server_resolver.dart' show kAuthProbeQuery;
@@ -21,12 +22,21 @@ class TimeoutHttpClient extends http.BaseClient {
     this.onConnectionFailure,
     this.isCurrentSession,
     this.retryHeaders,
+    this.stallTimeout,
     http.Client? inner,
-  }) : _innerFactory = inner == null
-           ? (() => createFastConnectClient(kConnectionEstablishTimeout))
-           : (() => inner);
+    @visibleForTesting http.Client Function()? open,
+  }) : _innerFactory =
+           open ??
+           (inner == null
+               ? (() => createFastConnectClient(kConnectionEstablishTimeout))
+               : (() => inner)),
+       _reopens = inner == null;
 
   final Duration timeout;
+
+  /// How long a response may go without sending anything, for downloads that
+  /// [timeout] no longer covers once they have begun.
+  final Duration? stallTimeout;
   final int retries;
   final Duration retryDelay;
 
@@ -40,10 +50,25 @@ class TimeoutHttpClient extends http.BaseClient {
   retryHeaders;
 
   final http.Client Function() _innerFactory;
+  final bool _reopens;
   http.Client? _innerClient;
+  int _openedAt = 0;
+
+  static int _wakes = 0;
+
+  /// Kuchie came back from the background. The phone may have closed the
+  /// connections kept open, and a request sent on one waits out its whole
+  /// timeout, so the next request opens a new one.
+  static void appWoke() => _wakes++;
 
   /// Reopened on demand so a holder of a closed client can still send requests.
-  http.Client get _inner => _innerClient ??= _innerFactory();
+  http.Client get _inner {
+    // Let go, not closed: a request may still be running on it, and unused
+    // connections close by themselves after a few seconds.
+    if (_reopens && _openedAt != _wakes) _innerClient = null;
+    _openedAt = _wakes;
+    return _innerClient ??= _innerFactory();
+  }
 
   void _checkSession() {
     if (isCurrentSession?.call() == false) {
@@ -82,7 +107,11 @@ class TimeoutHttpClient extends http.BaseClient {
     final body = StreamController<List<int>>(sync: true);
     body
       ..onListen = () {
-        subscription = response.stream.listen(
+        final stall = stallTimeout;
+        final source = stall == null
+            ? response.stream
+            : response.stream.timeout(stall);
+        subscription = source.listen(
           body.add,
           onError: body.addError,
           onDone: () {

@@ -11,7 +11,6 @@
 import 'dart:async';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -46,6 +45,7 @@ import 'package:kuchie/src/widgets/server_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/native_toolbars.dart';
 import '../manga_book/reader/reader_test_fixtures.dart';
 
 class _DeadSourceChapters extends MangaBookRepository {
@@ -115,14 +115,8 @@ class _MismatchedChapters extends MangaBookRepository {
     if (mangaId == 2) {
       return [
         testChapter(id: 21, name: 'Chapter 1'),
-        testChapter(
-          id: 22,
-          name: 'Chapter 2',
-        ).copyWith(chapterNumber: 2.0),
-        testChapter(
-          id: 23,
-          name: 'Chapter 3',
-        ).copyWith(chapterNumber: 3.0),
+        testChapter(id: 22, name: 'Chapter 2').copyWith(chapterNumber: 2.0),
+        testChapter(id: 23, name: 'Chapter 3').copyWith(chapterNumber: 3.0),
       ];
     }
     throw StateError('Missing source $mangaId');
@@ -271,22 +265,18 @@ const _runScreen = MigrationBulkRunScreen(
 );
 
 void main() {
-  testWidgets('iOS migration keeps title selection available during search', (
+  testWidgets('picking titles to migrate looks as in every other list', (
     tester,
   ) async {
-    const toolbarType = 'kuchie/apple_liquid_glass/toolbar';
-    const searchType = 'kuchie/apple_glass/search';
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final channels = <String, MethodChannel>{};
-    final actionChannels = <String, MethodChannel>{};
+    final toolbars = NativeToolbars(tester);
+    final library = [
+      testManga(),
+      testManga().copyWith(id: 2, title: 'Second'),
+      testManga().copyWith(id: 3, title: 'Third'),
+    ];
     final container = ProviderContainer(
       overrides: [
-        libraryMangaListProvider.overrideWithValue(
-          AsyncData([
-            testManga(),
-            testManga().copyWith(id: 2, title: 'Second'),
-          ]),
-        ),
+        libraryMangaListProvider.overrideWith((ref) async => [...library]),
       ],
     );
     addTearDown(container.dispose);
@@ -294,45 +284,6 @@ void main() {
       ..physicalSize = const Size(390, 844)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
-      call,
-    ) async {
-      if (call.method != 'create') return null;
-      final args = call.arguments as Map;
-      final type = args['viewType'] as String;
-      final channel = MethodChannel('$type/${args['id']}');
-      channels[type] = channel;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (type == toolbarType && call.method == 'update') {
-          final actions = (call.arguments as Map)['actions'] as List;
-          for (final action in actions.cast<Map>()) {
-            actionChannels[action['id'] as String] = channel;
-          }
-        }
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(
-        SystemChannels.platform_views,
-        null,
-      ),
-    );
-    Future<void> send(MethodChannel channel, MethodCall call) async {
-      await messenger.handlePlatformMessage(
-        channel.name,
-        const StandardMethodCodec().encodeMethodCall(call),
-        (_) {},
-      );
-      await tester.pump();
-      await tester.pump();
-    }
-
-    Future<void> press(String id) =>
-        send(actionChannels[id]!, MethodCall('press', id));
-
     await tester.pumpWidget(
       _app(
         container,
@@ -345,27 +296,50 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final third = tester.getTopLeft(find.text('Third'));
+    expect(toolbars.has('selection-clear'), isFalse);
+
+    await tester.longPress(find.text('Third'));
+    await tester.pumpAndSettle();
+    // The page keeps its title and its rows; one capsule has all the rest.
     expect(find.text('Source'), findsOneWidget);
-    expect(find.byTooltip('Select all'), findsNothing);
-    await press('migration-select-all-titles');
-    expect(find.text('2 selected'), findsOneWidget);
-    expect(find.text('Migrate 2 series'), findsOneWidget);
-    await press('migration-search-titles');
-    await send(
-      channels[searchType]!,
-      const MethodCall('input', {'text': 'Second'}),
-    );
-    expect(find.text('Test Manga'), findsNothing);
-    expect(find.text('Second'), findsOneWidget);
-    expect(find.text('2 selected'), findsOneWidget);
-    await press('migration-invert-titles');
+    expect(tester.getTopLeft(find.text('Third')), third);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(toolbars.idsWith('selection-clear'), [
+      'selection-clear',
+      'selection-all',
+      'selection-invert',
+      'selection-migrate',
+    ]);
+    expect(toolbars.button('selection-migrate')['title'], 'Migrate');
+    expect(toolbars.button('selection-migrate')['label'], 'Migrate 1 series');
+    expect(toolbars.button('selection-invert')['label'], 'Invert selection');
+    await toolbars.press('selection-invert');
+    expect(toolbars.button('selection-clear')['title'], '2');
+    await toolbars.press('selection-all');
+    expect(toolbars.button('selection-clear')['title'], '3');
+
+    // An open search takes the whole bar and leaves the selection alone.
+    await toolbars.press('migration-search-titles');
+    expect(find.text('Source'), findsNothing);
+    expect(toolbars.has('migration-select-all-titles'), isFalse);
+    await toolbars.search('Second');
+    expect(find.text('Third'), findsNothing);
+    expect(toolbars.button('selection-clear')['title'], '3');
+    await toolbars.press('selection-clear');
+    await toolbars.press('close-search');
     expect(find.text('Source'), findsOneWidget);
-    await press('migration-select-all-titles');
-    expect(find.text('1 selected'), findsOneWidget);
-    expect(find.text('Migrate 1 series'), findsOneWidget);
-    await press('migration-clear-title-selection');
-    expect(find.text('Source'), findsOneWidget);
-    expect(find.text('Second'), findsOneWidget);
+    expect(find.text('Third'), findsOneWidget);
+    expect(toolbars.has('selection-clear'), isFalse);
+
+    // Migrated elsewhere, a title leaves the list and the selection.
+    await toolbars.press('migration-select-all-titles');
+    expect(toolbars.button('selection-clear')['title'], '3');
+    library.removeLast();
+    container.invalidate(libraryMangaListProvider);
+    await tester.pumpAndSettle();
+    expect(find.text('Third'), findsNothing);
+    expect(toolbars.button('selection-clear')['title'], '2');
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 

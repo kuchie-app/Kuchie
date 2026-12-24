@@ -11,7 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
-import '../../../../constants/language_list.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
@@ -21,6 +21,8 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/settling_loading_view.dart';
+import '../../../sync/controller/sync_settling.dart';
 import '../../domain/extension/extension_model.dart';
 import '../browse/browse_no_search_results.dart';
 import '../browse/browse_section_grid.dart';
@@ -100,7 +102,8 @@ class ExtensionScreen extends HookConsumerWidget {
 
     useEffect(() {
       final toast = ref.read(toastProvider);
-      if (toast != null) {
+      // During a sync, what isn't here yet loads instead of failing.
+      if (toast != null && !ref.read(syncSettlingProvider)) {
         extensionMapData.showToastOnError(toast, withMicrotask: true);
       }
       return;
@@ -136,22 +139,24 @@ class ExtensionScreen extends HookConsumerWidget {
           ? query.isNotBlank
                 ? const BrowseNoSearchResults()
                 // A new install has no store yet; adding one is the way on.
-                : Emoticons(
-                    title: context.l10n.extensionListEmpty,
-                    button: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        FilledButton.tonal(
-                          onPressed: () =>
-                              const ExtensionStoreRoute().push(context),
-                          child: Text(context.l10n.extensionStores),
-                        ),
-                        const SizedBox(height: 4),
-                        TextButton(
-                          onPressed: refresh,
-                          child: Text(context.l10n.refresh),
-                        ),
-                      ],
+                : EmptyUnlessFilling.extensions(
+                    child: Emoticons(
+                      title: context.l10n.extensionListEmpty,
+                      button: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FilledButton.tonal(
+                            onPressed: () =>
+                                const ExtensionStoreRoute().push(context),
+                            child: Text(context.l10n.extensionStores),
+                          ),
+                          const SizedBox(height: 4),
+                          TextButton(
+                            onPressed: refresh,
+                            child: Text(context.l10n.refresh),
+                          ),
+                        ],
+                      ),
                     ),
                   )
           : null;
@@ -168,7 +173,7 @@ class ExtensionScreen extends HookConsumerWidget {
           if (update.isNotBlank)
             ...extensionSet(
               key: const ValueKey("update"),
-              title: languageMap["update"]?.displayName ?? "",
+              title: browseGroupName(context.l10n, "update"),
               extensions: update,
               desktop: desktop,
               headerTrailing: TextButton(
@@ -197,14 +202,14 @@ class ExtensionScreen extends HookConsumerWidget {
           if (installed.isNotBlank)
             ...extensionSet(
               key: const ValueKey("installed"),
-              title: languageMap["installed"]?.displayName ?? "",
+              title: browseGroupName(context.l10n, "installed"),
               extensions: installed,
               desktop: desktop,
             ),
           if (all.isNotBlank)
             ...extensionSet(
               key: const ValueKey("all"),
-              title: languageMap["all"]?.displayName ?? "",
+              title: browseGroupName(context.l10n, "all"),
               extensions: all,
               desktop: desktop,
             ),
@@ -212,7 +217,7 @@ class ExtensionScreen extends HookConsumerWidget {
             if (extensionMap[k].isNotBlank)
               ...extensionSet(
                 key: ValueKey(k),
-                title: languageMap[k]?.displayName ?? k,
+                title: browseGroupName(context.l10n, k),
                 extensions: extensionMap[k],
                 desktop: desktop,
               ),

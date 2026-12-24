@@ -180,8 +180,12 @@ class ConnectIOSPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SafeArea(
     top: false,
+    // The page goes on under the home indicator, its end stops above it.
+    bottom: false,
     child: SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

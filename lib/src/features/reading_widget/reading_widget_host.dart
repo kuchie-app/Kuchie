@@ -8,7 +8,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -17,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../constants/enum.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../routes/router_config.dart';
+import '../../utils/platform/platform_runtime.dart';
 import '../../widgets/server_image.dart';
 import '../history/data/history_repository.dart';
 import '../history/domain/history_item.dart';
@@ -180,8 +180,7 @@ class ReadingWidgetHost extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final active =
-        enabled && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final active = enabled && isMobileRuntime;
     final lastSent = useRef<String?>(null);
     final large = useRef(false);
     final covers = useRef(<ImageProvider, Uint8List>{});
@@ -269,7 +268,7 @@ class ReadingWidgetHost extends HookConsumerWidget {
     // Only with a widget placed, so nothing is loaded for it otherwise.
     if (active && inUse.value) {
       ref.listen(
-        readingHistoryProvider,
+        readingHistoryProvider(local: ref.watch(localLibraryActiveProvider)),
         (_, _) => refreshSoon(const Duration(seconds: 2)),
       );
     }
@@ -283,6 +282,16 @@ class ReadingWidgetHost extends HookConsumerWidget {
         readingWidgetNextChapterProvider,
         (_, _) => refreshSoon(Duration.zero),
       );
+
+    // A new lock empties the widget at once, and its end brings the covers
+    // back while Kuchie can still draw them.
+    useEffect(() {
+      final security = AppSecurityPreferences.instance;
+      final lock = Listenable.merge([security.appLock, security.secureScreen]);
+      void changed() => refreshSoon(Duration.zero);
+      lock.addListener(changed);
+      return () => lock.removeListener(changed);
+    }, [active]);
 
     // Handled after the build, as it clears the link.
     final handled = useRef<Uri?>(null);
@@ -495,7 +504,7 @@ Future<void> _open(WidgetRef ref, Uri link) async {
   // Wait for the first screen, as a launch from the widget starts cold.
   await WidgetsBinding.instance.endOfFrame;
   final history = await ref
-      .read(readingHistoryProvider.future)
+      .read(readingHistoryProvider(local: local).future)
       .catchError((Object _) => null);
   final context = rootNavigatorKey.currentContext;
   if (context == null || !context.mounted) return;

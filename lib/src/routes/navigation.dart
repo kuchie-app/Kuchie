@@ -32,9 +32,14 @@ void openGlobalSearch(
   BuildContext context, {
   String? query,
   bool fromSuggestion = false,
+  bool everySource = false,
 }) => pushDetailPage(
   context,
-  GlobalSearchRoute(query: query, fromSuggestion: fromSuggestion).location,
+  GlobalSearchRoute(
+    query: query,
+    fromSuggestion: fromSuggestion,
+    everySource: everySource,
+  ).location,
 );
 
 /// Whether [location] is the page, or the suggestions, of a series other

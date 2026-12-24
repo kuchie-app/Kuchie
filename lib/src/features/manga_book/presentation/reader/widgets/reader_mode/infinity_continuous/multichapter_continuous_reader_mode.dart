@@ -51,6 +51,7 @@ import '../../../utils/download_ahead.dart';
 import '../../../utils/reader_initial_page.dart';
 import '../../../utils/reader_progress.dart';
 import '../../chrome/chrome_extents.dart';
+import '../../in_view_center.dart';
 import '../../local_page_gate.dart';
 import '../../mouse_wheel_speed.dart';
 import '../../reader_page_loader.dart';
@@ -1209,7 +1210,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             );
       Widget loadingPlaceholder([double? progress, VoidCallback? retry]) {
         return placeholderBox(
-          child: Center(
+          child: InViewCenter(
             child: ReaderPageLoader(
               progress: progress,
               pageNumber: _pageNumberAt(index, loadedChapters.value),
@@ -1270,7 +1271,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                   : (isHorizontal ? double.infinity : null),
               // Deleted offline files need stable-extent placeholders when the user scrolls back.
               errorBuilder: (context, error, stackTrace) => placeholderBox(
-                child: Center(
+                child: InViewCenter(
                   child: Icon(
                     FluentIcons.image_off_24_regular,
                     color: context.theme.colorScheme.onSurfaceVariant,
@@ -1310,7 +1311,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
         url: loc.imageUrl,
         loading: loadingPlaceholder(),
         failed: (_) => placeholderBox(
-          child: Center(
+          child: InViewCenter(
             child: ReaderPageError(
               pageNumber: _pageNumberAt(index, loadedChapters.value),
             ),
@@ -1330,6 +1331,11 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
           horizontal: isHorizontal,
           naturalSize: pagesAtNaturalSize,
           placeholder: loadingPlaceholder(),
+          stripLoading: InViewCenter(
+            child: ReaderPageLoader(
+              pageNumber: _pageNumberAt(index, loadedChapters.value),
+            ),
+          ),
           onSize: (size) {
             final extent = isHorizontal ? size.width : size.height;
             if (extent > 0) pageHeights.value[loc.imageUrl] = extent;
@@ -1418,7 +1424,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       // Pages are drawn two screens ahead, so a fast fling finds them
       // decoded instead of flashing a placeholder. A device with little
       // memory keeps one screen; indexed jumps rebuild both buffers.
-      cacheExtent: !kIsWeb && Platform.isIOS
+      cacheExtent: !kIsWeb && (isAndroidRuntime || Platform.isIOS)
           ? mainAxisExtent * (lightDevice ? 1 : 2)
           : null,
       minCacheExtent: isHorizontal

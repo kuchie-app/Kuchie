@@ -26,6 +26,7 @@ import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/popup_widgets/pop_button.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
 import '../../../account/data/account_providers.dart';
@@ -238,18 +239,20 @@ class ExtensionStoreScreen extends ConsumerWidget {
                 child: storeData.showUiWhenData(context, (data) {
                   final stores = data?.stores ?? const <ExtensionStore>[];
                   if (stores.isEmpty) {
-                    return Emoticons(
-                      title: context.l10n.extensionStoresEmpty,
-                      button: TextButton.icon(
-                        onPressed: () => launchUrlInWeb(
-                          context,
-                          kStoreHelpUrl,
-                          ref.read(toastProvider),
+                    return EmptyUnlessFilling.extensions(
+                      child: Emoticons(
+                        title: context.l10n.extensionStoresEmpty,
+                        button: TextButton.icon(
+                          onPressed: () => launchUrlInWeb(
+                            context,
+                            kStoreHelpUrl,
+                            ref.read(toastProvider),
+                          ),
+                          icon: const Icon(
+                            FluentIcons.question_circle_24_regular,
+                          ),
+                          label: Text(context.l10n.help),
                         ),
-                        icon: const Icon(
-                          FluentIcons.question_circle_24_regular,
-                        ),
-                        label: Text(context.l10n.help),
                       ),
                     );
                   }

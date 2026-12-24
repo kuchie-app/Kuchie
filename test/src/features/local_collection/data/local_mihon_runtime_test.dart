@@ -233,6 +233,112 @@ void main() {
     },
   );
 
+  test('hands an APK to a runtime that takes uploads once, as it is', () async {
+    final apk = Uint8List.fromList([80, 75, 3, 4, 200]);
+    final calls = <String>[];
+    var held = false;
+    final client = MockClient((request) async {
+      if (request.url.path == '/capabilities') {
+        return http.Response(
+          jsonEncode({
+            ...jsonDecode(_capabilities) as Map<String, Object?>,
+            'extensionUpload': true,
+          }),
+          200,
+        );
+      }
+      if (request.method == 'PUT') {
+        calls.add('PUT');
+        expect(request.url.path, matches(r'^/extension/[0-9a-f]{64}$'));
+        expect(request.bodyBytes, apk);
+        held = true;
+        return http.Response('', 204);
+      }
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      calls.add(body['method'] as String);
+      expect(body.containsKey('data'), isFalse);
+      return held
+          ? http.Response('{"mangas":[],"hasNextPage":false}', 200)
+          : http.Response('{"error":"Extension not loaded","code":409}', 409);
+    });
+    final runtime = MihonRuntimeClient(
+      client: client,
+      resolveEndpoint: () async => _endpoint,
+    );
+    addTearDown(runtime.close);
+
+    for (var i = 0; i < 2; i++) {
+      await runtime.browse(apk, _source, query: '', latest: false, page: 1);
+    }
+    expect(calls, [
+      'getPopularManga',
+      'PUT',
+      'getPopularManga',
+      'getPopularManga',
+    ]);
+  });
+
+  test("a sync's installs go one by one, behind a source being read", () async {
+    final asked = <String>[];
+    final browse = Completer<void>();
+    final installs = <Completer<void>>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/capabilities') {
+        return http.Response(_capabilities, 200);
+      }
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      asked.add(body['method'] as String);
+      if (body['method'] == 'getPopularManga') {
+        await browse.future;
+        return http.Response('{"mangas":[],"hasNextPage":false}', 200);
+      }
+      installs.add(Completer());
+      await installs.last.future;
+      return http.Response(
+        '{"packageName":"a","itemType":"manga",'
+        '"sources":[{"id":"1","name":"A","lang":"en"}]}',
+        200,
+      );
+    });
+    final runtime = MihonRuntimeClient(
+      client: client,
+      resolveEndpoint: () async => _endpoint,
+    );
+    Future<void> settle() => Future<void>.delayed(Duration.zero);
+    final reading = runtime.browse(
+      Uint8List.fromList([1]),
+      _source,
+      query: '',
+      latest: false,
+      page: 1,
+    );
+    await settle();
+    Future<Object?> install(int apk) => runtime.inspect(
+      Uint8List.fromList([apk]),
+      packageName: 'a',
+      background: true,
+    );
+    final synced = [install(2), install(3)];
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(asked, ['getPopularManga']);
+    browse.complete();
+    await reading;
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(asked, ['getPopularManga', 'extensionInfo']);
+    installs.first.complete();
+    await synced.first;
+    for (var i = 0; i < 5; i++) {
+      await settle();
+    }
+    expect(installs, hasLength(2));
+    installs.last.complete();
+    await synced.last;
+  });
+
   test('passes the native runtime token to the HTTP bridge only', () async {
     const channel = MethodChannel('m_extension_server');
     final messenger =

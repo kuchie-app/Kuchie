@@ -7,6 +7,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/motion/reduce_motion.dart';
+import '../utils/platform/platform_runtime.dart';
 import 'ios/apple_glass_capability.dart';
 import 'ios/apple_glass_surface.dart';
 
@@ -64,7 +65,12 @@ class AppSheetSurface extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final content = Material(
-      color: glass ? Colors.transparent : backgroundColor ?? colors.surface,
+      color: glass
+          ? Colors.transparent
+          : backgroundColor ??
+                (isAndroidRuntime
+                    ? colors.surfaceContainerLow
+                    : colors.surface),
       borderRadius: glass
           ? const BorderRadius.all(Radius.circular(AppleGlassSurface.radius))
           : const BorderRadius.vertical(top: Radius.circular(28)),

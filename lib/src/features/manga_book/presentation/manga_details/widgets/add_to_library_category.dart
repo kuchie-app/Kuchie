@@ -114,47 +114,84 @@ Future<bool> _addToLibrary(
     return true;
   }
 
+  final filing = await askLibraryFiling(
+    container,
+    context,
+    subtitle: manga.title,
+    categories: categoriesFuture,
+  );
+  if (filing == null) return false; // cancelled
+  await _writeLibraryChange(
+    container,
+    mangaId,
+    inLibrary: true,
+    write: () async {
+      await repo.addMangaToLibrary(mangaId);
+      await fileInCategories(repo, [mangaId], filing);
+    },
+  );
+  return true;
+}
+
+/// Where series new to the library go: into [addTo] and out of
+/// [removeFrom], which a server may have put them in by itself.
+typedef LibraryFiling = ({List<int> addTo, List<int> removeFrom});
+
+/// Where the reader keeps new series, by "Default category on add": asks
+/// when it says to, once for however many are added. Null when cancelled.
+Future<LibraryFiling?> askLibraryFiling(
+  ProviderContainer container,
+  BuildContext context, {
+  required String subtitle,
+  Future<List<CategoryDto>>? categories,
+}) async {
   final pref =
       container.read(libraryDefaultCategoryProvider) ??
       DBKeys.libraryDefaultCategory.initial;
-  final categories = await categoriesFuture;
-  if (!context.mounted) return false;
-
-  final match = categories.where((c) => c.id == pref).toList();
-  Future<void> Function() write;
-  if (match.isNotEmpty) {
-    write = () async {
-      await repo.addMangaToLibrary(mangaId);
-      await repo.addMangaToCategory(mangaId, match.first.id);
-    };
-  } else if (pref == 0 || categories.isEmpty) {
-    // A deleted category preference falls through to the picker, not the uncategorized branch.
-    write = () => repo.addMangaToLibrary(mangaId);
-  } else {
-    final picked = await showLibraryCategoryPicker<int>(
-      context,
-      options: [for (final c in categories) (id: c.id, name: c.name)],
-      initial: const {},
-      inLibrary: false,
-      subtitle: manga.title,
-      onEditCategories: () => const EditCategoriesRoute().push(context),
-    );
-    if (picked == null) return false; // cancelled
-    write = () async {
-      await repo.addMangaToLibrary(mangaId);
-      // One request sets the exact choice, including any server auto-assignment.
-      await repo.updateMangasCategories(
-        [mangaId],
-        addTo: picked.toList(),
-        removeFrom: [
-          for (final c in categories)
-            if (!picked.contains(c.id)) c.id,
-        ],
-      );
-    };
+  final options = await (categories ?? _pickableCategories(container));
+  if (!context.mounted) return null;
+  if (options.any((c) => c.id == pref)) {
+    return (addTo: [pref], removeFrom: const <int>[]);
   }
-  await _writeLibraryChange(container, mangaId, inLibrary: true, write: write);
-  return true;
+  // A deleted category preference falls through to the picker, not the uncategorized branch.
+  if (pref == 0 || options.isEmpty) {
+    return (addTo: const <int>[], removeFrom: const <int>[]);
+  }
+  final picked = await showLibraryCategoryPicker<int>(
+    context,
+    options: [for (final c in options) (id: c.id, name: c.name)],
+    initial: const {},
+    inLibrary: false,
+    subtitle: subtitle,
+    onEditCategories: () => const EditCategoriesRoute().push(context),
+  );
+  if (picked == null) return null;
+  return (
+    addTo: picked.toList(),
+    removeFrom: [
+      for (final c in options)
+        if (!picked.contains(c.id)) c.id,
+    ],
+  );
+}
+
+/// Files [mangaIds], just added to the library, by [filing].
+Future<void> fileInCategories(
+  MangaBookRepository repo,
+  List<int> mangaIds,
+  LibraryFiling filing,
+) async {
+  final (:addTo, :removeFrom) = filing;
+  if (mangaIds.isEmpty || addTo.isEmpty) return;
+  if (mangaIds.length == 1 && addTo.length == 1 && removeFrom.isEmpty) {
+    return repo.addMangaToCategory(mangaIds.single, addTo.single);
+  }
+  // One request sets the exact choice, including any server auto-assignment.
+  await repo.updateMangasCategories(
+    mangaIds,
+    addTo: addTo,
+    removeFrom: removeFrom,
+  );
 }
 
 /// Shows where [manga] is kept, pre-checked. Changing the checks moves it

@@ -15,6 +15,7 @@ import '../../../constants/app_sizes.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/app_utils.dart';
+import '../../../utils/misc/readable_error.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
@@ -29,6 +30,7 @@ import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/search_field.dart';
 import '../../../widgets/selection_action_bar.dart';
 import '../../../widgets/server_image.dart';
+import '../../../widgets/settling_loading_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../local_collection/presentation/local_ui.dart';
@@ -51,14 +53,15 @@ class HistoryScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    // Local mode is a home tab with no server behind it.
+    final local = ref.watch(localLibraryActiveProvider);
+    final history = readingHistoryProvider(local: local);
     final historyGroups = ref.watch(filteredHistoryGroupsProvider);
-    final historyState = ref.watch(readingHistoryProvider);
+    final historyState = ref.watch(history);
     final searchQuery = ref.watch(historySearchQueryProvider);
     final desktop = context.usesDesktopShell;
     final phone = context.windowSizeClass == WindowSizeClass.compact;
     final compactGlass = supportsAppleGlass(context);
-    // Local mode is a home tab with no server behind it.
-    final local = ref.watch(localLibraryActiveProvider);
     final connected = !local && !ref.watch(serverUnreachableProvider);
     final incognito = compactGlass && ref.watch(incognitoModeProvider);
     final persistentBox =
@@ -228,7 +231,7 @@ class HistoryScreen extends HookConsumerWidget {
       ),
       if (!compactGlass)
         IconButton(
-          onPressed: () => ref.read(readingHistoryProvider.notifier).refresh(),
+          onPressed: () => ref.read(history.notifier).refresh(),
           icon: const Icon(FluentIcons.arrow_clockwise_24_regular),
         ),
     ];
@@ -251,6 +254,7 @@ class HistoryScreen extends HookConsumerWidget {
                           .read(historySearchQueryProvider.notifier)
                           .updateQuery(query ?? ''),
                       onClose: closeSearch,
+                      closesOnBack: true,
                     )
                   : desktop
                   ? Align(
@@ -276,199 +280,180 @@ class HistoryScreen extends HookConsumerWidget {
       body: Builder(
         builder: (context) {
           final underBar = MediaQuery.paddingOf(context).top;
-          return PopScope(
-            canPop: !picking.value,
-            onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) stopPicking();
-            },
-            child: Stack(
-              children: [
-                Column(
-                  children: [
-                    if (searchAbove)
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(8, 8 + underBar, 8, 8),
-                        child: SizedBox(
-                          width:
-                              context.windowSizeClass >=
-                                  WindowSizeClass.expanded
-                              ? context.widthScale(scale: .5)
-                              : null,
-                          child: Padding(
-                            padding: KEdgeInsets.h16v4.size,
-                            child: SearchField(
-                              initialText: searchQuery,
-                              onChanged: (query) => ref
-                                  .read(historySearchQueryProvider.notifier)
-                                  .updateQuery(query ?? ''),
-                              onSubmitted: (query) => ref
-                                  .read(historySearchQueryProvider.notifier)
-                                  .updateQuery(query ?? ''),
-                              labelText: l10n.searchHistory,
-                              autofocus: false,
-                            ),
-                          ),
-                        ),
-                      ),
-                    Expanded(
-                      child: historyState.when(
-                        // A refresh keeps the list in place: it re-reads the
-                        // same history, so it never blinks to a loading state.
-                        skipLoadingOnReload: true,
-                        data: (data) {
-                          if (data == null || data.isEmpty) {
-                            return const HistoryEmptyState();
-                          }
-
-                          if (historyGroups.isEmpty && searchQuery.isNotBlank) {
-                            return const HistoryNoSearchResults();
-                          }
-
-                          final notifier = ref.read(
-                            readingHistoryProvider.notifier,
-                          );
-                          final rows = <(int, int)>[];
-                          if (desktop || compactGlass) {
-                            for (var g = 0; g < historyGroups.length; g++) {
-                              final group = historyGroups[g];
-                              if (group.isEmpty) continue;
-                              if (desktop) rows.add((g, -1));
-                              for (var i = 0; i < group.items.length; i++) {
-                                rows.add((g, i));
-                              }
-                              if (desktop) rows.add((g, -2));
-                            }
-                          }
-                          final list = RefreshIndicator(
-                            edgeOffset: searchAbove ? 0 : underBar,
-                            onRefresh: notifier.refresh,
-                            child: desktop
-                                ? CustomScrollView(
-                                    slivers: [
-                                      SliverPadding(
-                                        padding: const EdgeInsets.all(
-                                          8,
-                                        ).onDesktopPageLine(context, top: true),
-                                        sliver: SliverList.builder(
-                                          itemCount: rows.length,
-                                          itemBuilder: (context, index) {
-                                            final (g, i) = rows[index];
-                                            if (i == -2) {
-                                              return const SizedBox(height: 16);
-                                            }
-                                            if (i == -1) {
-                                              return HistoryGroupHeader(
-                                                group: historyGroups[g],
-                                                first: g == 0,
-                                              );
-                                            }
-                                            return tileOf(
-                                              historyGroups[g].items[i],
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : compactGlass
-                                ? ListView.builder(
-                                    padding: EdgeInsets.fromLTRB(
-                                      8,
-                                      8 + (searchAbove ? 0 : underBar),
-                                      8,
-                                      MediaQuery.paddingOf(context).bottom + 8,
-                                    ),
-                                    itemCount: rows.length,
-                                    itemBuilder: (context, index) {
-                                      final (group, item) = rows[index];
-                                      return tileOf(
-                                        historyGroups[group].items[item],
-                                      );
-                                    },
-                                  )
-                                : ListView.builder(
-                                    padding: EdgeInsets.fromLTRB(
-                                      8,
-                                      8 + (searchAbove ? 0 : underBar),
-                                      8,
-                                      scrollBottomInset(context, extra: 8),
-                                    ),
-                                    itemCount: historyGroups.length,
-                                    itemBuilder: (context, index) =>
-                                        HistoryGroupWidget(
-                                          group: historyGroups[index],
-                                          tileOf: tileOf,
-                                        ),
+          return SelectionBarHost(
+            selecting: picking.value,
+            onClear: stopPicking,
+            bar: !picking.value
+                ? null
+                : SelectionActionBar(
+                    count: picked.value.length,
+                    onClear: stopPicking,
+                    onSelectAll: () =>
+                        picked.value = {for (final item in shown) item.id},
+                    actions: [
+                      AppleGlassToolbarAction(
+                        id: 'selection-delete',
+                        symbol: 'trash',
+                        label: l10n.delete,
+                        color: picked.value.isEmpty
+                            ? null
+                            : context.colorScheme.error,
+                        fallbackIcon: FluentIcons.delete_24_regular,
+                        onPressed: picked.value.isEmpty
+                            ? null
+                            : () {
+                                final items = [
+                                  for (final item in shown)
+                                    if (picked.value.contains(item.id)) item,
+                                ];
+                                stopPicking();
+                                unawaited(
+                                  AppUtils.guard(
+                                    () => forgetHistoryItems(ref, items),
+                                    ref.read(toastProvider),
                                   ),
-                          );
-                          return desktop
-                              ? DesktopCentredColumn(child: list)
-                              : list;
-                        },
-                        loading: () =>
-                            const Center(child: CircularProgressIndicator()),
-                        error: (error, stack) => HistoryErrorState(
-                          error: error,
-                          onRetry: () => ref
-                              .read(readingHistoryProvider.notifier)
-                              .refresh(),
+                                );
+                              },
+                      ),
+                    ],
+                  ),
+            child: Builder(
+              builder: (context) => Column(
+                children: [
+                  if (searchAbove)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(8, 8 + underBar, 8, 8),
+                      child: SizedBox(
+                        width:
+                            context.windowSizeClass >= WindowSizeClass.expanded
+                            ? context.widthScale(scale: .5)
+                            : null,
+                        child: Padding(
+                          padding: KEdgeInsets.h16v4.size,
+                          child: SearchField(
+                            initialText: searchQuery,
+                            onChanged: (query) => ref
+                                .read(historySearchQueryProvider.notifier)
+                                .updateQuery(query ?? ''),
+                            onSubmitted: (query) => ref
+                                .read(historySearchQueryProvider.notifier)
+                                .updateQuery(query ?? ''),
+                            labelText: l10n.searchHistory,
+                            autofocus: false,
+                          ),
                         ),
                       ),
                     ),
-                  ],
-                ),
-                if (picking.value)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: SelectionActionBar(
-                      leading: [
-                        IconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).cancelButtonLabel,
-                          icon: const Icon(FluentIcons.dismiss_24_regular),
-                          onPressed: stopPicking,
-                        ),
-                        Text(
-                          '${picked.value.length}',
-                          style: context.textTheme.titleMedium,
-                        ),
-                      ],
-                      actions: [
-                        IconButton(
-                          tooltip: l10n.selectAll,
-                          icon: const Icon(
-                            FluentIcons.select_all_on_24_regular,
-                          ),
-                          onPressed: () => picked.value = {
-                            for (final item in shown) item.id,
-                          },
-                        ),
-                        IconButton(
-                          tooltip: l10n.delete,
-                          icon: const Icon(FluentIcons.delete_24_regular),
-                          onPressed: picked.value.isEmpty
-                              ? null
-                              : () {
-                                  final items = [
-                                    for (final item in shown)
-                                      if (picked.value.contains(item.id)) item,
-                                  ];
-                                  stopPicking();
-                                  unawaited(
-                                    AppUtils.guard(
-                                      () => forgetHistoryItems(ref, items),
-                                      ref.read(toastProvider),
+                  Expanded(
+                    child: historyState.when(
+                      // A refresh keeps the list in place: it re-reads the
+                      // same history, so it never blinks to a loading state.
+                      skipLoadingOnReload: true,
+                      // Nor to an error while there are rows to show.
+                      skipError: true,
+                      data: (data) {
+                        if (data == null || data.isEmpty) {
+                          return const HistoryEmptyState();
+                        }
+
+                        if (historyGroups.isEmpty && searchQuery.isNotBlank) {
+                          return const HistoryNoSearchResults();
+                        }
+
+                        final notifier = ref.read(history.notifier);
+                        final rows = <(int, int)>[];
+                        if (desktop || compactGlass) {
+                          for (var g = 0; g < historyGroups.length; g++) {
+                            final group = historyGroups[g];
+                            if (group.isEmpty) continue;
+                            if (desktop) rows.add((g, -1));
+                            for (var i = 0; i < group.items.length; i++) {
+                              rows.add((g, i));
+                            }
+                            if (desktop) rows.add((g, -2));
+                          }
+                        }
+                        final list = RefreshIndicator(
+                          edgeOffset: searchAbove ? 0 : underBar,
+                          onRefresh: notifier.refresh,
+                          child: desktop
+                              ? CustomScrollView(
+                                  slivers: [
+                                    SliverPadding(
+                                      padding: const EdgeInsets.all(
+                                        8,
+                                      ).onDesktopPageLine(context, top: true),
+                                      sliver: SliverList.builder(
+                                        itemCount: rows.length,
+                                        itemBuilder: (context, index) {
+                                          final (g, i) = rows[index];
+                                          if (i == -2) {
+                                            return const SizedBox(height: 16);
+                                          }
+                                          if (i == -1) {
+                                            return HistoryGroupHeader(
+                                              group: historyGroups[g],
+                                              first: g == 0,
+                                            );
+                                          }
+                                          return tileOf(
+                                            historyGroups[g].items[i],
+                                          );
+                                        },
+                                      ),
                                     ),
-                                  );
-                                },
+                                  ],
+                                )
+                              : compactGlass
+                              ? ListView.builder(
+                                  padding: EdgeInsets.fromLTRB(
+                                    8,
+                                    8 + (searchAbove ? 0 : underBar),
+                                    8,
+                                    MediaQuery.paddingOf(context).bottom + 8,
+                                  ),
+                                  itemCount: rows.length,
+                                  itemBuilder: (context, index) {
+                                    final (group, item) = rows[index];
+                                    return tileOf(
+                                      historyGroups[group].items[item],
+                                    );
+                                  },
+                                )
+                              : ListView.builder(
+                                  padding: EdgeInsets.fromLTRB(
+                                    8,
+                                    8 + (searchAbove ? 0 : underBar),
+                                    8,
+                                    scrollBottomInset(context, extra: 8),
+                                  ),
+                                  itemCount: historyGroups.length,
+                                  itemBuilder: (context, index) =>
+                                      HistoryGroupWidget(
+                                        group: historyGroups[index],
+                                        tileOf: tileOf,
+                                      ),
+                                ),
+                        );
+                        return desktop
+                            ? DesktopCentredColumn(child: list)
+                            : list;
+                      },
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (error, stack) => ErrorUnlessSyncing(
+                        error: error,
+                        trace: stack,
+                        onRetry: () => ref.read(history.notifier).refresh(),
+                        child: HistoryErrorState(
+                          error: error,
+                          onRetry: () => ref.read(history.notifier).refresh(),
                         ),
-                      ],
+                      ),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -536,8 +521,9 @@ class HistoryEmptyState extends StatelessWidget {
   const HistoryEmptyState({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      Emoticons(title: context.l10n.noHistoryFound);
+  Widget build(BuildContext context) => EmptyUnlessFilling.library(
+    child: Emoticons(title: context.l10n.noHistoryFound),
+  );
 }
 
 class HistoryNoSearchResults extends StatelessWidget {
@@ -565,7 +551,7 @@ class HistoryErrorState extends StatelessWidget {
   Widget build(BuildContext context) => Emoticons(
     face: KuchieFace.sad,
     title: context.l10n.errorOccurred,
-    subTitle: error.toString(),
+    subTitle: readableError(context, error),
     button: TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
   );
 }

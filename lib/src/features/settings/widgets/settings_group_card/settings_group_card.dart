@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../search/settings_highlight_target.dart';
@@ -21,17 +22,43 @@ import '../../search/settings_highlight_target.dart';
 bool settingsUseIOSGroups(BuildContext context) =>
     !kIsWeb && Theme.of(context).platform == TargetPlatform.iOS;
 
-/// iOS Settings' row icon: a white glyph on a coloured rounded square.
+/// Android lists draw as Android 16's own Settings does: every row a tile of
+/// its own, close together, with only the group's outer corners fully round.
+bool get settingsUseAndroidGroups => isAndroidRuntime;
+
+/// A row's coloured icon: on iOS a white glyph on a rounded square, on
+/// Android a deep glyph on a soft circle of the same colour.
 class SettingsIconTile extends StatelessWidget {
   const SettingsIconTile({super.key, required this.icon, required this.color});
 
-  static const size = 30.0;
+  static double get size => settingsUseAndroidGroups ? 40 : 30;
 
   final IconData icon;
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    if (settingsUseAndroidGroups) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color.lerp(color, dark ? Colors.black : Colors.white, .72),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          icon,
+          size: 22,
+          color: Color.lerp(color, dark ? Colors.white : Colors.black, .5),
+        ),
+      );
+    }
+    return _square();
+  }
+
+  Widget _square() => Container(
     width: size,
     height: size,
     decoration: BoxDecoration(
@@ -67,12 +94,33 @@ abstract final class SettingsArt {
   static const bubble = Color(0xFFFFFFFF);
 }
 
-/// The chevron of a row that opens a page: small and grey on iOS.
+/// The chevron of a row drawn the same on every platform, but left out on
+/// Android as [SettingsChevron] is.
+class RowChevron extends StatelessWidget {
+  const RowChevron({
+    super.key,
+    this.icon = FluentIcons.chevron_right_24_regular,
+    this.color,
+  });
+
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => settingsUseAndroidGroups
+      ? const SizedBox.shrink()
+      : Icon(icon, color: color);
+}
+
+/// The chevron of a row that opens a page: small and grey on iOS, and left
+/// out on Android, whose own lists have none.
 class SettingsChevron extends StatelessWidget {
   const SettingsChevron({super.key});
 
   @override
-  Widget build(BuildContext context) => settingsUseIOSGroups(context)
+  Widget build(BuildContext context) => settingsUseAndroidGroups
+      ? const SizedBox.shrink()
+      : settingsUseIOSGroups(context)
       ? Icon(
           FluentIcons.chevron_right_16_regular,
           size: 18,
@@ -466,7 +514,10 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
     final tint = this.tint;
     final icon = this.icon;
     final colors = context.theme.colorScheme;
-    final value = this.value;
+    // Android keeps a row's value under its title.
+    final below = settingsUseAndroidGroups && this.subtitle == null;
+    final value = below ? null : this.value;
+    final subtitle = below ? this.value : this.subtitle;
     return ListTile(
       // iOS inner pages: only a coloured tile is drawn.
       leading:
@@ -481,7 +532,7 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
       subtitle: subtitle == null
           ? null
           : Text(
-              subtitle!,
+              subtitle,
               style: settingsUseIOSGroups(context)
                   ? TextStyle(color: colors.onSurfaceVariant)
                   : null,
@@ -556,6 +607,31 @@ class SettingsGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ios = settingsUseIOSGroups(context);
     final theme = context.theme;
+    if (settingsUseAndroidGroups) {
+      return Padding(
+        padding: switch (inset) {
+          final inset? => EdgeInsets.symmetric(horizontal: inset),
+          null => const EdgeInsets.symmetric(
+            horizontal: 16,
+          ).onDesktopPageLine(context),
+        },
+        child: Column(
+          spacing: 2,
+          children: [
+            for (final (i, child) in children.indexed)
+              Material(
+                color: theme.colorScheme.surfaceContainer,
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(i == 0 ? 20 : 4),
+                  bottom: Radius.circular(i == children.length - 1 ? 20 : 4),
+                ),
+                child: child,
+              ),
+          ],
+        ),
+      );
+    }
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
@@ -619,6 +695,27 @@ class SettingsGroupHeading extends StatelessWidget {
   Widget build(BuildContext context) {
     final ios = settingsUseIOSGroups(context);
     final colors = context.theme.colorScheme;
+    if (settingsUseAndroidGroups) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          32,
+          first ? 8 : 24,
+          16,
+          8,
+        ).onDesktopPageLine(context, top: first),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: colors.primary,
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(
         ios ? 32 : 28,

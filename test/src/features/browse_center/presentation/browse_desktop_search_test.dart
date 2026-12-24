@@ -4,8 +4,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/account/data/account_providers.dart';
 import 'package:kuchie/src/features/browse_center/data/extension_repository/extension_repository.dart';
@@ -72,6 +74,7 @@ Extension _ext({required String pkg, required String name}) => Extension(
 Future<ProviderContainer> _pumpBrowse(
   WidgetTester tester, {
   required Size size,
+  int tab = 0,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -123,7 +126,7 @@ Future<ProviderContainer> _pumpBrowse(
         .setMockMethodCallHandler(const MethodChannel('window_manager'), null),
   );
   Widget browse() => BrowseScreen(
-    currentIndex: 0,
+    currentIndex: tab,
     onDestinationSelected: (_) {},
     children: const [
       SourceScreen(),
@@ -131,26 +134,40 @@ Future<ProviderContainer> _pumpBrowse(
       MigrationSourcePickerBody(hideInnerSearchOnDesktop: true),
     ],
   );
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        // Native desktop draws the toolbar in the shell bar above the
+        // page; narrower surfaces keep the page on its own.
+        builder: (context, state) => showsMergedTopBar(context)
+            ? Scaffold(
+                body: Column(
+                  children: [
+                    const DesktopTopBar(),
+                    Expanded(child: browse()),
+                  ],
+                ),
+              )
+            : browse(),
+      ),
+      GoRoute(
+        path: '/global-search',
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(),
+          body: Text('Everywhere: ${state.uri.queryParameters}'),
+        ),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(
+      child: MaterialApp.router(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        // Native desktop draws the toolbar in the shell bar above the
-        // page; narrower surfaces keep the page on its own.
-        home: Builder(
-          builder: (context) => showsMergedTopBar(context)
-              ? Scaffold(
-                  body: Column(
-                    children: [
-                      const DesktopTopBar(),
-                      Expanded(child: browse()),
-                    ],
-                  ),
-                )
-              : browse(),
-        ),
+        routerConfig: router,
       ),
     ),
   );
@@ -191,6 +208,78 @@ void main() {
       expect(find.text('Asura Scans'), findsOneWidget);
       expect(find.text('Flame Scans'), findsNothing);
 
+      await _unmount(tester);
+    });
+  });
+
+  group('Enter while filtering', () {
+    final everywhere = find.textContaining('Everywhere:');
+
+    Future<void> openSearch(WidgetTester tester) async {
+      await tester.tap(find.byIcon(FluentIcons.search_24_regular).first);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> enter(WidgetTester tester) async {
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('looks for the title in every source, on a phone', (
+      tester,
+    ) async {
+      final container = await _pumpBrowse(tester, size: const Size(400, 850));
+      await openSearch(tester);
+      await tester.enterText(find.byType(TextField), '  asura ');
+      await tester.pumpAndSettle();
+      expect(find.text('Asura Scans'), findsOneWidget);
+      expect(find.text('Flame Scans'), findsNothing);
+      expect(everywhere, findsNothing);
+
+      await enter(tester);
+      expect(
+        find.text('Everywhere: {query: asura, every-source: true}'),
+        findsOneWidget,
+      );
+      // The list is as it was left.
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(container.read(sourceSearchQueryProvider), '  asura ');
+      expect(find.text('Flame Scans'), findsNothing);
+      await _unmount(tester);
+    });
+
+    testWidgets('does nothing without a title', (tester) async {
+      await _pumpBrowse(tester, size: const Size(400, 850));
+      await openSearch(tester);
+      await tester.enterText(find.byType(TextField), '   ');
+      await enter(tester);
+      expect(everywhere, findsNothing);
+      await _unmount(tester);
+    });
+
+    testWidgets('only filters on the other tabs', (tester) async {
+      await _pumpBrowse(tester, size: const Size(400, 850), tab: 1);
+      await openSearch(tester);
+      await tester.enterText(find.byType(TextField), 'alpha');
+      await enter(tester);
+      expect(everywhere, findsNothing);
+      expect(find.text('Alpha Extension'), findsOneWidget);
+      expect(find.text('Beta Extension'), findsNothing);
+      await _unmount(tester);
+    });
+
+    testWidgets('looks in every source from the box on top too', (
+      tester,
+    ) async {
+      await _pumpBrowse(tester, size: _desktop);
+      await tester.enterText(_topField(), 'asura');
+      await tester.pumpAndSettle();
+      await enter(tester);
+      expect(
+        find.text('Everywhere: {query: asura, every-source: true}'),
+        findsOneWidget,
+      );
       await _unmount(tester);
     });
   });

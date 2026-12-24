@@ -89,6 +89,9 @@ enum SyncSeriesError {
 
   /// A request for it failed; it goes again next cycle.
   requestFailed,
+
+  /// The cycle ended before its turn; the next one goes on here.
+  interrupted,
 }
 
 class _Cancelled implements Exception {
@@ -188,6 +191,15 @@ class SyncEngine {
   DateTime? _retryAt;
 
   bool get isRunning => _running != null;
+
+  /// The cycle running now, if any.
+  Future<SyncReport>? get running => _running;
+
+  /// The server answers again: the wait its silence set is over.
+  void forgetFailures() {
+    _failures = 0;
+    _retryAt = null;
+  }
 
   /// Whether a server is connected: a sync method is on, or a server was
   /// just connected and waits for its first sync. Paused or not.
@@ -290,14 +302,20 @@ class SyncEngine {
       await _store.recordError('$error');
       _scheduleRetry();
       onStatus?.call(await _waitingStatus());
-      return SyncReport(SyncOutcome.failed, error: error);
+      return SyncReport(
+        isSyncConnectionError(error)
+            ? SyncOutcome.unreachable
+            : SyncOutcome.failed,
+        error: error,
+      );
     }
   }
 
   /// Adds [report] to the sync log, and keeps why series did not sync for
   /// Needs attention.
   Future<void> _record(SyncReport report) async {
-    if (report.outcome == SyncOutcome.synced) {
+    if (report.outcome == SyncOutcome.synced ||
+        report.seriesErrors.isNotEmpty) {
       await _store.setSeriesErrors({
         for (final MapEntry(:key, :value) in report.seriesErrors.entries)
           key: value.name,
@@ -334,7 +352,10 @@ class SyncEngine {
 
   Future<SyncStatus> _waitingStatus() async => SyncWaitingForServer(
     lastSuccessAt: _store.lastSuccessAt,
-    pending: await _pendingCount(_store.seriesErrors.keys.toSet()),
+    pending: await _pendingCount({
+      for (final MapEntry(:key, :value) in _store.seriesErrors.entries)
+        if (value != SyncSeriesError.interrupted.name) key,
+    }),
   );
 
   Future<SyncStatus> _restingStatus(Set<String> held) async {
@@ -391,11 +412,24 @@ class SyncEngine {
     );
     final report = await run.run();
     final now = _clock();
-    await _store.recordSuccess(now);
+    final whole = report.outcome == SyncOutcome.synced;
+    // Broken off, it leaves the time of the last whole one: that tells what
+    // was read since. A first one is over, though: starting it again would
+    // drop what was added here meanwhile. Only this iPhone's library as the
+    // choice starts again, as the server isn't like it yet.
+    if (whole || (run.firstSync && run.choice != ConnectChoice.useLocal)) {
+      await _store.recordSuccess(now);
+    }
     if (run.thorough) await _store.setLastFullSyncAt(now);
     if (run.cursor case final cursor?) await _store.setChapterCursor(cursor);
     if (_store.method != SyncMethod.suwayomi) {
       await _store.setMethod(SyncMethod.suwayomi);
+    }
+    if (!whole) {
+      await _store.recordError('${report.error}');
+      _scheduleRetry();
+      onStatus?.call(await _waitingStatus());
+      return report;
     }
     onStatus?.call(await _restingStatus(report.seriesErrors.keys.toSet()));
     return report;
@@ -498,6 +532,27 @@ class _Cycle {
   var _pushed = 0;
 
   String get _key => backend.key;
+
+  /// The error that showed the server had gone silent in this cycle. What
+  /// came in before it is kept, and the rest left for the next cycle.
+  Object? _silence;
+  Future<SuwayomiReachability>? _probing;
+
+  /// Whether [error] came from the server going silent, or answering at its
+  /// other address now, not from one series: every request left would fail
+  /// the same way.
+  Future<bool> _wentSilent(Object error) async {
+    if (!isSyncConnectionError(error)) return false;
+    if (_silence == null) {
+      final answer = await (_probing ??= engine._probe().whenComplete(
+        () => _probing = null,
+      ));
+      if (answer is! SuwayomiReachable || answer.baseUrl != baseUrl) {
+        _silence ??= error;
+      }
+    }
+    return _silence != null;
+  }
 
   void _seen(DateTime? readAt) {
     if (readAt == null) return;
@@ -775,6 +830,20 @@ class _Cycle {
         linkFound(series, created[(sourceId, url)]);
       }
     }
+    // Those the last cycle ended before.
+    final interrupted = {
+      for (final MapEntry(:key, :value) in store.seriesErrors.entries)
+        if (value == SyncSeriesError.interrupted.name) key,
+    };
+    // Linked once, a series counts as known: whatever ends this cycle, the
+    // next one still asks for its chapters. A full pass does in any case.
+    if (newLinks.isNotEmpty && store.lastFullSyncAt != null) {
+      await store.setSeriesErrors({
+        ...store.seriesErrors,
+        for (final pair in newLinks)
+          pair.localId: SyncSeriesError.interrupted.name,
+      });
+    }
     for (final id in retired) {
       await journal.removeLink(_key, SyncLinkKind.series, id);
       await catalog.forgetSyncPlaceholder(id);
@@ -837,12 +906,17 @@ class _Cycle {
           if (full ||
               fresh.contains(pair.localId) ||
               waiting.contains(pair.localId) ||
+              interrupted.contains(pair.localId) ||
               changedChapters.contains(pair.localId))
             pair,
       ],
       SyncEngine.parallelRequests,
       (pair) async {
         engine._checkCancelled();
+        if (_silence != null) {
+          _errors[pair.localId] = SyncSeriesError.interrupted;
+          return;
+        }
         List<RemoteChapter> chapters;
         try {
           chapters = await backend.chaptersOf(pair.remoteId);
@@ -851,6 +925,7 @@ class _Cycle {
           final failed = waiting.contains(pair.localId);
           final open =
               fresh.contains(pair.localId) ||
+              interrupted.contains(pair.localId) ||
               toOpen.contains(pair.localId) ||
               (failed && thorough);
           if (chapters.isEmpty && (open || failed)) {
@@ -879,8 +954,10 @@ class _Cycle {
           if (open || failed) arrived++;
         } catch (error) {
           if (isSyncAuthFailure(error)) rethrow;
-          // Its source is down on the server; the library still syncs.
-          _errors[pair.localId] = SyncSeriesError.requestFailed;
+          // Else its source is down on the server; the library still syncs.
+          _errors[pair.localId] = await _wentSilent(error)
+              ? SyncSeriesError.interrupted
+              : SyncSeriesError.requestFailed;
           return;
         }
         pair
@@ -964,6 +1041,11 @@ class _Cycle {
     }
 
     for (final pair in active) {
+      // What was read never came: nothing is decided about it now.
+      if (_errors[pair.localId] == SyncSeriesError.interrupted &&
+          seriesBases.containsKey(pair.localId)) {
+        continue;
+      }
       // Chapters first: reading since the last sync decides a removal.
       var localReadSince = false, remoteReadSince = false;
       if (pair.chapters.isNotEmpty) {
@@ -1319,7 +1401,7 @@ class _Cycle {
     final added = [
       for (final pair in active)
         if (pair.remote?.thumbnailUrl case final thumbnail?)
-          if (full
+          if (full || interrupted.isNotEmpty
               ? pair.remote!.inLibrary
               : pair.local == null &&
                     seriesWrites.any(
@@ -1327,7 +1409,9 @@ class _Cycle {
                     ))
             (seriesId: pair.localId, thumbnailUrl: thumbnail),
     ];
-    if (added.isNotEmpty) engine.onNewSeries?.call(baseUrl, added);
+    if (added.isNotEmpty && _silence == null) {
+      engine.onNewSeries?.call(baseUrl, added);
+    }
     for (final MapEntry(key: id, value: values) in readerMetaWrites.entries) {
       await readerMeta?.replaceSynced(id, values);
     }
@@ -1349,14 +1433,18 @@ class _Cycle {
       Future<void> Function() request,
     ) async {
       engine._checkCancelled();
-      try {
-        await request();
-      } catch (error) {
-        if (isSyncAuthFailure(error)) rethrow;
-        for (final id in localIds) {
-          seriesFailed.add(id);
-          _errors[id] = SyncSeriesError.requestFailed;
+      var reason = SyncSeriesError.interrupted;
+      if (_silence == null) {
+        try {
+          return await request();
+        } catch (error) {
+          if (isSyncAuthFailure(error)) rethrow;
+          if (!await _wentSilent(error)) reason = SyncSeriesError.requestFailed;
         }
+      }
+      for (final id in localIds) {
+        seriesFailed.add(id);
+        _errors[id] = reason;
       }
     }
 
@@ -1418,7 +1506,7 @@ class _Cycle {
         // Creating a category failed; those series retry next cycle.
         for (final pair in group) {
           seriesFailed.add(pair.localId);
-          _errors[pair.localId] = SyncSeriesError.requestFailed;
+          _errors[pair.localId] ??= SyncSeriesError.requestFailed;
         }
         continue;
       }
@@ -1501,7 +1589,8 @@ class _Cycle {
       },
     );
     return SyncReport(
-      SyncOutcome.synced,
+      _silence == null ? SyncOutcome.synced : SyncOutcome.unreachable,
+      error: _silence,
       pulled: _pulled,
       pushed: _pushed,
       seriesErrors: Map.unmodifiable(_errors),

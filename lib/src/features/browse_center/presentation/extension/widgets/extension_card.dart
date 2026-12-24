@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../account/data/account_providers.dart';
@@ -107,7 +108,7 @@ class _CardSubtitle extends ConsumerWidget {
     final access = ref.watch(settledAccountAccessProvider);
     return Text.rich(
       TextSpan(
-        text: '${extension.language?.displayName} ',
+        text: '${browseGroupName(context.l10n, extension.lang.toLowerCase())} ',
         style: const TextStyle(fontWeight: FontWeight.w600),
         children: [
           if (!access.allows(

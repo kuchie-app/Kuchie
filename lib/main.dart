@@ -73,8 +73,12 @@ import 'src/utils/hive/graphql_cache_guard.dart';
 import 'src/utils/logger/logger.dart';
 import 'src/utils/misc/toast/toast.dart';
 import 'src/utils/network/graphql_errors.dart';
+import 'src/utils/platform/device_channel.dart';
+import 'src/utils/platform/image_memory.dart';
 import 'src/utils/platform/is_flatpak.dart';
+import 'src/utils/platform/platform_runtime.dart';
 import 'src/utils/soft_clear_image_cache.dart';
+import 'src/utils/theme/material_you.dart';
 import 'src/widgets/app_error_app.dart';
 import 'src/widgets/cover_cache/cover_cache.dart';
 import 'src/widgets/ios/apple_glass_capability.dart';
@@ -108,7 +112,7 @@ void main() {
 
 Future<void> _startApp() async {
   final binding = _KuchieWidgetsBinding.ensureInitialized();
-  final startupChild = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+  final startupChild = isMobileRuntime
       ? ValueNotifier<Widget?>(null)
       : null;
   if (startupChild != null) {
@@ -133,6 +137,7 @@ Future<void> _startApp() async {
   }
   // 256 MiB is a cache cap, not an allocation, and retains covers across tab switches.
   PaintingBinding.instance.imageCache.maximumSizeBytes = 256 << 20;
+  unawaited(fitImageCacheToMemory());
   registerBrandIconsLicense();
   registerInterLicense();
   registerCleanTranslationLicenses();
@@ -149,9 +154,11 @@ Future<void> _startApp() async {
     ConnectivityPlusLinuxPortalPlugin.registerWith();
   }
   // Independent platform reads; load them together.
-  final (packageInfo, sharedPreferences) = await (
+  final (packageInfo, sharedPreferences, _, _) = await (
     PackageInfo.fromPlatform(),
     SharedPreferences.getInstance(),
+    readWallpaperPalettes(),
+    readAndroidApiLevel(),
   ).wait;
   _logBoot(
     'start v${packageInfo.version}+${packageInfo.buildNumber} '

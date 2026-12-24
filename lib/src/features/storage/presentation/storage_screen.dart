@@ -113,20 +113,25 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
         ?.show(localText(context, '$size freed', '$size dilegakan'));
   }
 
-  Future<void> _removeChapters(
-    StoredTitle title,
-    Iterable<StoredChapter> chapters,
-  ) async {
-    final book = title.book;
-    for (final chapter in chapters.toList()) {
-      if (!mounted) return;
+  /// How chapters are removed: to the end, also where these pages are left
+  /// meanwhile.
+  Future<void> Function(StoredTitle title, Iterable<StoredChapter> chapters)
+  _remover() {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final catalog = _services!.catalog;
+    return (title, chapters) async {
+      final book = title.book;
       if (book == null) {
-        await deleteChapterFromDevice(ref, int.parse(chapter.id));
+        await cascadeServerDeleteToDevice(container.read, [
+          for (final chapter in chapters) int.parse(chapter.id),
+        ]);
       } else {
-        await _services!.catalog.removeChapter(book.id, chapter.id);
+        for (final chapter in chapters.toList()) {
+          await catalog.removeChapter(book.id, chapter.id);
+        }
       }
-    }
-    if (mounted) ref.read(localLibraryActionsProvider).changed?.call();
+      container.read(localLibraryActionsProvider).changed?.call();
+    };
   }
 
   Future<void> _open(StoredTitle title) async {
@@ -144,6 +149,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
 
   StorageEntry _entry(StoredTitle title, {required bool local}) {
     final book = title.book;
+    final remove = _remover();
     return StorageEntry(
       id: title.id,
       title: title.title,
@@ -169,7 +175,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
             ),
       // The other mode's titles have no page here.
       onOpen: local == (book != null) ? () => _open(title) : null,
-      remove: () => _removeChapters(title, title.chapters),
+      remove: () => remove(title, title.chapters),
     );
   }
 
@@ -191,6 +197,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
   Future<void> _manageTitles({required bool imported, required bool local}) =>
       _manage(
         ManageStorageScreen(
+          onLateRemoval: _measure,
           title: imported
               ? localText(context, 'Imported files', 'File impor')
               : context.l10n.downloads,
@@ -221,6 +228,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     final manual = localText(context, 'Backup', 'Cadangan');
     return _manage(
       ManageStorageScreen(
+        onLateRemoval: _measure,
         title: context.l10n.backup,
         warning: localText(
           context,
@@ -262,9 +270,10 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
         !mounted) {
       return;
     }
+    final remove = _remover();
     await _free(() async {
       for (final title in _titles) {
-        if (!title.imported) await _removeChapters(title, title.finished);
+        if (!title.imported) await remove(title, title.finished);
       }
     });
   }

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- design/icons/bookmark-scarf.svg, in the middle 72 of the 108 dp an adaptive icon has. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="192"
+    android:viewportHeight="192">
+    <group android:translateX="32" android:translateY="32">
+        <path
+            android:fillColor="#B5AAFF"
+            android:pathData="M23,92c14,-12 18,-29 28,-42 13,-18 31,-23 54,-24L94,40l13,11c-19,0 -30,5 -40,17 -9,11 -13,23 -25,32l-2,-13z" />
+        <path
+            android:fillColor="#F4F0EA"
+            android:pathData="m31,70 5,-28 23,-10c-9,7 -16,18 -21,29z" />
+    </group>
+</vector>

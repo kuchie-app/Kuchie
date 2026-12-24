@@ -34,6 +34,7 @@ import '../../../../widgets/ios/scroll_edge_blur.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/top_tabs.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
@@ -195,6 +196,7 @@ Widget _phoneLibrarySearchField(
         autofocus: autofocus,
         onChanged: (val) => ref.read(libraryQueryProvider.notifier).update(val),
         onClose: onClose,
+        closesOnBack: true,
       ),
     ),
     const SizedBox(width: kAppleGlassButtonGap),
@@ -350,6 +352,13 @@ class LibraryScreen extends HookConsumerWidget {
       }
       lastRunning.value = running;
     });
+
+    if (ref.watch(librarySwitchingProvider)) {
+      return Scaffold(
+        appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
+        body: const OfflineViewLoading(),
+      );
+    }
 
     return groupType == LibraryGroup.byDefault
         ? _DefaultLibraryScreen(categoryId: categoryId)
@@ -572,6 +581,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                       .read(libraryQueryProvider.notifier)
                                       .update(val),
                                   onClose: () => searchToggled.value = false,
+                                  closesOnBack: true,
                                   actions: [
                                     IconButton(
                                       icon: const Icon(
@@ -1105,6 +1115,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                                     .read(libraryQueryProvider.notifier)
                                     .update(val),
                                 onClose: () => searchToggled.value = false,
+                                closesOnBack: true,
                                 actions: [
                                   IconButton(
                                     icon: const Icon(
@@ -1612,12 +1623,14 @@ class _GroupedMangaList extends ConsumerWidget {
       offlineEscapeHatch: true,
       (data) {
         if (data == null || data.isEmpty) {
-          return Emoticons(
+          final searching = ref.watch(libraryQueryProvider).isNotBlank;
+          final empty = Emoticons(
             title: context.l10n.noCategoryMangaFound,
-            illustration: ref.watch(libraryQueryProvider).isNotBlank
+            illustration: searching
                 ? KuchieCharacterPhase.noResults
                 : KuchieCharacterPhase.empty,
           );
+          return searching ? empty : EmptyUnlessFilling.library(child: empty);
         }
         final items = data;
         return RefreshIndicator(

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_widget_name">পড়া চালিয়ে যান</string>
+    <string name="reading_widget_description">যেখানে থেমেছিলেন সেখান থেকে শুরু করুন।</string>
+    <string name="reading_widget_empty">এখানে দেখতে Kuchie-তে কিছু পড়ুন।</string>
+</resources>

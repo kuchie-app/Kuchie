@@ -9,6 +9,8 @@ import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generate
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
+import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 
 MangaDto testManga() => Fragment$MangaDto(
   id: 1,
@@ -52,3 +54,21 @@ ChapterDto testChapter({int id = 1, String name = 'Chapter 1'}) =>
         lastReadAt: '0',
       ),
     );
+
+/// Pages never decode in a widget test, so their loading signs would turn
+/// for ever and pumpAndSettle never end. Under this they stand still.
+class StillLoaders extends StatelessWidget {
+  const StillLoaders({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(disableAnimations: true),
+    child: Localizations(
+      locale: const Locale('en'),
+      delegates: AppLocalizations.localizationsDelegates,
+      child: child,
+    ),
+  );
+}

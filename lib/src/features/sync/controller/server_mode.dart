@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../offline/data/server_reachability.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
@@ -18,6 +19,36 @@ class ServerMode extends Notifier<bool> {
   bool _away = false;
 
   bool get away => _away;
+
+  /// A check's result kept back while a chapter is open: switching screens
+  /// would close it under the reader.
+  bool? _awayAfterReading;
+  int _readers = 0;
+
+  bool get reading => _readers > 0;
+
+  /// Goes up as a reader closes, also when the next chapter opens after it.
+  final readerCloses = ValueNotifier(0);
+
+  /// Call when a reader opens; the returned function when it closes.
+  void Function() readerOpened() {
+    _readers++;
+    var open = true;
+    return () {
+      if (!open) return;
+      open = false;
+      _readers--;
+      readerCloses.value++;
+      if (_readers > 0 || _awayAfterReading == null) return;
+      // Changing chapter closes one reader and opens the next right away.
+      Timer(const Duration(milliseconds: 500), () {
+        final away = _awayAfterReading;
+        if (_readers > 0 || away == null || !ref.mounted) return;
+        _awayAfterReading = null;
+        setAway(away);
+      });
+    };
+  }
 
   @override
   bool build() {
@@ -45,6 +76,10 @@ class ServerMode extends Notifier<bool> {
 
   /// The server answered or didn't.
   void setAway(bool away) {
+    if (_readers > 0) {
+      _awayAfterReading = away;
+      return;
+    }
     if (_away == away) return;
     _away = away;
     refresh();
@@ -66,18 +101,51 @@ final syncLeavingProvider = NotifierProvider<SyncLeaving, bool>(
   SyncLeaving.new,
 );
 
+/// Goes up each time the server answers again after staying silent: what
+/// failed meanwhile loads by itself, and what was read here goes out.
+class ServerReturns extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void mark() => state++;
+}
+
+final serverReturnsProvider = NotifierProvider<ServerReturns, int>(
+  ServerReturns.new,
+);
+
 /// Checks whether the server answers while a server is wanted: when Kuchie
-/// opens or comes back, when the network changes, and every minute while it
-/// doesn't, so the app falls back to this iPhone's copy away from home and
-/// returns to the server at home.
+/// opens or comes back, when the network changes or a request goes
+/// unanswered, and again and again while it stays silent, so the app falls
+/// back to this iPhone's copy away from home and returns to the server at
+/// home.
 class ServerAwayWatcher {
-  ServerAwayWatcher(this._ref);
+  ServerAwayWatcher(
+    this._ref, {
+    this.confirmAfter = const Duration(seconds: 2),
+  });
 
   final Ref _ref;
+
+  /// The pause before a silent server is asked once more. The network takes a
+  /// moment after the phone wakes, and one miss used to swap every screen.
+  final Duration confirmAfter;
+
+  /// The waits between checks while the server is silent, the last repeating.
+  static const _retries = [5, 10, 20, 40, 60];
+  int _misses = 0;
   StreamSubscription<List<ConnectivityResult>>? _network;
   AppLifecycleListener? _lifecycle;
+  ProviderSubscription<bool>? _unreachable;
   Timer? _retry;
-  bool _checking = false;
+
+  /// Runs for a minute after a check let failed requests be asked again, so
+  /// one that never works isn't sent over and over.
+  Timer? _askedAgain;
+  Future<bool>? _checking;
+
+  /// Kuchie went to the background during a check: its result says nothing.
+  bool _slept = false;
 
   /// Begins watching; safe to call more than once.
   void start() {
@@ -85,33 +153,76 @@ class ServerAwayWatcher {
       (_) => unawaited(check()),
       onError: (Object _) {},
     );
-    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(check()));
+    _lifecycle ??= AppLifecycleListener(
+      onHide: () => _slept = true,
+      onResume: () => unawaited(check()),
+    );
+    _unreachable ??= _ref.listen(serverUnreachableProvider, (_, unreachable) {
+      if (unreachable) unawaited(check());
+    });
     unawaited(check());
   }
 
-  Future<void> check() async {
+  /// Whether a wanted server answers now. Asked while a check runs, its
+  /// answer counts.
+  Future<bool> check() {
+    if (!_ref.read(serverModeProvider.notifier).wanted) {
+      return Future.value(false);
+    }
+    return _checking ??= _check().whenComplete(() => _checking = null);
+  }
+
+  Future<bool> _check() async {
     final mode = _ref.read(serverModeProvider.notifier);
-    if (!mode.wanted || _checking) return;
-    _checking = true;
+    _slept = false;
+    var away = await _silent();
+    if (away && !mode.away) {
+      await Future<void>.delayed(confirmAfter);
+      away = await _silent();
+    }
+    if (away && _slept) {
+      // Back already: ask again. Still hidden: coming back asks.
+      return WidgetsBinding.instance.lifecycleState ==
+              AppLifecycleState.resumed &&
+          await _check();
+    }
+    // What went unanswered before says nothing any more: lists ask again.
+    if (!away &&
+        _ref.read(serverUnreachableProvider) &&
+        (mode.away || !(_askedAgain?.isActive ?? false))) {
+      _askedAgain?.cancel();
+      _askedAgain = Timer(const Duration(minutes: 1), () {});
+      _ref.read(serverUnreachableProvider.notifier).set(false);
+    }
+    mode.setAway(away);
+    _retry?.cancel();
+    if (away) {
+      final wait = _retries[_misses.clamp(0, _retries.length - 1)];
+      _misses++;
+      _retry = Timer(Duration(seconds: wait), () => unawaited(check()));
+    } else if (_misses > 0) {
+      _misses = 0;
+      _ref.read(serverReturnsProvider.notifier).mark();
+    }
+    return !away;
+  }
+
+  /// A login problem is the server's to show; only silence means away.
+  Future<bool> _silent() async {
     try {
       final reachability = await _ref
           .read(suwayomiReachabilityProvider)
           .probe();
-      // A login problem is the server's to show; only silence means away.
-      mode.setAway(reachability is SuwayomiUnreachable);
+      return reachability is SuwayomiUnreachable;
     } catch (_) {
-      mode.setAway(true);
-    } finally {
-      _checking = false;
-    }
-    _retry?.cancel();
-    if (mode.away) {
-      _retry = Timer(const Duration(minutes: 1), () => unawaited(check()));
+      return true;
     }
   }
 
   void dispose() {
     _retry?.cancel();
+    _askedAgain?.cancel();
+    _unreachable?.close();
     _lifecycle?.dispose();
     unawaited(_network?.cancel());
   }

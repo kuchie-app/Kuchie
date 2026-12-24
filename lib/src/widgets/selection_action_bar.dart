@@ -4,13 +4,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../constants/app_sizes.dart';
 import '../utils/extensions/custom_extensions.dart';
+import '../utils/platform/platform_runtime.dart';
 import 'ios/apple_glass_capability.dart';
-import 'ios/apple_glass_surface.dart';
+import 'ios/apple_glass_toolbar.dart';
 
 void usePruneSelection(
   ValueNotifier<Set<int>> selection,
@@ -35,20 +38,45 @@ void usePruneSelection(
 /// with the last one gone, whichever way the selection ended.
 final selectionBarsShown = ValueNotifier<int>(0);
 
-/// Read insets from FlutterView: shell/bottomSheet MediaQuery insets are zeroed.
+/// The bar under every selection: close and how many, select all, then what
+/// to do with them, all in one capsule where the tab bar was. As wide as its
+/// buttons, which keep the size they have in every other bar.
 class SelectionActionBar extends StatefulWidget {
   const SelectionActionBar({
     super.key,
-    this.leading = const [],
-    required this.actions,
-    this.clearsSystemNav = false,
+    required this.count,
+    required this.onClear,
+    this.onSelectAll,
+    this.actions = const [],
   });
 
-  final List<Widget> leading;
-  final List<Widget> actions;
+  final int count;
+  final VoidCallback onClear;
+  final VoidCallback? onSelectAll;
+  final List<AppleGlassToolbarAction> actions;
 
-  /// Add the system inset only when no app navigation bar already reserves it.
-  final bool clearsSystemNav;
+  static EdgeInsets _insetsOf(BuildContext context) {
+    if (!appleGlassEnabled(context)) {
+      return EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        12 + MediaQuery.paddingOf(context).bottom,
+      );
+    }
+    final view = View.of(context);
+    return EdgeInsets.fromLTRB(
+      kAppleGlassBarInset,
+      6,
+      kAppleGlassBarInset,
+      // As high as the middle of the tab bar it stands in for.
+      math.max(12, view.viewPadding.bottom / view.devicePixelRatio - 6),
+    );
+  }
+
+  /// What the bar takes of the end of a page.
+  static double roomOf(BuildContext context) =>
+      _insetsOf(context).vertical + (appleGlassEnabled(context) ? 48 : 56);
 
   @override
   State<SelectionActionBar> createState() => _SelectionActionBarState();
@@ -73,96 +101,147 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
     super.dispose();
   }
 
-  List<Widget> get leading => widget.leading;
-  List<Widget> get actions => widget.actions;
-  bool get clearsSystemNav => widget.clearsSystemNav;
+  List<AppleGlassToolbarAction> _actions(BuildContext context) => [
+    AppleGlassToolbarAction(
+      id: 'selection-clear',
+      symbol: 'xmark',
+      label: context.l10n.clearSelection,
+      accessibilityValue: context.l10n.numSelected(widget.count),
+      title: '${widget.count}',
+      symbolLeading: true,
+      alignTitleLeading: true,
+      width: 54 + 11.0 * '${widget.count}'.length,
+      onPressed: widget.onClear,
+      fallback: _CloseAndCount(count: widget.count, onClear: widget.onClear),
+    ),
+    if (widget.onSelectAll case final onSelectAll?)
+      AppleGlassToolbarAction(
+        id: 'selection-all',
+        symbol: 'checkmark.square',
+        label: context.l10n.selectAll,
+        fallbackIcon: FluentIcons.select_all_on_24_regular,
+        onPressed: onSelectAll,
+      ),
+    ...widget.actions,
+  ];
 
   @override
   Widget build(BuildContext context) {
-    if (supportsAppleGlass(context)) {
+    final insets = SelectionActionBar._insetsOf(context);
+    final actions = _actions(context);
+    if (appleGlassEnabled(context)) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(
-          12,
-          6,
-          12,
-          8 + appleGlassBottomInset(context),
-        ),
-        // Shaded as the reader's glass is, with the icons in full colour:
-        // clear glass over bright covers left the actions hard to see.
-        child: AppleGlassSurface(
-          shade: context.theme.colorScheme.surface.withValues(
-            alpha: context.theme.brightness == Brightness.dark ? .45 : .55,
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            textStyle: TextStyle(color: context.theme.colorScheme.onSurface),
-            borderRadius: const BorderRadius.all(
-              Radius.circular(AppleGlassSurface.radius),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: IconTheme.merge(
-                data: IconThemeData(color: context.theme.colorScheme.onSurface),
-                child: Row(
-                  children: [
-                    ...leading,
-                    Expanded(child: _SpreadActions(actions)),
-                  ],
-                ),
-              ),
-            ),
+        padding: insets,
+        child: LayoutBuilder(
+          builder: (context, constraints) => AppleGlassToolbar(
+            joined: true,
+            wide: true,
+            maxWidth: constraints.maxWidth,
+            actions: actions,
           ),
         ),
       );
     }
-    final view = View.of(context);
-    final bottomInset = clearsSystemNav
-        ? view.viewPadding.bottom / view.devicePixelRatio
-        : 0.0;
+    // Material's floating toolbar.
+    final colors = context.theme.colorScheme;
     return Padding(
-      padding: KEdgeInsets.a8.size.add(EdgeInsets.only(bottom: bottomInset)),
-      child: Card(
-        margin: EdgeInsets.zero,
-        color: context.theme.cardColor.withValues(alpha: 0.97),
-        shape: RoundedRectangleBorder(borderRadius: KBorderRadius.r12.radius),
-        child: Padding(
-          padding: KEdgeInsets.h8v4.size,
-          child: leading.isEmpty
-              ? Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: actions,
-                )
-              : Row(
-                  children: [
-                    ...leading,
-                    Expanded(child: _SpreadActions(actions)),
-                  ],
-                ),
+      padding: insets,
+      child: Center(
+        heightFactor: 1,
+        child: Material(
+          color: isAndroidRuntime
+              ? colors.surfaceContainerHigh
+              : context.theme.cardColor,
+          elevation: 3,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final action in actions) action.fallbackButton(context),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// The actions over the whole width they are given, however few they are;
-/// more than fit scroll.
-class _SpreadActions extends StatelessWidget {
-  const _SpreadActions(this.actions);
+class _CloseAndCount extends StatelessWidget {
+  const _CloseAndCount({required this.count, required this.onClear});
 
-  final List<Widget> actions;
+  final int count;
+  final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: constraints.maxWidth),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: actions,
-        ),
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      IconButton(
+        tooltip: context.l10n.clearSelection,
+        icon: const Icon(FluentIcons.dismiss_24_regular),
+        onPressed: onClear,
       ),
-    ),
+      Text(
+        '$count',
+        style: context.textTheme.titleMedium,
+        semanticsLabel: context.l10n.numSelected(count),
+      ),
+      const SizedBox(width: 8),
+    ],
   );
+}
+
+/// A page whose rows can be picked. While [selecting], [bar] lies over its
+/// end, the lists in [child] keep that room under their last row, and Back
+/// ends the selection before it leaves the page.
+class SelectionBarHost extends StatelessWidget {
+  const SelectionBarHost({
+    super.key,
+    required this.selecting,
+    required this.onClear,
+    required this.bar,
+    required this.child,
+  });
+
+  final bool selecting;
+  final VoidCallback onClear;
+
+  /// Null while nothing is selected, and where the page has its own bar.
+  final Widget? bar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) onClear();
+      },
+      child: Stack(
+        children: [
+          MediaQuery(
+            data: bar == null
+                ? media
+                : media.copyWith(
+                    padding: media.padding.copyWith(
+                      bottom: math.max(
+                        media.padding.bottom,
+                        SelectionActionBar.roomOf(context),
+                      ),
+                    ),
+                  ),
+            child: child,
+          ),
+          if (bar case final bar?)
+            Positioned(left: 0, right: 0, bottom: 0, child: bar),
+        ],
+      ),
+    );
+  }
 }

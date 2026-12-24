@@ -1,6 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../../../utils/platform/platform_runtime.dart';
 
 /// The icons bundled with Kuchie, named after what each one shows.
 enum AppIconDesign {
@@ -46,8 +47,7 @@ class AppleAppIconState {
 class AppleAppIcon {
   const AppleAppIcon();
 
-  static bool get isIOS =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  static bool get supported => isMobileRuntime;
 
   static const _platform = MethodChannel('kuchie/app_icon');
 
@@ -63,6 +63,11 @@ class AppleAppIcon {
     );
     return AppleAppIconState.fromPlatform(data);
   }
+
+  /// Android: a Home screen shortcut to Kuchie with the picture at [path].
+  /// False when the launcher takes none.
+  Future<bool> addPictureShortcut(String path) async =>
+      await _platform.invokeMethod<bool>('pictureShortcut', path) ?? false;
 
   Future<bool> openShortcuts() => launchUrl(
     Uri.parse('shortcuts://create-shortcut'),

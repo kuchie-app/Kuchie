@@ -154,9 +154,7 @@ class _ServerDownloadsPage extends ConsumerWidget {
                           subtitle: canManage
                               ? '${data?.maxSourcesInParallel ?? 1}'
                               : context.l10n.manageSettingsPermissionRequired,
-                          trailing: canManage
-                              ? const Icon(FluentIcons.chevron_right_24_regular)
-                              : null,
+                          trailing: canManage ? const RowChevron() : null,
                           onTap: canManage
                               ? () => chooseServerDownloadConcurrency(
                                   context,
@@ -385,7 +383,7 @@ class _ServerDownloadsPage extends ConsumerWidget {
             ),
           ),
         );
-      }),
+      }, refresh: () => ref.invalidate(settingsProvider)),
     );
   }
 }

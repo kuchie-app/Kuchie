@@ -7,12 +7,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../widgets/shrink_to_fit.dart';
 
 class MangaActionButton extends StatelessWidget {
   const MangaActionButton({
     super.key,
     required this.icon,
     required this.label,
+    this.semanticLabel,
     this.onPressed,
     this.active = false,
     this.horizontal = false,
@@ -21,9 +23,14 @@ class MangaActionButton extends StatelessWidget {
   /// [IconTheme] supplies the icon colour and 20dp size, including for non-Icon widgets.
   final Widget icon;
   final String label;
+
+  /// Says in full what a short [label] does.
+  final String? semanticLabel;
   final VoidCallback? onPressed;
 
   final bool active;
+
+  /// Its name beside the icon, for a [MangaActionLine].
   final bool horizontal;
 
   @override
@@ -40,7 +47,7 @@ class MangaActionButton extends StatelessWidget {
     );
     final text = Text(
       label,
-      textAlign: TextAlign.center,
+      semanticsLabel: semanticLabel,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: horizontal ? 13 : 12, color: color),
@@ -56,7 +63,7 @@ class MangaActionButton extends StatelessWidget {
             backgroundColor: Colors.transparent,
             padding: EdgeInsets.symmetric(
               vertical: desktop ? 7 : 8,
-              horizontal: 4,
+              horizontal: MangaActionLine.buttonPadding,
             ),
             minimumSize: horizontal ? const Size(0, 44) : Size.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -69,21 +76,42 @@ class MangaActionButton extends StatelessWidget {
           ),
       child: horizontal
           ? Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                themedIcon,
-                const SizedBox(width: 6),
-                Flexible(child: text),
-              ],
+              mainAxisSize: MainAxisSize.min,
+              children: [themedIcon, const SizedBox(width: 6), text],
             )
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 themedIcon,
                 SizedBox(height: desktop ? 3 : 4),
-                text,
+                ShrinkToFit(child: text),
               ],
             ),
     );
   }
+}
+
+/// Horizontal [MangaActionButton]s from one page margin to the other. Names
+/// too long for the line together get smaller, never cut.
+class MangaActionLine extends StatelessWidget {
+  const MangaActionLine({super.key, required this.children});
+
+  /// What a button is pressed on beside its icon and name.
+  static const double buttonPadding = 4;
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: box.maxWidth),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: children,
+        ),
+      ),
+    ),
+  );
 }

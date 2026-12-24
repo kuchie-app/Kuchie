@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../library/data/server_library_changes.dart';
+import '../../local_collection/data/local_history_bridge.dart';
+import '../../local_collection/data/local_library_bridge.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -179,6 +181,13 @@ class SyncController extends Notifier<SyncOverview> {
   /// the server: the library asks again, keeping what it shows meanwhile.
   /// Local mode reads its own catalog, so this costs it nothing.
   void _onCycleEnd(SyncReport report) {
+    // Behind the server's screens nothing follows this iPhone's copy: it is
+    // read again when next asked for. Local mode's screens refresh it.
+    if (!ref.read(localLibraryActiveProvider)) {
+      ref
+        ..invalidate(localLibraryIndexProvider)
+        ..invalidate(localHistoryIndexProvider);
+    }
     if (report.pushed == 0) return;
     ref.read(serverLibraryChangesProvider.notifier).changed();
   }

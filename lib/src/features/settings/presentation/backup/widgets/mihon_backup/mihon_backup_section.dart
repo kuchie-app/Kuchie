@@ -271,10 +271,7 @@ class _Row extends StatelessWidget {
       subtitle: Text(subtitle),
       trailing: progress != null
           ? busyTrailing
-          : trailing ??
-                (ios
-                    ? const SettingsChevron()
-                    : const Icon(FluentIcons.chevron_right_24_regular)),
+          : trailing ?? (ios ? const SettingsChevron() : const RowChevron()),
       onTap: onTap,
     );
   }

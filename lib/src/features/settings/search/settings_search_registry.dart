@@ -119,7 +119,7 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     title: (l) => l.appIconTitle,
     breadcrumb: (l) => '${l.appearance} › ${l.display}',
     open: (c) => const AppearanceSettingsRoute(highlight: 'appIcon').push(c),
-    visible: (_, _) => AppleAppIcon.isIOS,
+    visible: (_, _) => AppleAppIcon.supported,
   ),
   SettingsSearchEntry(
     id: 'liquidGlass',
@@ -143,7 +143,7 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     breadcrumb: (l) => '${l.appearance} › ${l.display}',
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'readingWidget').push(c),
-    visible: (_, _) => ReadingWidgetSettingsTile.isIOS,
+    visible: (_, _) => ReadingWidgetSettingsTile.supported,
   ),
   SettingsSearchEntry(
     id: 'appThemeMode',
@@ -436,7 +436,7 @@ List<SettingsSearchEntry> get readerSettingsSearchEntries => [
       section: ReaderSettingsSection.translation,
       highlight: 'readerTranslation',
     ).push(c),
-    visible: (_, _) => AppleAppIcon.isIOS,
+    visible: (_, _) => AppleAppIcon.supported,
   ),
   SettingsSearchEntry(
     id: 'scrollIndicator',

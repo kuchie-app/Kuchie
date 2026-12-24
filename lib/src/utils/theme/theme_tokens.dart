@@ -378,13 +378,14 @@ const _royalLight = ThemeTokens(
 );
 
 ThemeTokens tokensFor(AppTheme theme, Brightness brightness) {
-  assert(theme != AppTheme.custom, 'custom theme has no fixed tokens');
+  assert(theme.hasTokens, '$theme has no fixed tokens');
   final isDark = brightness == Brightness.dark;
   return switch (theme) {
     AppTheme.indigoNight => isDark ? _indigoDark : _indigoLight,
     AppTheme.carbon => isDark ? _carbonDark : _carbonLight,
     AppTheme.plum => isDark ? _plumDark : _plumLight,
-    AppTheme.custom => throw StateError('unreachable'),
+    AppTheme.custom ||
+    AppTheme.materialYou => throw StateError('unreachable'),
     AppTheme.regression => isDark ? _regressionDark : _regressionLight,
     AppTheme.ember => isDark ? _emberDark : _emberLight,
     AppTheme.synthwave => isDark ? _synthwaveDark : _synthwaveLight,

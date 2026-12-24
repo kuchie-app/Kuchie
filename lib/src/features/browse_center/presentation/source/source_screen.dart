@@ -8,7 +8,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../constants/language_list.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
@@ -16,8 +16,10 @@ import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
+import '../../../sync/controller/sync_settling.dart';
 import '../browse/browse_no_search_results.dart';
 import '../browse/browse_reopened.dart';
 import '../browse/browse_section_grid.dart';
@@ -57,10 +59,13 @@ class SourceScreen extends HookConsumerWidget {
     }, []);
 
     useEffect(() {
-      sourceMapData.showToastOnError(
-        ref.read(toastProvider),
-        withMicrotask: true,
-      );
+      // During a sync the page loads on and asks again by itself.
+      if (!ref.read(syncSettlingProvider)) {
+        sourceMapData.showToastOnError(
+          ref.read(toastProvider),
+          withMicrotask: true,
+        );
+      }
       return;
     }, [sourceMapData.value]);
 
@@ -74,18 +79,23 @@ class SourceScreen extends HookConsumerWidget {
       if (!hasVisible) {
         if (query.isNotBlank) return const BrowseNoSearchResults();
         // Sources come from extensions, so a new install leads there.
-        return Emoticons(
-          title: context.l10n.noSourcesFound,
-          button: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FilledButton.tonal(
-                onPressed: () => const BrowseExtensionRoute().go(context),
-                child: Text(context.l10n.extensions),
-              ),
-              const SizedBox(height: 4),
-              TextButton(onPressed: refresh, child: Text(context.l10n.refresh)),
-            ],
+        return EmptyUnlessFilling.extensions(
+          child: Emoticons(
+            title: context.l10n.noSourcesFound,
+            button: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.tonal(
+                  onPressed: () => const BrowseExtensionRoute().go(context),
+                  child: Text(context.l10n.extensions),
+                ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: refresh,
+                  child: Text(context.l10n.refresh),
+                ),
+              ],
+            ),
           ),
         );
       }
@@ -99,7 +109,7 @@ class SourceScreen extends HookConsumerWidget {
                 if (pinned.isNotEmpty) ...[
                   SliverToBoxAdapter(
                     child: BrowseSectionHeading(
-                      title: languageMap["pinned"]?.displayName ?? "",
+                      title: browseGroupName(context.l10n, "pinned"),
                       topPadding: 16,
                     ),
                   ),
@@ -112,7 +122,7 @@ class SourceScreen extends HookConsumerWidget {
                 if (lastUsed.isNotBlank) ...[
                   SliverToBoxAdapter(
                     child: BrowseSectionHeading(
-                      title: languageMap["lastUsed"]?.displayName ?? "",
+                      title: browseGroupName(context.l10n, "lastUsed"),
                       topPadding: pinned.isEmpty ? 16 : 24,
                     ),
                   ),
@@ -125,7 +135,7 @@ class SourceScreen extends HookConsumerWidget {
                 if (allSource.isNotBlank) ...[
                   SliverToBoxAdapter(
                     child: BrowseSectionHeading(
-                      title: languageMap["all"]?.displayName ?? "",
+                      title: browseGroupName(context.l10n, "all"),
                       topPadding: pinned.isEmpty && lastUsed.isBlank ? 16 : 24,
                     ),
                   ),
@@ -139,7 +149,7 @@ class SourceScreen extends HookConsumerWidget {
                   if (sourceMap[k].isNotBlank) ...[
                     SliverToBoxAdapter(
                       child: BrowseSectionHeading(
-                        title: languageMap[k]?.displayName ?? k,
+                        title: browseGroupName(context.l10n, k),
                         topPadding: 24,
                       ),
                     ),
@@ -153,7 +163,7 @@ class SourceScreen extends HookConsumerWidget {
                 if (localSource.isNotBlank) ...[
                   SliverToBoxAdapter(
                     child: BrowseSectionHeading(
-                      title: languageMap["localsourcelang"]?.displayName ?? "",
+                      title: browseGroupName(context.l10n, "localsourcelang"),
                       topPadding: 24,
                     ),
                   ),
@@ -178,7 +188,7 @@ class SourceScreen extends HookConsumerWidget {
             if (pinned.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: ListTile(
-                  title: Text(languageMap["pinned"]?.displayName ?? ""),
+                  title: Text(browseGroupName(context.l10n, "pinned")),
                 ),
               ),
               SliverList(
@@ -191,7 +201,7 @@ class SourceScreen extends HookConsumerWidget {
             if (lastUsed.isNotBlank) ...[
               SliverToBoxAdapter(
                 child: ListTile(
-                  title: Text(languageMap["lastUsed"]?.displayName ?? ""),
+                  title: Text(browseGroupName(context.l10n, "lastUsed")),
                 ),
               ),
               SliverToBoxAdapter(
@@ -201,7 +211,7 @@ class SourceScreen extends HookConsumerWidget {
             if (allSource.isNotBlank) ...[
               SliverToBoxAdapter(
                 child: ListTile(
-                  title: Text(languageMap["all"]?.displayName ?? ""),
+                  title: Text(browseGroupName(context.l10n, "all")),
                 ),
               ),
               SliverList(
@@ -215,7 +225,7 @@ class SourceScreen extends HookConsumerWidget {
               if (sourceMap[k].isNotBlank) ...[
                 SliverToBoxAdapter(
                   child: ListTile(
-                    title: Text(languageMap[k]?.displayName ?? k),
+                    title: Text(browseGroupName(context.l10n, k)),
                   ),
                 ),
                 SliverList(
@@ -230,9 +240,7 @@ class SourceScreen extends HookConsumerWidget {
             if (localSource.isNotBlank) ...[
               SliverToBoxAdapter(
                 child: ListTile(
-                  title: Text(
-                    languageMap["localsourcelang"]?.displayName ?? "",
-                  ),
+                  title: Text(browseGroupName(context.l10n, "localsourcelang")),
                 ),
               ),
               SliverToBoxAdapter(

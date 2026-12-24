@@ -75,7 +75,7 @@ void main() {
 
     toast.showServerError(Exception('Category is full'));
     await tester.pump();
-    expect(find.text('Exception: Category is full'), findsOneWidget);
+    expect(find.text('Category is full'), findsOneWidget);
     toast.close();
     await tester.pump(const Duration(seconds: 5));
   });

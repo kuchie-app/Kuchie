@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/server_image.dart';
 import '../../domain/manga/manga_model.dart';
@@ -79,18 +80,25 @@ class MangaThumbnailViewer extends ConsumerWidget {
               child: AnimatedBuilder(
                 animation: fade,
                 // The page behind blurs in as the cover rises from it.
-                builder: (context, child) => BackdropFilter(
-                  filter: ImageFilter.blur(
-                    sigmaX: 16 * fade.value,
-                    sigmaY: 16 * fade.value,
-                  ),
-                  child: ColoredBox(
-                    color: context.colorScheme.surface.withValues(
-                      alpha: 0.35 * fade.value,
-                    ),
-                    child: child,
-                  ),
-                ),
+                builder: (context, child) => isAndroidRuntime
+                    ? ColoredBox(
+                        color: context.colorScheme.surface.withValues(
+                          alpha: .92 * fade.value,
+                        ),
+                        child: child,
+                      )
+                    : BackdropFilter(
+                        filter: ImageFilter.blur(
+                          sigmaX: 16 * fade.value,
+                          sigmaY: 16 * fade.value,
+                        ),
+                        child: ColoredBox(
+                          color: context.colorScheme.surface.withValues(
+                            alpha: 0.35 * fade.value,
+                          ),
+                          child: child,
+                        ),
+                      ),
                 child: InteractiveViewer(
                   maxScale: 4,
                   child: SafeArea(

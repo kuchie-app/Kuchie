@@ -10,7 +10,9 @@ import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/mixin/state_provider_mixin.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../settings/presentation/browse/widgets/show_nsfw_switch/show_nsfw_switch.dart';
+import '../../../../sync/controller/mode_data.dart';
 import '../../../data/extension_repository/extension_repository.dart';
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
@@ -25,15 +27,19 @@ Future<List<Extension>?> extension(Ref ref) {
     (_) => ref.invalidateSelf(),
   );
   ref.onDispose(refreshed.cancel);
+  final local = ref.watch(localLibraryActiveProvider);
   final result = repository.getExtensionListStream();
   ref.keepAlive();
-  return result;
+  return result.then((list) => ofMode(list, local: local));
 }
 
 @riverpod
 AsyncValue<Map<String, List<Extension>>> extensionMap(Ref ref) {
   final extensionMap = <String, List<Extension>>{};
-  final extensionListData = ref.watch(extensionProvider);
+  final extensionListData = onlyOfMode(
+    ref.watch(extensionProvider),
+    local: ref.watch(localLibraryActiveProvider),
+  );
   final extensionList = [...?extensionListData.value];
   final showNsfw = ref.watch(showNSFWProvider).ifNull(true);
   for (final e in extensionList) {

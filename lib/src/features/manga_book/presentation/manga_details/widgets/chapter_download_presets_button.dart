@@ -123,16 +123,12 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
         onPressed: null,
         // A menu like the page's More menu, not a sheet from below.
         menu: [
-          for (final preset in shownDownloadPresets)
-            AppleGlassToolbarMenuItem(
-              id: 'download-${preset.name}',
-              title: downloadPresetLabel(context, preset),
-              symbol: _presetSymbol(preset),
-              fallbackIcon: _presetIcon(preset),
-              onSelected: canDownload
-                  ? () => _handlePreset(context, ref, preset)
-                  : null,
-            ),
+          ...downloadPresetMenuItems(
+            context,
+            canDownload
+                ? (preset) => _handlePreset(context, ref, preset)
+                : null,
+          ),
           AppleGlassToolbarMenuItem(
             id: 'download-queue',
             title: localText(context, 'Download queue', 'Antrean unduhan'),
@@ -185,21 +181,3 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
     );
   }
 }
-
-String _presetSymbol(DownloadPreset preset) => switch (preset) {
-  DownloadPreset.nextChapter => 'arrow.down.circle',
-  DownloadPreset.next5 ||
-  DownloadPreset.next10 ||
-  DownloadPreset.next25 => 'arrow.down.circle.dotted',
-  DownloadPreset.unread => 'book',
-  DownloadPreset.all => 'books.vertical',
-};
-
-IconData _presetIcon(DownloadPreset preset) => switch (preset) {
-  DownloadPreset.nextChapter ||
-  DownloadPreset.next5 ||
-  DownloadPreset.next10 ||
-  DownloadPreset.next25 => FluentIcons.arrow_download_24_regular,
-  DownloadPreset.unread => FluentIcons.book_open_24_regular,
-  DownloadPreset.all => FluentIcons.library_24_regular,
-};

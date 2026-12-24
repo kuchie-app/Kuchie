@@ -134,9 +134,14 @@ class _FakeServer implements SyncBackend {
       RemoteCategory(id: key, name: value),
   ];
 
+  /// Told each time a series' chapters are asked for.
+  void Function()? onChapters;
+
   @override
-  Future<List<RemoteChapter>> chaptersOf(String seriesId) async =>
-      mangas[seriesId]!.chapters.map(_remote).toList();
+  Future<List<RemoteChapter>> chaptersOf(String seriesId) async {
+    onChapters?.call();
+    return mangas[seriesId]!.chapters.map(_remote).toList();
+  }
 
   @override
   Future<List<RemoteChapter>> chaptersReadSince(
@@ -1072,6 +1077,187 @@ void main() {
     expect((await sync.sync(manual: true)).outcome, SyncOutcome.synced);
   });
 
+  test('once the server answers again the wait is over', () async {
+    reachability = const SuwayomiUnreachable();
+    final sync = engine();
+    await sync.sync();
+    reachability = const SuwayomiReachable('http://server', 'server-a');
+    expect((await sync.sync()).outcome, SyncOutcome.skipped);
+    sync.forgetFailures();
+    expect((await sync.sync()).outcome, SyncOutcome.synced);
+  });
+
+  group('the server going silent in a cycle', () {
+    late _GoesSilent silent;
+
+    setUp(() {
+      server = silent = _GoesSilent(
+        () => reachability = const SuwayomiUnreachable(),
+      );
+    });
+
+    /// It answers again, and the wait its silence set is over.
+    void back() {
+      silent
+        ..answers = null
+        ..asked.clear();
+      reachability = const SuwayomiReachable('http://server', 'server-a');
+      clock = clock.add(const Duration(minutes: 2));
+    }
+
+    test('keeps what came in; the next one goes on from there', () async {
+      for (var n = 0; n < 20; n++) {
+        server.addChapter(server.addManga('/$n'), '/$n/1').state = ChapterState(
+          read: true,
+          readAt: DateTime.utc(2026, 10, 1),
+        );
+      }
+      silent.answers = 3;
+      final sync = engine();
+      final report = await sync.sync();
+      expect(report.outcome, SyncOutcome.unreachable);
+      // The library is all here, and nothing failed: its reading comes later.
+      expect(await libraryHere(), hasLength(20));
+      expect(store.seriesErrors.values, everyElement('interrupted'));
+      expect(store.seriesErrors, hasLength(17));
+      expect(statuses.last, isA<SyncWaitingForServer>());
+      expect(store.log.first.outcome, 'unreachable');
+      // Nobody waits for the rest to fail, one after another.
+      expect(silent.asked.length, lessThan(12));
+
+      final left = store.seriesErrors.length;
+      back();
+      expect((await sync.sync()).outcome, SyncOutcome.synced);
+      expect(silent.asked, hasLength(left), reason: 'not from the beginning');
+      expect(store.seriesErrors, isEmpty);
+      for (var n = 0; n < 20; n++) {
+        expect((await stateHere('/$n', '/$n/1'))?.read, isTrue);
+      }
+    });
+
+    test('decides nothing about a series read here meanwhile', () async {
+      final manga = server.addManga('/a');
+      server.addChapter(manga, '/a/1');
+      await addLocal('/a');
+      final sync = engine();
+      await sync.sync();
+      // Removed on the server, read here since: it stays.
+      manga.inLibrary = false;
+      await readHere('/a', '/a/1', 3);
+      silent.answers = 0;
+      clock = DateTime.now().toUtc().add(const Duration(days: 1));
+      expect((await sync.sync()).outcome, SyncOutcome.unreachable);
+      expect(await libraryHere(), {_seriesId('/a')});
+
+      back();
+      expect((await sync.sync()).outcome, SyncOutcome.synced);
+      expect(await libraryHere(), {_seriesId('/a')});
+      expect(manga.inLibrary, isTrue);
+      expect(server.chapter('/a/1').state.page, 3);
+    });
+
+    test('while sending leaves the rest for the next one', () async {
+      for (final url in ['/a', '/b']) {
+        server.addChapter(server.addManga(url), '$url/1');
+        await addLocal(url);
+      }
+      final sync = engine();
+      await sync.sync();
+      await readHere('/a', '/a/1', 3);
+      await readHere('/b', '/b/1', 4);
+      silent.silentWrites = true;
+      clock = clock.add(const Duration(minutes: 1));
+      expect((await sync.sync()).outcome, SyncOutcome.unreachable);
+      expect(silent.refused, 1, reason: 'the other one would fail too');
+      expect(await SyncJournal(catalog).pending(), isNotEmpty);
+      expect((statuses.last as SyncWaitingForServer).pending, 2);
+
+      silent.silentWrites = false;
+      back();
+      expect((await sync.sync()).outcome, SyncOutcome.synced);
+      expect(server.chapter('/a/1').state.page, 3);
+      expect(server.chapter('/b/1').state.page, 4);
+      expect(await SyncJournal(catalog).pending(), isEmpty);
+    });
+
+    test('at its other address counts too', () async {
+      for (var n = 0; n < 20; n++) {
+        server.addChapter(server.addManga('/$n'), '/$n/1');
+      }
+      server = silent = _GoesSilent(
+        () => reachability = const SuwayomiReachable('http://two', 'server-a'),
+      )..mangas.addAll(server.mangas);
+      silent.answers = 0;
+      final report = await engine().sync();
+      expect(report.outcome, SyncOutcome.unreachable);
+      expect(silent.asked.length, lessThan(12));
+    });
+
+    test('one series failing while it answers is no silence', () async {
+      server.addManga('/a');
+      final failing = server.addManga('/b');
+      silent.fails.add(failing.id);
+      final report = await engine().sync();
+      expect(report.outcome, SyncOutcome.synced);
+      expect(report.seriesErrors, {
+        _seriesId('/b'): SyncSeriesError.requestFailed,
+      });
+    });
+
+    test('in a first sync drops nothing added here meanwhile', () async {
+      await store.setConnectChoice(ConnectChoice.useServer);
+      server.addChapter(server.addManga('/a'), '/a/1');
+      await addLocal('/old');
+      silent.answers = 0;
+      final sync = engine();
+      expect((await sync.sync()).outcome, SyncOutcome.unreachable);
+      expect(await libraryHere(), {_seriesId('/a')});
+
+      await addLocal('/mine');
+      back();
+      await sync.sync();
+      expect(await libraryHere(), {_seriesId('/a'), _seriesId('/mine')});
+    });
+
+    test(
+      "in a first sync leaves this iPhone's library the chosen one",
+      () async {
+        await store.setConnectChoice(ConnectChoice.useLocal);
+        final theirs = server.addManga('/theirs');
+        server.addChapter(server.addManga('/a'), '/a/1');
+        await addLocal('/a');
+        silent.answers = 0;
+        final sync = engine();
+        expect((await sync.sync()).outcome, SyncOutcome.unreachable);
+        expect(store.lastSuccessAt, isNull);
+
+        back();
+        expect((await sync.sync()).outcome, SyncOutcome.synced);
+        expect(await libraryHere(), {_seriesId('/a')});
+        expect(theirs.inLibrary, isFalse);
+      },
+    );
+  });
+
+  test('a cycle stopped at a new series leaves its reading for the '
+      'next', () async {
+    server.addChapter(server.addManga('/a'), '/a/1').state = ChapterState(
+      readAt: DateTime.utc(2026, 10, 30),
+    );
+    await engine().sync();
+    server.addChapter(server.addManga('/new'), '/new/1').state = ChapterState(
+      read: true,
+      readAt: DateTime.utc(2026, 10, 1),
+    );
+    final sync = engine();
+    server.onChapters = sync.cancel;
+    expect((await sync.sync()).outcome, SyncOutcome.cancelled);
+    server.onChapters = null;
+    expect((await sync.sync()).outcome, SyncOutcome.synced);
+    expect((await stateHere('/new', '/new/1'))?.read, isTrue);
+    expect(store.seriesErrors, isEmpty);
+  });
+
   test('a trigger during a cycle runs one more after it', () async {
     final sync = engine();
     final first = sync.sync();
@@ -1493,6 +1679,50 @@ void main() {
     expect(server.writes, isEmpty);
     expect(await libraryHere(), {id});
   });
+}
+
+/// Answers so many requests for chapters, then none.
+class _GoesSilent extends _FakeServer {
+  _GoesSilent(this._onSilence);
+
+  final void Function() _onSilence;
+
+  /// How many are left; null for all.
+  int? answers;
+  bool silentWrites = false;
+  final asked = <String>[];
+  int refused = 0;
+
+  /// Mangas whose request fails alone.
+  final fails = <String>{};
+
+  Never _silence() {
+    _onSilence();
+    throw const SocketException('Connection refused');
+  }
+
+  @override
+  Future<List<RemoteChapter>> chaptersOf(String seriesId) async {
+    asked.add(seriesId);
+    if (fails.contains(seriesId)) throw const SocketException('Reset');
+    if (answers case final left?) {
+      if (left == 0) _silence();
+      answers = left - 1;
+    }
+    return super.chaptersOf(seriesId);
+  }
+
+  @override
+  Future<List<RemoteChapter>> updateChapters(
+    List<String> chapterIds,
+    ChapterPatch patch,
+  ) async {
+    if (silentWrites) {
+      refused++;
+      _silence();
+    }
+    return super.updateChapters(chapterIds, patch);
+  }
 }
 
 class _UnauthorizedServer extends _FakeServer {

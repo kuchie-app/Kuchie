@@ -168,7 +168,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         continue
       }
       let width = (action["width"] as? NSNumber)?.doubleValue ?? 48
-      widths[index].constant = max(44, width - 4)
+      widths[index].constant = width - 4
       var style: UIButton.Configuration =
         joined ? .plain() : shade == nil ? .glass() : .prominentClearGlass()
       if let shade {
@@ -176,10 +176,13 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         style.baseForegroundColor = .white
       }
       style.cornerStyle = .capsule
-      style.image = Self.image(symbol)
+      style.image = symbol.isEmpty ? nil : Self.image(symbol)
       let title = action["title"] as? String
+      let symbolLeads = action["symbolLeading"] as? Bool == true
+      let titleLeads = action["alignTitleLeading"] as? Bool == true
       style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-        pointSize: title == nil ? 18 : 12, weight: .semibold
+        pointSize: title == nil || symbolLeads ? Self.pointSize(symbol) : 12,
+        weight: .semibold
       )
       style.contentInsets = .zero
       if let title {
@@ -188,6 +191,18 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         style.imagePlacement = .trailing
         style.imagePadding = 8
         style.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
+        if symbolLeads || symbol.isEmpty {
+          // Digits of one width: a count that changes does not move its neighbours.
+          style.attributedTitle = AttributedString(
+            title,
+            attributes: AttributeContainer([
+              .font: UIFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold)
+            ]))
+        }
+        if symbolLeads {
+          style.imagePlacement = .leading
+          if titleLeads { style.contentInsets.trailing = 0 }
+        }
       }
       if joined {
         style.baseForegroundColor = .label
@@ -205,8 +220,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         style.baseForegroundColor = .white.withAlphaComponent(0.35)
       }
       if button.configuration != style { button.configuration = style }
-      button.contentHorizontalAlignment =
-        action["alignTitleLeading"] as? Bool == true ? .leading : .center
+      button.contentHorizontalAlignment = titleLeads ? .leading : .center
       button.isEnabled = enabled || keepsColour
       if keepsColour {
         button.isUserInteractionEnabled = enabled
@@ -227,6 +241,20 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         button.menu = nil
       }
     }
+  }
+
+  private static var pointSizes: [String: CGFloat] = [:]
+
+  /// 18 points, less for a symbol so wide that it would touch the edge of the glass.
+  private static func pointSize(_ symbol: String) -> CGFloat {
+    if let size = pointSizes[symbol] { return size }
+    let width =
+      image(symbol)?.applyingSymbolConfiguration(
+        UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+      )?.size.width ?? 0
+    let size = width > 30 ? 18 * 30 / width : 18
+    pointSizes[symbol] = size
+    return size
   }
 
   private static var combinedImages: [String: UIImage] = [:]

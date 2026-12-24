@@ -224,6 +224,7 @@ class TallPageImage extends HookWidget {
     required this.horizontal,
     required this.naturalSize,
     required this.placeholder,
+    required this.stripLoading,
     required this.onSize,
     this.sharpen = PageSharpen.off,
     required this.fallback,
@@ -239,6 +240,9 @@ class TallPageImage extends HookWidget {
   final bool horizontal;
   final bool naturalSize;
   final Widget placeholder;
+
+  /// Shown in a strip that is on screen before it is decoded.
+  final Widget stripLoading;
   final ValueChanged<Size> onSize;
   final PageSharpen sharpen;
   final Widget fallback;
@@ -293,6 +297,7 @@ class TallPageImage extends HookWidget {
               height: width * source.heightAt(i) / source.size.width,
               child: _LazyStrip(
                 image: sharpenedPage(_StripImageProvider(source, i), level),
+                loading: stripLoading,
                 onFrame: () {
                   if (!ready.value && context.mounted) ready.value = true;
                 },
@@ -323,9 +328,14 @@ class TallPageImage extends HookWidget {
 }
 
 class _LazyStrip extends StatefulWidget {
-  const _LazyStrip({required this.image, required this.onFrame});
+  const _LazyStrip({
+    required this.image,
+    required this.loading,
+    required this.onFrame,
+  });
 
   final ImageProvider image;
+  final Widget loading;
   final VoidCallback onFrame;
 
   @override
@@ -336,6 +346,9 @@ class _LazyStripState extends State<_LazyStrip> {
   ScrollPosition? _position;
   bool _nearViewport = false;
   bool _scheduled = false;
+
+  /// Changing the sharpening keeps the strip until its new version is there.
+  bool _shown = false;
 
   @override
   void didChangeDependencies() {
@@ -385,17 +398,20 @@ class _LazyStripState extends State<_LazyStrip> {
   @override
   Widget build(BuildContext context) {
     _schedule();
-    if (!_nearViewport) return const SizedBox.expand();
+    if (!_nearViewport) {
+      _shown = false;
+      return const SizedBox.expand();
+    }
     return Image(
       image: widget.image,
       fit: BoxFit.fill,
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, sync) {
-        if (frame != null || sync) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) widget.onFrame();
-          });
-        }
+        if (frame == null && !sync) return _shown ? child : widget.loading;
+        _shown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onFrame();
+        });
         return child;
       },
       errorBuilder: (context, error, stack) {

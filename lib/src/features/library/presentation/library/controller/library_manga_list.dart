@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../utils/crash/diagnostics.dart';
@@ -26,13 +27,30 @@ import '../../../data/server_library_changes.dart';
 
 part 'library_manga_list.g.dart';
 
+/// Whether a list came from this iPhone's catalog (true) or the server.
+final _localLists = Expando<bool>();
+
+/// Whether the Library still lists the other mode's series while this one's
+/// load: after a switch between Server and Local they are not here to open.
+final librarySwitchingProvider = Provider.autoDispose<bool>((ref) {
+  final local = ref.watch(localLibraryActiveProvider);
+  final list = ref.watch(libraryMangaListProvider);
+  final rows = list.value;
+  return list.isLoading &&
+      !list.hasError &&
+      rows != null &&
+      (_localLists[rows] ?? local) != local;
+});
+
 @riverpod
 Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   // Local mode: this iPhone's catalog, in the same shape.
   if (ref.watch(localLibraryActiveProvider)) {
-    return (await ref.watch(
+    final list = (await ref.watch(
       localLibraryIndexProvider.future,
     )).mangas.map((manga) => manga.withEdits()).toList();
+    _localLists[list] = true;
+    return list;
   }
   reloadOnServerLibraryChange(ref);
   // Tracking is Kuchie's own: its records replace the server's, and a
@@ -118,9 +136,11 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   if (!current()) return null;
   // The reader's edits show everywhere the library does; the raw rows above
   // are what the offline catalog keeps.
-  return list
+  final edited = list
       ?.map((manga) => trackers.withOwnRecords(manga).withEdits())
       .toList();
+  if (edited != null) _localLists[edited] = false;
+  return edited;
 }
 
 /// Loads the library where no page may be holding the list, which is dropped

@@ -115,7 +115,10 @@ class _Watcher extends ServerAwayWatcher {
   int checks = 0;
 
   @override
-  Future<void> check() async => checks++;
+  Future<bool> check() async {
+    checks++;
+    return false;
+  }
 }
 
 class _Repository extends LocalMangaBookRepository {

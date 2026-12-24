@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
     show Factory, defaultTargetPlatform, kIsWeb;
@@ -15,6 +16,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import 'apple_glass_capability.dart';
+import 'apple_glass_popover.dart';
+import 'apple_glass_popup_button.dart';
 import 'route_glass_view.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/toolbar';
@@ -125,15 +128,20 @@ class AppleGlassToolbarAction {
     this.fallback,
     this.color,
     this.title,
+    this.symbolLeading = false,
     this.alignTitleLeading = false,
     this.accessibilityValue,
     this.width = 48,
     this.menu = const [],
+    this.popup,
   }) : assert(fallbackIcon != null || fallback != null),
        assert(onPressed == null || menu.length == 0),
+       assert(popup == null || (onPressed == null && menu.length == 0)),
        assert(width >= 48);
 
   final String id;
+
+  /// Empty for a button of [title] alone.
   final String symbol;
   final String label;
   final VoidCallback? onPressed;
@@ -141,12 +149,19 @@ class AppleGlassToolbarAction {
   final Widget? fallback;
   final Color? color;
   final String? title;
+
+  /// Draws the symbol at its full size before [title], not small after it.
+  final bool symbolLeading;
   final bool alignTitleLeading;
   final String? accessibilityValue;
   final double width;
   final List<AppleGlassToolbarMenuItem> menu;
 
-  bool get _enabled => onPressed != null || menu.any((item) => item.enabled);
+  /// Opens these beside the button, for entries [menu] can't show.
+  final PopupMenuItemBuilder<void>? popup;
+
+  bool get _enabled =>
+      onPressed != null || popup != null || menu.any((item) => item.enabled);
 
   ({
     String id,
@@ -155,6 +170,7 @@ class AppleGlassToolbarAction {
     bool enabled,
     int? color,
     String? title,
+    bool symbolLeading,
     bool alignTitleLeading,
     String? accessibilityValue,
     double width,
@@ -166,6 +182,7 @@ class AppleGlassToolbarAction {
     enabled: _enabled,
     color: color?.toARGB32(),
     title: title,
+    symbolLeading: symbolLeading,
     alignTitleLeading: alignTitleLeading,
     accessibilityValue: accessibilityValue,
     width: width,
@@ -175,16 +192,76 @@ class AppleGlassToolbarAction {
       _native == other._native &&
       AppleGlassToolbarMenuItem._sameMenu(menu, other.menu);
 
-  Widget _fallbackButton() =>
+  /// What stands for it where there is no native glass.
+  Widget fallbackButton(BuildContext context) =>
       fallback ??
-      (menu.isNotEmpty
-          ? _AppleGlassToolbarFallbackMenu(this)
-          : IconButton(
-              icon: Icon(fallbackIcon),
-              tooltip: label,
-              color: color,
+      switch (popup) {
+        final popup? => AppleGlassPopupButton<void>(
+          tooltip: label,
+          icon: Icon(fallbackIcon, color: color),
+          itemBuilder: popup,
+          popUpAnimationStyle: context.motionStyle,
+        ),
+        null when menu.isNotEmpty => _AppleGlassToolbarFallbackMenu(this),
+        null => IconButton(
+          icon: Icon(fallbackIcon),
+          tooltip: label,
+          color: color,
+          onPressed: onPressed,
+        ),
+      };
+}
+
+/// An action that says what it does, beside [symbol] or, without one, in
+/// words alone. As wide as its words.
+AppleGlassToolbarAction wordedGlassAction(
+  BuildContext context, {
+  required String id,
+  required String title,
+  required String label,
+  required VoidCallback? onPressed,
+  String symbol = '',
+  IconData? icon,
+  Color? color,
+}) {
+  assert(symbol.isEmpty == (icon == null));
+  final painter = TextPainter(
+    text: TextSpan(
+      text: title,
+      // As the native button writes: in the system's font, whatever the app's.
+      style: const TextStyle(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        fontFeatures: [FontFeature.tabularFigures()],
+      ),
+    ),
+    maxLines: 1,
+    textDirection: Directionality.of(context),
+  )..layout();
+  final words = painter.width;
+  painter.dispose();
+  final style = TextButton.styleFrom(foregroundColor: color);
+  return AppleGlassToolbarAction(
+    id: id,
+    symbol: symbol,
+    label: label,
+    title: title,
+    symbolLeading: symbol.isNotEmpty,
+    width: math.max(48, words.ceil() + (symbol.isEmpty ? 34.0 : 66.0)),
+    color: onPressed == null ? null : color,
+    onPressed: onPressed,
+    fallback: Tooltip(
+      message: label,
+      child: icon == null
+          ? TextButton(style: style, onPressed: onPressed, child: Text(title))
+          : TextButton.icon(
+              style: style,
               onPressed: onPressed,
-            ));
+              icon: Icon(icon),
+              label: Text(title),
+            ),
+    ),
+  );
 }
 
 class _AppleGlassToolbarFallbackMenu extends StatelessWidget {
@@ -347,6 +424,7 @@ class AppleGlassToolbar extends StatelessWidget {
     this.joined = false,
     this.allowParentScroll = false,
     this.wide = false,
+    this.maxWidth,
   });
 
   final List<AppleGlassToolbarAction> actions;
@@ -361,14 +439,17 @@ class AppleGlassToolbar extends StatelessWidget {
   /// Shaded glass, which floats over a page in the reader, always does.
   final bool wide;
 
-  Widget _fallback() =>
+  /// Buttons get narrower where together they are wider than this.
+  final double? maxWidth;
+
+  Widget _fallback(BuildContext context) =>
       fallback ??
       (actions.length == 1
-          ? actions.single._fallbackButton()
+          ? actions.single.fallbackButton(context)
           : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final action in actions) action._fallbackButton(),
+                for (final action in actions) action.fallbackButton(context),
               ],
             ));
 
@@ -379,7 +460,7 @@ class AppleGlassToolbar extends StatelessWidget {
         defaultTargetPlatform != TargetPlatform.iOS ||
         !(supportsAppleGlass(context) ||
             ((wide || shade != null) && appleGlassEnabled(context)))) {
-      return _fallback();
+      return _fallback(context);
     }
     return Center(
       widthFactor: 1,
@@ -390,6 +471,7 @@ class AppleGlassToolbar extends StatelessWidget {
         shade: shade,
         joined: joined,
         allowParentScroll: allowParentScroll,
+        maxWidth: maxWidth,
         direction: Directionality.of(context),
       ),
     );
@@ -403,6 +485,7 @@ class _NativeGlassToolbar extends StatefulWidget {
     required this.shade,
     required this.joined,
     required this.allowParentScroll,
+    required this.maxWidth,
     required this.direction,
   });
 
@@ -411,7 +494,15 @@ class _NativeGlassToolbar extends StatefulWidget {
   final Color? shade;
   final bool joined;
   final bool allowParentScroll;
+  final double? maxWidth;
   final TextDirection direction;
+
+  /// How wide each action is drawn, in order.
+  List<double> get widths {
+    final whole = actions.fold<double>(0, (sum, action) => sum + action.width);
+    final fits = math.min(1, (maxWidth ?? whole) / whole);
+    return [for (final action in actions) action.width * fits];
+  }
 
   Map<String, Object?> get configuration => {
     'dark': dark,
@@ -419,16 +510,17 @@ class _NativeGlassToolbar extends StatefulWidget {
     'joined': joined,
     'rtl': direction == TextDirection.rtl,
     'actions': [
-      for (final action in actions)
+      for (final (index, action) in actions.indexed)
         {
           'id': action.id,
           'symbol': action.symbol,
           'label': action.label,
           'enabled': action._enabled,
-          'width': action.width,
+          'width': widths[index],
           if (action.menu.isNotEmpty)
             'menu': [for (final item in action.menu) item.toNative()],
           if (action.title != null) 'title': action.title,
+          if (action.symbolLeading) 'symbolLeading': true,
           if (action.alignTitleLeading) 'alignTitleLeading': true,
           if (action.accessibilityValue != null)
             'accessibilityValue': action.accessibilityValue,
@@ -464,14 +556,42 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
           return;
         }
         if (call.method != 'press') throw MissingPluginException();
-        for (final action in widget.actions) {
+        for (final (index, action) in widget.actions.indexed) {
           if (action.id == call.arguments) {
             action.onPressed?.call();
+            if (action.popup case final popup?) _openPopup(index, popup);
             return;
           }
         }
       });
     _update();
+  }
+
+  void _openPopup(int index, PopupMenuItemBuilder<void> popup) {
+    final bar = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final widths = widget.widths;
+    final before = widths.take(index).fold<double>(0, (sum, w) => sum + w);
+    final button = Rect.fromLTWH(
+      widget.direction == TextDirection.rtl
+          ? bar.size.width - before - widths[index]
+          : before,
+      0,
+      widths[index],
+      bar.size.height,
+    );
+    unawaited(
+      showAppleGlassMenu<void>(
+        context: context,
+        position: RelativeRect.fromRect(
+          button.shift(bar.localToGlobal(Offset.zero, ancestor: overlay)),
+          Offset.zero & overlay.size,
+        ),
+        items: popup(context),
+        popUpAnimationStyle: context.motionStyle,
+      ),
+    );
   }
 
   void _update() =>
@@ -483,6 +603,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
     if (previous.dark != widget.dark ||
         previous.shade != widget.shade ||
         previous.joined != widget.joined ||
+        previous.maxWidth != widget.maxWidth ||
         previous.direction != widget.direction ||
         previous.actions.length != widget.actions.length ||
         widget.actions.asMap().entries.any(
@@ -500,10 +621,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: widget.actions.fold<double>(
-      0,
-      (width, action) => width + action.width,
-    ),
+    width: widget.widths.fold<double>(0, (sum, width) => sum + width),
     height: 48,
     child: RouteGlassView(
       child: UiKitView(

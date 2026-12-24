@@ -4,12 +4,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
@@ -22,8 +22,7 @@ import '../../../../widgets/settings_group_card/settings_group_card.dart';
 class ReadingWidgetSettingsTile extends StatelessWidget {
   const ReadingWidgetSettingsTile({super.key});
 
-  static bool get isIOS =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  static bool get supported => isMobileRuntime;
 
   @override
   Widget build(BuildContext context) => Semantics(

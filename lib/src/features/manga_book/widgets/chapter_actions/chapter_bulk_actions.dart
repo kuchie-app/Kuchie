@@ -394,7 +394,7 @@ Future<void> queueServerDownload({
   if (chapterIds.length > kBulkDownloadConfirmThreshold &&
       !await confirmBulkDownload(
         context,
-        summary: '${chapterIds.length} chapters',
+        summary: context.l10n.nChapters(chapterIds.length),
         toDevice: false,
       )) {
     return;

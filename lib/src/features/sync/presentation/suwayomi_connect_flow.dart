@@ -25,10 +25,13 @@ import '../controller/connect_analysis.dart';
 import '../controller/extension_sync.dart';
 import '../controller/server_mirror.dart';
 import '../controller/server_mode.dart';
+import '../controller/sync_controller.dart';
 import '../controller/sync_disconnect.dart';
 import '../controller/sync_library_sizes.dart';
+import '../controller/sync_scheduler.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
+import '../domain/sync_status.dart';
 import 'connect_ios_parts.dart';
 import 'connect_stage.dart';
 import 'scarf_link.dart';
@@ -169,7 +172,17 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
     // the tabs as plain routes, so they don't close with the switch: close
     // them, then show the server's library. Before, the button did nothing
     // while the server answered.
-    ref.read(serverModeProvider.notifier).refresh();
+    final mode = ref.read(serverModeProvider.notifier);
+    // It went silent during the copy: what came in shows until it answers.
+    final silent =
+        ref.read(syncControllerProvider).status is SyncWaitingForServer;
+    if (silent) mode.setAway(true);
+    mode.refresh();
+    unawaited(
+      silent
+          ? ref.read(syncSchedulerProvider).goOn()
+          : ref.read(serverAwayWatcherProvider).check(),
+    );
     navigator.popUntil((route) => route.settings is Page || route.isFirst);
     router?.go(const LibraryRoute(categoryId: 0).location);
   }
@@ -1503,7 +1516,8 @@ class ConnectProgress extends ConsumerWidget {
           MirrorStep.waiting => SyncStepState.waiting,
           MirrorStep.running => SyncStepState.running,
           MirrorStep.done => SyncStepState.done,
-          MirrorStep.failed => SyncStepState.failed,
+          // It goes on by itself: nothing for the reader to put right.
+          MirrorStep.failed => SyncStepState.waiting,
           MirrorStep.off => SyncStepState.skipped,
         };
         final extensionsDetail = switch (progress.extensions) {
@@ -1520,8 +1534,8 @@ class ConnectProgress extends ConsumerWidget {
           MirrorStep.done => [
             localText(
               context,
-              '${progress.extensionsDone - progress.extensionsFailed.length} installed',
-              '${progress.extensionsDone - progress.extensionsFailed.length} terpasang',
+              '${progress.extensionsInstalled} installed',
+              '${progress.extensionsInstalled} terpasang',
             ),
             if (progress.extensionsFailed.isNotEmpty)
               localText(
@@ -1545,14 +1559,17 @@ class ConnectProgress extends ConsumerWidget {
           ].join(' · '),
           _ => localText(context, 'Checking stores…', 'Memeriksa store…'),
         };
-        final working = {progress.library, progress.extensions}.any(
-          (step) => step == MirrorStep.running || step == MirrorStep.waiting,
-        );
+        final steps = {progress.library, progress.extensions};
+        final working =
+            steps.contains(MirrorStep.running) ||
+            steps.contains(MirrorStep.waiting);
+        final ready = !working && !steps.contains(MirrorStep.failed);
         if (settingsUseIOSGroups(context)) {
           return _buildIOS(
             context,
             progress: progress,
             working: working,
+            ready: ready,
             serverSeries: serverSeries,
             shared: shared,
             library: sizes?.library,
@@ -1573,14 +1590,14 @@ class ConnectProgress extends ConsumerWidget {
             const SizedBox(height: 16),
             _ConnectHero(
               working: working,
-              stage: working ? ConnectStageKind.copy : ConnectStageKind.done,
-              title: working
-                  ? localText(
+              stage: ready ? ConnectStageKind.done : ConnectStageKind.copy,
+              title: ready
+                  ? localText(context, 'All set', 'Semua siap')
+                  : localText(
                       context,
                       'Setting things up',
                       'Menyiapkan semuanya',
-                    )
-                  : localText(context, 'All set', 'Semua siap'),
+                    ),
             ),
             const SizedBox(height: 16),
             SyncStepList(
@@ -1672,6 +1689,7 @@ extension on ConnectProgress {
     BuildContext context, {
     required MirrorProgress progress,
     required bool working,
+    required bool ready,
     required int serverSeries,
     required int? shared,
     required int? library,
@@ -1694,7 +1712,7 @@ extension on ConnectProgress {
       children: [
         ConnectHeroCard(
           stage: ConnectStage(
-            kind: working ? ConnectStageKind.copy : ConnectStageKind.done,
+            kind: ready ? ConnectStageKind.done : ConnectStageKind.copy,
             count: progress.library == MirrorStep.done
                 ? progress.librarySeries
                 : library,
@@ -1702,9 +1720,9 @@ extension on ConnectProgress {
                 ? (done: copiedSoFar, total: serverSeries)
                 : null,
           ),
-          title: working
-              ? localText(context, 'Setting things up', 'Menyiapkan semuanya')
-              : localText(context, 'All set', 'Semua siap'),
+          title: ready
+              ? localText(context, 'All set', 'Semua siap')
+              : localText(context, 'Setting things up', 'Menyiapkan semuanya'),
         ),
         const ConnectGroupGap(),
         ConnectStepRows(

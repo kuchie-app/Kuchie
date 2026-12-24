@@ -23,7 +23,6 @@ class ScrollUnderScaffold extends StatefulWidget {
     required this.body,
     this.header,
     this.scrollUnder = true,
-    this.bottomSheet,
     this.bottomNavigationBar,
     this.floatingActionButton,
     this.backgroundColor,
@@ -43,7 +42,6 @@ class ScrollUnderScaffold extends StatefulWidget {
   /// layout whose content can't start under it.
   final bool scrollUnder;
 
-  final Widget? bottomSheet;
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
   final Color? backgroundColor;
@@ -106,7 +104,6 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
         appBar: appBar,
         backgroundColor: widget.backgroundColor,
         resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
-        bottomSheet: widget.bottomSheet,
         bottomNavigationBar: widget.bottomNavigationBar,
         floatingActionButton: widget.floatingActionButton,
         body: widget.body,
@@ -156,7 +153,6 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
       extendBodyBehindAppBar: true,
       backgroundColor: widget.backgroundColor,
       resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
-      bottomSheet: widget.bottomSheet,
       bottomNavigationBar: widget.bottomNavigationBar,
       floatingActionButton: widget.floatingActionButton,
       appBar: PreferredSize(

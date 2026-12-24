@@ -1,0 +1,71 @@
+package app.kuchie.reader
+
+import android.content.ComponentCallbacks2
+import android.content.Intent
+import android.view.KeyEvent
+import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownPlugin
+import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+// A FragmentActivity: the app lock's fingerprint prompt needs one, and the volume key plugin's
+// own activity is not.
+class MainActivity : FlutterFragmentActivity() {
+
+    private val images = ImageBridge(this)
+    private val device = DeviceBridge(this)
+    private val downloads = DownloadsBridge(this)
+    private val signIn = WebSignInBridge(this)
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        images.register(messenger)
+        device.register(messenger)
+        downloads.register(messenger)
+        signIn.register(messenger)
+        ExtensionBridge.register(applicationContext, messenger)
+        AppIconBridge.register(applicationContext, messenger)
+        ReadingWidgetBridge.register(applicationContext, messenger)
+        PageTranslationBridge.register(applicationContext, messenger)
+        PageCleanBridge.register(applicationContext, messenger)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        images.dispose()
+        device.dispose()
+        downloads.dispose()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        // A sign-in's answer goes to the page that asked for it, not to the app's link handler.
+        if (signIn.complete(intent.data)) return
+        super.onNewIntent(intent)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) PageTranslationBridge.release()
+        // Hidden, or short of memory while in use, which only Android 13 and earlier say.
+        if (level >= RUNNING_LOW) PageCleanBridge.release()
+    }
+
+    private companion object {
+        // ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW, deprecated without a replacement.
+        const val RUNNING_LOW = 10
+    }
+
+    override fun onResume() {
+        super.onResume()
+        signIn.onResume()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val reader = FlutterAndroidVolumeKeydownPlugin.eventSink
+        if (reader != null && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
+            reader.success(keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+}

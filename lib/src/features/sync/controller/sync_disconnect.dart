@@ -38,6 +38,8 @@ class SyncDisconnect {
   /// Chapters the server has downloaded for series here; null when it
   /// can't be reached.
   Future<List<ServerKeptChapter>?> serverChapters() async {
+    // Known to be silent: the dialog opens at once instead of waiting for it.
+    if (_ref.read(serverModeProvider.notifier).away) return null;
     final pages = _ref.read(serverChapterPagesProvider);
     final baseUrl = await pages.baseUrl();
     if (baseUrl == null) return null;

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kuchie_ink">#18142D</color>
+    <color name="kuchie_accent">#5B57D6</color>
+    <color name="kuchie_on_accent">#FFFFFF</color>
+    <color name="widget_surface">#FBF8FF</color>
+    <color name="widget_text">#1C1B22</color>
+    <color name="widget_text_quiet">#5F5C6B</color>
+    <color name="widget_track">#33605CE0</color>
+    <color name="widget_empty_cover">#E8E3F2</color>
+</resources>

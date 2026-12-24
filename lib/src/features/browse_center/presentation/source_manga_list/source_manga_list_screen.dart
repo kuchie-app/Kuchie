@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,6 +17,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/hooks/paging_controller_hook.dart';
 import '../../../../utils/motion/after_transition.dart';
+import '../../../../utils/platform/platform_runtime.dart';
 import '../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
@@ -27,10 +30,12 @@ import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/collapsing_title_scaffold.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../sync/controller/sync_settling.dart';
 import '../../data/source_repository/source_repository.dart';
 import '../../domain/filter/filter_model.dart';
 import '../../domain/source/source_model.dart';
@@ -90,6 +95,17 @@ double _sourceSwitcherNameWidth(
   return (maxWidth - fixedBesidesSearch - _sourceSearchMinWidth)
       .clamp(0, _sourceSwitcherNameMaxWidth)
       .toDouble();
+}
+
+/// On Android the system's Back returns to the source from its settings; the
+/// iPhone's page replaces it.
+void _openSettings(BuildContext context, String sourceId) {
+  final settings = SourcePreferenceRoute(sourceId: sourceId);
+  if (isAndroidRuntime) {
+    unawaited(settings.push(context));
+  } else {
+    settings.go(context);
+  }
 }
 
 class SourceMangaListScreen extends HookConsumerWidget {
@@ -157,6 +173,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
     // A search made here keeps its field open; a filter alone doesn't.
     final showSearch = useState(initialQuery.isNotBlank);
     final sourcePages = useMemoized(() => SourcePageSequence<MangaDto>());
+    // Counts first pages asked for: a new one ends the wait for the last.
+    final asked = useRef(0);
     final controller = useServerPagingController<MangaDto>(
       firstPageKey: 1,
       // Read per request because endpoint switches dispose the previous client.
@@ -167,7 +185,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
         );
         final currentQuery = query.value;
         final currentFilter = liveAppliedFilter.value;
-        return sourcePages.fetch(
+        Future<ServerPage<MangaDto>> fetch() => sourcePages.fetch(
           pageKey,
           (sourcePage) => _fetchPage(
             repository,
@@ -177,6 +195,19 @@ class SourceMangaListScreen extends HookConsumerWidget {
             filter: currentFilter,
           ),
         );
+        if (pageKey != 1) return fetch();
+        final request = ++asked.value;
+        final page = await untilReady(
+          fetch,
+          syncing: () => context.mounted && ref.read(syncSettlingProvider),
+          wanted: () => context.mounted && request == asked.value,
+        );
+        // The filters were asked for too early as well.
+        final filters = baseSourceMangaFilterListProvider(sourceId);
+        if (context.mounted && ref.read(filters).hasError) {
+          ref.invalidate(filters);
+        }
+        return page;
       },
     );
     void refresh() {
@@ -350,9 +381,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                         title: context.l10n.settings,
                         symbol: 'gearshape',
                         fallbackIcon: FluentIcons.settings_24_regular,
-                        onSelected: () => SourcePreferenceRoute(
-                          sourceId: sourceId,
-                        ).go(context),
+                        onSelected: () => _openSettings(context, sourceId),
                       ),
                     if (data?.homeUrl.isNotBlank == true)
                       AppleGlassToolbarMenuItem(
@@ -389,8 +418,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
               ),
               if ((data?.isConfigurable).ifNull())
                 PopupMenuItem<void>(
-                  onTap: () =>
-                      SourcePreferenceRoute(sourceId: sourceId).go(context),
+                  onTap: () => _openSettings(context, sourceId),
                   child: Text(context.l10n.settings),
                 ),
               if (data?.homeUrl.isNotBlank ?? false)
@@ -514,7 +542,8 @@ class SourceMangaListScreen extends HookConsumerWidget {
                     child: SearchField(
                       key: ValueKey(activeSearch),
                       initialText: activeSearch,
-                      autofocus: glass,
+                      autofocus:
+                          glass || isAndroidRuntime && activeSearch.isBlank,
                       focusNode: glass ? searchFocus : null,
                       labelText: glass
                           ? context.l10n.searchSourceHint(sourceName)
@@ -523,6 +552,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                       onClose: glass
                           ? clearSearch
                           : () => showSearch.value = (false),
+                      closesOnBack: sourceType != SourceType.SEARCH,
                       onSubmitted: (val) {
                         if (glass && val.isBlank) {
                           clearSearch();
@@ -779,8 +809,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
               if ((data?.isConfigurable).ifNull())
                 IconButton(
                   tooltip: context.l10n.settings,
-                  onPressed: () =>
-                      SourcePreferenceRoute(sourceId: sourceId).go(context),
+                  onPressed: () => _openSettings(context, sourceId),
                   icon: const Icon(FluentIcons.settings_24_regular),
                 ),
             ];
@@ -908,6 +937,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                     focusNode: searchFocus,
                     onChanged: (value) => searchDraft.value = value,
                     onClose: clearSearch,
+                    closesOnBack: sourceType != SourceType.SEARCH,
                     onSubmitted: (val) {
                       if (val.isBlank) {
                         clearSearch();
@@ -937,10 +967,13 @@ class SourceMangaListScreen extends HookConsumerWidget {
                   bottom: glass
                       ? null
                       : PreferredSize(
-                          preferredSize: kCalculateAppBarBottomSize([
-                            true,
-                            showSearch.value,
-                          ]),
+                          // Android's chips keep a 48 px touch target.
+                          preferredSize: isAndroidRuntime
+                              ? Size.fromHeight(showSearch.value ? 120 : 64)
+                              : kCalculateAppBarBottomSize([
+                                  true,
+                                  showSearch.value,
+                                ]),
                           child: toolbarBottom,
                         ),
                 ),

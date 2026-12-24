@@ -18,6 +18,7 @@ import '../../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../settings/presentation/incognito/incognito_mode.dart';
+import '../../../../sync/controller/server_mode.dart';
 import '../../../../tracking/domain/track_progress_gate.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
@@ -244,7 +245,12 @@ ReaderProgress useReaderProgress(
   // Local mode reloads its lists once reading ends, not after every save.
   useEffect(() {
     LocalReaderSession.opened();
-    return LocalReaderSession.closed;
+    // Nor do the screens switch between Server and Local meanwhile.
+    final closed = ref.read(serverModeProvider.notifier).readerOpened();
+    return () {
+      LocalReaderSession.closed();
+      closed();
+    };
   }, const []);
   // Desktop window close may skip pop and dispose.
   useFlushProgressOnAppLifecycle(progress.flush);

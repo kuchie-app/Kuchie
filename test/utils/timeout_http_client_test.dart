@@ -80,6 +80,52 @@ class _StickyCancelSubscription implements StreamSubscription<List<int>> {
 }
 
 void main() {
+  test('after Kuchie slept, requests go out on a new connection', () async {
+    final opened = <_TrackingClient>[];
+    final client = TimeoutHttpClient(
+      const Duration(seconds: 5),
+      open: () {
+        final inner = _TrackingClient(
+          (request) async => http.StreamedResponse(Stream.value(<int>[]), 200),
+        );
+        opened.add(inner);
+        return inner;
+      },
+    );
+    Future<void> ask() async =>
+        (await client.send(_graphqlRequest('{ a }'))).stream.drain<void>();
+    await ask();
+    await ask();
+    expect(opened, hasLength(1));
+    TimeoutHttpClient.appWoke();
+    await ask();
+    await ask();
+    expect(opened, hasLength(2));
+    // A request may still be running on the old one.
+    expect(opened.first.closes, 0);
+  });
+
+  test('a download that stops halfway fails instead of hanging', () async {
+    final body = StreamController<List<int>>();
+    addTearDown(body.close);
+    final client = TimeoutHttpClient(
+      const Duration(seconds: 5),
+      stallTimeout: const Duration(milliseconds: 300),
+      inner: _TrackingClient(
+        (request) async => http.StreamedResponse(body.stream, 200),
+      ),
+    );
+    final download = http.Response.fromStream(
+      await client.send(http.Request('GET', Uri.parse('http://x/cover'))),
+    );
+    // Slow, but still sending.
+    for (var i = 0; i < 4; i++) {
+      body.add([i]);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await expectLater(download, throwsA(isA<TimeoutException>()));
+  });
+
   group('TimeoutHttpClient close', () {
     test('an idle client releases its connection at once', () async {
       final inner = _TrackingClient(

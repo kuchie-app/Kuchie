@@ -49,6 +49,10 @@ int localLibraryId(String key) {
   return _localIds[key] = value + 1;
 }
 
+/// Whether [id] can be a server's: those have 32 bits, while nearly every
+/// [localLibraryId] is larger.
+bool canBeServerId(int id) => id <= 0x7fffffff;
+
 /// Numbers already worked out. Every Library rebuild numbers each series,
 /// category and saved chapter again, and the hash is slow in Dart.
 final _localIds = <String, int>{};
@@ -139,6 +143,9 @@ Future<bool> localLibraryChanged(
 final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   ref,
 ) async {
+  // Read again when the Local screens come back: sync filled the catalog
+  // behind the server's, and the Library showed the empty one from before.
+  ref.watch(localLibraryActiveProvider);
   final services = await ref.watch(localCollectionServicesProvider.future);
   final catalog = services.catalog;
   // Taken before reading: a write during the read makes the next pull read
@@ -573,9 +580,8 @@ class LocalLibraryActions {
   /// Saves the numbered chapters on this iPhone; returns how many failed.
   Future<int> Function(Iterable<int> chapterIds)? downloadChapters;
 
-  /// Asks whether to install [package] although [signer], not its store's
-  /// key, signed it.
-  Future<bool> Function(LocalSourcePackage package, String signer)?
+  /// Asks whether to install an extension although no store's key signed it.
+  Future<bool> Function(LocalSourceUntrustedException extension)?
   trustExtension;
 }
 
