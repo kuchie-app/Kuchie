@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/app_utils.dart';
+import '../../../utils/misc/readable_error.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
@@ -136,7 +137,8 @@ class IssuedAccountCodeDialog extends HookConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (busy) const LinearProgressIndicator(),
-                  if (result.hasError) Text(result.error.toString()),
+                  if (result.hasError)
+                    Text(readableError(context, result.error)),
                   if (result.hasData) ...[
                     Text(context.l10n.accountCodeShownOnce),
                     SelectableText(result.data!.code),

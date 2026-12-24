@@ -4,10 +4,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:ui';
+
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../l10n/generated/app_localizations.dart';
+import '../../../../../l10n/local_text.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/misc/language_flag.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/mixin/state_provider_mixin.dart';
@@ -22,7 +27,6 @@ import 'library_manga_list.dart';
 import 'source_groups.dart';
 
 part 'library_grouping.g.dart';
-
 
 typedef MangaProxy = ({
   int id,
@@ -59,35 +63,35 @@ MangaProxy mangaToProxy(MangaDto m) => (
 
 CategoryProxy categoryToProxy(CategoryDto c) => (id: c.id, name: c.name);
 
-
 /// Tab ID is the category ID, status rank, or zero for other groups.
 typedef GroupedTab = ({int id, String name, List<int> mangaIds});
-
 
 List<GroupedTab> groupLibrary(
   List<MangaProxy> all,
   int groupType,
   List<CategoryProxy> categories, {
   int? defaultCategoryId = 0,
+  AppLocalizations? texts,
 }) {
+  final l10n = texts ?? lookupAppLocalizations(const Locale('en'));
   switch (groupType) {
     case LibraryGroup.bySource:
-      return _groupBySource(all);
+      return _groupBySource(all, l10n);
 
     case LibraryGroup.byStatus:
-      return _groupByStatus(all);
+      return _groupByStatus(all, l10n);
 
     case LibraryGroup.byTrackStatus:
-      return _groupByTrackStatus(all);
+      return _groupByTrackStatus(all, l10n);
 
     case LibraryGroup.byTag:
-      return _groupByTag(all);
+      return _groupByTag(all, l10n);
 
     case LibraryGroup.byLanguage:
-      return _groupByLanguage(all);
+      return _groupByLanguage(all, l10n);
 
     case LibraryGroup.ungrouped:
-      return [(id: 0, name: 'All', mangaIds: all.map((m) => m.id).toList())];
+      return [(id: 0, name: l10n.all, mangaIds: all.map((m) => m.id).toList())];
 
     case LibraryGroup.byDefault:
     default:
@@ -128,13 +132,13 @@ List<GroupedTab> _groupByDefault(
   ];
 }
 
-List<GroupedTab> _groupBySource(List<MangaProxy> all) {
+List<GroupedTab> _groupBySource(List<MangaProxy> all, AppLocalizations l10n) {
   final Map<String, ({String name, String lang, List<int> mangaIds})> buckets =
       {};
   for (final m in all) {
     final sid = m.sourceId;
     final name = m.sourceLang == kLocalSourceLang
-        ? 'Local source'
+        ? localSourceName(l10n)
         : m.sourceName;
     final entry = buckets.putIfAbsent(
       sid,
@@ -166,7 +170,7 @@ List<GroupedTab> _groupBySource(List<MangaProxy> all) {
   }).toList();
 }
 
-List<GroupedTab> _groupByStatus(List<MangaProxy> all) {
+List<GroupedTab> _groupByStatus(List<MangaProxy> all, AppLocalizations l10n) {
   final Map<String, List<int>> buckets = {};
   for (final m in all) {
     final status = statusOrder.containsKey(m.status) ? m.status : 'UNKNOWN';
@@ -180,21 +184,21 @@ List<GroupedTab> _groupByStatus(List<MangaProxy> all) {
       .map(
         (e) => (
           id: statusOrder[e.key] ?? 7,
-          name: _statusLabel(e.key),
+          name: _statusLabel(e.key, l10n),
           mangaIds: e.value,
         ),
       )
       .toList();
 }
 
-String _statusLabel(String status) => switch (status) {
-  'ONGOING' => 'Ongoing',
-  'COMPLETED' => 'Completed',
-  'PUBLISHING_FINISHED' => 'Publishing finished',
-  'LICENSED' => 'Licensed',
-  'ON_HIATUS' => 'On hiatus',
-  'CANCELLED' => 'Cancelled',
-  _ => 'Unknown',
+String _statusLabel(String status, AppLocalizations l10n) => switch (status) {
+  'ONGOING' => l10n.mangaStatusOngoing,
+  'COMPLETED' => l10n.mangaStatusCompleted,
+  'PUBLISHING_FINISHED' => l10n.mangaStatusPublishingFinished,
+  'LICENSED' => l10n.mangaStatusLicensed,
+  'ON_HIATUS' => l10n.mangaStatusOnHiatus,
+  'CANCELLED' => l10n.mangaStatusCancelled,
+  _ => l10n.mangaStatusUnknown,
 };
 
 /// Name-derived IDs remain stable as buckets change; prefixes separate namespaces.
@@ -204,7 +208,7 @@ int _nameId(String prefix, String name) => Object.hash(prefix, name);
 const int _kNoTagId = -101;
 const int _kNoLanguageId = -102;
 
-List<GroupedTab> _groupByTag(List<MangaProxy> all) {
+List<GroupedTab> _groupByTag(List<MangaProxy> all, AppLocalizations l10n) {
   // Fan out by case-insensitive tag, preserving first-seen display casing.
   final Map<String, ({String display, List<int> mangaIds})> buckets = {};
   final List<int> untagged = [];
@@ -236,11 +240,15 @@ List<GroupedTab> _groupByTag(List<MangaProxy> all) {
         mangaIds: e.value.mangaIds,
       ),
     if (untagged.isNotEmpty)
-      (id: _kNoTagId, name: 'Untagged', mangaIds: untagged),
+      (
+        id: _kNoTagId,
+        name: localTextIn(l10n.localeName, 'Untagged', 'Tanpa tag'),
+        mangaIds: untagged,
+      ),
   ];
 }
 
-List<GroupedTab> _groupByLanguage(List<MangaProxy> all) {
+List<GroupedTab> _groupByLanguage(List<MangaProxy> all, AppLocalizations l10n) {
   // Local-source entries have no real language and need their own trailing bucket.
   final Map<String, List<int>> buckets = {};
   final List<int> unknown = [];
@@ -273,11 +281,14 @@ List<GroupedTab> _groupByLanguage(List<MangaProxy> all) {
         mangaIds: e.value,
       ),
     if (unknown.isNotEmpty)
-      (id: _kNoLanguageId, name: 'Local source', mangaIds: unknown),
+      (id: _kNoLanguageId, name: localSourceName(l10n), mangaIds: unknown),
   ];
 }
 
-List<GroupedTab> _groupByTrackStatus(List<MangaProxy> all) {
+List<GroupedTab> _groupByTrackStatus(
+  List<MangaProxy> all,
+  AppLocalizations l10n,
+) {
   final Map<TrackStatus, List<int>> buckets = {};
 
   for (final m in all) {
@@ -294,17 +305,18 @@ List<GroupedTab> _groupByTrackStatus(List<MangaProxy> all) {
   }
 
   final sorted = buckets.entries.toList()
-    ..sort(
-      (a, b) => a.key.index.compareTo(b.key.index),
-    );
+    ..sort((a, b) => a.key.index.compareTo(b.key.index));
 
   return sorted
       .map(
-        (e) => (id: e.key.index + 1, name: e.key.label, mangaIds: e.value),
+        (e) => (
+          id: e.key.index + 1,
+          name: trackStatusName(l10n, e.key.label),
+          mangaIds: e.value,
+        ),
       )
       .toList();
 }
-
 
 @riverpod
 class LibraryGroupType extends _$LibraryGroupType
@@ -345,6 +357,7 @@ Future<List<GroupedTab>> libraryGroupedTabs(Ref ref) async {
       : null;
   final allFuture = ref.watch(libraryMangaListProvider.future);
   final entries = ref.watch(libraryEntriesProvider);
+  final texts = ref.watch(appTextsProvider);
 
   final all = await allFuture;
   if (all == null) return const [];
@@ -355,5 +368,6 @@ Future<List<GroupedTab>> libraryGroupedTabs(Ref ref) async {
     groupType,
     catProxies,
     defaultCategoryId: defaultId,
+    texts: texts,
   );
 }

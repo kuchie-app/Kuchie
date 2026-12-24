@@ -112,7 +112,7 @@ class TrackingSettingsScreen extends ConsumerWidget {
                                 ),
                             ],
                           );
-                  }),
+                  }, refresh: () => ref.invalidate(trackersProvider)),
                 ],
               ),
             ),

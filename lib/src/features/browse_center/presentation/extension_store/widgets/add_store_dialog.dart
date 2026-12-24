@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/readable_error.dart';
 import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
@@ -71,7 +72,7 @@ class AddStoreDialog extends HookConsumerWidget {
         // Server exceptions can contain HTML or stack traces; show only a clamped first line.
         final firstLine = isPermissionDenied(e)
             ? context.l10n.accountPermissionDenied
-            : e.toString().split('\n').first;
+            : readableError(context, e).split('\n').first;
         submitting.value = false;
         serverError.value = firstLine.length > 200
             ? firstLine.substring(0, 200)

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/misc/readable_error.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/desktop/desktop_top_bar.dart';
@@ -196,7 +197,7 @@ class _ImageProcessingScreenState extends ConsumerState<ImageProcessingScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(error.toString()),
+            Text(readableError(context, error)),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () => _isDownload

@@ -383,7 +383,7 @@ class _ServerDownloadsPage extends ConsumerWidget {
             ),
           ),
         );
-      }),
+      }, refresh: () => ref.invalidate(settingsProvider)),
     );
   }
 }

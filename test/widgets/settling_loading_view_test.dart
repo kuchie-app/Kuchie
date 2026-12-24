@@ -107,7 +107,7 @@ void main() {
     var answers = 0;
     final page = FutureProvider.autoDispose<String>((ref) async {
       answers++;
-      throw StateError('Not here yet.');
+      throw StateError('The source is unavailable.');
     }, retry: (_, _) => null);
     await tester.pumpWidget(
       ProviderScope(
@@ -136,13 +136,13 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Not here yet.'), findsNothing);
+    expect(find.text('The source is unavailable.'), findsNothing);
     await tester.pump(const Duration(seconds: 5));
     expect(find.text(_syncing), findsOneWidget);
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(seconds: 8));
     }
-    expect(find.text('Not here yet.'), findsNothing);
+    expect(find.text('The source is unavailable.'), findsNothing);
     expect(answers, greaterThan(3));
 
     // The sync ends: asked once more, and now the error counts.
@@ -152,7 +152,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(answers, before + 1);
-    expect(find.text('Not here yet.'), findsOneWidget);
+    expect(find.text('The source is unavailable.'), findsOneWidget);
     await tester.pump(const Duration(minutes: 1));
     expect(answers, before + 1);
   });

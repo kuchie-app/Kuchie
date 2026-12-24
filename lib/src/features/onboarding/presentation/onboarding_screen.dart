@@ -430,11 +430,7 @@ class _OnboardingBody extends StatelessWidget {
       showBack: step > 0,
       isLast: isLast,
       onBack: () => move(stepState.value - 1),
-      nextLabel: isLast && localFinish
-          ? (Localizations.localeOf(context).languageCode == 'id'
-                ? 'Mulai membaca'
-                : 'Start reading')
-          : null,
+      nextLabel: isLast && localFinish ? context.l10n.startReading : null,
       onNext: () {
         if (step == 0 && localOnly) {
           showLocalFinish();

@@ -113,6 +113,7 @@ class ErrorUnlessSyncing extends ConsumerStatefulWidget {
     required this.error,
     required this.trace,
     required this.onRetry,
+    this.loading = const SettlingLoadingView(),
     required this.child,
   });
 
@@ -121,6 +122,7 @@ class ErrorUnlessSyncing extends ConsumerStatefulWidget {
   /// New with every failure, also when the error is the same object.
   final StackTrace trace;
   final VoidCallback onRetry;
+  final Widget loading;
   final Widget child;
 
   @override
@@ -188,6 +190,6 @@ class _ErrorUnlessSyncingState extends ConsumerState<ErrorUnlessSyncing> {
         _syncEnded();
       }
     });
-    return _waiting ? const SettlingLoadingView() : widget.child;
+    return _waiting ? widget.loading : widget.child;
   }
 }

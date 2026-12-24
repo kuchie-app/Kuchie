@@ -13,6 +13,7 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../constants/enum.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
@@ -25,6 +26,7 @@ import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/server_image.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
@@ -68,6 +70,7 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final groupsAsync = ref.watch(librarySourceGroupsProvider);
+    void retry() => ref.invalidate(librarySourceGroupsProvider);
     final sources = ref.watch(searchableSourcesProvider).value ?? const [];
     final iconById = {for (final s in sources) s.id: s.iconUrl};
 
@@ -95,7 +98,16 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
       // A library reload (a sync, a change) keeps the list it replaces.
       skipLoadingOnReload: true,
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Emoticons(face: KuchieFace.sad, title: '$e'),
+      error: (e, trace) => ErrorUnlessSyncing(
+        error: e,
+        trace: trace,
+        onRetry: retry,
+        child: Emoticons(
+          face: KuchieFace.sad,
+          title: readableError(context, e),
+          button: TextButton(onPressed: retry, child: Text(l10n.retry)),
+        ),
+      ),
       data: (all) {
         final q = query.trim().toLowerCase();
         final noObsoleteSources =

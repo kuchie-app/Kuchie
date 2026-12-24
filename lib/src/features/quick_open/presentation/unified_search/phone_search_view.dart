@@ -763,7 +763,7 @@ class _PhoneSearchResults extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  '${m.user.unreadCount} unread',
+                  context.l10n.unreadCount(m.user.unreadCount),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.textTheme.bodySmall,

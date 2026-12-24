@@ -42,7 +42,7 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
         toast?.show(context.l10n.trackerLoginSuccess(tracker.name));
       }
     } catch (e) {
-      toast?.showError(e.toString());
+      toast?.showFailure(e);
     }
     return;
   }
@@ -123,7 +123,7 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
             toast?.show(context.l10n.trackerLoginSuccess(tracker.name));
           }
         } catch (e) {
-          toast?.showError(e.toString());
+          toast?.showFailure(e);
         }
       },
     );

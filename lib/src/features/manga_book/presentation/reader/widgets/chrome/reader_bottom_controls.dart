@@ -879,6 +879,8 @@ Future<void> showReaderChapterPicker({
             await reload;
           },
         ),
+        refresh: () =>
+            ref.invalidate(mangaChapterListProvider(mangaId: mangaId)),
       );
     },
   );

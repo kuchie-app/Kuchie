@@ -17,6 +17,7 @@ import '../../../../constants/enum.dart';
 import '../../../../global_providers/global_providers.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../utils/theme/brand.dart';
@@ -199,8 +200,8 @@ class MigrationBulkRunBody extends HookConsumerWidget {
           if (r.isSessionCurrent?.call() == false || r.isCancelled) return;
           r.notify();
         } catch (error) {
-          if (!r.isCancelled) {
-            startupError.value = '$error';
+          if (!r.isCancelled && context.mounted) {
+            startupError.value = readableError(context, error);
           }
         }
       });

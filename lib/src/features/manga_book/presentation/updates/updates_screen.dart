@@ -38,6 +38,7 @@ import '../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../widgets/paging_footer.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../library/presentation/library/widgets/desktop_library_panels.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -494,12 +495,17 @@ class _UpdatesPagedListState extends State<_UpdatesPagedList> {
             message: readableError(context, state.error),
             onRetry: fetchNextPage,
           ),
-          firstPageErrorIndicatorBuilder: (context) => Emoticons(
-            face: KuchieFace.sad,
-            title: readableError(context, state.error),
-            button: TextButton(
-              onPressed: widget.resetList,
-              child: Text(context.l10n.retry),
+          firstPageErrorIndicatorBuilder: (context) => ErrorUnlessSyncing(
+            error: state.error!,
+            trace: StackTrace.empty,
+            onRetry: widget.resetList,
+            child: Emoticons(
+              face: KuchieFace.sad,
+              title: readableError(context, state.error),
+              button: TextButton(
+                onPressed: widget.resetList,
+                child: Text(context.l10n.retry),
+              ),
             ),
           ),
           noItemsFoundIndicatorBuilder: (context) => Consumer(

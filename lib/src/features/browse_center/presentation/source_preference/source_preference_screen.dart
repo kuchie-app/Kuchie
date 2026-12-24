@@ -110,6 +110,7 @@ class SourcePreferenceScreen extends HookConsumerWidget {
                   ),
                 ),
               ),
+        refresh: () => ref.invalidate(preferenceProvider),
       ),
     );
     return titleTopBarSlot(

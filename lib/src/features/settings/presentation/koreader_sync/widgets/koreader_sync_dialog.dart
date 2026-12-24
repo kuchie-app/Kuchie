@@ -11,6 +11,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/misc/readable_error.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../data/koreader_sync_repository.dart';
 import '../domain/koreader_sync_domain.dart';
@@ -67,7 +68,7 @@ class KoreaderSyncDialog extends HookConsumerWidget {
         }
       } catch (e) {
         if (!context.mounted) return;
-        fail(l10n.koreaderSyncConnectFailed, e.toString());
+        fail(l10n.koreaderSyncConnectFailed, readableError(context, e));
       }
     }
 
@@ -84,7 +85,7 @@ class KoreaderSyncDialog extends HookConsumerWidget {
         }
       } catch (e) {
         if (!context.mounted) return;
-        fail(l10n.koreaderSyncDisconnectFailed, e.toString());
+        fail(l10n.koreaderSyncDisconnectFailed, readableError(context, e));
       }
     }
 

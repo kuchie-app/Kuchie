@@ -13,6 +13,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
 import '../../../../../utils/misc/app_utils.dart';
@@ -264,7 +265,9 @@ class TrackEditor extends HookConsumerWidget {
 
     String? statusTitle;
     for (final status in tracker.statuses) {
-      if (status.value == trackRecord.status) statusTitle = status.name;
+      if (status.value == trackRecord.status) {
+        statusTitle = trackStatusName(context.l10n, status.name);
+      }
     }
     final score = trackRecord.displayScore;
     final start = _epochToDate(trackRecord.startDate);
@@ -375,7 +378,13 @@ class TrackEditor extends HookConsumerWidget {
                       : (tile) async {
                           final picked = await _pick(tile, [
                             for (final status in tracker.statuses)
-                              (value: status.value, title: status.name),
+                              (
+                                value: status.value,
+                                title: trackStatusName(
+                                  context.l10n,
+                                  status.name,
+                                ),
+                              ),
                           ], trackRecord.status);
                           if (picked == null || !context.mounted) return;
                           await _doUpdate(

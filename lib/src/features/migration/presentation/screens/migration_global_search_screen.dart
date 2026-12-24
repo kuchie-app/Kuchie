@@ -119,6 +119,7 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
               },
               itemCount: data.length,
             ),
+      refresh: () => ref.invalidate(sourceListProvider),
     );
     final scaffold = Scaffold(
       appBar: topBar

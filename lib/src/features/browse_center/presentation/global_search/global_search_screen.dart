@@ -183,7 +183,7 @@ class GlobalSearchScreen extends HookConsumerWidget {
                 ),
                 itemCount: visible.length,
               );
-            }),
+            }, refresh: () => ref.invalidate(sourceListProvider)),
     );
     final chips = _SearchFilterChips(
       hasPinned: hasPinned,

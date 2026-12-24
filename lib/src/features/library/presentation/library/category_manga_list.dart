@@ -229,9 +229,8 @@ class CategoryMangaList extends HookConsumerWidget {
         return;
       }
       showAppNotice(
-        read
-            ? 'Marked ${picked.length} series read'
-            : 'Marked ${picked.length} series unread',
+        '${read ? context.l10n.markAsRead : context.l10n.markAsUnread}: '
+        '${picked.length}',
       );
     }
 
@@ -497,7 +496,8 @@ class CategoryMangaList extends HookConsumerWidget {
                             );
                             if (context.mounted) {
                               showAppNotice(
-                                'Keeping ${ids.length} series offline',
+                                '${context.l10n.keepOffline}: '
+                                '${context.l10n.migrationSeriesCount(ids.length)}',
                               );
                             }
                           },
@@ -568,7 +568,8 @@ class CategoryMangaList extends HookConsumerWidget {
                             }
                             showAppNotice(
                               queuedAny
-                                  ? 'Downloading ${ids.length} series to server'
+                                  ? '${context.l10n.downloading}: '
+                                        '${context.l10n.migrationSeriesCount(ids.length)}'
                                   : context.l10n.nothingToDownload,
                             );
                           },
@@ -803,8 +804,7 @@ Future<void> _downloadLocal(
   List<int> ids,
   DownloadPreset preset,
 ) async {
-  final nothing = context.l10n.nothingToDownload;
-  final indonesian = Localizations.localeOf(context).languageCode == 'id';
+  final l10n = context.l10n;
   final save = ref.read(localLibraryActionsProvider).downloadChapters;
   if (save == null) return;
   final repo = ref.read(mangaBookRepositoryProvider);
@@ -832,17 +832,13 @@ Future<void> _downloadLocal(
     }
   }
   if (queued == 0 && failed == 0) {
-    showAppNotice(nothing);
+    showAppNotice(l10n.nothingToDownload);
     return;
   }
-  final saving = indonesian
-      ? 'Menyimpan $queued bab'
-      : 'Saving $queued ${queued == 1 ? 'chapter' : 'chapters'}';
   showAppNotice(
-    failed == 0
-        ? saving
-        : indonesian
-        ? '$saving; $failed seri tidak dapat dihubungi'
-        : '$saving; $failed series could not be reached',
+    [
+      if (queued > 0) '${l10n.downloading}: ${l10n.nChapters(queued)}',
+      if (failed > 0) l10n.migrationFailedCount(failed),
+    ].join(' · '),
   );
 }

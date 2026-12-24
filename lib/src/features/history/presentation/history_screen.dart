@@ -30,6 +30,7 @@ import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/search_field.dart';
 import '../../../widgets/selection_action_bar.dart';
 import '../../../widgets/server_image.dart';
+import '../../../widgets/settling_loading_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../local_collection/presentation/local_ui.dart';
@@ -410,9 +411,14 @@ class HistoryScreen extends HookConsumerWidget {
                         },
                         loading: () =>
                             const Center(child: CircularProgressIndicator()),
-                        error: (error, stack) => HistoryErrorState(
+                        error: (error, stack) => ErrorUnlessSyncing(
                           error: error,
+                          trace: stack,
                           onRetry: () => ref.read(history.notifier).refresh(),
+                          child: HistoryErrorState(
+                            error: error,
+                            onRetry: () => ref.read(history.notifier).refresh(),
+                          ),
                         ),
                       ),
                     ),

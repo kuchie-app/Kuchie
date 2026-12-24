@@ -365,7 +365,7 @@ class LibrarySettingsScreen extends ConsumerWidget {
                 ),
               ),
             );
-          }),
+          }, refresh: () => ref.invalidate(settingsProvider)),
         ),
       ),
     );

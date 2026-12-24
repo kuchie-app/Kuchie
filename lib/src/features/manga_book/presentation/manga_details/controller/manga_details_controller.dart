@@ -75,6 +75,9 @@ class MangaWithId extends _$MangaWithId {
       }
       final manga = await repository.getManga(mangaId: mangaId);
       if (!ref.mounted) return manga;
+      // The server went away and this page closes: it shows its series still,
+      // not "No manga found".
+      if (manga == null && canBeServerId(mangaId)) return state.value;
       ref.keepAlive();
       // The source's details (author, status, description) follow.
       if (repository case final LocalMangaBookRepository local
@@ -95,6 +98,8 @@ class MangaWithId extends _$MangaWithId {
       }
       return manga;
     }
+    // The same for a Local series once the server is back; it can't be asked.
+    if (!canBeServerId(mangaId)) return state.value;
     final buildId = ++_buildId;
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
@@ -220,7 +225,11 @@ class MangaChapterList extends _$MangaChapterList {
     if (ref.watch(localLibraryActiveProvider)) {
       final repo = ref.watch(mangaBookRepositoryProvider);
       final chapters = await repo.getStoredChapterList(mangaId);
-      if (ref.mounted) ref.keepAlive();
+      if (!ref.mounted) return chapters;
+      if (chapters.isBlank && canBeServerId(mangaId)) {
+        return state.value ?? chapters;
+      }
+      ref.keepAlive();
       // Saved on an earlier visit: shown now, checked with the source behind
       // it, as Server mode does with its stored chapters, unless Library →
       // Automatic refresh is off; pulling down still checks.
@@ -231,6 +240,7 @@ class MangaChapterList extends _$MangaChapterList {
       }
       return chapters;
     }
+    if (!canBeServerId(mangaId)) return state.value;
     final sessionCurrent = watchAuthSession(ref);
     bool current() => ref.mounted && sessionCurrent();
     if (!current()) return null;

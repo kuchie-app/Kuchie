@@ -25,6 +25,7 @@ import '../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import 'controller/upcoming_controller.dart';
 import 'widgets/upcoming_calendar.dart';
@@ -349,12 +350,17 @@ class UpcomingScreen extends HookConsumerWidget {
         Expanded(
           child: upcoming.when(
             loading: () => const CenterKuchieShimmerIndicator(),
-            error: (e, _) => Emoticons(
-              face: KuchieFace.sad,
-              title: e.toString(),
-              button: TextButton(
-                onPressed: () => ref.invalidate(upcomingProvider),
-                child: Text(context.l10n.retry),
+            error: (e, trace) => ErrorUnlessSyncing(
+              error: e,
+              trace: trace,
+              onRetry: () => ref.invalidate(upcomingProvider),
+              child: Emoticons(
+                face: KuchieFace.sad,
+                title: readableError(context, e),
+                button: TextButton(
+                  onPressed: () => ref.invalidate(upcomingProvider),
+                  child: Text(context.l10n.retry),
+                ),
               ),
             ),
             data: content,

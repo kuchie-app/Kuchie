@@ -14,6 +14,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/cover_row_section.dart';
 import '../../../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
+import '../../../../../widgets/settling_loading_view.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../domain/source/source_model.dart';
@@ -48,6 +49,20 @@ class SourceShortSearch extends ConsumerWidget {
       itemBuilder: itemBuilder,
       child: child,
     );
+    void retry() => ref.invalidate(
+      sourceQuickSearchMangaListProvider(source.id, query: query),
+    );
+    Widget loading() => section(
+      child: SizedBox(
+        height: mangaCoverBoxHeight(kShortSearchCoverWidth),
+        child: const Center(
+          child: SizedBox.square(
+            dimension: 48,
+            child: KuchieShimmerIndicator(),
+          ),
+        ),
+      ),
+    );
     return mangaList.when(
       data: (data) => data.isEmpty
           ? section(
@@ -67,45 +82,38 @@ class SourceShortSearch extends ConsumerWidget {
                 );
               },
             ),
-      error: (_, _) => section(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              Icon(
-                FluentIcons.error_circle_24_regular,
-                size: 20,
-                color: context.colorScheme.error,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  context.l10n.couldntReachSource(source.displayName),
-                  style: TextStyle(color: context.colorScheme.onSurfaceVariant),
+      error: (error, trace) => ErrorUnlessSyncing(
+        error: error,
+        trace: trace,
+        onRetry: retry,
+        loading: loading(),
+        child: section(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(
+                  FluentIcons.error_circle_24_regular,
+                  size: 20,
+                  color: context.colorScheme.error,
                 ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: () => ref.invalidate(
-                  sourceQuickSearchMangaListProvider(source.id, query: query),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    context.l10n.couldntReachSource(source.displayName),
+                    style: TextStyle(
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-                child: Text(context.l10n.retry),
-              ),
-            ],
-          ),
-        ),
-      ),
-      loading: () => section(
-        child: SizedBox(
-          height: mangaCoverBoxHeight(kShortSearchCoverWidth),
-          child: const Center(
-            child: SizedBox.square(
-              dimension: 48,
-              child: KuchieShimmerIndicator(),
+                const SizedBox(width: 8),
+                TextButton(onPressed: retry, child: Text(context.l10n.retry)),
+              ],
             ),
           ),
         ),
       ),
+      loading: loading,
     );
   }
 }

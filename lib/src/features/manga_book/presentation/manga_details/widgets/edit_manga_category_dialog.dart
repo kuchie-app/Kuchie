@@ -93,10 +93,11 @@ class EditMangaCategoryDialog extends HookConsumerWidget {
                             ),
                       ],
                     ),
+                    refresh: () => ref.invalidate(provider),
                   ),
                 ),
         );
-      }),
+      }, refresh: () => ref.invalidate(categoryControllerProvider)),
     );
   }
 }

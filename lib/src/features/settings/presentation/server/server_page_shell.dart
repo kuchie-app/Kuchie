@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
+import '../../../../utils/misc/readable_error.dart';
 import '../../../../utils/network/graphql_errors.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
@@ -107,7 +108,9 @@ class ServerSettingsPageShell extends ConsumerWidget {
                           }
                           return Padding(
                             padding: const EdgeInsets.all(24),
-                            child: Center(child: Text(error.toString())),
+                            child: Center(
+                              child: Text(readableError(context, error)),
+                            ),
                           );
                         },
                       ),

@@ -49,6 +49,10 @@ int localLibraryId(String key) {
   return _localIds[key] = value + 1;
 }
 
+/// Whether [id] can be a server's: those have 32 bits, while nearly every
+/// [localLibraryId] is larger.
+bool canBeServerId(int id) => id <= 0x7fffffff;
+
 /// Numbers already worked out. Every Library rebuild numbers each series,
 /// category and saved chapter again, and the hash is slow in Dart.
 final _localIds = <String, int>{};
