@@ -5,15 +5,18 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../local_collection/data/local_collection_platform.dart';
+import '../../sync/controller/server_mode.dart';
 import '../data/server_reachability.dart';
 
 // Inline placement avoids competing with the re-auth banner for ScaffoldMessenger.
-class ServerUnreachableBanner extends ConsumerWidget {
+class ServerUnreachableBanner extends HookConsumerWidget {
   const ServerUnreachableBanner({super.key, this.onRetry});
 
   final VoidCallback? onRetry;
@@ -23,7 +26,19 @@ class ServerUnreachableBanner extends ConsumerWidget {
     final unreachable = ref.watch(serverUnreachableProvider);
     // View offline persists after another request clears the outage flag; keep a route back online.
     final viewingOffline = ref.watch(viewOfflineNowProvider);
-    if (!unreachable && !viewingOffline) return const SizedBox.shrink();
+    // Said once it is sure: if a connected server stays silent, this iPhone's
+    // copy takes the screen's place.
+    final check = useMemoized(
+      () => unreachable && ref.read(localCopyStandsByProvider)
+          ? ref.read(serverAwayWatcherProvider).check()
+          : null,
+      [unreachable],
+    );
+    final asked = useFuture(check, preserveState: false);
+    final sure = check == null || asked.connectionState == ConnectionState.done;
+    if (!sure || (!unreachable && !viewingOffline)) {
+      return const SizedBox.shrink();
+    }
 
     void goOnline() {
       ref.read(viewOfflineNowProvider.notifier).set(false);

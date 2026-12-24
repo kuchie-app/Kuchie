@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../offline/data/server_reachability.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
 import '../data/sync_state_store.dart';
@@ -114,9 +115,10 @@ final serverReturnsProvider = NotifierProvider<ServerReturns, int>(
 );
 
 /// Checks whether the server answers while a server is wanted: when Kuchie
-/// opens or comes back, when the network changes, and again and again while
-/// it doesn't, so the app falls back to this iPhone's copy away from home and
-/// returns to the server at home.
+/// opens or comes back, when the network changes or a request goes
+/// unanswered, and again and again while it stays silent, so the app falls
+/// back to this iPhone's copy away from home and returns to the server at
+/// home.
 class ServerAwayWatcher {
   ServerAwayWatcher(
     this._ref, {
@@ -134,7 +136,12 @@ class ServerAwayWatcher {
   int _misses = 0;
   StreamSubscription<List<ConnectivityResult>>? _network;
   AppLifecycleListener? _lifecycle;
+  ProviderSubscription<bool>? _unreachable;
   Timer? _retry;
+
+  /// Runs for a minute after a check let failed requests be asked again, so
+  /// one that never works isn't sent over and over.
+  Timer? _askedAgain;
   Future<bool>? _checking;
 
   /// Kuchie went to the background during a check: its result says nothing.
@@ -150,6 +157,9 @@ class ServerAwayWatcher {
       onHide: () => _slept = true,
       onResume: () => unawaited(check()),
     );
+    _unreachable ??= _ref.listen(serverUnreachableProvider, (_, unreachable) {
+      if (unreachable) unawaited(check());
+    });
     unawaited(check());
   }
 
@@ -175,6 +185,14 @@ class ServerAwayWatcher {
       return WidgetsBinding.instance.lifecycleState ==
               AppLifecycleState.resumed &&
           await _check();
+    }
+    // What went unanswered before says nothing any more: lists ask again.
+    if (!away &&
+        _ref.read(serverUnreachableProvider) &&
+        (mode.away || !(_askedAgain?.isActive ?? false))) {
+      _askedAgain?.cancel();
+      _askedAgain = Timer(const Duration(minutes: 1), () {});
+      _ref.read(serverUnreachableProvider.notifier).set(false);
     }
     mode.setAway(away);
     _retry?.cancel();
@@ -203,6 +221,8 @@ class ServerAwayWatcher {
 
   void dispose() {
     _retry?.cancel();
+    _askedAgain?.cancel();
+    _unreachable?.close();
     _lifecycle?.dispose();
     unawaited(_network?.cancel());
   }

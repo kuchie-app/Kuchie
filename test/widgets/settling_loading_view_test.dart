@@ -1,14 +1,19 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/local_collection/data/local_collection_platform.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/local_collection/data/local_mihon_runtime.dart';
+import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/sync/controller/mode_data.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
+import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/features/sync/controller/sync_settling.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/extensions/custom_extensions.dart';
+import 'package:kuchie/src/widgets/server_unreachable_view.dart';
 import 'package:kuchie/src/widgets/settling_loading_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -237,6 +242,81 @@ void main() {
     expect(answers, before + 1);
   });
 
+  group('a page of a server that did not answer', () {
+    var answers = 0;
+
+    /// Fails until asked [works] times.
+    Future<_Watcher> show(WidgetTester tester, {int works = 99}) async {
+      answers = 0;
+      final watcher = _Watcher();
+      final page = FutureProvider.autoDispose<String>((ref) async {
+        if (++answers < works) throw const SocketException('refused');
+        return 'page';
+      }, retry: (_, _) => null);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localCopyStandsByProvider.overrideWithValue(true),
+            serverAwayWatcherProvider.overrideWithValue(watcher),
+            offlineCatalogAvailableProvider.overrideWith((ref) async => false),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) => ref
+                    .watch(page)
+                    .showUiWhenData(
+                      context,
+                      Text.new,
+                      refresh: () => ref.invalidate(page),
+                    ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ServerUnreachableView), findsNothing);
+      expect(find.byType(SettlingLoadingView), findsOneWidget);
+      expect((answers, watcher.asked), (1, 1));
+      return watcher;
+    }
+
+    testWidgets('loads on, and opens once the server answers', (tester) async {
+      final watcher = await show(tester, works: 2);
+      watcher.answer.complete(true);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('page'), findsOneWidget);
+    });
+
+    testWidgets('fails after one more try if only the page does not', (
+      tester,
+    ) async {
+      final watcher = await show(tester);
+      watcher.answer.complete(true);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ServerUnreachableView), findsOneWidget);
+      await tester.pump(const Duration(minutes: 1));
+      expect(answers, 2);
+    });
+
+    testWidgets('fails if the server stays silent', (tester) async {
+      final watcher = await show(tester);
+      watcher.answer.complete(false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(ServerUnreachableView), findsOneWidget);
+      expect(answers, 1);
+    });
+  });
+
   test("the other mode's list is not shown after a switch", () async {
     final local = NotifierProvider<_Mode, bool>(_Mode.new);
     final server = Completer<List<String>>();
@@ -259,6 +339,17 @@ void main() {
     await container.read(list.future);
     expect(container.read(shown).value, ['server']);
   });
+}
+
+class _Watcher extends Fake implements ServerAwayWatcher {
+  final answer = Completer<bool>();
+  int asked = 0;
+
+  @override
+  Future<bool> check() {
+    asked++;
+    return answer.future;
+  }
 }
 
 class _Mode extends Notifier<bool> {

@@ -17,13 +17,17 @@ import 'package:kuchie/src/features/library/domain/category/category_model.dart'
 import 'package:kuchie/src/features/library/domain/category/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/library/presentation/category/controller/edit_category_controller.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/category_library_options.dart';
+import 'package:kuchie/src/features/local_collection/data/local_collection_platform.dart';
+import 'package:kuchie/src/features/local_collection/data/local_preferences.dart';
 import 'package:kuchie/src/features/offline/data/offline_database.dart';
 import 'package:kuchie/src/features/offline/data/offline_download_providers.dart';
 import 'package:kuchie/src/features/offline/data/offline_read_fallback.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/offline/data/offline_sync.dart';
 import 'package:kuchie/src/features/offline/data/server_reachability.dart';
+import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../helpers/offline_test_db.dart';
 
@@ -172,6 +176,56 @@ void main() {
     expect(repository.fetches, 1);
   });
 
+  group("this iPhone's copy of the library", () {
+    Future<LocalPreferences> load({required bool keepsLibrary}) async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final store = SyncStateStore(await SharedPreferences.getInstance());
+      await store.setKeeps(KeepOnIphone.library, keepsLibrary);
+      final preferences = LocalPreferences.instance;
+      preferences.categoryOrder.value = const [];
+      preferences.hiddenCategories.value = const {};
+      final container = ProviderContainer(
+        overrides: [
+          offlineReadDatabaseProvider.overrideWithValue(db),
+          viewOfflineNowProvider.overrideWithValue(false),
+          serverUnreachableProvider.overrideWithValue(false),
+          categoryRepositoryProvider.overrideWithValue(
+            _Categories([
+              cat(0, 'Default', hidden: true),
+              cat(2, 'Reading', order: 1),
+              cat(1, 'Later', order: 2, hidden: true),
+            ]),
+          ),
+          defaultCategoryIdProvider.overrideWith((ref) async => 0),
+          offlineSyncProvider.overrideWithValue(null),
+          localCopyStandsByProvider.overrideWithValue(true),
+          syncStateStoreProvider.overrideWithValue(store),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(categoryControllerProvider, (_, _) {});
+      await container.read(categoryControllerProvider.future);
+      await pumpEventQueue();
+      return preferences;
+    }
+
+    test('shows its tabs as the server does', () async {
+      final preferences = await load(keepsLibrary: true);
+      expect(preferences.categoryOrder.value, ['Reading', 'Later']);
+      expect(preferences.hiddenCategories.value, {
+        LocalPreferences.defaultCategoryKey,
+        'Later',
+      });
+    });
+
+    test('keeps its own tabs while it has its own library', () async {
+      final preferences = await load(keepsLibrary: false);
+      expect(preferences.categoryOrder.value, isEmpty);
+      expect(preferences.hiddenCategories.value, isEmpty);
+    });
+  });
+
   test('syncs prune, keep the mirror on an empty list, mirror hidden and '
       'serve offline', () async {
     final sync = OfflineSync(db);
@@ -198,6 +252,15 @@ void main() {
     expect(tabs!.map((t) => t.id), isNot(contains(2)));
     expect(tabs.firstWhere((t) => t.id == 0).mangas.totalCount, 1);
   });
+}
+
+class _Categories extends Fake implements CategoryRepository {
+  _Categories(this.categories);
+
+  final List<CategoryDto> categories;
+
+  @override
+  Future<List<CategoryDto>?> getCategoryList() async => categories;
 }
 
 class _Credentials extends AuthCredentialsStore {

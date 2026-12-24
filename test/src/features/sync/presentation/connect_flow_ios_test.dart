@@ -14,6 +14,7 @@ import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
 import 'package:kuchie/src/features/sync/presentation/connect_ios_parts.dart';
 import 'package:kuchie/src/features/sync/presentation/connect_stage.dart';
 import 'package:kuchie/src/features/sync/presentation/suwayomi_connect_flow.dart';
+import 'package:kuchie/src/features/sync/presentation/sync_step_list.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/motion/motion_tier.dart';
@@ -132,6 +133,28 @@ void main() {
     expect(find.text('Connected'), findsNothing);
     expect(find.text('Open the server library'), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('iOS copy: one the server broke off goes on by itself, so it '
+      'shows no failure', (tester) async {
+    await _pump(
+      tester,
+      ConnectProgress(analysis: _differs, onOpen: () {}),
+      mirror: const MirrorProgress(
+        library: MirrorStep.failed,
+        extensions: MirrorStep.done,
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Setting things up'), findsOneWidget);
+    expect(find.text('All set'), findsNothing);
+    expect(
+      tester
+          .widgetList<ConnectStepMark>(find.byType(ConnectStepMark))
+          .map((mark) => mark.state),
+      isNot(contains(SyncStepState.failed)),
+    );
+    expect(find.text('Open the server library'), findsOneWidget);
   });
 
   testWidgets('Continue goes straight to the next step while the address '

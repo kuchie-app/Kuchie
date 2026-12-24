@@ -4,6 +4,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/offline/data/server_reachability.dart';
 import 'package:kuchie/src/features/onboarding/data/onboarding_complete.dart';
 import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/features/sync/data/suwayomi/suwayomi_reachability.dart';
@@ -132,6 +133,47 @@ void main() {
       close();
       async.elapse(const Duration(seconds: 2));
       expect(onServer(), isTrue);
+    });
+  });
+
+  group('a request that goes unanswered', () {
+    bool unanswered() => container.read(serverUnreachableProvider);
+    void fail() => container.read(serverUnreachableProvider.notifier).set(true);
+
+    test('has a silent server away at once, and its return lets lists ask '
+        'again', () {
+      fakeAsync((async) {
+        watcher().start();
+        async.elapse(const Duration(seconds: 1));
+        server.answers = [false];
+        fail();
+        async.elapse(const Duration(seconds: 3));
+        expect((onServer(), unanswered()), (false, true));
+        server.answers = [true];
+        async.elapse(const Duration(seconds: 6));
+        expect((onServer(), unanswered()), (true, false));
+        container.dispose();
+      });
+    });
+
+    test('is asked again if the server answers, but not over and over', () {
+      fakeAsync((async) {
+        watcher().start();
+        async.elapse(const Duration(seconds: 1));
+        fail();
+        async.elapse(const Duration(seconds: 1));
+        expect((onServer(), unanswered()), (true, false));
+        fail();
+        async.elapse(const Duration(seconds: 10));
+        expect((onServer(), unanswered()), (true, true));
+        // Later it may have been something else.
+        async.elapse(const Duration(minutes: 1));
+        container.read(serverUnreachableProvider.notifier).set(false);
+        fail();
+        async.elapse(const Duration(seconds: 1));
+        expect(unanswered(), isFalse);
+        container.dispose();
+      });
     });
   });
 

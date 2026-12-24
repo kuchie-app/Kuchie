@@ -4,8 +4,12 @@ import 'dart:math' as math;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/local_collection/data/local_collection_platform.dart';
 import '../features/local_collection/presentation/local_ui.dart';
+import '../features/sync/controller/server_mode.dart';
 import '../features/sync/controller/sync_settling.dart';
+import '../features/sync/data/suwayomi/suwayomi_reachability.dart'
+    show isSyncConnectionError;
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/misc/readable_error.dart';
 import 'custom_circular_progress_indicator.dart';
@@ -138,7 +142,9 @@ class EmptyUnlessFilling extends ConsumerWidget {
 }
 
 /// [child] tells of an error. While a sync runs and the error may only mean
-/// "not here yet", this loads instead and asks again by itself.
+/// "not here yet", this loads instead and asks again by itself. So it does
+/// while a server that didn't answer is asked once more: if it stays silent,
+/// this iPhone's copy takes the page's place.
 class ErrorUnlessSyncing extends ConsumerStatefulWidget {
   const ErrorUnlessSyncing({
     super.key,
@@ -165,20 +171,38 @@ class _ErrorUnlessSyncingState extends ConsumerState<ErrorUnlessSyncing> {
   Timer? _timer;
   int _attempt = 0;
 
-  /// The sync ended: asked one last time, whose answer counts.
+  /// The sync ended, or the server answers after all: asked one last time,
+  /// whose answer counts.
   bool _last = false;
   bool _waiting = false;
+  bool _serverAsked = false;
 
   @override
   void initState() {
     super.initState();
-    if (ref.read(syncSettlingProvider)) _wait();
+    ref.read(syncSettlingProvider) ? _wait() : _askServer();
   }
 
   void _wait() {
     _waiting = true;
     _timer?.cancel();
     _timer = Timer(_pause(_attempt++), widget.onRetry);
+  }
+
+  /// Loads on during the first check only; later ones just tell the app.
+  void _askServer() {
+    if (!isSyncConnectionError(widget.error) ||
+        !ref.read(localCopyStandsByProvider)) {
+      return;
+    }
+    final first = _waiting = !_serverAsked;
+    _serverAsked = true;
+    unawaited(
+      ref.read(serverAwayWatcherProvider).check().then((answers) {
+        if (!first || !mounted || !_waiting) return;
+        answers ? _askLast() : setState(() => _waiting = false);
+      }),
+    );
   }
 
   @override
@@ -191,13 +215,15 @@ class _ErrorUnlessSyncingState extends ConsumerState<ErrorUnlessSyncing> {
     if (_last) {
       _timer?.cancel();
       _waiting = _last = false;
+      _askServer();
     } else if (ref.read(syncSettlingProvider)) {
       _wait();
+    } else {
+      _askServer();
     }
   }
 
-  void _syncEnded() {
-    if (!_waiting) return;
+  void _askLast() {
     _last = true;
     _timer?.cancel();
     // Nothing answers: show what went wrong after all.
@@ -218,8 +244,8 @@ class _ErrorUnlessSyncingState extends ConsumerState<ErrorUnlessSyncing> {
     ref.listen(syncSettlingProvider, (was, settling) {
       if (settling) {
         if (!_waiting) setState(_wait);
-      } else if (was ?? false) {
-        _syncEnded();
+      } else if ((was ?? false) && _waiting) {
+        _askLast();
       }
     });
     return _waiting ? widget.loading : widget.child;

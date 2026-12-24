@@ -12,12 +12,14 @@ import '../../../../../constants/db_keys.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../local_collection/data/local_catalog.dart';
+import '../../../../local_collection/data/local_collection_platform.dart';
 import '../../../../local_collection/data/local_collection_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/data/local_preferences.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/server_reachability.dart';
+import '../../../../sync/data/sync_state_store.dart';
 import '../../../data/category_repository.dart';
 import '../../../data/default_category.dart';
 import '../../../data/server_library_changes.dart';
@@ -84,7 +86,33 @@ class CategoryController extends _$CategoryController {
       onCatalogServe: () => servedFromCatalog = true,
     );
     mirrorCategories();
+    if (!servedFromCatalog && ref.mounted) _followServer(result, defaultId);
     return result;
+  }
+
+  /// This iPhone's copy of the library shows its tabs as the server does.
+  void _followServer(List<CategoryDto>? categories, int? defaultId) {
+    if (categories == null ||
+        defaultId == null ||
+        !ref.read(localCopyStandsByProvider) ||
+        !ref.read(syncStateStoreProvider).keeps(KeepOnIphone.library)) {
+      return;
+    }
+    unawaited(
+      LocalPreferences.instance.followServerCategories(
+        order: [
+          for (final category in categories)
+            if (category.id != defaultId) category.name,
+        ],
+        hidden: {
+          for (final category in categories)
+            if (category.isHidden)
+              category.id == defaultId
+                  ? LocalPreferences.defaultCategoryKey
+                  : category.name,
+        },
+      ),
+    );
   }
 
   /// This iPhone's categories go by name; the screen hands over numbers.
@@ -244,7 +272,7 @@ class CategoryController extends _$CategoryController {
         ..remove(name)
         ..insert((position - 1).clamp(0, names.length), name);
       return _localChange(
-        (_) => LocalPreferences.instance.setCategoryOrder(names),
+        (_) => LocalPreferences.instance.setCategoryOrder(names, dragged: true),
       );
     }
     final response = await AsyncValue.guard(
