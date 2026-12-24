@@ -36,6 +36,8 @@ class ExtensionActions {
         repository.permissions.require(
           Enum$UserPermission.UNINSTALL_EXTENSIONS,
         );
+        await repository.checkReinstall(pkgName);
+        if (!current()) return;
         await repository.uninstallExtension(pkgName);
         if (!current()) return;
         await _install(pkgName, languageCode, current);

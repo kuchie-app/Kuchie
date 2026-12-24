@@ -408,6 +408,10 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
       for (final extension in await sources.extensions())
         extension.packageId: extension,
     };
+    // One from a file is not a store's, also when a store lists the same ID:
+    // it stays its own entry, without that store's updates.
+    bool ownEntry(String pkgName) =>
+        installed[pkgName] != null && installed[pkgName]!.repository == null;
     Map<String, dynamic> json({
       required String pkgName,
       required String name,
@@ -443,25 +447,27 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
     };
     return [
       for (final package in newest.values)
-        Extension.fromJson(
-          json(
-            pkgName: package.id,
-            name: package.name,
-            version: package.version,
-            language: package.language,
-            isNsfw: package.isNsfw,
-            icon: package.icon,
-            store: package.repository,
-            here: installed[package.id],
-            hasUpdate:
-                installed[package.id] != null &&
-                _version(package.version) >
-                    _version(installed[package.id]!.version),
+        if (!ownEntry(package.id))
+          Extension.fromJson(
+            json(
+              pkgName: package.id,
+              name: package.name,
+              version: package.version,
+              language: package.language,
+              isNsfw: package.isNsfw,
+              icon: package.icon,
+              store: package.repository,
+              here: installed[package.id],
+              hasUpdate:
+                  installed[package.id] != null &&
+                  _version(package.version) >
+                      _version(installed[package.id]!.version),
+            ),
           ),
-        ),
       // Installed from a file, or from a store since removed.
       for (final extension in installed.values)
-        if (!newest.containsKey(extension.packageId))
+        if (!newest.containsKey(extension.packageId) ||
+            ownEntry(extension.packageId))
           Extension.fromJson(
             json(
               pkgName: extension.packageId,
@@ -492,16 +498,26 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
     LocalSources sources,
     LocalSourcePackage package, {
     bool ask = true,
+  }) => _trusting(
+    (signer) => sources.install(package, trustSigner: signer),
+    ask: ask,
+  );
+
+  /// Runs [install], again with the signer once the reader trusts it; null
+  /// when they do not.
+  Future<LocalExtension?> _trusting(
+    Future<LocalExtension> Function(String? trustSigner) install, {
+    bool ask = true,
   }) async {
     try {
-      return await sources.install(package);
+      return await install(null);
     } on LocalSourceUntrustedException catch (error) {
       // The Local shell asks; without it (or when told not to ask) the
       // install fails as untrusted.
       final trust = _ref.read(localLibraryActionsProvider).trustExtension;
       if (!ask || trust == null) rethrow;
-      if (!await trust(package, error.signer)) return null;
-      return sources.install(package, trustSigner: error.signer);
+      if (!await trust(error)) return null;
+      return install(error.signer);
     }
   }
 
@@ -557,6 +573,17 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
   }
 
   @override
+  Future<void> checkReinstall(String pkgName) async {
+    final sources = (await _servicesOf(_ref)).sources;
+    for (final extension in await sources.extensions()) {
+      if (extension.packageId == pkgName && extension.repository == null) {
+        throw StateError('This extension was installed from a file.');
+      }
+    }
+    await _package(sources, pkgName);
+  }
+
+  @override
   Future<void> uninstallExtension(String pkgName) async {
     await (await _servicesOf(_ref)).sources.uninstall(pkgName);
     _ref.invalidate(localLibraryIndexProvider);
@@ -575,9 +602,14 @@ class LocalBrowseExtensionRepository extends ExtensionRepository {
   }) async {
     final path = file?.path;
     if (path == null) throw const FormatException('Choose a file.');
-    final installed = await (await _servicesOf(
-      _ref,
-    )).sources.importFile(File(path));
+    final sources = (await _servicesOf(_ref)).sources;
+    final installed = await _trusting(
+      (signer) => sources.importFile(File(path), trustSigner: signer),
+    );
+    // Not trusted: nothing was installed, and the caller must not say it was.
+    if (installed == null) {
+      throw const LocalSourceSecurityException('The signer is not trusted.');
+    }
     _installedHere(installed);
   }
 }

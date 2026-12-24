@@ -26,6 +26,7 @@ import '../data/local_cover_thumbnail.dart';
 import '../data/local_history_bridge.dart';
 import '../data/local_library_bridge.dart';
 import '../data/local_reading_stats.dart';
+import '../data/local_sources.dart';
 import '../data/local_updates_bridge.dart';
 import 'local_cloudflare_prompt.dart';
 import 'local_source_actions.dart';
@@ -135,22 +136,42 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
       }
       return failed;
     };
-    actions.trustExtension = (package, signer) async {
+    actions.trustExtension = (extension) async {
       final context = rootNavigatorKey.currentContext ?? this.context;
       if (!context.mounted) return false;
       return localConfirm(
         context,
         localText(context, 'Untrusted extension', 'Ekstensi tidak tepercaya'),
-        localText(
-          context,
-          '${package.name} ${package.version} is not signed by the key '
-              '${package.repository.host} publishes. Install it only if you '
-              'trust its author.\n\nSigner: $signer',
-          '${package.name} ${package.version} tidak ditandatangani dengan '
-              'kunci yang diterbitkan ${package.repository.host}. Pasang '
-              'hanya jika Anda memercayai pembuatnya.\n\nPenanda tangan: '
-              '$signer',
-        ),
+        switch (extension) {
+          LocalSourceUntrustedException(
+            :final name,
+            :final version,
+            :final signer,
+            :final store?,
+          ) =>
+            localText(
+              context,
+              '$name $version is not signed by the key $store publishes. '
+                  'Install it only if you trust its author.\n\n'
+                  'Signer: $signer',
+              '$name $version tidak ditandatangani dengan kunci yang '
+                  'diterbitkan $store. Pasang hanya jika Anda memercayai '
+                  'pembuatnya.\n\nPenanda tangan: $signer',
+            ),
+          LocalSourceUntrustedException(
+            :final name,
+            :final version,
+            :final signer,
+          ) =>
+            localText(
+              context,
+              '$name $version is not signed by any of your stores. Install '
+                  'it only if you trust its author.\n\nSigner: $signer',
+              '$name $version tidak ditandatangani oleh store mana pun milik '
+                  'Anda. Pasang hanya jika Anda memercayai pembuatnya.\n\n'
+                  'Penanda tangan: $signer',
+            ),
+        },
       );
     };
     actions.checkUpdates = ([categoryId]) {

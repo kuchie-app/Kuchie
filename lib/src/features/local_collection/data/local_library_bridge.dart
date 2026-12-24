@@ -573,9 +573,8 @@ class LocalLibraryActions {
   /// Saves the numbered chapters on this iPhone; returns how many failed.
   Future<int> Function(Iterable<int> chapterIds)? downloadChapters;
 
-  /// Asks whether to install [package] although [signer], not its store's
-  /// key, signed it.
-  Future<bool> Function(LocalSourcePackage package, String signer)?
+  /// Asks whether to install an extension although no store's key signed it.
+  Future<bool> Function(LocalSourceUntrustedException extension)?
   trustExtension;
 }
 

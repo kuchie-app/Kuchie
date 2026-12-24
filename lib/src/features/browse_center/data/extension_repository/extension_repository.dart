@@ -91,6 +91,10 @@ class ExtensionRepository {
         .getData((data) {}),
   );
 
+  /// Throws when [pkgName] could not be installed again once removed, so a
+  /// reinstall never loses it.
+  Future<void> checkReinstall(String pkgName) async {}
+
   Future<void> updateExtension(String pkgName) => client
       .mutate$UpdateExtension(
         Options$Mutation$UpdateExtension(

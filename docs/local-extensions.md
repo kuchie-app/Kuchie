@@ -1,6 +1,6 @@
 # Kuchie Local extensions
 
-From **Browse → Extensions**, open **Extension stores** and add the store URL. You can also import a `.kuchie-source` or `.json` package from Files. Install the extension and open it from **Browse → Sources**. Choose **Save to device** on a chapter to keep its pages locally.
+From **Browse → Extensions**, open **Extension stores** and add the store URL. You can also install an extension's APK from Files with **Browse → Extensions → + → Install extension**. Install the extension and open it from **Browse → Sources**. Choose **Save to device** on a chapter to keep its pages locally.
 
 ## Mihon extension stores
 
@@ -26,6 +26,7 @@ Kuchie follows Mihon's trust model and checks it before any extension code runs:
 - Like Mihon, Kuchie lists manga extensions built for extension-lib 1.4 or 1.6 only; anime extensions from Aniyomi stores are left out.
 - A store that starts signing with a different key is treated as a different store; refreshing it fails until you remove it and add it again.
 - An extension ID installed from one store cannot be replaced by a package from another store.
+- An APK from Files gets the same checks. Kuchie reads its name, version and extension-lib from its own manifest and installs it when one of your stores' keys signed it; for any other signer it asks first. It stays separate from the stores: a store that lists the same ID offers no update for it, and a newer file updates it.
 - Downloads have size limits, redirects are HTTPS-only and limited to five, and the installed APK is re-hashed before each use.
 
 The iPhone device build uses the embedded OpenJDK Zero runtime. Run `ios/MihonRuntime/prepare.sh` before building for a device that needs APK support. For simulator development, `tool/qa/extension_runtime_host.sh` runs the backend on the Mac's loopback address and the Kuchie debug build connects to it. See the [XCUITest setup](../ios/ReaderGestureTests/README.md) for launch variables.
