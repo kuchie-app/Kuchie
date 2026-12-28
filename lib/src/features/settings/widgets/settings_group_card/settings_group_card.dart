@@ -153,6 +153,59 @@ class SettingsValue extends StatelessWidget {
   /// the row's title keeps room and never wraps a letter per line.
   static double fitting(double rowWidth) => math.min(170, rowWidth * .4);
 
+  /// Whether the longest word of [title] fits beside [value] in a row whose
+  /// text starts at [textStart]. Where it doesn't, the value goes under the
+  /// title instead of breaking the word.
+  static bool fitsBeside(
+    BuildContext context, {
+    required String title,
+    required String value,
+    required double rowWidth,
+    required double textStart,
+  }) {
+    final theme = Theme.of(context);
+    final direction = Directionality.of(context);
+    double measure(
+      String text,
+      TextStyle? style,
+      double Function(TextPainter painter) width,
+    ) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      final result = width(painter);
+      painter.dispose();
+      return result;
+    }
+
+    final word = measure(
+      title,
+      theme.listTileTheme.titleTextStyle ?? theme.textTheme.bodyLarge,
+      (painter) => painter.minIntrinsicWidth,
+    );
+    final shown = measure(
+      value,
+      theme.textTheme.labelSmall?.copyWith(fontSize: _size),
+      (painter) => painter.width,
+    );
+    const gap = 16;
+    const end = 24;
+    return textStart +
+            word +
+            gap +
+            math.min(fitting(rowWidth), shown) +
+            _arrow +
+            end <=
+        rowWidth;
+  }
+
+  static const _size = 16.0;
+
+  /// The arrow after the value, with the gap before it.
+  static const _arrow = 24.0;
+
   @override
   Widget build(BuildContext context) {
     final grey = context.theme.colorScheme.onSurfaceVariant;
@@ -165,17 +218,30 @@ class SettingsValue extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: grey, fontSize: 16),
+            style: TextStyle(color: grey, fontSize: _size),
           ),
         ),
         const SizedBox(width: 6),
-        if (menu)
-          Icon(FluentIcons.chevron_up_down_16_regular, size: 16, color: grey)
-        else
-          const SettingsChevron(),
+        SettingsValueArrow(menu: menu),
       ],
     );
   }
+}
+
+/// The end of a row with a value: a chevron, or ⌃⌄ for a menu in place.
+class SettingsValueArrow extends StatelessWidget {
+  const SettingsValueArrow({super.key, this.menu = false});
+
+  final bool menu;
+
+  @override
+  Widget build(BuildContext context) => menu
+      ? Icon(
+          FluentIcons.chevron_up_down_16_regular,
+          size: 16,
+          color: context.theme.colorScheme.onSurfaceVariant,
+        )
+      : const SettingsChevron();
 }
 
 /// A row that shows its current choice: under the title, or on iOS grey at
@@ -199,16 +265,35 @@ class SettingsChoiceTile extends StatelessWidget {
     final value = this.value;
     if (IOSSettingsGroupScope.of(context)) {
       return LayoutBuilder(
-        builder: (context, constraints) => ListTile(
-          title: Text(title),
-          trailing: value == null
-              ? const SettingsChevron()
-              : SettingsValue(
-                  value,
-                  maxWidth: SettingsValue.fitting(constraints.maxWidth),
-                ),
-          onTap: onTap,
-        ),
+        builder: (context, constraints) {
+          final beside =
+              value != null &&
+              SettingsValue.fitsBeside(
+                context,
+                title: title,
+                value: value,
+                rowWidth: constraints.maxWidth,
+                textStart: 16,
+              );
+          return ListTile(
+            title: Text(title),
+            subtitle: value == null || beside
+                ? null
+                : Text(
+                    value,
+                    style: TextStyle(
+                      color: context.theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+            trailing: beside
+                ? SettingsValue(
+                    value,
+                    maxWidth: SettingsValue.fitting(constraints.maxWidth),
+                  )
+                : const SettingsChevron(),
+            onTap: onTap,
+          );
+        },
       );
     }
     return ListTile(
@@ -503,21 +588,30 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
 
   @override
   Widget build(BuildContext context) {
-    if (value != null) {
-      return LayoutBuilder(
-        builder: (context, constraints) =>
-            _tile(context, SettingsValue.fitting(constraints.maxWidth)),
-      );
-    }
-    return _tile(context, 170);
+    final value = this.value;
+    if (value == null) return _tile(context, 170);
+    return LayoutBuilder(
+      builder: (context, constraints) => _tile(
+        context,
+        SettingsValue.fitting(constraints.maxWidth),
+        beside: SettingsValue.fitsBeside(
+          context,
+          title: title,
+          value: value,
+          rowWidth: constraints.maxWidth,
+          textStart: textStart(context, this),
+        ),
+      ),
+    );
   }
 
-  Widget _tile(BuildContext context, double valueWidth) {
+  Widget _tile(BuildContext context, double valueWidth, {bool beside = true}) {
     final tint = this.tint;
     final icon = this.icon;
     final colors = context.theme.colorScheme;
     // Android keeps a row's value under its title.
-    final below = settingsUseAndroidGroups && this.subtitle == null;
+    final below =
+        (settingsUseAndroidGroups || !beside) && this.subtitle == null;
     final value = below ? null : this.value;
     final subtitle = below ? this.value : this.subtitle;
     return ListTile(
@@ -540,9 +634,11 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
                   : null,
             ),
       // A value brings its own chevron (or ⌃⌄) after it.
-      trailing: value == null
+      trailing: value != null
+          ? SettingsValue(value, menu: menu, maxWidth: valueWidth)
+          : beside || settingsUseAndroidGroups
           ? trailing
-          : SettingsValue(value, menu: menu, maxWidth: valueWidth),
+          : trailing ?? SettingsValueArrow(menu: menu),
       selected: selected,
       selectedColor: colors.primary,
       selectedTileColor: colors.primary.withValues(alpha: .14),

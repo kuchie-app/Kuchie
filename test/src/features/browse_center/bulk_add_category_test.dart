@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -19,6 +20,7 @@ import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
+import 'package:kuchie/src/widgets/selection_action_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -97,9 +99,10 @@ Future<_Repo> _select(
   WidgetTester tester, {
   required int defaultCategory,
   List<String> others = const ['Birch'],
+  Size size = const Size(402, 874),
 }) async {
   tester.view
-    ..physicalSize = const Size(402, 874)
+    ..physicalSize = size
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({});
@@ -180,6 +183,22 @@ void main() {
     await _settle(tester);
     expect(repo.calls, ['add [1, 2]', 'file [1, 2] in [2] not [1]']);
     expect(find.byTooltip('Add to library'), findsNothing);
+  });
+
+  testWidgets('an iPad has the same bar, under the list', (tester) async {
+    const size = Size(834, 1194);
+    final repo = await _select(tester, defaultCategory: 0, size: size);
+    final bar = find.byType(SelectionActionBar);
+    expect(bar, findsOneWidget);
+    expect(tester.getRect(bar).bottom, size.height);
+    expect(find.descendant(of: bar, matching: find.text('2')), findsOneWidget);
+    expect(find.text('2 selected'), findsNothing);
+    expect(find.text('Add to library'), findsNothing);
+    expect(find.byTooltip('Add to library'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(bar, findsNothing);
+    expect(repo.calls, isEmpty);
   });
 
   testWidgets('cancelled: nothing is added and the selection stays', (

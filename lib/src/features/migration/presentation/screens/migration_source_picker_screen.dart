@@ -622,57 +622,68 @@ class _DesktopSourceSeries extends HookConsumerWidget {
     void toggle(int id) =>
         selection.value = toggledSelection(selection.value, id);
 
+    final name = [
+      ServerImage(imageUrl: iconUrl, size: const Size.square(32)),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          sourceName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.titleSmall,
+        ),
+      ),
+      const SizedBox(width: 8),
+      Text(
+        context.l10n.migrationSeriesCount(visible.length),
+        style: context.textTheme.bodySmall,
+      ),
+      const SizedBox(width: 8),
+    ];
+    final search = Expanded(
+      child: SearchField(
+        autofocus: false,
+        controller: searchController,
+        hintText: context.l10n.search,
+        onChanged: (v) => query.value = v ?? '',
+        onClose: () => query.value = '',
+      ),
+    );
+    final selectAll = TextButton(
+      onPressed: () => selection.value = {for (final m in visible) m.id},
+      child: Text(context.l10n.migrationSelectAllSources),
+    );
+    final migrate = FilledButton(
+      onPressed: selectedIds.isEmpty
+          ? null
+          : () async {
+              await startMigration(context, mangaIds: selectedIds);
+              if (!context.mounted) return;
+              selection.value = {};
+            },
+      child: Text(context.l10n.migrateSeriesCount(selectedIds.length)),
+    );
+    const gap = SizedBox(width: 8);
+
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              ServerImage(imageUrl: iconUrl, size: const Size.square(32)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  sourceName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.textTheme.titleSmall,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                context.l10n.migrationSeriesCount(visible.length),
-                style: context.textTheme.bodySmall,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SearchField(
-                  autofocus: false,
-                  controller: searchController,
-                  hintText: context.l10n.search,
-                  onChanged: (v) => query.value = v ?? '',
-                  onClose: () => query.value = '',
-                ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: () =>
-                    selection.value = {for (final m in visible) m.id},
-                child: Text(context.l10n.migrationSelectAllSources),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                onPressed: selectedIds.isEmpty
-                    ? null
-                    : () async {
-                        await startMigration(context, mangaIds: selectedIds);
-                        if (!context.mounted) return;
-                        selection.value = {};
-                      },
-                child: Text(
-                  context.l10n.migrateSeriesCount(selectedIds.length),
-                ),
-              ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                // An iPad held upright has no room for all of it in one row.
+                constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(1) * 740
+                ? Column(
+                    children: [
+                      Row(children: [...name, selectAll]),
+                      const SizedBox(height: 8),
+                      Row(children: [search, gap, migrate]),
+                    ],
+                  )
+                : Row(
+                    children: [...name, search, gap, selectAll, gap, migrate],
+                  ),
           ),
         ),
         const Divider(height: 1),

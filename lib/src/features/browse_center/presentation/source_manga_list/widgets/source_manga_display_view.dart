@@ -349,49 +349,10 @@ class SourceMangaDisplayView extends HookConsumerWidget {
     void selectAll() => selection.value = {
       for (final m in controller.items ?? const <MangaDto>[]) m.id,
     };
-    final desktopBody = Column(
-      children: [
-        if (selecting)
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            alignment: Alignment.centerLeft,
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: context.l10n.clearSelection,
-                  icon: const Icon(FluentIcons.dismiss_24_regular),
-                  onPressed: () => selection.value = const {},
-                ),
-                Text(
-                  context.l10n.numSelected(selection.value.length),
-                  style: context.textTheme.titleSmall,
-                ),
-                const SizedBox(width: 16),
-                TextButton.icon(
-                  onPressed: selectAll,
-                  icon: const Icon(FluentIcons.select_all_on_24_regular),
-                  label: Text(context.l10n.selectAll),
-                ),
-                TextButton.icon(
-                  onPressed: addBusy.value ? null : addSelectionToLibrary,
-                  style: TextButton.styleFrom(
-                    foregroundColor: context.theme.colorScheme.primary,
-                  ),
-                  icon: const Icon(FluentIcons.heart_24_regular),
-                  label: Text(context.l10n.addToLibrary),
-                ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: Focus(focusNode: gridFocusNode, child: display),
-        ),
-      ],
-    );
     return SelectionBarHost(
       selecting: selecting,
       onClear: () => selection.value = const {},
-      bar: !selecting || desktop
+      bar: !selecting
           ? null
           : SelectionActionBar(
               count: selection.value.length,
@@ -423,7 +384,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
                     },
                   ),
                 },
-                child: desktopBody,
+                child: Focus(focusNode: gridFocusNode, child: display),
               ),
             )
           : display,

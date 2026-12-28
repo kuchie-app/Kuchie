@@ -129,7 +129,6 @@ class SourceMangaGridView extends ConsumerWidget {
                   : null,
               cardMargin: glassGrid ? EdgeInsets.zero : null,
               selected: selectedIds.contains(item.id),
-              showSelectedCheck: !context.usesDesktopShell,
               showDarkOverlay: item.user.inLibrary.ifNull(),
               linkLocation: MangaRoute(mangaId: item.id).location,
               onLongPress: () => onToggleSelection(item.id),
@@ -146,7 +145,6 @@ class SourceMangaGridView extends ConsumerWidget {
             return DesktopSourceCoverTile(
               manga: item,
               selecting: selecting,
-              selected: selectedIds.contains(item.id),
               onToggleSelection: () => onToggleSelection(item.id),
               onAddToLibrary: onAddToLibrary,
               addEnabled: addEnabled,

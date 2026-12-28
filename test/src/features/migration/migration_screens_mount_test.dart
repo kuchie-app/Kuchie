@@ -29,8 +29,10 @@ import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
+import 'package:kuchie/src/features/migration/controller/bulk_migration_providers.dart';
 import 'package:kuchie/src/features/migration/controller/migration_controller.dart';
 import 'package:kuchie/src/features/migration/data/migration_repository.dart';
+import 'package:kuchie/src/features/migration/domain/library_source_groups.dart';
 import 'package:kuchie/src/features/migration/domain/migration_models.dart';
 import 'package:kuchie/src/features/migration/presentation/screens/migration_bulk_run_screen.dart';
 import 'package:kuchie/src/features/migration/presentation/screens/migration_global_search_screen.dart';
@@ -41,6 +43,7 @@ import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
+import 'package:kuchie/src/widgets/search_field.dart';
 import 'package:kuchie/src/widgets/server_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -341,6 +344,59 @@ void main() {
     expect(find.text('Third'), findsNothing);
     expect(toolbars.button('selection-clear')['title'], '2');
     expect(tester.takeException(), isNull);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+  testWidgets('an iPad has room for the search beside the buttons, held '
+      'upright too', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        libraryMangaListProvider.overrideWith((ref) async => [testManga()]),
+        sourceListProvider.overrideWith((ref) async => <SourceDto>[]),
+        librarySourceGroupsProvider.overrideWith(
+          (ref) async => const [
+            LibrarySourceGroup(
+              sourceId: '1',
+              displayName: 'Source',
+              count: 1,
+              isObsolete: false,
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    for (final (size, oneRow) in const [
+      (Size(834, 1194), false),
+      (Size(1194, 834), true),
+    ]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        _app(
+          container,
+          const Scaffold(
+            body: MigrationSourcePickerBody(hideInnerSearchOnDesktop: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$size');
+      final search = tester.getRect(find.byType(SearchField));
+      final migrate = tester.getRect(find.byType(FilledButton));
+      final all = tester.getRect(find.widgetWithText(TextButton, 'Select all'));
+      expect(search.width, greaterThan(oneRow ? 100 : 150), reason: '$size');
+      expect(migrate.center.dy, search.center.dy, reason: '$size');
+      expect(
+        all.center.dy,
+        oneRow ? search.center.dy : lessThan(search.top),
+        reason: '$size',
+      );
+    }
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
   testWidgets('desktop migration covers keep the normal search card width', (
