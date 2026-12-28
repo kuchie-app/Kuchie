@@ -36,6 +36,45 @@ jobs:
       - name: Test
         run: flutter test
 
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Read the Flutter version from .fvmrc
+        id: flutter
+        run: echo "version=$(jq -r .flutter .fvmrc)" >> "$GITHUB_OUTPUT"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          cache: true
+
+      # android/gradle.properties keeps Gradle from adding parts by itself.
+      - name: Install the Android SDK parts
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" "platforms;android-35" "platforms;android-36" \
+            "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+
+      - name: Generate code
+        run: tool/bootstrap
+
+      # Without android/key.properties this is signed with a debug key.
+      - name: Build for Android (release, arm64)
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Native tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :extensions:testDebugUnitTest
+
   build-ios:
     # Liquid Glass needs the iOS 26 SDK, which ships with Xcode 26.
     runs-on: macos-26
