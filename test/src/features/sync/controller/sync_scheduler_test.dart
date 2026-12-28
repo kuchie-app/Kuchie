@@ -52,7 +52,7 @@ class _CountingEngine extends SyncEngine {
   }
 
   @override
-  void cancel() => cancels++;
+  void cancel({bool keep = true}) => cancels++;
 }
 
 class _NoTransfers extends Fake implements ServerTransfers {

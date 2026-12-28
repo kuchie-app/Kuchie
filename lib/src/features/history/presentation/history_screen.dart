@@ -521,7 +521,7 @@ class HistoryEmptyState extends StatelessWidget {
   const HistoryEmptyState({super.key});
 
   @override
-  Widget build(BuildContext context) => EmptyUnlessFilling.library(
+  Widget build(BuildContext context) => EmptyUnlessFilling.history(
     child: Emoticons(title: context.l10n.noHistoryFound),
   );
 }

@@ -121,7 +121,7 @@ class SyncDisconnect {
     }
     final services = await _services();
     final journal = SyncJournal(services.catalog);
-    _ref.read(syncEngineProvider).cancel();
+    _ref.read(syncEngineProvider).cancel(keep: false);
     await journal.clearBackend('suwayomi');
     await journal.clearChanges();
     for (final transfer in await journal.transfers()) {

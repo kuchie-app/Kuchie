@@ -143,6 +143,9 @@ void main() {
                               page(path, parent: overTabs),
                         ],
                       ),
+                      if (tab == '/source')
+                        for (final path in ['/extension', '/migrate'])
+                          page(path),
                     ],
                   ),
               ],
@@ -244,6 +247,24 @@ void main() {
       await show(tester, server: false);
       expect(find.text('/history 1'), findsOneWidget);
       expect(find.text('Dialog'), findsNothing);
+    });
+
+    testWidgets("Browse stays on the tab of its own that is open", (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      for (final own in ['/extension', '/migrate']) {
+        await tab(tester, own);
+        await show(tester, server: false);
+        expect(find.text('$own 0'), findsOneWidget);
+        await show(tester, server: true);
+        expect(find.text('$own 0'), findsOneWidget);
+        // Also under a list of the side left behind.
+        await open(tester, '/global-search');
+        await show(tester, server: false);
+        expect(find.text('$own 0'), findsOneWidget);
+        await show(tester, server: true);
+      }
     });
 
     testWidgets('a series opened from a tab stays, from this iPhone', (

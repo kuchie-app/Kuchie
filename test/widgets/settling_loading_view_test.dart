@@ -10,12 +10,19 @@ import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/sync/controller/mode_data.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
 import 'package:kuchie/src/features/sync/controller/server_mode.dart';
+import 'package:kuchie/src/features/sync/controller/sync_controller.dart';
+import 'package:kuchie/src/features/sync/controller/sync_engine.dart'
+    show SyncSeriesError;
 import 'package:kuchie/src/features/sync/controller/sync_settling.dart';
+import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
+import 'package:kuchie/src/features/sync/domain/sync_method.dart';
+import 'package:kuchie/src/features/sync/domain/sync_status.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/extensions/custom_extensions.dart';
 import 'package:kuchie/src/widgets/server_unreachable_view.dart';
 import 'package:kuchie/src/widgets/settling_loading_view.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Mirror implements ServerMirror {
   @override
@@ -25,6 +32,19 @@ class _Mirror implements ServerMirror {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Status extends SyncController {
+  _Status(this._now);
+
+  final SyncStatus _now;
+
+  @override
+  SyncOverview build() =>
+      SyncOverview(method: SyncMethod.suwayomi, status: _now);
+
+  void show(SyncStatus status) =>
+      state = SyncOverview(method: SyncMethod.suwayomi, status: status);
 }
 
 final _syncing = 'Still syncing with Suwayomi. This opens by itself.';
@@ -116,6 +136,136 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('No sources'), findsOneWidget);
+    });
+
+    group('when the server falls silent before all is here', () {
+      Future<({_Status status, _Mirror mirror, SyncStateStore store})> show(
+        WidgetTester tester, {
+        bool local = true,
+      }) async {
+        SharedPreferences.setMockInitialValues({});
+        final store = SyncStateStore(await SharedPreferences.getInstance());
+        final mirror = _Mirror()
+          ..progress.value = const MirrorProgress(
+            library: MirrorStep.failed,
+            extensions: MirrorStep.failed,
+          );
+        final status = _Status(const SyncWaitingForServer());
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              serverMirrorProvider.overrideWithValue(mirror),
+              syncStateStoreProvider.overrideWithValue(store),
+              syncControllerProvider.overrideWith(() => status),
+              localLibraryActiveProvider.overrideWithValue(local),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Consumer(
+                builder: (context, ref, _) {
+                  ref
+                    ..watch(serverMirrorProvider)
+                    ..watch(syncControllerProvider);
+                  return const Scaffold(
+                    body: Column(
+                      children: [
+                        Expanded(
+                          child: EmptyUnlessFilling.library(
+                            child: Text('No series'),
+                          ),
+                        ),
+                        Expanded(
+                          child: EmptyUnlessFilling.history(
+                            child: Text('No history'),
+                          ),
+                        ),
+                        Expanded(
+                          child: EmptyUnlessFilling.extensions(
+                            child: Text('No sources'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        return (status: status, mirror: mirror, store: store);
+      }
+
+      const waiting = 'Waiting for the server';
+
+      testWidgets('says that it waits, then loads again', (tester) async {
+        final (:status, :mirror, :store) = await show(tester);
+        expect(find.text(waiting), findsNWidgets(3));
+
+        // The next cycle: extensions wait for their own turn.
+        status.show(const SyncInProgress());
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(SettlingLoadingView), findsNWidgets(2));
+
+        // Through: there really is nothing.
+        await store.recordSuccess(DateTime.now());
+        status.show(const SyncIdle());
+        mirror.progress.value = const MirrorProgress(
+          library: MirrorStep.done,
+          extensions: MirrorStep.done,
+        );
+        await tester.pump();
+        await tester.pump();
+        for (final empty in ['No series', 'No history', 'No sources']) {
+          expect(find.text(empty), findsOneWidget);
+        }
+      });
+
+      testWidgets('History waits for the reading of a series not compared '
+          'yet', (tester) async {
+        final (:status, mirror: _, :store) = await show(tester);
+        // The series are here, so an empty category is empty.
+        await store.recordSuccess(DateTime.now());
+        await store.setSeriesErrors({
+          'a': SyncSeriesError.interrupted.name,
+          'b': SyncSeriesError.requestFailed.name,
+        });
+        status.show(const SyncWaitingForServer(pending: 1));
+        await tester.pump();
+        await tester.pump();
+        status.show(const SyncInProgress());
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('No series'), findsOneWidget);
+        expect(find.text('No history'), findsNothing);
+
+        await store.setSeriesErrors({'b': SyncSeriesError.requestFailed.name});
+        status.show(const SyncWaitingForServer());
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('No history'), findsOneWidget);
+      });
+
+      testWidgets("but the server's own lists are whole", (tester) async {
+        await show(tester, local: false);
+        expect(find.text(waiting), findsNothing);
+      });
+
+      testWidgets('and a library kept apart is whole', (tester) async {
+        final (:status, mirror: _, :store) = await show(tester);
+        await store.setKeeps(KeepOnIphone.library, false);
+        status.show(const SyncWaitingForServer(pending: 1));
+        await tester.pump();
+        await tester.pump();
+        status.show(const SyncIdle());
+        await tester.pump();
+        status.show(const SyncWaitingForServer());
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('No series'), findsOneWidget);
+      });
     });
 
     testWidgets("of the server's own is empty, also during the copy", (

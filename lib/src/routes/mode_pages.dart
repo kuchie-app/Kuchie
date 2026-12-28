@@ -147,6 +147,13 @@ class ModePages {
         .where((tab) => tab.branch == branch)
         .firstOrNull
         ?.name;
+    // Extensions and Migrate lie beside Sources in Browse, on both sides.
+    if (section == AppTab.browse.name &&
+        _ref.read(serverModeProvider.notifier).byAnswer &&
+        _stack.isNotEmpty) {
+      final open = _stack.uri.path;
+      if (ModePage.of(open) == ModePage.tab) return open;
+    }
     return toServer
         ? serverCollectionLocation(section)
         : localCollectionLocation(section);

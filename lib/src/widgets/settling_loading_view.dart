@@ -13,6 +13,8 @@ import '../features/sync/data/suwayomi/suwayomi_reachability.dart'
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/misc/readable_error.dart';
 import 'custom_circular_progress_indicator.dart';
+import 'emoticons.dart';
+import 'kuchie_face.dart';
 
 /// Asks again while the answer only isn't ready yet: up to twice more, or
 /// for as long as a sync runs. [wanted] ends it once nobody waits any more.
@@ -119,26 +121,40 @@ class _SettlingLoadingViewState extends ConsumerState<SettlingLoadingView> {
   }
 }
 
+enum _Filled { library, history, extensions }
+
 /// [child] tells of an empty list. While the first copy from the server is
-/// still filling that list, this loads instead.
+/// still filling that list, this loads instead, and says so when the server
+/// fell silent before it was done.
 class EmptyUnlessFilling extends ConsumerWidget {
   const EmptyUnlessFilling.library({super.key, required this.child})
-    : _extensions = false;
+    : _list = _Filled.library;
+
+  const EmptyUnlessFilling.history({super.key, required this.child})
+    : _list = _Filled.history;
 
   /// Stores, extensions and sources.
   const EmptyUnlessFilling.extensions({super.key, required this.child})
-    : _extensions = true;
+    : _list = _Filled.extensions;
 
   final Widget child;
-  final bool _extensions;
+  final _Filled _list;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(
-        _extensions ? extensionsFillingProvider : libraryFillingProvider,
-      )
-      ? const SettlingLoadingView(filling: true)
-      : child;
+  Widget build(BuildContext context, WidgetRef ref) => switch (ref.watch(
+    switch (_list) {
+      _Filled.library => libraryCopyProvider,
+      _Filled.history => historyCopyProvider,
+      _Filled.extensions => extensionsCopyProvider,
+    },
+  )) {
+    CopyState.whole => child,
+    CopyState.filling => const SettlingLoadingView(filling: true),
+    CopyState.waiting => Emoticons(
+      face: KuchieFace.paused,
+      title: localText(context, 'Waiting for the server', 'Menunggu server'),
+    ),
+  };
 }
 
 /// [child] tells of an error. While a sync runs and the error may only mean
