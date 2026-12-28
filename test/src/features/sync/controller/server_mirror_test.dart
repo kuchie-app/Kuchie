@@ -173,6 +173,36 @@ void main() {
       });
     });
 
+    test('are not done while the network broke some off', () {
+      fakeAsync((async) {
+        extensions.report = const ServerExtensionsReport(
+          installed: ['small'],
+          failed: {'big': 'gone'},
+          unfinished: true,
+        );
+        mirror.start();
+        async.flushMicrotasks();
+        expect(mirror.progress.value.extensions, MirrorStep.failed);
+        expect(mirror.progress.value.extensionsInstalled, 1);
+
+        extensions.report = installed;
+        async.elapse(const Duration(minutes: 1));
+        expect(mirror.progress.value.extensions, MirrorStep.done);
+        expect(mirror.progress.value.extensionsInstalled, 2);
+      });
+    });
+
+    test('are done when only a store left one out', () {
+      fakeAsync((async) {
+        extensions.report = const ServerExtensionsReport(
+          failed: {'odd': 'not signed'},
+        );
+        mirror.start();
+        async.flushMicrotasks();
+        expect(mirror.progress.value.extensions, MirrorStep.done);
+      });
+    });
+
     test('that the network broke off go on by themselves, later each time, '
         'until they are here', () {
       fakeAsync((async) {

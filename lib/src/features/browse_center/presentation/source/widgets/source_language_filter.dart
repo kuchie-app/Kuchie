@@ -37,8 +37,9 @@ class SourceLanguageFilter extends HookConsumerWidget {
 
     return AdaptiveAppAlert(
       title: Text(context.l10n.languages),
-      content: SizedBox(
-        height: context.heightScale(scale: .5),
+      // As tall as its languages, half the screen at most.
+      content: Container(
+        constraints: BoxConstraints(maxHeight: context.heightScale(scale: .5)),
         width: context.widthScale(
           scale: context.windowSizeClass >= WindowSizeClass.medium ? .5 : .8,
         ),
@@ -56,6 +57,7 @@ class SourceLanguageFilter extends HookConsumerWidget {
                 ),
               )
             : ListView.builder(
+                shrinkWrap: true,
                 itemCount: languageCodes.value.length,
                 itemBuilder: (context, index) {
                   final String languageCode = languageCodes.value[index];

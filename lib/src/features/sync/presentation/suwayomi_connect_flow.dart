@@ -1544,11 +1544,19 @@ class ConnectProgress extends ConsumerWidget {
                 'tidak terpasang: ${progress.extensionsFailed.join(', ')}',
               ),
           ].join(' · '),
-          MirrorStep.failed => localText(
-            context,
-            'Will try again on the next sync',
-            'Dicoba lagi pada sync berikutnya',
-          ),
+          MirrorStep.failed => [
+            if (progress.extensionsInstalled > 0)
+              localText(
+                context,
+                '${progress.extensionsInstalled} installed',
+                '${progress.extensionsInstalled} terpasang',
+              ),
+            localText(
+              context,
+              'Will try again on the next sync',
+              'Dicoba lagi pada sync berikutnya',
+            ),
+          ].join(' · '),
           _ when progress.extensionsTotal > 0 => [
             localText(
               context,

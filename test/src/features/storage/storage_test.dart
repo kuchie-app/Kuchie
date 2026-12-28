@@ -246,6 +246,7 @@ void main() {
       WidgetTester tester, {
       required Future<void> Function(String id) remove,
       VoidCallback? onLateRemoval,
+      int more = 0,
     }) async {
       final removed = <String>{};
       final page = ManageStorageScreen(
@@ -257,6 +258,7 @@ void main() {
             ('Small', 1000),
             ('Large', 3000000),
             ('Middle', 2000000),
+            for (var i = 0; i < more; i++) ('More $i', 10),
           ])
             if (!removed.contains(id))
               StorageEntry(
@@ -324,6 +326,19 @@ void main() {
       expect(find.text('Large'), findsNothing);
       expect(find.text('Small'), findsOneWidget);
       expect(bar, findsNothing);
+    });
+
+    testWidgets('a search that finds nothing says so', (tester) async {
+      await pump(tester, remove: (_) async {}, more: 10);
+      expect(find.text('Large'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+      expect(find.text('Large'), findsNothing);
+      expect(find.text('No results found'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Lar');
+      await tester.pumpAndSettle();
+      expect(find.text('Large'), findsOneWidget);
+      expect(find.text('No results found'), findsNothing);
     });
 
     testWidgets('it is gone at once, and back if removing it failed', (

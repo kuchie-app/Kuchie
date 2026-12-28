@@ -6,6 +6,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../widgets/kuchie_face.dart';
 import '../../../widgets/search_field.dart';
 import '../../../widgets/selection_action_bar.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -242,17 +243,22 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
                   ),
                 ),
               Expanded(
-                child: ListView.builder(
-                  itemCount: shown.length,
-                  itemBuilder: (context, index) {
-                    final entry = shown[index];
-                    return _EntryRow(
-                      entry: entry,
-                      selected: _selected.contains(entry.id),
-                      onTap: _removing ? null : () => _toggle(entry),
-                    );
-                  },
-                ),
+                child: shown.isEmpty
+                    ? Emoticons(
+                        face: KuchieFace.noResults,
+                        title: context.l10n.noResultFound,
+                      )
+                    : ListView.builder(
+                        itemCount: shown.length,
+                        itemBuilder: (context, index) {
+                          final entry = shown[index];
+                          return _EntryRow(
+                            entry: entry,
+                            selected: _selected.contains(entry.id),
+                            onTap: _removing ? null : () => _toggle(entry),
+                          );
+                        },
+                      ),
               ),
             ],
           ),

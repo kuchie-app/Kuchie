@@ -165,6 +165,27 @@ void main() {
     expect(find.text('Open the server library'), findsOneWidget);
   });
 
+  testWidgets('iOS copy: extensions still to come are not checked off', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      ConnectProgress(analysis: _differs, onOpen: () {}),
+      mirror: const MirrorProgress(
+        library: MirrorStep.done,
+        extensions: MirrorStep.failed,
+        extensionsInstalled: 4,
+        extensionsFailed: ['QA Lantern'],
+      ),
+    );
+    await tester.pump();
+    expect(find.text('All set'), findsNothing);
+    expect(
+      find.text('4 installed · Will try again on the next sync'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Continue goes straight to the next step while the address '
       'is checked, and back to the address when it fails', (tester) async {
     final answer = Completer<http.Response>();

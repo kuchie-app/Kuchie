@@ -207,15 +207,19 @@ class ServerMirror {
           _brokenOff = 0;
         }
         progress.value = progress.value.copyWith(
-          extensions: MirrorStep.done,
+          extensions: report.unfinished ? MirrorStep.failed : MirrorStep.done,
           extensionName: () => null,
-          extensionsInstalled: report.installed.length,
+          extensionsInstalled:
+              progress.value.extensionsInstalled + report.installed.length,
           extensionsFailed: report.failed.keys.toList(),
         );
         return report.installed.isNotEmpty;
       } catch (error) {
-        if (isConnectionError(error)) _extensionsAt = null;
-        _setExtensions(force ? MirrorStep.failed : MirrorStep.done);
+        final brokenOff = isConnectionError(error);
+        if (brokenOff) _extensionsAt = null;
+        _setExtensions(
+          force || brokenOff ? MirrorStep.failed : MirrorStep.done,
+        );
         return false;
       } finally {
         _extensions = null;
