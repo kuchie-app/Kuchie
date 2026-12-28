@@ -46,6 +46,13 @@ void main() {
     expect(browseGroupName(indonesian, 'xx'), 'xx');
   });
 
+  test('only a language has an English name beside its own', () {
+    expect(englishLanguageName('ja'), 'Japanese');
+    for (final code in ['en', 'all', 'other', 'localsourcelang', 'xx']) {
+      expect(englishLanguageName(code), isNull, reason: code);
+    }
+  });
+
   test('every status of every tracker is translated', () {
     final names = {
       for (final status in TrackStatus.values) status.label,

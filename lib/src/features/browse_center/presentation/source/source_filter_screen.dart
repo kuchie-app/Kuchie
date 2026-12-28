@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/app_sizes.dart';
 import '../../../../constants/language_list.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/compact_switch.dart';
@@ -61,9 +62,7 @@ class SourceFilterScreen extends HookConsumerWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.sources);
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: sourceMapData.showUiWhenData(context, (data) {
         final sourceMap = {...data};
         // The local source is always available in its own Browse bucket.
@@ -147,11 +146,10 @@ class _LanguageToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lang = languageMap[langCode];
-    final native = lang?.nativeName ?? lang?.name ?? langCode;
-    final name = lang?.name ?? langCode;
+    final native = browseGroupName(context.l10n, langCode);
+    final name = languageMap[langCode]?.name ?? langCode;
     final flag = flagEmojiForLang(langCode);
-    final title = langCode == 'all' || langCode == 'other'
+    final title = isLanguageGroup(langCode)
         ? '$native ($flag)'
         : '$native ($name $flag)';
     return CompactSwitchListTile(
@@ -192,7 +190,10 @@ class _SourceCheckItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final langName = source.language?.name ?? source.language?.displayName;
+    final langCode = source.lang.toLowerCase();
+    final langName = isLanguageGroup(langCode)
+        ? browseGroupName(context.l10n, langCode)
+        : source.language?.name;
     return ListTile(
       onTap: onToggle,
       leading: ClipRRect(

@@ -61,6 +61,9 @@ Map<String, List<SourceDto>> groupSourcesByLanguage(
   String? lastUsedId,
 ) {
   final sourceMap = <String, List<SourceDto>>{};
+  // This iPhone writes the extension before the source's own number.
+  String number(String id) => id.split(':').last;
+  final lastUsed = lastUsedId == null ? null : number(lastUsedId);
   for (final e in sources) {
     if (!e.isPinned) {
       sourceMap.update(
@@ -69,7 +72,7 @@ Map<String, List<SourceDto>> groupSourcesByLanguage(
         ifAbsent: () => [e],
       );
     }
-    if (e.id == lastUsedId) sourceMap["lastUsed"] = [e];
+    if (number(e.id) == lastUsed) sourceMap["lastUsed"] = [e];
   }
   for (final list in sourceMap.values) {
     list.sort(_byName);

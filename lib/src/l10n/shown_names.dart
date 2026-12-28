@@ -46,6 +46,18 @@ String browseGroupName(AppLocalizations l10n, String code) => switch (code) {
   _ => languageMap[code]?.displayName ?? code,
 };
 
+/// Whether [code] names a group of sources rather than a language.
+bool isLanguageGroup(String code) =>
+    const {'all', 'other', 'localsourcelang'}.contains(code);
+
+/// A language's English name, to show with its own when they differ.
+String? englishLanguageName(String code) {
+  final language = languageMap[code];
+  return isLanguageGroup(code) || language?.name == language?.nativeName
+      ? null
+      : language?.name;
+}
+
 String localSourceName(AppLocalizations l10n) =>
     localTextIn(l10n.localeName, 'Local source', 'Sumber lokal');
 

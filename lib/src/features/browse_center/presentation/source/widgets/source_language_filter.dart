@@ -8,14 +8,13 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../../constants/language_list.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/compact_switch.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
-import '../../../domain/language/language_model.dart';
 import '../controller/source_controller.dart';
 
 class SourceLanguageFilter extends HookConsumerWidget {
@@ -60,7 +59,6 @@ class SourceLanguageFilter extends HookConsumerWidget {
                 itemCount: languageCodes.value.length,
                 itemBuilder: (context, index) {
                   final String languageCode = languageCodes.value[index];
-                  final Language? language = languageMap[languageCode];
                   return CompactSwitchListTile(
                     value: languageCodesMap[languageCode].ifNull(),
                     onChanged: (value) {
@@ -68,14 +66,11 @@ class SourceLanguageFilter extends HookConsumerWidget {
                           .read(sourceFilterLangMapProvider.notifier)
                           .toggleLang(languageCode, value);
                     },
-                    title: Text(
-                      language?.nativeName ?? language?.name ?? languageCode,
-                    ),
-                    subtitle:
-                        (language?.name).isNotBlank &&
-                            language?.nativeName != language?.name
-                        ? Text(language!.name!)
-                        : null,
+                    title: Text(browseGroupName(context.l10n, languageCode)),
+                    subtitle: switch (englishLanguageName(languageCode)) {
+                      final name? => Text(name),
+                      null => null,
+                    },
                   );
                 },
               ),
