@@ -42,4 +42,26 @@ void main() {
     expect(SettingsValue.fitting(320), 128);
     return Future.value();
   });
+
+  testWidgets('on iPhone every row that opens a page has the same arrow', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.iOS),
+        home: const Column(
+          children: [
+            SettingsChevron(),
+            RowChevron(),
+            RowChevron(icon: Icons.chevron_right_rounded),
+          ],
+        ),
+      ),
+    );
+    final arrows = tester.widgetList<Icon>(find.byType(Icon)).toList();
+    expect(arrows, hasLength(3));
+    expect({
+      for (final arrow in arrows) (arrow.icon, arrow.size, arrow.color),
+    }, hasLength(1));
+  });
 }

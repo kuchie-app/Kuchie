@@ -22,6 +22,7 @@ import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
+import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../domain/duplicate_matcher.dart';
 import 'controller/library_manga_list.dart';
 import 'controller/source_groups.dart';
@@ -204,7 +205,7 @@ class CombinePickerScreen extends HookConsumerWidget {
         title: Text(
           localText(context, 'Find in other sources', 'Cari di source lain'),
         ),
-        trailing: const Icon(FluentIcons.chevron_right_24_regular),
+        trailing: const RowChevron(),
         onTap: () =>
             Navigator.of(context).pop(searching ? query.value.trim() : title),
       ),

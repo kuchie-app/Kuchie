@@ -17,6 +17,7 @@ import '../../../../../settings/presentation/reader/widgets/reader_navigation_la
 import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_tap_zones/reader_tap_zones_editor.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
+import '../../../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/auto_webtoon.dart';
 import '../../controller/reader_settings_model.dart';
@@ -262,7 +263,7 @@ class _ReaderQuickSettings extends ConsumerWidget {
             ListTile(
               leading: const Icon(FluentIcons.code_24_regular),
               title: Text(l10n.advanced),
-              trailing: const Icon(FluentIcons.chevron_right_24_regular),
+              trailing: const RowChevron(),
               onTap: onAdvanced,
             ),
           ],

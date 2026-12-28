@@ -94,8 +94,8 @@ abstract final class SettingsArt {
   static const bubble = Color(0xFFFFFFFF);
 }
 
-/// The chevron of a row drawn the same on every platform, but left out on
-/// Android as [SettingsChevron] is.
+/// The chevron of a row with its own icon or colour off iOS. On iOS it is
+/// the one every row has, and on Android left out, as [SettingsChevron] is.
 class RowChevron extends StatelessWidget {
   const RowChevron({
     super.key,
@@ -109,6 +109,8 @@ class RowChevron extends StatelessWidget {
   @override
   Widget build(BuildContext context) => settingsUseAndroidGroups
       ? const SizedBox.shrink()
+      : settingsUseIOSGroups(context)
+      ? const SettingsChevron()
       : Icon(icon, color: color);
 }
 
