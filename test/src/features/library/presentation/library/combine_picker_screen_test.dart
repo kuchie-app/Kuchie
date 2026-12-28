@@ -53,6 +53,9 @@ void main() {
   testWidgets('lists the library without the series itself, and searches it', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(

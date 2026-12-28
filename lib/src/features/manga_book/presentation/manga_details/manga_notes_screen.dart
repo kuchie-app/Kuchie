@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
+import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../sync/controller/series_sides.dart';
 import '../../data/manga_book/manga_book_repository.dart';
@@ -77,65 +78,71 @@ class MangaNotesScreen extends HookConsumerWidget {
       if (ok && context.mounted) Navigator.of(context).pop();
     }
 
+    final topBar = showsMergedTopBar(context);
+    final back = IconButton(
+      icon: const Icon(FluentIcons.arrow_left_24_regular),
+      onPressed: leave,
+    );
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(context.l10n.editNotes),
+        Text(
+          seriesTitle,
+          style: context.textTheme.bodySmall,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(leave());
       },
-      child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(FluentIcons.arrow_left_24_regular),
-            onPressed: leave,
-          ),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+      child: titleTopBarSlot(
+        topBar: topBar,
+        leading: back,
+        title: title,
+        child: Scaffold(
+          appBar: topBar ? null : AppBar(leading: back, title: title),
+          body: Column(
             children: [
-              Text(context.l10n.editNotes),
-              Text(
-                seriesTitle,
-                style: context.textTheme.bodySmall,
-                overflow: TextOverflow.ellipsis,
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  // New notes start typing; saved ones open to read first.
+                  autofocus: initialNotes.trim().isEmpty,
+                  maxLines: null,
+                  expands: true,
+                  textAlignVertical: TextAlignVertical.top,
+                  decoration: InputDecoration(
+                    hintText: context.l10n.notes,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.all(16),
+                  ),
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: MangaNotesFormatToolbar(controller: controller),
+                    ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder: (context, value, _) => Padding(
+                        padding: const EdgeInsets.only(right: 16),
+                        child: Text('${value.text.length}'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-        ),
-        body: Column(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                // New notes start typing; saved ones open to read first.
-                autofocus: initialNotes.trim().isEmpty,
-                maxLines: null,
-                expands: true,
-                textAlignVertical: TextAlignVertical.top,
-                decoration: InputDecoration(
-                  hintText: context.l10n.notes,
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.all(16),
-                ),
-              ),
-            ),
-            SafeArea(
-              top: false,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: MangaNotesFormatToolbar(controller: controller),
-                  ),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: controller,
-                    builder: (context, value, _) => Padding(
-                      padding: const EdgeInsets.only(right: 16),
-                      child: Text('${value.text.length}'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

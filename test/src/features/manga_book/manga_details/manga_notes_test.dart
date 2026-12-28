@@ -17,10 +17,18 @@ class _Sides extends Fake implements SeriesSides {
   Future<int> current(int mangaId) async => mangaId * 10;
 }
 
+/// The page fills a phone's screen; on an iPad its bar is the shell's.
+void _onPhone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(393, 852);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   testWidgets('failed notes save retains the draft and can be retried', (
     tester,
   ) async {
+    _onPhone(tester);
     var attempts = 0;
     final server = <String, String>{};
     final working = _fakeMetaClient(server);
@@ -76,6 +84,7 @@ void main() {
   testWidgets('what was typed before a switch goes to the side shown now', (
     tester,
   ) async {
+    _onPhone(tester);
     final saved = <Object?>[];
     final client = _fakeMetaClient({}, onSave: saved.add);
     await tester.pumpWidget(

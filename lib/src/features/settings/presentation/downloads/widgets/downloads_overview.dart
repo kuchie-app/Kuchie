@@ -8,6 +8,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/motion_tier.dart';
 import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/ios/ios_settings_group_scope.dart';
@@ -400,72 +401,83 @@ class _RecentlyDownloadedPageState extends State<RecentlyDownloadedPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
     // Pushed with Navigator, so the back button pops this route rather than
     // following the router.
-    appBar: PreferredSize(
-      preferredSize: const Size.fromHeight(kToolbarHeight),
-      child: detailNavigationBar(
-        context,
-        (leading) =>
-            AppBar(leading: leading, title: Text(_recentlyDownloaded(context))),
-        back: detailBackButton(() => Navigator.of(context).maybePop()),
-      ),
-    ),
-    body: FutureBuilder<List<DownloadedItem>>(
-      future: _items,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Emoticons(
-            title: localText(
-              context,
-              'Couldn\'t load downloads',
-              'Gagal memuat unduhan',
-            ),
-            button: TextButton(
-              onPressed: _refresh,
-              child: Text(context.l10n.retry),
-            ),
-          );
-        }
-        final items = snapshot.data;
-        if (items == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (items.isEmpty) {
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: SizedBox(
-                  height: constraints.maxHeight,
-                  child: Emoticons(title: context.l10n.noDownloads),
+    final back = detailBackButton(() => Navigator.of(context).maybePop());
+    final title = Text(_recentlyDownloaded(context));
+    final topBar = showsMergedTopBar(context);
+    return titleTopBarSlot(
+      topBar: topBar,
+      leading: back,
+      title: title,
+      child: Scaffold(
+        appBar: topBar
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(kToolbarHeight),
+                child: detailNavigationBar(
+                  context,
+                  (leading) => AppBar(leading: leading, title: title),
+                  back: back,
                 ),
               ),
-            ),
-          );
-        }
-        final rows = <Widget>[];
-        String? group;
-        for (final item in items) {
-          final label = _dayLabel(context, item.downloadedAt);
-          if (label != group) {
-            group = label;
-            rows.add(_DayHeading(label: label, first: rows.isEmpty));
-          }
-          rows.add(_DownloadedRow(item: item, onRemoved: _refresh));
-        }
-        return RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            padding: EdgeInsets.only(bottom: scrollBottomInset(context)),
-            children: rows,
-          ),
-        );
-      },
-    ),
-  );
+        body: FutureBuilder<List<DownloadedItem>>(
+          future: _items,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Emoticons(
+                title: localText(
+                  context,
+                  'Couldn\'t load downloads',
+                  'Gagal memuat unduhan',
+                ),
+                button: TextButton(
+                  onPressed: _refresh,
+                  child: Text(context.l10n.retry),
+                ),
+              );
+            }
+            final items = snapshot.data;
+            if (items == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (items.isEmpty) {
+              return RefreshIndicator(
+                onRefresh: _refresh,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: SizedBox(
+                      height: constraints.maxHeight,
+                      child: Emoticons(title: context.l10n.noDownloads),
+                    ),
+                  ),
+                ),
+              );
+            }
+            final rows = <Widget>[];
+            String? group;
+            for (final item in items) {
+              final label = _dayLabel(context, item.downloadedAt);
+              if (label != group) {
+                group = label;
+                rows.add(_DayHeading(label: label, first: rows.isEmpty));
+              }
+              rows.add(_DownloadedRow(item: item, onRemoved: _refresh));
+            }
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                padding: EdgeInsets.only(bottom: scrollBottomInset(context)),
+                children: rows,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 class _DayHeading extends StatelessWidget {
