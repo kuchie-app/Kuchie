@@ -288,7 +288,10 @@ class CategoryMangaList extends HookConsumerWidget {
           selection: selection.value,
           selecting: selecting,
           onOpen: open,
-          onLongPress: (manga) => toggle(manga.id),
+          onLongPress: (manga) {
+            // Its numbers are about to change.
+            if (!ref.read(libraryListsOtherSideProvider)) toggle(manga.id);
+          },
           linkLocationFor: (manga) =>
               MangaRoute(mangaId: manga.id, categoryId: categoryId).location,
         );

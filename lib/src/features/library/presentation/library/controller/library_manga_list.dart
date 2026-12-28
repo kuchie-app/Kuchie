@@ -23,24 +23,59 @@ import '../../../../offline/data/server_reachability.dart';
 import '../../../../tracking/data/local/local_track_changes.dart';
 import '../../../../tracking/data/local/local_tracker_repository.dart';
 import '../../../data/category_repository.dart';
+import '../../../data/default_category.dart';
 import '../../../data/server_library_changes.dart';
+import '../../category/controller/edit_category_controller.dart';
 
 part 'library_manga_list.g.dart';
 
 /// Whether a list came from this iPhone's catalog (true) or the server.
 final _localLists = Expando<bool>();
 
-/// Whether the Library still lists the other mode's series while this one's
-/// load: after a switch between Server and Local they are not here to open.
-final librarySwitchingProvider = Provider.autoDispose<bool>((ref) {
-  final local = ref.watch(localLibraryActiveProvider);
-  final list = ref.watch(libraryMangaListProvider);
+/// Remembers which side [list] of series or categories came from.
+void markLibrarySide(List<Object?> list, {required bool local}) =>
+    _localLists[list] = local;
+
+bool _ofOtherSide(AsyncValue<List<Object?>?> list, {required bool local}) {
   final rows = list.value;
-  return list.isLoading &&
-      !list.hasError &&
-      rows != null &&
-      (_localLists[rows] ?? local) != local;
-});
+  return rows != null && (_localLists[rows] ?? local) != local;
+}
+
+/// Whether the Library still lists the other mode's series or categories
+/// while this one's load, after a switch between Server and Local.
+final librarySwitchingProvider =
+    NotifierProvider.autoDispose<LibrarySwitching, bool>(LibrarySwitching.new);
+
+class LibrarySwitching extends Notifier<bool> {
+  @override
+  bool build() {
+    final local = ref.watch(localLibraryActiveProvider);
+    bool waits(AsyncValue<List<Object?>?> list) =>
+        list.isLoading && !list.hasError && _ofOtherSide(list, local: local);
+    // All three load meanwhile, whichever comes first.
+    final series = waits(ref.watch(libraryMangaListProvider));
+    final categories = waits(ref.watch(categoryControllerProvider));
+    final defaultId = ref.watch(defaultCategoryIdProvider);
+    return series ||
+        categories ||
+        ((stateOrNull ?? false) && defaultId.isLoading && !defaultId.hasError);
+  }
+}
+
+/// Whether the Library's rows still carry the other mode's numbers.
+final libraryListsOtherSideProvider = Provider.autoDispose<bool>(
+  (ref) => _ofOtherSide(
+    ref.watch(libraryMangaListProvider),
+    local: ref.watch(localLibraryActiveProvider),
+  ),
+);
+
+/// Whether the Library's rows came from this iPhone, whichever mode is on.
+final libraryRowsLocalProvider = Provider.autoDispose<bool>(
+  (ref) =>
+      ref.watch(localLibraryActiveProvider) !=
+      ref.watch(libraryListsOtherSideProvider),
+);
 
 @riverpod
 Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
@@ -49,7 +84,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
     final list = (await ref.watch(
       localLibraryIndexProvider.future,
     )).mangas.map((manga) => manga.withEdits()).toList();
-    _localLists[list] = true;
+    markLibrarySide(list, local: true);
     return list;
   }
   reloadOnServerLibraryChange(ref);
@@ -139,7 +174,7 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   final edited = list
       ?.map((manga) => trackers.withOwnRecords(manga).withEdits())
       .toList();
-  if (edited != null) _localLists[edited] = false;
+  if (edited != null) markLibrarySide(edited, local: false);
   return edited;
 }
 

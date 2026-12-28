@@ -29,6 +29,7 @@ import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../manga_book/presentation/manga_details/controller/resume_chapter.dart';
 import '../../../../settings/presentation/appearance/widgets/grid_cover_width_slider/grid_cover_width_slider.dart';
 import '../controller/library_controller.dart';
+import '../controller/library_manga_list.dart';
 
 export '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart'
     show iosAutoColumns;
@@ -126,8 +127,8 @@ class LibraryMangaSliver extends ConsumerWidget {
     final displayMode =
         ref.watch(libraryDisplayModeProvider) ??
         DBKeys.libraryDisplayMode.initial;
-    // Local mode draws this iPhone's covers rather than the server's.
-    final local = ref.watch(localLibraryActiveProvider)
+    // This iPhone's series draw its own covers rather than the server's.
+    final local = ref.watch(libraryRowsLocalProvider)
         ? ref.watch(localLibraryCoversProvider)
         : null;
     ImageProvider? coverOf(MangaDto manga) => local?.of(manga.id);
@@ -155,6 +156,7 @@ class LibraryMangaSliver extends ConsumerWidget {
       final chapter = manga.user.firstUnreadChapter;
       if (chapter == null) return null;
       return () {
+        if (ref.read(libraryListsOtherSideProvider)) return onOpen(manga);
         unawaited(() async {
           // Warm chapters before opening so the reader has real data.
           final resume = await loadResumeChapter(

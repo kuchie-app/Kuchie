@@ -9,6 +9,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -49,6 +50,7 @@ import '../../../quick_open/presentation/unified_search/phone_search_view.dart';
 import '../../../quick_open/presentation/unified_search/search_tips.dart';
 import '../../../settings/presentation/library/widgets/persistent_search_bar/persistent_search_bar.dart';
 import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
+import '../../../sync/controller/server_mode.dart';
 import '../../../sync/presentation/sync_settings_screen.dart';
 import '../../../sync/presentation/sync_status_icon.dart';
 import '../../domain/category/category_model.dart';
@@ -294,6 +296,54 @@ class _TabScrollHost extends HookWidget {
   }
 }
 
+/// Which category tab is open, and which list belongs to each. The server and
+/// this iPhone number the same categories differently, so names count too.
+class _CategoryTabs {
+  _CategoryTabs(this.openId);
+
+  int openId;
+  String? _openName;
+  List<int> _ids = const [];
+  List<String> _names = const [];
+
+  /// The numbers the lists were first shown under, by today's.
+  Map<int, int> _first = const {};
+
+  void open(CategoryDto category) {
+    openId = category.id.getValueOnNullOrNegative();
+    _openName = category.name;
+  }
+
+  int openIndex(List<CategoryDto> categories) {
+    final index = categories.indexWhere((c) => c.id == openId);
+    return max(
+      0,
+      index >= 0 ? index : categories.indexWhere((c) => c.name == _openName),
+    );
+  }
+
+  /// The same categories under other numbers keep their lists, and the place
+  /// in each.
+  void show(List<CategoryDto> categories) {
+    final ids = [for (final category in categories) category.id];
+    final names = [for (final category in categories) category.name];
+    if (!listEquals(ids, _ids)) {
+      final same = listEquals(names, _names);
+      _first = {
+        for (final (index, id) in ids.indexed)
+          if (same)
+            id: _first[_ids[index]] ?? _ids[index]
+          else if (_first[id] case final first? when _ids.contains(id))
+            id: first,
+      };
+    }
+    _ids = ids;
+    _names = names;
+  }
+
+  Key listKey(int id) => ValueKey(_first[id] ?? id);
+}
+
 /// Remembers the selected category so a rebuilt tab bar keeps it when still shown.
 class _TabSelectionScope extends HookConsumerWidget {
   const _TabSelectionScope({
@@ -303,7 +353,7 @@ class _TabSelectionScope extends HookConsumerWidget {
   });
 
   final List<CategoryDto> categories;
-  final ObjectRef<int> selected;
+  final _CategoryTabs selected;
   final Widget child;
 
   @override
@@ -312,9 +362,8 @@ class _TabSelectionScope extends HookConsumerWidget {
     useEffect(() {
       void onChange() {
         if (controller.index < categories.length) {
-          selected.value = categories[controller.index].id
-              .getValueOnNullOrNegative();
-          final id = selected.value;
+          selected.open(categories[controller.index]);
+          final id = selected.openId;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {
               ref.read(libraryActiveCategoryProvider.notifier).update(id);
@@ -353,16 +402,23 @@ class LibraryScreen extends HookConsumerWidget {
       lastRunning.value = running;
     });
 
-    if (ref.watch(librarySwitchingProvider)) {
+    final switching = ref.watch(librarySwitchingProvider);
+    // Connecting or disconnecting: another library may take its place.
+    if (switching && !ref.read(serverModeProvider.notifier).byAnswer) {
       return Scaffold(
         appBar: showsMergedTopBar(context) ? null : _plainLibraryBar(context),
         body: const OfflineViewLoading(),
       );
     }
 
-    return groupType == LibraryGroup.byDefault
-        ? _DefaultLibraryScreen(categoryId: categoryId)
-        : _GroupedLibraryScreen(groupType: groupType);
+    // The same library from the other side: what shows stays as it is until
+    // the new series and categories are both here, then changes at once.
+    return TickerMode(
+      enabled: !switching,
+      child: groupType == LibraryGroup.byDefault
+          ? _DefaultLibraryScreen(categoryId: categoryId)
+          : _GroupedLibraryScreen(groupType: groupType),
+    );
   }
 }
 
@@ -480,10 +536,10 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
     final toast = ref.watch(toastProvider);
     final categoryList = ref.watch(libraryShownCategoryListProvider);
     final searchToggled = useState(false);
-    final selectedId = useRef(categoryId);
+    final openTabs = useMemoized(() => _CategoryTabs(categoryId));
     final scaffoldKey = useMemoized(GlobalKey<ScaffoldState>.new);
     useEffect(() {
-      selectedId.value = categoryId;
+      openTabs.openId = categoryId;
       return null;
     }, [categoryId]);
     final style =
@@ -527,18 +583,16 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
             ),
           );
         } else {
+          openTabs.show(data!);
           return DefaultTabController(
             // Recreate the controller when categories change; active drags must not retain disposed animations.
-            key: ValueKey('categories-${data!.map((c) => c.id).join(',')}'),
+            key: ValueKey('categories-${data.map((c) => c.id).join(',')}'),
             length: data.length,
             animationDuration: context.reduceMotion
                 ? Duration.zero
                 : kTabScrollDuration,
             // Route params are category IDs, not visible-tab indices; hidden/empty categories shift positions.
-            initialIndex: max(
-              0,
-              data.indexWhere((c) => c.id == selectedId.value),
-            ),
+            initialIndex: openTabs.openIndex(data),
             child: Scaffold(
               key: scaffoldKey,
               extendBodyBehindAppBar: seeThrough,
@@ -700,12 +754,12 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                         tabViews: () => data.map((e) {
                           final id = e.id.getValueOnNullOrNegative();
                           final content = CategoryMangaList(
-                            key: ValueKey(id),
+                            key: openTabs.listKey(id),
                             categoryId: id,
                           );
                           return showInlineHeaders
                               ? _PagedSection(
-                                  key: ValueKey(id),
+                                  key: openTabs.listKey(id),
                                   section: (id: id, name: e.name),
                                   byCategory: true,
                                   showCount: showCounts,
@@ -718,7 +772,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                   );
                   return _TabSelectionScope(
                     categories: data,
-                    selected: selectedId,
+                    selected: openTabs,
                     child: _libraryPageLayout(tabStrip, slot),
                   );
                 },
@@ -751,9 +805,9 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toast = ref.watch(toastProvider);
     final categoryList = ref.watch(libraryShownCategoryListProvider);
-    final selectedId = useRef(categoryId);
+    final openTabs = useMemoized(() => _CategoryTabs(categoryId));
     useEffect(() {
-      selectedId.value = categoryId;
+      openTabs.openId = categoryId;
       return null;
     }, [categoryId]);
     final scrollController = useScrollController();
@@ -811,6 +865,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
         final topBar = showsMergedTopBar(context);
         final phone = context.windowSizeClass == WindowSizeClass.compact;
 
+        openTabs.show(data);
         return DefaultTabController(
           // Recreate the controller when categories change; active drags must not retain disposed animations.
           key: ValueKey('categories-${data.map((c) => c.id).join(',')}'),
@@ -819,10 +874,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
               ? Duration.zero
               : kTabScrollDuration,
           // Route params are category IDs, not visible-tab indices; hidden/empty categories shift positions.
-          initialIndex: max(
-            0,
-            data.indexWhere((c) => c.id == selectedId.value),
-          ),
+          initialIndex: openTabs.openIndex(data),
           child: Scaffold(
             key: scaffoldKey,
             endDrawerEnableOpenDragGesture: false,
@@ -961,12 +1013,12 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                             tabViews: () => data.map((e) {
                               final id = e.id.getValueOnNullOrNegative();
                               final content = CategoryMangaList(
-                                key: ValueKey(id),
+                                key: openTabs.listKey(id),
                                 categoryId: id,
                               );
                               return showInlineHeaders
                                   ? _PagedSection(
-                                      key: ValueKey(id),
+                                      key: openTabs.listKey(id),
                                       section: (id: id, name: e.name),
                                       byCategory: true,
                                       showCount: showCounts,
@@ -982,7 +1034,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                 );
                 return _TabSelectionScope(
                   categories: data,
-                  selected: selectedId,
+                  selected: openTabs,
                   child: _libraryPageLayout(tabStrip, slot),
                 );
               },

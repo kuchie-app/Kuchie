@@ -861,6 +861,8 @@ class UpdatesScreen extends HookConsumerWidget {
       // through the switch, still listing the other mode's chapters.
       if (shownLocal.value != local) {
         shownLocal.value = local;
+        // The server's list as last saved, until it answers.
+        savedPageTried.value = false;
         resetList();
       }
       return null;

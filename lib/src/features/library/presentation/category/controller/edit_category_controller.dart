@@ -28,6 +28,7 @@ import '../../../domain/category/graphql/__generated__/fragment.graphql.dart';
 import '../../library/controller/category_library_options.dart';
 import '../../library/controller/library_controller.dart';
 import '../../library/controller/library_grouping.dart';
+import '../../library/controller/library_manga_list.dart';
 
 part 'edit_category_controller.g.dart';
 
@@ -43,12 +44,14 @@ class CategoryController extends _$CategoryController {
       final categories = (await ref.watch(
         localLibraryIndexProvider.future,
       )).categories;
-      return [
+      final list = [
         for (final category in categories)
           category.id == localDefaultCategoryId
               ? category
               : category.copyWith(defaultCategory: category.id == chosen),
       ];
+      markLibrarySide(list, local: true);
+      return list;
     }
     reloadOnServerLibraryChange(ref);
     // Capture dependencies before awaiting: this provider may auto-dispose mid-build.
@@ -87,6 +90,7 @@ class CategoryController extends _$CategoryController {
     );
     mirrorCategories();
     if (!servedFromCatalog && ref.mounted) _followServer(result, defaultId);
+    if (result != null) markLibrarySide(result, local: false);
     return result;
   }
 
