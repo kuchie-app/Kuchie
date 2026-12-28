@@ -58,6 +58,11 @@ class SyncScheduler {
   DateTime? _lastForeground;
   bool _started = false;
   bool _disposed = false;
+  bool _sendingRead = false;
+
+  /// What was read last is still on its way to the server; for 20 seconds at
+  /// most, as it may have joined a long first sync.
+  bool get readGoesOut => _afterRead != null || _sendingRead;
 
   /// Going to the background stopped a cycle, or came before the one due
   /// after reading.
@@ -74,7 +79,7 @@ class SyncScheduler {
       final online = results.any((result) => result != ConnectivityResult.none);
       final cameBack = _online == false && online;
       _online = online;
-      if (cameBack) _run();
+      if (cameBack) unawaited(_run());
     }, onError: (Object _) {});
     appShown();
   }
@@ -88,7 +93,7 @@ class SyncScheduler {
     }
     _interrupted = false;
     _lastForeground = now;
-    _run();
+    unawaited(_run());
   }
 
   /// Kuchie went to the background: what is sent so far stays sent.
@@ -107,7 +112,7 @@ class SyncScheduler {
     final before = await engine.running;
     if (_disposed || before?.outcome == SyncOutcome.synced) return;
     engine.forgetFailures();
-    _run();
+    unawaited(_run());
   }
 
   /// The reader closed: what was read goes out, and comes to this iPhone's
@@ -115,10 +120,16 @@ class SyncScheduler {
   void notifyChapterRead() {
     if (_disposed || !engine.enabled) return;
     _afterRead?.cancel();
-    _afterRead = Timer(readDelay, () {
+    _afterRead = Timer(readDelay, () async {
       _afterRead = null;
       // The next chapter is open; closing that one asks again.
-      if (!(reading?.call() ?? false)) _run();
+      if (reading?.call() ?? false) return;
+      _sendingRead = true;
+      try {
+        await _run().timeout(const Duration(seconds: 20), onTimeout: () {});
+      } finally {
+        _sendingRead = false;
+      }
     });
   }
 
@@ -142,21 +153,23 @@ class SyncScheduler {
     // [serverBack] was quicker.
     if (engine.isRunning) return;
     engine.forgetFailures();
-    _run(again: false);
+    unawaited(_run(again: false));
   }
 
-  void _run({bool again = true}) {
+  /// Completes once the cycle is through; what follows it goes on behind.
+  Future<void> _run({bool again = true}) async {
     if (!engine.enabled) return;
-    unawaited(
-      engine.sync().then((report) async {
-        if (report.outcome == SyncOutcome.unreachable && again) {
-          unawaited(goOn());
-        }
-        await syncSettingsChanged();
-        await transfers?.run().catchError((Object _) {});
-        await afterSync?.call().catchError((Object _) {});
-      }),
-    );
+    final report = await engine.sync();
+    if (report.outcome == SyncOutcome.unreachable && again) {
+      unawaited(goOn());
+    }
+    unawaited(_followUp());
+  }
+
+  Future<void> _followUp() async {
+    await syncSettingsChanged();
+    await transfers?.run().catchError((Object _) {});
+    await afterSync?.call().catchError((Object _) {});
   }
 
   void dispose() {

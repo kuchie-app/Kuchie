@@ -17,10 +17,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 class _Server implements SuwayomiReachabilityProbe {
   List<bool> answers = [true];
   int asked = 0;
+  Completer<void>? slow;
 
   @override
   Future<SuwayomiReachability> probe() async {
     asked++;
+    await slow?.future;
     final answered = answers.length > 1 ? answers.removeAt(0) : answers.single;
     return answered
         ? const SuwayomiReachable('http://server', 'id')
@@ -231,5 +233,175 @@ void main() {
       async.elapse(const Duration(seconds: 2));
       expect(onServer(), isFalse);
     });
+  });
+
+  group('with a page open on this iPhone\'s copy', () {
+    late bool open;
+    late List<bool> shown;
+    late ServerMode mode;
+
+    setUp(() {
+      open = true;
+      shown = [];
+      mode = container.read(serverModeProvider.notifier)
+        ..holdsReturn = () => open;
+      container.listen(serverModeProvider, (_, next) => shown.add(next));
+    });
+
+    void falls(FakeAsync async, {required List<bool> then}) {
+      server.answers = [false];
+      unawaited(watcher().check());
+      async.elapse(const Duration(seconds: 3));
+      server.answers = then;
+    }
+
+    test('the server\'s return waits until it closes', () {
+      fakeAsync((async) {
+        var returns = 0;
+        container.listen(serverReturnsProvider, (_, _) => returns++);
+        falls(async, then: [true]);
+        expect(shown, [false], reason: 'a silent server never waits');
+        async.elapse(const Duration(minutes: 3));
+        // Sync goes on meanwhile.
+        expect(shown, [false]);
+        expect(returns, 1);
+        final asked = server.asked;
+        open = false;
+        async.elapse(const Duration(seconds: 1));
+        expect(shown, [false], reason: 'the page is still sliding away');
+        async.elapse(const Duration(seconds: 1));
+        expect(shown, [false, true]);
+        expect(mode.byAnswer, isTrue);
+        expect(server.asked, asked + 1, reason: 'asked once more, no polling');
+        async.elapse(const Duration(minutes: 3));
+        expect((server.asked, returns), (asked + 1, 1));
+      });
+    });
+
+    test('it is known to answer meanwhile', () {
+      fakeAsync((async) {
+        falls(async, then: [true]);
+        expect(mode.away, isTrue);
+        async.elapse(const Duration(seconds: 10));
+        expect((onServer(), mode.away), (false, false));
+      });
+    });
+
+    test('a chapter opened from it keeps its screens', () {
+      fakeAsync((async) {
+        falls(async, then: [true]);
+        async.elapse(const Duration(seconds: 10));
+        final close = mode.readerOpened();
+        open = false;
+        // A check while reading, and none.
+        unawaited(watcher().check());
+        async.elapse(const Duration(seconds: 30));
+        expect(shown, [false]);
+        close();
+        async.elapse(const Duration(seconds: 4));
+        expect(shown, [false, true]);
+      });
+    });
+
+    test('one opened while the server is asked again does as well', () {
+      fakeAsync((async) {
+        falls(async, then: [true]);
+        async.elapse(const Duration(seconds: 10));
+        server.slow = Completer();
+        open = false;
+        async.elapse(const Duration(seconds: 3));
+        final close = mode.readerOpened();
+        server.slow!.complete();
+        async.elapse(const Duration(seconds: 10));
+        expect(shown, [false]);
+        close();
+        async.elapse(const Duration(seconds: 4));
+        expect(shown, [false, true]);
+      });
+    });
+
+    test('connecting or resuming sync does not wait', () {
+      fakeAsync((async) {
+        falls(async, then: [true]);
+        async.elapse(const Duration(seconds: 10));
+        mode.refresh();
+        expect(shown, [false, true]);
+        expect(mode.byAnswer, isFalse);
+        final asked = server.asked;
+        async.elapse(const Duration(minutes: 1));
+        expect(server.asked, asked);
+      });
+    });
+
+    test('it stays here if the server fell silent again meanwhile', () {
+      fakeAsync((async) {
+        falls(async, then: [true, false, false, true]);
+        async.elapse(const Duration(seconds: 30));
+        open = false;
+        async.elapse(const Duration(seconds: 2));
+        expect(shown, [false]);
+        // And goes on asking.
+        async.elapse(const Duration(minutes: 2));
+        expect(shown, [false, true]);
+      });
+    });
+
+    test('silence found while the return waits ends the wait', () {
+      fakeAsync((async) {
+        falls(async, then: [true]);
+        async.elapse(const Duration(seconds: 10));
+        mode.setAway(true);
+        final asked = server.asked;
+        open = false;
+        async.elapse(const Duration(seconds: 30));
+        expect(shown, [false]);
+        expect(server.asked, asked);
+      });
+    });
+
+    test('turning sync off meanwhile leaves nothing to come back to', () {
+      fakeAsync((async) {
+        falls(async, then: [true]);
+        async.elapse(const Duration(seconds: 10));
+        unawaited(container.read(syncStateStoreProvider).setPaused(true));
+        async.flushMicrotasks();
+        mode.refresh();
+        open = false;
+        async.elapse(const Duration(seconds: 30));
+        expect(shown, [false]);
+        container.dispose();
+      });
+    });
+  });
+
+  test('an answer newer than the one kept while reading counts', () {
+    fakeAsync((async) {
+      final mode = container.read(serverModeProvider.notifier);
+      final close = mode.readerOpened();
+      mode.setAway(true);
+      close();
+      mode.setAway(false);
+      async.elapse(const Duration(seconds: 1));
+      expect(onServer(), isTrue);
+    });
+  });
+
+  test('tells a server\'s answer from the reader\'s own choice', () async {
+    final mode = container.read(serverModeProvider.notifier);
+    final store = container.read(syncStateStoreProvider);
+    mode.setAway(true);
+    expect((onServer(), mode.byAnswer), (false, true));
+    mode.setAway(false);
+    expect((onServer(), mode.byAnswer), (true, true));
+    await store.setPaused(true);
+    mode.refresh();
+    expect((onServer(), mode.byAnswer), (false, false));
+    await store.setPaused(false);
+    mode.refresh();
+    expect((onServer(), mode.byAnswer), (true, false));
+    mode
+      ..setAway(true)
+      ..refresh();
+    expect((onServer(), mode.byAnswer), (false, true), reason: 'no change');
   });
 }

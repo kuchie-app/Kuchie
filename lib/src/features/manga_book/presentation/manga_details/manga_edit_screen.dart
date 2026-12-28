@@ -17,6 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/enum.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../routes/navigation.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
@@ -28,6 +29,7 @@ import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
+import '../../../sync/controller/series_sides.dart';
 import '../../domain/manga/device_covers.dart';
 import '../../domain/manga/manga_edits.dart';
 import '../../domain/manga/manga_model.dart';
@@ -39,9 +41,7 @@ import 'widgets/manga_description.dart';
 /// Opens the edit page of a library series.
 Future<void> openMangaEdit(BuildContext context, int mangaId) =>
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => MangaEditScreen(mangaId: mangaId),
-      ),
+      TypingPageRoute<void>(builder: (_) => MangaEditScreen(mangaId: mangaId)),
     );
 
 /// Everything about a library series the reader can change: cover, title,
@@ -155,7 +155,7 @@ class _MangaEditForm extends HookConsumerWidget {
       Navigator.of(context).pop();
       final ok = await saveMangaEdits(
         container,
-        mangaId: source.id,
+        mangaId: await container.read(seriesSidesProvider).current(source.id),
         currentMeta: meta,
         meta: changes,
         cover: cover.value,

@@ -11,6 +11,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../constants/db_keys.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/mixin/shared_preferences_client_mixin.dart';
+import '../../library/data/server_library_changes.dart';
 import '../../library/presentation/library/controller/library_manga_list.dart';
 import '../../library/presentation/library/controller/source_groups.dart';
 import '../../local_collection/data/local_history_bridge.dart';
@@ -39,6 +40,8 @@ class ReadingHistory extends _$ReadingHistory {
     ref.listen(localLibraryActiveProvider, (_, away) {
       if (!away) ref.invalidateSelf();
     });
+    // What was read on this iPhone reached the server.
+    reloadOnServerLibraryChange(ref);
     final items = await ref
         .watch(historyRepositoryProvider)
         .getReadingHistory();

@@ -37,12 +37,11 @@ Widget _downloadsScreen(
   bool standalone = false,
 }) {
   final query = state.uri.queryParameters;
-  final local = ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(localLibraryActiveProvider);
   final key = query['open'] == null ? null : ValueKey(query['open']);
   // Local mode: the chapters being saved on this iPhone.
-  if (local) return LocalDownloadsScreen(key: key, standalone: standalone);
-  return DownloadsScreen(key: key, openOnDevice: query['tab'] == 'device');
+  return Consumer(
+    builder: (context, ref, _) => ref.watch(localLibraryActiveProvider)
+        ? LocalDownloadsScreen(key: key, standalone: standalone)
+        : DownloadsScreen(key: key, openOnDevice: query['tab'] == 'device'),
+  );
 }

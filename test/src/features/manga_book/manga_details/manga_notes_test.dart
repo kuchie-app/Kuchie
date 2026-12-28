@@ -5,10 +5,17 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_notes_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_notes_save.dart';
+import 'package:kuchie/src/features/sync/controller/series_sides.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/webui_meta/webui_meta_codec.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Series 7 of the server is 70 on the side shown now.
+class _Sides extends Fake implements SeriesSides {
+  @override
+  Future<int> current(int mangaId) async => mangaId * 10;
+}
 
 void main() {
   testWidgets('failed notes save retains the draft and can be retried', (
@@ -64,6 +71,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MangaNotesScreen), findsNothing);
     expect(server['webUI_notes'], 'draft');
+  });
+
+  testWidgets('what was typed before a switch goes to the side shown now', (
+    tester,
+  ) async {
+    final saved = <Object?>[];
+    final client = _fakeMetaClient({}, onSave: saved.add);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          graphQlClientProvider.overrideWithValue(client),
+          mangaBookRepositoryProvider.overrideWithValue(
+            MangaBookRepository(client),
+          ),
+          seriesSidesProvider.overrideWithValue(_Sides()),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MangaNotesScreen(
+            mangaId: 7,
+            seriesTitle: 'Series',
+            initialNotes: '',
+            existingMetas: {},
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'draft');
+    await tester.tap(find.byIcon(FluentIcons.arrow_left_24_regular));
+    await tester.pumpAndSettle();
+    expect(saved, [
+      [70],
+    ]);
   });
 
   for (final (initial, typing) in [('', true), ('Saved note', false)]) {
@@ -128,7 +169,10 @@ void main() {
   );
 }
 
-GraphQLClient _fakeMetaClient(Map<String, String> server) => GraphQLClient(
+GraphQLClient _fakeMetaClient(
+  Map<String, String> server, {
+  void Function(Object? mangaIds)? onSave,
+}) => GraphQLClient(
   link: Link.function((request, [forward]) {
     if (request.variables.containsKey('id')) {
       return Stream.value(
@@ -155,6 +199,7 @@ GraphQLClient _fakeMetaClient(Map<String, String> server) => GraphQLClient(
         (request.variables['input'] as Map<String, dynamic>)['items'] as List;
     final item = (input.first as Map<String, dynamic>);
     if (item.containsKey('metas')) {
+      onSave?.call(item['mangaIds']);
       for (final meta in (item['metas'] as List).cast<Map<String, dynamic>>()) {
         server[meta['key'] as String] = meta['value'] as String;
       }

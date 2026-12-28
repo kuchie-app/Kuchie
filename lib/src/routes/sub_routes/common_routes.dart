@@ -8,9 +8,13 @@ class MangaRoute extends DetailShellRouteData with $MangaRoute {
   @override
   bool get edgeToEdge => true;
 
+  // Its own state for each series: another one may take the page's place.
   @override
-  Widget build(BuildContext context, GoRouterState state) =>
-      MangaDetailsScreen(mangaId: mangaId, categoryId: categoryId);
+  Widget build(BuildContext context, GoRouterState state) => MangaDetailsScreen(
+    key: ValueKey(mangaId),
+    mangaId: mangaId,
+    categoryId: categoryId,
+  );
 }
 
 class RecommendsRoute extends DetailShellRouteData with $RecommendsRoute {

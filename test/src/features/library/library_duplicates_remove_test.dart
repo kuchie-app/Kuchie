@@ -14,6 +14,7 @@ import 'package:kuchie/src/features/library/presentation/duplicates/controller/l
 import 'package:kuchie/src/features/library/presentation/duplicates/library_duplicates_screen.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_controller.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_manga_list.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
@@ -25,6 +26,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../manga_book/reader/reader_test_fixtures.dart';
+
+class _Local extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void show({required bool local}) => state = local;
+}
+
+final _local = NotifierProvider<_Local, bool>(_Local.new);
 
 MangaDto _m(int id, String title) =>
     testManga().copyWith.call(id: id, title: title);
@@ -66,6 +76,7 @@ Future<void> _pump(
           checkDescriptions: false,
         ).overrideWith(() => _FakeLibraryDuplicates(groups, buildCount ?? [0])),
         duplicateEntryRemoverProvider.overrideWithValue(remover),
+        localLibraryActiveProvider.overrideWith((ref) => ref.watch(_local)),
       ],
       child: MaterialApp(
         navigatorKey: rootNavigatorKey,
@@ -119,6 +130,26 @@ void main() {
       // The read-once scan provider must not rebuild on a removal.
       expect(buildCount[0], 1);
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('a selection ends when the server falls silent', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        library: [_m(1, 'A'), _m(2, 'A')],
+        groups: const [
+          (header: 'A', memberIds: [1, 2], reasons: {DupReason.title}),
+        ],
+        remover: (ref, id) async {},
+      );
+      await _longPressCover(tester, 0);
+      expect(find.byType(SelectionActionBar), findsOneWidget);
+      ProviderScope.containerOf(
+        tester.element(find.byType(LibraryDuplicatesScreen)),
+      ).read(_local.notifier).show(local: true);
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionActionBar), findsNothing);
     });
 
     testWidgets('Combine all stays in its place, dimmed, while picking', (

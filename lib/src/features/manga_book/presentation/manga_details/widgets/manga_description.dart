@@ -365,7 +365,7 @@ class MangaDescription extends HookConsumerWidget {
               notes: twoColumn ? notes : null,
               onEditNotes: !twoColumn && inLibrary
                   ? () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      TypingPageRoute<void>(
                         builder: (_) => MangaNotesScreen(
                           mangaId: manga.id,
                           seriesTitle: manga.title,
@@ -742,7 +742,7 @@ class _ServerPersonalSection extends ConsumerWidget {
       onRate: (next) => ref.read(rating.notifier).update(next),
       notes: notes,
       onEditNotes: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        TypingPageRoute<void>(
           builder: (_) => MangaNotesScreen(
             mangaId: manga.id,
             seriesTitle: manga.title,

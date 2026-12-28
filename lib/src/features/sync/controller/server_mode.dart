@@ -30,6 +30,18 @@ class ServerMode extends Notifier<bool> {
   /// Goes up as a reader closes, also when the next chapter opens after it.
   final readerCloses = ValueNotifier(0);
 
+  /// Set by the app: whether the server's screens would close what is open.
+  /// They wait then, as this iPhone's copy serves it as well.
+  bool Function()? holdsReturn;
+
+  /// Runs while the server answers and its screens wait.
+  Timer? _held;
+
+  /// Whether the screens last changed because the server fell silent or
+  /// answered again, not by connecting it or turning sync off.
+  bool get byAnswer => _byAnswer;
+  bool _byAnswer = false;
+
   /// Call when a reader opens; the returned function when it closes.
   void Function() readerOpened() {
     _readers++;
@@ -52,8 +64,9 @@ class ServerMode extends Notifier<bool> {
 
   @override
   bool build() {
+    ref.onDispose(_release);
     final complete = ref.watch(onboardingCompleteProvider) ?? false;
-    return complete && wanted && !_away;
+    return complete && _shows;
   }
 
   SyncStateStore get _store => ref.read(syncStateStoreProvider);
@@ -69,10 +82,20 @@ class ServerMode extends Notifier<bool> {
         !ref.read(syncLeavingProvider);
   }
 
+  bool get _shows => wanted && !_away && _held == null;
+
   /// Re-reads the sync settings: after connecting, pausing, resuming or
   /// disconnecting.
-  void refresh() => state =
-      (ref.read(onboardingCompleteProvider) ?? false) && wanted && !_away;
+  void refresh() {
+    _release();
+    _show(byAnswer: false);
+  }
+
+  void _show({required bool byAnswer}) {
+    final server = (ref.read(onboardingCompleteProvider) ?? false) && _shows;
+    if (server != state) _byAnswer = byAnswer;
+    state = server;
+  }
 
   /// The server answered or didn't.
   void setAway(bool away) {
@@ -80,9 +103,34 @@ class ServerMode extends Notifier<bool> {
       _awayAfterReading = away;
       return;
     }
+    _awayAfterReading = null;
     if (_away == away) return;
     _away = away;
-    refresh();
+    _release();
+    if (!away && _returnWaits) _hold();
+    _show(byAnswer: true);
+  }
+
+  bool get _returnWaits =>
+      _readers > 0 || (wanted && (holdsReturn?.call() ?? false));
+
+  void _hold() {
+    var free = 0;
+    _held = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      free = _returnWaits ? 0 : free + 1;
+      // The page that closed is still sliding away.
+      if (free < 2) return;
+      // It may have fallen silent again meanwhile.
+      if (!await ref.read(serverAwayWatcherProvider).check()) return;
+      if (_held != timer || _returnWaits) return;
+      _release();
+      _show(byAnswer: true);
+    });
+  }
+
+  void _release() {
+    _held?.cancel();
+    _held = null;
   }
 }
 

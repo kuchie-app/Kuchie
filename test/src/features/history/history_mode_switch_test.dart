@@ -6,6 +6,7 @@ import 'package:kuchie/src/features/history/data/graphql/__generated__/query.gra
 import 'package:kuchie/src/features/history/data/history_repository.dart';
 import 'package:kuchie/src/features/history/domain/history_item.dart';
 import 'package:kuchie/src/features/history/presentation/history_controller.dart';
+import 'package:kuchie/src/features/library/data/server_library_changes.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_manga_list.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/source_groups.dart';
 import 'package:kuchie/src/features/local_collection/data/local_history_bridge.dart';
@@ -117,6 +118,19 @@ void main() {
     container.read(_localProvider.notifier).show(false);
     await pumpEventQueue();
     expect(shown(), [7]);
+    answer.complete([_read(8), _read(7)]);
+    await pumpEventQueue();
+    expect(shown(), [8, 7]);
+  });
+
+  test('what a sync brought to the server shows by itself', () async {
+    when(server.getReadingHistory).thenAnswer((_) async => [_read(7)]);
+    await show(local: false);
+    final answer = Completer<List<HistoryItemDto>>();
+    when(server.getReadingHistory).thenAnswer((_) => answer.future);
+    container.read(serverLibraryChangesProvider.notifier).changed();
+    await pumpEventQueue();
+    expect(shown(), [7], reason: 'not empty meanwhile');
     answer.complete([_read(8), _read(7)]);
     await pumpEventQueue();
     expect(shown(), [8, 7]);

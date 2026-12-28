@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
+import '../../../sync/controller/series_sides.dart';
 import '../../data/manga_book/manga_book_repository.dart';
 import 'controller/manga_details_controller.dart';
 import 'widgets/manga_notes_save.dart';
@@ -47,13 +48,15 @@ class MangaNotesScreen extends HookConsumerWidget {
           return false;
         }
       }
+      final id = await ref.read(seriesSidesProvider).current(mangaId);
+      if (!context.mounted) return false;
       final ok = await persistMangaNotes(
         repository: ref.read(mangaBookRepositoryProvider),
-        mangaId: mangaId,
+        mangaId: id,
         rawText: controller.text,
         onSaved: () {
           if (context.mounted) {
-            ref.invalidate(mangaWithIdProvider(mangaId: mangaId));
+            ref.invalidate(mangaWithIdProvider(mangaId: id));
           }
         },
       );

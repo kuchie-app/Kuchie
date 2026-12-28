@@ -15,6 +15,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
@@ -311,7 +312,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
         );
       } else {
         Navigator.of(context).push(
-          MaterialPageRoute(
+          TypingPageRoute<void>(
             builder: (_) => MangaNotesScreen(
               mangaId: mangaId,
               seriesTitle: manga.title,

@@ -37,6 +37,7 @@ import 'features/sync/controller/server_mode.dart';
 import 'features/sync/controller/sync_scheduler.dart';
 import 'global_providers/global_providers.dart';
 import 'l10n/generated/app_localizations.dart';
+import 'routes/mode_pages.dart';
 import 'routes/router_config.dart';
 import 'utils/date_format/app_date_format.dart';
 import 'utils/extensions/custom_extensions.dart';
@@ -51,7 +52,6 @@ import 'widgets/desktop/desktop_window_scaffold.dart';
 import 'widgets/ios/apple_glass_capability.dart';
 import 'widgets/ios/apple_glass_toolbar.dart';
 import 'widgets/kuchie_character_motion.dart';
-import 'widgets/shell/nav_tabs_preference.dart';
 import 'widgets/web_page_title.dart';
 
 class KuchieApp extends HookConsumerWidget {
@@ -94,26 +94,16 @@ class KuchieApp extends HookConsumerWidget {
       );
       return scheduler.close;
     }, const []);
+    final mode = ref.watch(serverModeProvider.notifier);
+    final pages = ref.watch(modePagesProvider);
+    useEffect(() {
+      if (!supportsLocalCollection) return null;
+      mode.holdsReturn = () => pages.holdsReturn;
+      return () => mode.holdsReturn = null;
+    }, [mode, pages]);
     ref.listen<bool>(serverCollectionRuntimeEnabledProvider, (previous, next) {
       if (!supportsLocalCollection || previous == next) return;
-      // Both modes share one shell, so pages pushed by hand in one (Sync,
-      // the connect flow) would still be open in the other's tabs.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _closePushedPages(ref),
-      );
-      // Both show the same screens: stay on the open tab. Going to Library
-      // threw away the last-opened tab each launch, once the server check
-      // finished.
-      final branch = ref.read(navigationShellStateProvider).shell?.currentIndex;
-      final section = AppTab.values
-          .where((tab) => tab.branch == branch)
-          .firstOrNull
-          ?.name;
-      routes.go(
-        next
-            ? serverCollectionLocation(section)
-            : localCollectionLocation(section),
-      );
+      unawaited(pages.switched(toServer: next));
     });
 
     // Initialization also drains a cold-start notification tap; Android settings are required.
@@ -427,17 +417,4 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     PointerDeviceKind.invertedStylus,
     PointerDeviceKind.unknown,
   };
-}
-
-/// Closes the pages pushed outside the router on every tab, leaving each
-/// tab's routed pages.
-void _closePushedPages(WidgetRef ref) {
-  final shell = ref.read(navigationShellStateProvider).shell;
-  for (final navigator in [
-    rootNavigatorKey.currentState,
-    for (final branch in shell?.route.branches ?? const <StatefulShellBranch>[])
-      branch.navigatorKey.currentState,
-  ]) {
-    navigator?.popUntil((route) => route.settings is Page);
-  }
 }

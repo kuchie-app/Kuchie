@@ -82,6 +82,8 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
     );
 
     void clearSelection() => selection.value = const {};
+    // The other side numbers its series otherwise.
+    ref.listen(localLibraryActiveProvider, (_, _) => clearSelection());
 
     void toggleSelection(int id) {
       final next = {...selection.value};

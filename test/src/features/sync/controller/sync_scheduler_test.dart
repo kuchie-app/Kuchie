@@ -30,6 +30,7 @@ class _CountingEngine extends SyncEngine {
   var cancels = 0;
   var forgotten = 0;
   Future<SyncReport>? cycle;
+  Future<SyncReport>? slow;
   var outcome = SyncOutcome.synced;
 
   @override
@@ -47,7 +48,7 @@ class _CountingEngine extends SyncEngine {
   @override
   Future<SyncReport> sync({bool manual = false}) async {
     cycles++;
-    return SyncReport(outcome);
+    return slow ?? SyncReport(outcome);
   }
 
   @override
@@ -132,6 +133,31 @@ void main() {
       expect(engine.cycles, 1, reason: 'only the opening cycle');
       async.elapse(const Duration(seconds: 1));
       expect(engine.cycles, 2);
+      schedule.dispose();
+    });
+  });
+
+  test('tells while what was read is still on its way out', () {
+    fakeAsync((async) {
+      final schedule = scheduler();
+      expect(schedule.readGoesOut, isFalse);
+      schedule.notifyChapterRead();
+      expect(schedule.readGoesOut, isTrue);
+      final cycle = Completer<SyncReport>();
+      engine.slow = cycle.future;
+      async.elapse(const Duration(seconds: 15));
+      expect(schedule.readGoesOut, isTrue);
+      cycle.complete(const SyncReport(SyncOutcome.synced));
+      async.elapse(Duration.zero);
+      expect(schedule.readGoesOut, isFalse);
+
+      // A long first sync doesn't count for ever.
+      engine.slow = Completer<SyncReport>().future;
+      schedule.notifyChapterRead();
+      async.elapse(const Duration(seconds: 25));
+      expect(schedule.readGoesOut, isTrue);
+      async.elapse(const Duration(seconds: 6));
+      expect(schedule.readGoesOut, isFalse);
       schedule.dispose();
     });
   });

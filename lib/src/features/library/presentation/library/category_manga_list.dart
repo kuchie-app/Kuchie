@@ -136,6 +136,9 @@ class CategoryMangaList extends HookConsumerWidget {
       ref.read(librarySelectModeProvider.notifier).set(false);
     }
 
+    // The other side numbers its series otherwise.
+    ref.listen(localLibraryActiveProvider, (_, _) => clear());
+
     void toggle(int id) {
       final next = {...selection.value};
       if (!next.add(id)) next.remove(id);
