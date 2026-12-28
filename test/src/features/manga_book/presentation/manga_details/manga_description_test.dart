@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
@@ -7,11 +8,13 @@ import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/next_update_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/series_details_loading.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_action_button.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_description.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/series_details_skeleton.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,6 +23,15 @@ import '../../reader/reader_test_fixtures.dart';
 class _LibraryManga extends MangaWithId {
   @override
   Future<MangaDto?> build({required int mangaId}) async => testManga();
+}
+
+class _ThisManga extends MangaWithId {
+  _ThisManga(this.manga);
+
+  final MangaDto manga;
+
+  @override
+  Future<MangaDto?> build({required int mangaId}) async => manga;
 }
 
 class _NewManga extends MangaWithId {
@@ -82,6 +94,118 @@ void main() {
     expect(adds, 0);
     expect(refreshes, 1);
     expect(find.text('In library'), findsOneWidget);
+  });
+
+  group('the buttons under the cover, on an iPhone', () {
+    Future<void> pump(
+      WidgetTester tester, {
+      required bool inLibrary,
+      double width = 402,
+      double textScale = 1,
+      Locale? locale,
+    }) async {
+      tester.view.physicalSize = Size(width, 874);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final manga = testManga().copyWith(
+        user: testManga().user.copyWith(inLibrary: inLibrary),
+      );
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(preferences),
+            mangaNextUpdateProvider(mangaId: 1).overrideWith((ref) => null),
+            mangaWithIdProvider(
+              mangaId: 1,
+            ).overrideWith(() => _ThisManga(manga)),
+            offlineEnabledProvider.overrideWithValue(false),
+          ],
+          child: MaterialApp(
+            locale: locale,
+            builder: (context, child) => MediaQuery.withClampedTextScaling(
+              minScaleFactor: textScale,
+              maxScaleFactor: textScale,
+              child: AppleGlassScope(available: true, child: child!),
+            ),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: MangaDescription(
+                  manga: manga,
+                  editLibraryCategories: () async {},
+                  addMangaToLibrary: () async {},
+                  onMigrate: () async {},
+                  refresh: () async {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder inRow(Type type) => find.descendant(
+      of: find.byType(MangaActionLine),
+      matching: find.byType(type),
+    );
+
+    testWidgets('reach from one margin to the other, with short names', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, inLibrary: false);
+      expect(tester.getTopLeft(inRow(Icon).first).dx, 16);
+      expect(tester.getTopRight(inRow(Text).last).dx, 402 - 16);
+      expect(find.text('Add'), findsOneWidget);
+      // Said in full to someone who hears the page.
+      expect(find.bySemanticsLabel('Add to library'), findsOneWidget);
+
+      // Longer, and the test's letters are wide: everything is a bit smaller.
+      await pump(tester, inLibrary: true);
+      expect(tester.getTopLeft(inRow(Icon).first).dx, closeTo(16, 1));
+      expect(find.text('In library'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('get smaller instead of cut when their names are long', (
+      tester,
+    ) async {
+      for (final locale in const [Locale('id'), Locale('de'), Locale('ta')]) {
+        await pump(
+          tester,
+          inLibrary: true,
+          width: 320,
+          textScale: 1.6,
+          locale: locale,
+        );
+        expect(tester.takeException(), isNull, reason: '$locale');
+        final row = tester.getRect(find.byType(MangaActionLine));
+        for (final text in inRow(Text).evaluate()) {
+          final box = text.renderObject! as RenderBox;
+          final place =
+              box.localToGlobal(Offset.zero) &
+              Size(
+                box.localToGlobal(Offset(box.size.width, 0)).dx -
+                    box.localToGlobal(Offset.zero).dx,
+                1,
+              );
+          expect(place.left, greaterThanOrEqualTo(row.left), reason: '$locale');
+          expect(place.right, lessThanOrEqualTo(row.right), reason: '$locale');
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(
+              of: find.byWidget(text.widget),
+              matching: find.byType(RichText),
+            ),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse, reason: '$locale');
+        }
+      }
+    });
   });
 
   testWidgets('a long title stops at two lines', (tester) async {

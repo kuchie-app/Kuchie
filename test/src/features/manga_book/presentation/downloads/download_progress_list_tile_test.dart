@@ -206,6 +206,25 @@ void main() {
     AppLocalizations l10nOf(WidgetTester tester) =>
         AppLocalizations.of(tester.element(find.byType(ServerDownloadsBody)))!;
 
+    testWidgets('a picked row is coloured inside the list only', (
+      tester,
+    ) async {
+      await pumpBody(tester, legacyAccountAccess);
+      // A row's colour goes on the nearest Material above it. On the page's
+      // own it showed behind the bar on top while the rows scrolled there.
+      final paper = find
+          .ancestor(
+            of: find.byType(DownloadProgressListTile).first,
+            matching: find.byType(Material),
+          )
+          .first;
+      expect(
+        find.ancestor(of: paper, matching: find.byType(ServerDownloadsBody)),
+        findsOneWidget,
+      );
+      expect(tester.widget<Material>(paper).clipBehavior, Clip.hardEdge);
+    });
+
     testWidgets('managers see the toggle and foreign items stay grouped', (
       tester,
     ) async {

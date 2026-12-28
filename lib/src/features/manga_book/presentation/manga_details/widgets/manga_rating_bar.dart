@@ -13,6 +13,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../widgets/shrink_to_fit.dart';
 import '../controller/manga_details_controller.dart';
 
 class MangaRatingBar extends ConsumerWidget {
@@ -56,10 +57,18 @@ class RatingStars extends HookWidget {
     final row = Row(
       mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        if (!compact) ...[
-          Text(context.l10n.yourRating, style: context.textTheme.titleSmall),
-          const Spacer(),
-        ],
+        if (!compact)
+          Expanded(
+            child: ShrinkToFit(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                context.l10n.yourRating,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.titleSmall,
+              ),
+            ),
+          ),
         for (int star = 1; star <= 5; star++)
           HookBuilder(
             builder: (context) {
