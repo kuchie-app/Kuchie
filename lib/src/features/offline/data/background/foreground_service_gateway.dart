@@ -6,6 +6,7 @@
 
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
+import '../../../../l10n/shown_names.dart';
 import '../../../../utils/logger/logger.dart';
 import 'background_work_order.dart';
 import 'download_task_handler.dart';
@@ -13,15 +14,18 @@ import 'download_task_handler.dart';
 class ForegroundServiceGateway {
   Future<bool> get isRunningService => FlutterForegroundTask.isRunningService;
 
-  Future<ServiceRequestResult> start() => FlutterForegroundTask.startService(
-    serviceTypes: [ForegroundServiceTypes.dataSync],
-    notificationTitle: 'Downloading chapters',
-    notificationText: 'Starting…',
-    notificationIcon: const NotificationIcon(
-      metaDataName: kNotificationIconMetaData,
-    ),
-    callback: backgroundDownloadCallback,
-  );
+  Future<ServiceRequestResult> start() {
+    final texts = phoneTexts();
+    return FlutterForegroundTask.startService(
+      serviceTypes: [ForegroundServiceTypes.dataSync],
+      notificationTitle: texts.downloading,
+      notificationText: '${texts.syncYomiStepStarting}…',
+      notificationIcon: const NotificationIcon(
+        metaDataName: kNotificationIconMetaData,
+      ),
+      callback: backgroundDownloadCallback,
+    );
+  }
 
   Future<ServiceRequestResult> stop() => FlutterForegroundTask.stopService();
 

@@ -18,7 +18,7 @@ import '../../../constants/endpoints.dart';
 import '../../../constants/enum.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../graphql/__generated__/schema.graphql.dart';
-import '../../../l10n/generated/app_localizations.dart';
+import '../../../l10n/shown_names.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/logger/logger.dart';
 import '../../../utils/misc/toast/toast.dart';
@@ -98,10 +98,7 @@ final downloadStarterProvider =
             await ref.read(notificationsControllerProvider).sync();
           } catch (error) {
             logger.e('Offline: scheduling queued downloads failed: $error');
-            final locales = WidgetsBinding.instance.platformDispatcher.locales;
-            final l10n = lookupAppLocalizations(
-              locales.isNotEmpty ? locales.first : const Locale('en'),
-            );
+            final l10n = ref.read(appTextsProvider);
             ref
                 .read(toastProvider)
                 ?.showError(l10n.backgroundDownloadScheduleFailed);

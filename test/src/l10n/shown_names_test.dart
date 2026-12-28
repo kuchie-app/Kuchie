@@ -115,4 +115,15 @@ void main() {
     container.read(l10nProvider.notifier).update(const Locale('id'));
     expect(container.read(appTextsProvider).localeName, 'id');
   });
+
+  test('a phone in a language Kuchie does not speak gets English', () {
+    // Looking its own language up threw, and with it the background check.
+    expect(phoneTexts(const [Locale('sw')]).localeName, 'en');
+    expect(phoneTexts(const []).localeName, 'en');
+    expect(
+      phoneTexts(const [Locale('sw'), Locale('id', 'ID')]).localeName,
+      'id',
+    );
+    expect(phoneTexts(const [Locale('pt', 'BR')]).localeName, 'pt_BR');
+  });
 }

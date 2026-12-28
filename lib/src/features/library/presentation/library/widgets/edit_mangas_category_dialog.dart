@@ -23,6 +23,7 @@ import '../controller/library_manga_list.dart';
 
 /// Mixed categories stay unchanged unless tapped; a tap adds all unless already all-in.
 
+/// Pops true once saved, so the caller keeps its selection on Cancel.
 class EditMangasCategoryDialog extends HookConsumerWidget {
   const EditMangasCategoryDialog({super.key, required this.mangas});
   final List<MangaDto> mangas;
@@ -64,7 +65,7 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
         }
       }
       if (addTo.isEmpty && removeFrom.isEmpty) {
-        if (context.mounted) Navigator.pop(context);
+        if (context.mounted) Navigator.pop(context, true);
         return;
       }
       final toast = ref.read(toastProvider);
@@ -95,7 +96,7 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
       }
       ref.invalidate(libraryMangaListProvider);
       ref.invalidate(categoryControllerProvider);
-      if (context.mounted) Navigator.pop(context);
+      if (context.mounted) Navigator.pop(context, true);
     }
 
     return AdaptiveAppAlert(
@@ -103,7 +104,10 @@ class EditMangasCategoryDialog extends HookConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(context.l10n.editCategory),
-          Text('${mangas.length} series', style: context.textTheme.bodySmall),
+          Text(
+            context.l10n.migrationSeriesCount(mangas.length),
+            style: context.textTheme.bodySmall,
+          ),
         ],
       ),
       contentPadding: KEdgeInsets.h8v16.size,

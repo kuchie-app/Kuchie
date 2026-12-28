@@ -346,12 +346,14 @@ class CategoryMangaList extends HookConsumerWidget {
                           if (ids.length > 1 &&
                               !await confirmBulkDownload(
                                 context,
-                                summary: '${ids.length} series',
+                                what: context.l10n.migrationSeriesCount(
+                                  ids.length,
+                                ),
                                 toDevice: true,
-                                downloadDescription:
-                                    '${downloadPresetLabel(context, preset)}'
-                                    ' of each series downloads to this '
-                                    'device.',
+                                note: context.l10n
+                                    .bulkDownloadPresetDescription(
+                                      downloadPresetLabel(context, preset),
+                                    ),
                               )) {
                             return;
                           }
@@ -452,7 +454,9 @@ class CategoryMangaList extends HookConsumerWidget {
                               context.mounted &&
                               !await confirmBulkDownload(
                                 context,
-                                summary: '${ids.length} series',
+                                what: context.l10n.migrationSeriesCount(
+                                  ids.length,
+                                ),
                                 toDevice: true,
                               )) {
                             return;
@@ -519,9 +523,11 @@ class CategoryMangaList extends HookConsumerWidget {
                           if (ids.length > 1 &&
                               !await confirmBulkDownload(
                                 context,
-                                summary: '${ids.length} series',
+                                what: context.l10n.migrationSeriesCount(
+                                  ids.length,
+                                ),
                                 toDevice: false,
-                                downloadDescription: context.l10n
+                                note: context.l10n
                                     .bulkDownloadPresetDescription(
                                       downloadPresetLabel(context, preset),
                                     ),
@@ -573,10 +579,11 @@ class CategoryMangaList extends HookConsumerWidget {
                         .where((m) => selection.value.contains(m.id))
                         .toList();
                     if (selected.isEmpty) return;
-                    clear();
-                    await showDialog<void>(
+                    // This one saves every tap, and has only Close.
+                    final single = selected.length == 1 && !local;
+                    final saved = await showDialog<bool>(
                       context: context,
-                      builder: (context) => selected.length == 1 && !local
+                      builder: (context) => single
                           ? EditMangaCategoryDialog(
                               mangaId: selected.first.id,
                               title: selected.first.title,
@@ -584,6 +591,10 @@ class CategoryMangaList extends HookConsumerWidget {
                           : EditMangasCategoryDialog(mangas: selected),
                       animationStyle: context.motionStyle,
                     );
+                    if (!context.mounted || !(single || (saved ?? false))) {
+                      return;
+                    }
+                    clear();
                     refresh();
                   },
                   onCombine:

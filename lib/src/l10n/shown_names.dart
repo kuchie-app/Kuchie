@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -11,14 +13,21 @@ final appTextsProvider = Provider<AppLocalizations>((ref) {
   final phone = _PhoneLanguage(ref.invalidateSelf);
   WidgetsBinding.instance.addObserver(phone);
   ref.onDispose(() => WidgetsBinding.instance.removeObserver(phone));
-  return lookupAppLocalizations(
-    ref.watch(l10nProvider) ??
-        basicLocaleListResolution(
-          WidgetsBinding.instance.platformDispatcher.locales,
-          AppLocalizations.supportedLocales,
-        ),
-  );
+  final chosen = ref.watch(l10nProvider);
+  return chosen == null
+      ? phoneTexts(WidgetsBinding.instance.platformDispatcher.locales)
+      : lookupAppLocalizations(chosen);
 });
+
+/// The texts in the phone's language, English for one Kuchie doesn't speak.
+/// Also for a background isolate, which has no widgets.
+AppLocalizations phoneTexts([List<Locale>? languages]) =>
+    lookupAppLocalizations(
+      basicLocaleListResolution(
+        languages ?? PlatformDispatcher.instance.locales,
+        AppLocalizations.supportedLocales,
+      ),
+    );
 
 class _PhoneLanguage with WidgetsBindingObserver {
   _PhoneLanguage(this.changed);

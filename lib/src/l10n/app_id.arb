@@ -331,7 +331,7 @@
     "@mangaStatusPublishingFinished": {
         "description": "Text to show Manga Status Publishing Finished in Manga details screen"
     },
-    "latest": "Terakhir",
+    "latest": "Terbaru",
     "@latest": {
         "description": "Button text to take user to the latest tab of Source manga screen"
     },

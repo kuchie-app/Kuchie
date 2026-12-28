@@ -7,7 +7,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -17,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../../constants/endpoints.dart';
 import '../../../../l10n/generated/app_localizations.dart';
+import '../../../../l10n/shown_names.dart';
 import '../../../../utils/crash/crash_log.dart';
 import '../../../../utils/crash/diagnostics.dart';
 import '../../../../utils/network/gateway_status.dart';
@@ -60,7 +60,7 @@ Future<bool> runNewChapterCheck() async {
     'extUpdates=${config.extensionUpdatesEnabled}\n',
   );
 
-  final l10n = lookupAppLocalizations(_deviceLocale());
+  final l10n = phoneTexts();
   final notifier = LocalNotificationService();
   await notifier.init(onBackgroundTap: notificationActionCallback);
   // Resolve reachability for this network; identity remains tied to the foreground-verified address.
@@ -759,9 +759,4 @@ TokenBroker _brokerFor(
       }
     },
   );
-}
-
-Locale _deviceLocale() {
-  final locales = PlatformDispatcher.instance.locales;
-  return locales.isNotEmpty ? locales.first : const Locale('en');
 }

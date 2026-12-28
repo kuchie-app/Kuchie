@@ -394,8 +394,10 @@ Future<void> queueServerDownload({
   if (chapterIds.length > kBulkDownloadConfirmThreshold &&
       !await confirmBulkDownload(
         context,
-        summary: context.l10n.nChapters(chapterIds.length),
-        toDevice: false,
+        what: context.l10n.nChapters(chapterIds.length),
+        toDevice:
+            ref.read(localLibraryActiveProvider) ||
+            !downloadsTargetOf(ref).onServer,
       )) {
     return;
   }

@@ -6,32 +6,33 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../features/local_collection/presentation/local_ui.dart';
 import '../utils/extensions/custom_extensions.dart';
 import 'popup_widgets/app_dialog.dart';
 
 const int kBulkDownloadConfirmThreshold = 20;
 
-/// Returns true only on confirmation; summary names the targets and toDevice selects device wording.
+/// Whether the reader agrees to download [what], such as "3 series". [note]
+/// says which of their chapters.
 Future<bool> confirmBulkDownload(
   BuildContext context, {
-  required String summary,
+  required String what,
   required bool toDevice,
-  String? downloadDescription,
-}) async {
-  return await showAppDialog<bool>(
-        context: context,
-        builder: (ctx) => AppDialogPanel(
-          title: toDevice
-              ? 'Download $summary to this device?'
-              : 'Download $summary to the server?',
-          content: Text(
-            downloadDescription ??
-                (toDevice
-                    ? 'Every chapter of $summary will download to this device and '
-                          'stay in sync as you read. This can use a lot of storage.'
-                    : 'Every chapter of $summary will be queued for download on '
-                          'the server.'),
-          ),
+  String? note,
+}) async =>
+    await showAppDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final where = toDevice
+            ? localText(
+                ctx,
+                'Download to this device',
+                'Unduh ke perangkat ini',
+              )
+            : ctx.l10n.downloadToServer;
+        return AppDialogPanel(
+          title: '$where: $what',
+          content: note == null ? null : Text(note),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -42,7 +43,7 @@ Future<bool> confirmBulkDownload(
               child: Text(ctx.l10n.download),
             ),
           ],
-        ),
-      ) ??
-      false;
-}
+        );
+      },
+    ) ??
+    false;
