@@ -456,6 +456,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'a page pushed on the navigator itself hides the toolbar of the '
+    'one below, a dialog does not',
+    (tester) async {
+      tester.view.physicalSize = const Size(834, 1194);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      _mockWindowManager();
+      SharedPreferences.setMockInitialValues(const {});
+      final prefs = await SharedPreferences.getInstance();
+      final page = GlobalKey();
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          ShellRoute(
+            builder: (context, state, child) => Scaffold(
+              body: Column(
+                children: [
+                  const DesktopTopBar(),
+                  Expanded(child: child),
+                ],
+              ),
+            ),
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (context, state) => TopBarSlot(
+                  key: page,
+                  minWidth: 500,
+                  content: const Text('Series'),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [..._overrides(prefs)],
+          child: MaterialApp.router(
+            routerConfig: router,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Series'), findsOneWidget);
+
+      final navigator = Navigator.of(page.currentContext!);
+      showDialog<void>(
+        context: page.currentContext!,
+        useRootNavigator: false,
+        builder: (context) => const AlertDialog(content: Text('Question')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Series'), findsOneWidget);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Series'), findsOneWidget);
+
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => Scaffold(appBar: AppBar(title: const Text('Edit'))),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Series'), findsNothing);
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Series'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+  );
+
   testWidgets('shell toolbar stays visible under a non-opaque window route', (
     tester,
   ) async {

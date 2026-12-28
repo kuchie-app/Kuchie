@@ -497,7 +497,11 @@ class _TopBarSlotState extends ConsumerState<TopBarSlot> {
     for (final page in pages.skip(index + 1)) {
       if (page is! CustomTransitionPage || page.opaque) return true;
     }
-    return false;
+    // A page pushed on the navigator itself is not in [pages]. Only pages
+    // move the one below them, dialogs and menus don't.
+    return index == pages.length - 1 &&
+        route is PageRoute &&
+        !(route.secondaryAnimation?.isDismissed ?? true);
   }
 
   // A covered route with only window pages above it is still visible.
