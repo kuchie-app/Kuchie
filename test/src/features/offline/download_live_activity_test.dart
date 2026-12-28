@@ -19,6 +19,7 @@ import 'package:kuchie/src/features/manga_book/presentation/downloads/controller
 import 'package:kuchie/src/features/manga_book/presentation/downloads/widgets/only_my_downloads.dart';
 import 'package:kuchie/src/features/offline/data/download_live_activity.dart';
 import 'package:kuchie/src/features/offline/data/offline_download_progress.dart';
+import 'package:kuchie/src/features/offline/data/offline_download_providers.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/offline/data/offline_settings_providers.dart';
 import 'package:kuchie/src/features/onboarding/data/onboarding_complete.dart';
@@ -342,6 +343,48 @@ void main() {
     expect(calls.map((call) => call.method), ['update', 'update']);
     expect(calls.last.arguments, {...snapshot, 'reduceMotion': false});
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+  testWidgets("a copy Android's background service makes shows once", (
+    tester,
+  ) async {
+    const channel = MethodChannel('kuchie/download_live_activity');
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        backgroundDownloadsPlatformProvider.overrideWithValue(true),
+        offlineActiveProvider.overrideWith((ref) => true),
+        onboardingCompleteProvider.overrideWith(_OnboardingIncomplete.new),
+        downloadLiveActivityPendingProvider.overrideWith(
+          (ref) => Stream.value(3),
+        ),
+        offlineDownloadsPausedProvider.overrideWith(_Pause.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const DownloadLiveActivityHost(),
+      ),
+    );
+    container
+        .read(offlineDownloadProgressProvider.notifier)
+        .start(1, done: 1, total: 4);
+    await tester.pump(const Duration(seconds: 3));
+    expect(calls, isNot(contains('update')));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('Android does not subscribe to downloads for Live Activities', (
     tester,

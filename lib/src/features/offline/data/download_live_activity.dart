@@ -24,6 +24,7 @@ import '../../manga_book/presentation/downloads/widgets/only_my_downloads.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../../sync/controller/server_transfers.dart';
 import 'offline_download_progress.dart';
+import 'offline_download_providers.dart';
 import 'offline_repository.dart';
 import 'offline_settings_providers.dart';
 
@@ -54,6 +55,8 @@ final downloadLiveActivityPendingProvider = StreamProvider.autoDispose<int>((
 });
 
 final _deviceSnapshotProvider = Provider.autoDispose<_DownloadSnapshot?>((ref) {
+  // Android's background service shows these itself, as it must.
+  if (ref.watch(backgroundDownloadsPlatformProvider)) return null;
   if (!ref.watch(offlineActiveProvider)) return null;
   if (ref.watch(offlineDownloadsPausedProvider) ?? false) return null;
   final active = ref.watch(offlineDownloadProgressProvider);
