@@ -1,6 +1,7 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/constants/db_keys.dart';
 import 'package:kuchie/src/features/sync/controller/sync_controller.dart';
 import 'package:kuchie/src/features/sync/controller/sync_library_sizes.dart';
 import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
@@ -262,6 +263,25 @@ void main() {
     await tester.tap(find.text('Komga'), warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(SyncDiagram), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a server is named only once the reader chose one', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+    expect(find.text('Your own Suwayomi'), findsOneWidget);
+    expect(find.textContaining('127.0.0.1'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+
+    await pumpScreen(
+      tester,
+      values: {
+        SyncStateStore.explainerSeenKey: true,
+        DBKeys.serverUrl.name: 'http://nas.test:4567',
+      },
+    );
+    expect(find.text('http://nas.test:4567'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

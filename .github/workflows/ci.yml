@@ -69,7 +69,7 @@ jobs:
 
       # Without android/key.properties this is signed with a debug key.
       - name: Build for Android (release, arm64)
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
 
       - name: Native tests
         working-directory: android

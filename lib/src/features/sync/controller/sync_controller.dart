@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../library/data/server_library_changes.dart';
 import '../../local_collection/data/local_history_bridge.dart';
 import '../../local_collection/data/local_library_bridge.dart';
+import '../../onboarding/data/onboarding_complete.dart';
 import '../../settings/data/server_connection/server_url.dart';
 import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
@@ -161,12 +162,14 @@ class SyncController extends Notifier<SyncOverview> {
         : store.method == SyncMethod.none && engine.enabled
         ? SyncMethod.suwayomi
         : store.method;
+    final address = ref.read(serverUrlProvider);
     return SyncOverview(
       method: method,
       status: method == SyncMethod.none
           ? const SyncOff()
           : _status ?? SyncIdle(lastSuccessAt: store.lastSuccessAt),
-      serverAddress: ref.read(serverUrlProvider),
+      // The default address is no server the reader chose.
+      serverAddress: serverConfiguredForOnboarding(address) ? address : null,
       preview: _preview,
       paused: paused,
     );
