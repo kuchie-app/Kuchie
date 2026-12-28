@@ -145,7 +145,7 @@ QA fixtures that need no personal accounts:
 ## Continuous integration and releases
 
 - [`ci.yml`](.github/workflows/ci.yml) runs code generation, `flutter analyze` and `flutter test` on Linux, and builds the app for the simulator and for iPhone (release, unsigned) on macOS, for every push to `main` and every pull request.
-- [`release.yml`](.github/workflows/release.yml) runs when a `v*` tag is pushed. It checks that the tag matches `pubspec.yaml`, builds an unsigned IPA, and attaches it with its SHA-256 to the GitHub release.
+- [`release.yml`](.github/workflows/release.yml) runs when a `v*` tag is pushed. It checks that the tag matches `pubspec.yaml`, builds an unsigned IPA and a signed arm64 APK, and attaches them with their SHA-256 to the GitHub release. The APK needs the signing key as repository secrets, named at the top of the file; without them only the IPA is attached.
 
 To cut a release, bump `version:` in `pubspec.yaml`, merge to `main`, then:
 
