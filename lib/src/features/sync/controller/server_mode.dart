@@ -185,6 +185,7 @@ class ServerAwayWatcher {
   StreamSubscription<List<ConnectivityResult>>? _network;
   AppLifecycleListener? _lifecycle;
   ProviderSubscription<bool>? _unreachable;
+  ProviderSubscription<int>? _unanswered;
   Timer? _retry;
 
   /// Runs for a minute after a check let failed requests be asked again, so
@@ -207,6 +208,10 @@ class ServerAwayWatcher {
     );
     _unreachable ??= _ref.listen(serverUnreachableProvider, (_, unreachable) {
       if (unreachable) unawaited(check());
+    });
+    // Once it is known to be silent, the retries ask.
+    _unanswered ??= _ref.listen(unansweredRequestsProvider, (_, _) {
+      if (!_ref.read(serverModeProvider.notifier).away) unawaited(check());
     });
     unawaited(check());
   }
@@ -271,6 +276,7 @@ class ServerAwayWatcher {
     _retry?.cancel();
     _askedAgain?.cancel();
     _unreachable?.close();
+    _unanswered?.close();
     _lifecycle?.dispose();
     unawaited(_network?.cancel());
   }

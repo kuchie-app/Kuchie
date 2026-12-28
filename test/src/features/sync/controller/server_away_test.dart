@@ -179,6 +179,30 @@ void main() {
     });
   });
 
+  test('any request without an answer has the server asked', () {
+    fakeAsync((async) {
+      void unanswered() =>
+          container.read(unansweredRequestsProvider.notifier).mark();
+      watcher().start();
+      async.elapse(const Duration(seconds: 1));
+      // Slow only: nothing changes.
+      unanswered();
+      async.elapse(const Duration(seconds: 5));
+      expect((server.asked, onServer()), (2, true));
+      server.answers = [false];
+      for (var i = 0; i < 20; i++) {
+        unanswered();
+      }
+      async.elapse(const Duration(seconds: 3));
+      expect((server.asked, onServer()), (4, false));
+      // Known to be silent: only the retries ask.
+      unanswered();
+      async.elapse(const Duration(seconds: 1));
+      expect(server.asked, 4);
+      container.dispose();
+    });
+  });
+
   test('while it stays silent the checks slow down to one a minute', () {
     fakeAsync((async) {
       server.answers = [false];

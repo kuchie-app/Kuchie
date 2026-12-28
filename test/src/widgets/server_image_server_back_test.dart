@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/auth/data/auth_credentials_store.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_page_loader.dart';
+import 'package:kuchie/src/features/offline/data/server_reachability.dart';
 import 'package:kuchie/src/features/settings/data/server_connection/basic_auth_credentials.dart';
 import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
@@ -27,6 +28,7 @@ void main() {
     WidgetTester tester, {
     bool answers = false,
     Object error = const SocketException('silent'),
+    List<String>? covers,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -38,6 +40,7 @@ void main() {
         authCredentialsStoreProvider.overrideWith(_Session.new),
         credentialsProvider.overrideWith(_NoCredentials.new),
         serverPageCacheManagerProvider.overrideWithValue(pages),
+        coverCacheManagerProvider.overrideWithValue(pages),
         serverAwayWatcherProvider.overrideWithValue(watcher),
       ],
     );
@@ -52,7 +55,11 @@ void main() {
             child: Scaffold(
               body: Column(
                 children: [
-                  for (final page in [0, 1])
+                  for (final cover in covers ?? const <String>[])
+                    Expanded(child: ServerImage(imageUrl: cover)),
+                  for (final page in [
+                    if (covers == null) ...[0, 1],
+                  ])
                     Expanded(
                       child: ServerImage(
                         imageUrl: '/api/v1/manga/1/chapter/1/page/$page',
@@ -101,6 +108,41 @@ void main() {
     await open(tester, error: const HttpExceptionWithStatus(500, 'refused'));
     expect(find.byType(ReaderPageError), findsNWidgets(2));
     expect(watcher.asked, 0);
+  });
+
+  group('covers', () {
+    int unanswered() => container.read(unansweredRequestsProvider);
+
+    testWidgets('each tells once that the server did not answer', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        covers: ['/api/v1/manga/1/thumbnail', '/api/v1/manga/2/thumbnail'],
+      );
+      expect(unanswered(), 2);
+      // Nor when it is tried again.
+      container.read(serverReturnsProvider.notifier).mark();
+      await tester.pump();
+      await tester.pump();
+      expect((pages.asked, unanswered()), (4, 2));
+    });
+
+    testWidgets('one the server refuses tells nothing', (tester) async {
+      await open(
+        tester,
+        covers: ['/api/v1/manga/1/thumbnail'],
+        error: const HttpExceptionWithStatus(404, 'none'),
+      );
+      expect((pages.asked, unanswered()), (1, 0));
+    });
+
+    testWidgets('one from a site says nothing about the server', (
+      tester,
+    ) async {
+      await open(tester, covers: ['https://site.example/cover.jpg']);
+      expect((pages.asked, unanswered()), (1, 0));
+    });
   });
 }
 

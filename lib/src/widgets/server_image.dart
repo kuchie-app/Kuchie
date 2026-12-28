@@ -608,6 +608,18 @@ class ServerImage extends HookConsumerWidget {
 
     Widget errorWidget(BuildContext context, String url, Object error) {
       failed.value = true;
+      // A list on screen may ask for nothing but its covers.
+      if (cover &&
+          !external &&
+          !askedServer.value &&
+          isConnectionError(error)) {
+        askedServer.value = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) {
+            ref.read(unansweredRequestsProvider.notifier).mark();
+          }
+        });
+      }
       // Its source is gone: the cover from before the refresh stays.
       if (refreshes > 0 &&
           !beforeRefresh &&
