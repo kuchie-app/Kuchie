@@ -7,10 +7,13 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/sync/controller/server_mirror.dart';
 import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/features/sync/controller/server_transfers.dart';
+import 'package:kuchie/src/features/sync/controller/sync_controller.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine.dart';
 import 'package:kuchie/src/features/sync/controller/sync_engine_provider.dart';
 import 'package:kuchie/src/features/sync/controller/sync_scheduler.dart';
 import 'package:kuchie/src/features/sync/data/sync_state_store.dart';
+import 'package:kuchie/src/features/sync/domain/sync_method.dart';
+import 'package:kuchie/src/features/sync/domain/sync_status.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -280,5 +283,26 @@ void main() {
     expect(background, [true, false]);
     expect(engine.cycles, 1, reason: 'nothing runs with sync off');
     schedule.dispose();
+  });
+
+  test('what the first cycle tells is known to a page opened later', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await SyncStateStore(prefs).setMethod(SyncMethod.suwayomi);
+    final container = ProviderContainer.test(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        syncSchedulerProvider.overrideWith(
+          (ref) => SyncScheduler(engine: ref.watch(syncEngineProvider)),
+        ),
+      ],
+    )..listen(syncServiceProvider, (_, _) {});
+    await pumpEventQueue();
+    container.read(syncEngineProvider).onStatus!(const SyncWaitingForServer());
+    // The Library, say, whose icon said "Synced".
+    expect(
+      container.read(syncControllerProvider).status,
+      isA<SyncWaitingForServer>(),
+    );
   });
 }

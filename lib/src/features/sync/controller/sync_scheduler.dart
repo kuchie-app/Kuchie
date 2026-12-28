@@ -8,6 +8,7 @@ import 'server_mirror.dart';
 import 'server_mode.dart';
 import 'server_transfers.dart';
 import 'sync_background.dart';
+import 'sync_controller.dart';
 import 'sync_engine.dart';
 import 'sync_engine_provider.dart';
 
@@ -205,4 +206,12 @@ final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
     scheduler.dispose();
   });
   return scheduler;
+});
+
+/// The scheduler for as long as Kuchie is open, with someone listening to it:
+/// Kuchie can open on any tab, and what the first cycle told nobody was lost.
+/// The Library then said "Synced" of a server that never answered.
+final syncServiceProvider = Provider<SyncScheduler>((ref) {
+  ref.listen(syncControllerProvider, (_, _) {});
+  return ref.watch(syncSchedulerProvider);
 });

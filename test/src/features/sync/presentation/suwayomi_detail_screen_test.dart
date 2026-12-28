@@ -85,7 +85,12 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final store = SyncStateStore(prefs);
     await store.appendLog(
-      SyncLogEntry(at: DateTime.utc(2026, 11, 28, 8), outcome: 'unreachable'),
+      SyncLogEntry(
+        at: DateTime.utc(2026, 11, 28, 8),
+        outcome: 'unreachable',
+        // Some errors have nothing to say.
+        message: '',
+      ),
     );
     await store.appendLog(
       SyncLogEntry(
@@ -102,5 +107,6 @@ void main() {
         .toList();
     expect(titles, ['Synced', 'Server not reachable']);
     expect(find.textContaining('2 in, 3 out'), findsOneWidget);
+    expect(find.textContaining('·'), findsOneWidget);
   });
 }

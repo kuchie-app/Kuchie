@@ -453,7 +453,9 @@ class SyncLogScreen extends ConsumerWidget {
                           '${entry.seriesErrors} series not synced',
                           '${entry.seriesErrors} series tidak tersinkron',
                         ),
-                      ?entry.message,
+                      if (entry.message case final message?
+                          when message.trim().isNotEmpty)
+                        message,
                     ].join(' · '),
                   ),
                 ),

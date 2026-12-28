@@ -88,7 +88,7 @@ class KuchieApp extends HookConsumerWidget {
       // Connecting a server makes a new scheduler, so each one is started;
       // before, sync ran no more until Kuchie was opened again.
       final scheduler = ref.listenManual(
-        syncSchedulerProvider,
+        syncServiceProvider,
         (_, next) => scheduleMicrotask(next.start),
         fireImmediately: true,
       );
