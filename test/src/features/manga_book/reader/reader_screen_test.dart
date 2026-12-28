@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSlider;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/db_keys.dart';
@@ -24,11 +25,15 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/contro
 import 'package:kuchie/src/features/manga_book/presentation/reader/controller/reader_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/reader_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_bottom_controls.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_side_seekbar.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_reader_viewport.dart';
 import 'package:kuchie/src/features/offline/data/offline_database.dart';
 import 'package:kuchie/src/features/offline/data/offline_download_providers.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
+import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
+import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_keep_screen_on_tile/reader_keep_screen_on_tile.dart';
+import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
@@ -154,6 +159,7 @@ Future<void> _openReader(
   ChapterDto? chapter,
   Future<ChapterDto?>? chapterFetch,
   bool chapterListLoaded = false,
+  Map<String, Object> settings = const {},
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1.0;
@@ -164,6 +170,7 @@ Future<void> _openReader(
     DBKeys.forceHorizontalSeekbar.name: ?forceHorizontal,
     // The reading mode is app-wide.
     DBKeys.readerMode.name: mode.index,
+    ...settings,
   });
   final prefs = await SharedPreferences.getInstance();
 
@@ -647,6 +654,201 @@ void main() {
     expect(find.text('Open reader'), findsOneWidget);
     expect(find.byType(ReaderScreen), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('the system bars', () {
+    /// The last thing the reader asked of the phone's own bars.
+    List<String> watchBars(WidgetTester tester) {
+      final asked = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+            asked.add(call.arguments as String);
+          } else if (call.method == 'SystemChrome.setEnabledSystemUIOverlays') {
+            asked.add('all');
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      return asked;
+    }
+
+    testWidgets('come back though the pages arrive while it slides away', (
+      tester,
+    ) async {
+      final asked = watchBars(tester);
+      final fetch = Completer<ChapterPagesDto?>();
+      await _openReader(
+        tester,
+        chapterPages: (_) => fetch.future,
+        settle: false,
+      );
+      expect(asked.last, 'SystemUiMode.immersiveSticky');
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(asked.last, 'all');
+      fetch.complete(_chapterPages());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      // The case at hand: its controls are built while it leaves.
+      expect(find.byType(ReaderChrome), findsOneWidget);
+      expect(asked.last, 'all');
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderScreen), findsNothing);
+      expect(asked.last, 'all');
+    });
+
+    testWidgets('come back when a tapped notification leaves the reader', (
+      tester,
+    ) async {
+      final asked = watchBars(tester);
+      await _openReader(tester, chapterPages: (_) => _chapterPages());
+      expect(asked.last, 'SystemUiMode.immersiveSticky');
+
+      final reader = tester.element(find.byType(ReaderScreen));
+      Navigator.of(reader).removeRoute(ModalRoute.of(reader)!);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderScreen), findsNothing);
+      expect(asked.last, 'all');
+    });
+
+    testWidgets('stay hidden from one chapter to the next', (tester) async {
+      final asked = watchBars(tester);
+      await _openReader(tester, chapterPages: (_) => _chapterPages());
+
+      unawaited(
+        Navigator.of(tester.element(find.byType(ReaderScreen))).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => const ReaderScreen(mangaId: 1, chapterId: 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderScreen), findsOneWidget);
+      expect(asked, isNot(contains('all')));
+      expect(asked.last, 'SystemUiMode.immersiveSticky');
+    });
+  });
+
+  group("the reader's own rotation, brightness, cutout and awake screen", () {
+    /// The last thing asked of the phone, by kind.
+    Map<String, Object?> watchPhone(WidgetTester tester) {
+      final asked = <String, Object?>{};
+      final messenger = tester.binding.defaultBinaryMessenger;
+      void watch(MethodChannel channel, void Function(MethodCall) heard) {
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          heard(call);
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      }
+
+      watch(SystemChannels.platform, (call) {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          asked['rotation'] = (call.arguments as List).length;
+        }
+      });
+      watch(const MethodChannel('kuchie/display_cutout'), (call) {
+        asked['cutout'] = (call.arguments as Map)['enable'];
+      });
+      watch(
+        const MethodChannel('github.com/aaassseee/screen_brightness'),
+        (call) => asked['brightness'] = (call.arguments as Map?)?['brightness'],
+      );
+      const awake =
+          'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle';
+      const codec = StandardMessageCodec();
+      messenger.setMockMessageHandler(awake, (message) async {
+        // The one flag in it, whatever the message is wrapped in.
+        final bytes = message!.buffer.asUint8List(
+          message.offsetInBytes,
+          message.lengthInBytes,
+        );
+        asked['awake'] = bytes.last == 1;
+        return codec.encodeMessage(<Object?>[null]);
+      });
+      addTearDown(() => messenger.setMockMessageHandler(awake, null));
+      return asked;
+    }
+
+    final settings = {
+      DBKeys.readerOrientation.name: ReaderOrientation.lockedLandscape.index,
+      DBKeys.keepScreenOn.name: true,
+      DBKeys.customBrightness.name: true,
+      DBKeys.customBrightnessValue.name: 50,
+    };
+    const reading = {
+      'rotation': 1,
+      'cutout': true,
+      'brightness': .5,
+      'awake': true,
+    };
+
+    testWidgets('go on in the next chapter and end with the reader', (
+      tester,
+    ) async {
+      final asked = watchPhone(tester);
+      await _openReader(
+        tester,
+        chapterPages: (_) => _chapterPages(),
+        settings: settings,
+      );
+      expect(asked, reading);
+
+      unawaited(
+        Navigator.of(tester.element(find.byType(ReaderScreen))).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => const ReaderScreen(mangaId: 1, chapterId: 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ReaderScreen), findsOneWidget);
+      expect(asked, reading);
+
+      Navigator.of(tester.element(find.byType(ReaderScreen))).pop();
+      await tester.pumpAndSettle();
+      expect(asked, {
+        'rotation': DeviceOrientation.values.length,
+        'cutout': false,
+        'brightness': null,
+        'awake': false,
+      });
+    });
+
+    testWidgets('follow a change made while reading', (tester) async {
+      final asked = watchPhone(tester);
+      await _openReader(
+        tester,
+        chapterPages: (_) => _chapterPages(),
+        settings: {...settings, DBKeys.drawUnderCutout.name: false},
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ReaderScreen)),
+      );
+      expect(asked['cutout'], isFalse);
+      container.read(drawUnderCutoutProvider.notifier).update(true);
+      container
+          .read(readerOrientationKeyProvider.notifier)
+          .update(ReaderOrientation.free);
+      await tester.pumpAndSettle();
+      expect(asked['cutout'], isTrue);
+      container
+          .read(readerOrientationKeyProvider.notifier)
+          .update(ReaderOrientation.lockedPortrait);
+      container.read(keepScreenOnProvider.notifier).update(false);
+      await tester.pumpAndSettle();
+      expect(asked['rotation'], 1);
+      expect(asked['awake'], isFalse);
+    });
   });
 
   testWidgets('back leaves the reader without waiting for page data', (

@@ -45,11 +45,24 @@ import 'controller/display_cutout.dart';
 import 'controller/reader_controller.dart';
 import 'translation/page_translation_overlay.dart';
 import 'utils/download_ahead.dart';
+import 'utils/reader_hold.dart';
 import 'widgets/chrome/reader_chrome.dart';
 import 'widgets/reader_mode/infinity_continuous/infinity_continuous_feedback.dart';
 import 'widgets/reader_mode/infinity_continuous/multichapter_continuous_reader_mode.dart';
 import 'widgets/reader_mode/multichapter_paged_reader_mode.dart';
 import 'widgets/reader_page_loader.dart';
+
+final _hiddenBars = ReaderHold();
+final _cutout = ReaderHold();
+final _rotation = ReaderHold();
+final _awake = ReaderHold();
+
+void _showSystemBars() => unawaited(
+  SystemChrome.setEnabledSystemUIMode(
+    SystemUiMode.manual,
+    overlays: SystemUiOverlay.values,
+  ),
+);
 
 class ReaderScreen extends HookConsumerWidget {
   const ReaderScreen({
@@ -156,15 +169,15 @@ class ReaderScreen extends HookConsumerWidget {
       SystemChrome.setEnabledSystemUIMode(
         hiddenChromeUiMode(fullscreen: fullscreen),
       );
-      // Restore OS bars only on real exit; chapter pushReplacement mounts a new reader during disposal.
-      return null;
+      // Not every way out is a pop: a tapped notification replaces the page.
+      return _hiddenBars.take(_showSystemBars);
     }, []);
 
     final underCutout =
         ref.watch(drawUnderCutoutProvider) ?? DBKeys.drawUnderCutout.initial;
     useEffect(() {
       setDrawUnderCutout(underCutout);
-      return () => setDrawUnderCutout(false);
+      return _cutout.take(() => setDrawUnderCutout(false));
     }, [underCutout]);
 
     // Apply the app-wide rotation once the series loads; Default leaves the platform unchanged.
@@ -177,7 +190,7 @@ class ReaderScreen extends HookConsumerWidget {
       if (lock == null) return null;
       SystemChrome.setPreferredOrientations(lock);
       final forcePortrait = ref.read(forcePortraitProvider).ifNull();
-      return () => applyForcePortrait(forcePortrait);
+      return _rotation.take(() => applyForcePortrait(forcePortrait));
     }, [readerOrientation]);
 
     // Release only a wakelock acquired by this reader; ignore platform transition errors.
@@ -185,7 +198,7 @@ class ReaderScreen extends HookConsumerWidget {
     useEffect(() {
       if (!keepScreenOn) return null;
       WakelockPlus.enable().ignore();
-      return () => WakelockPlus.disable().ignore();
+      return _awake.take(() => WakelockPlus.disable().ignore());
     }, [keepScreenOn]);
 
     final chapterView = pinnedChapter == null
@@ -266,12 +279,7 @@ class ReaderScreen extends HookConsumerWidget {
     return PopScope(
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) {
-          unawaited(
-            SystemChrome.setEnabledSystemUIMode(
-              SystemUiMode.manual,
-              overlays: SystemUiOverlay.values,
-            ),
-          );
+          _showSystemBars();
           // Save the page before invalidating lists so they refetch the saved read state.
           try {
             await saveOnExit.value?.call();

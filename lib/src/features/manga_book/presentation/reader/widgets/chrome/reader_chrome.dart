@@ -281,6 +281,13 @@ class ReaderChromeLayout extends HookConsumerWidget {
           : Brightness.light,
     );
 
+    // Pages that arrive while the reader slides away would hide the bars
+    // again, and nothing shows them after that.
+    final route = ModalRoute.of(context);
+    void systemBars(SystemUiMode mode) {
+      if (route?.isActive ?? true) SystemChrome.setEnabledSystemUIMode(mode);
+    }
+
     // Show OS bars when chrome enters and hide after dismissal; fullscreen off leaves them visible.
     final fullscreen =
         ref.watch(readerFullscreenProvider) ?? DBKeys.readerFullscreen.initial;
@@ -288,12 +295,10 @@ class ReaderChromeLayout extends HookConsumerWidget {
       void onStatus(AnimationStatus status) {
         switch (status) {
           case AnimationStatus.forward:
-            SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+            systemBars(SystemUiMode.edgeToEdge);
             SystemChrome.setSystemUIOverlayStyle(readerOverlayStyle);
           case AnimationStatus.dismissed:
-            SystemChrome.setEnabledSystemUIMode(
-              hiddenChromeUiMode(fullscreen: fullscreen),
-            );
+            systemBars(hiddenChromeUiMode(fullscreen: fullscreen));
           case AnimationStatus.reverse:
           case AnimationStatus.completed:
             break;
@@ -303,7 +308,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
       controller.addStatusListener(onStatus);
 
       // Apply initial OS-bar state explicitly; status listeners fire only on transitions.
-      SystemChrome.setEnabledSystemUIMode(
+      systemBars(
         visibility.value
             ? SystemUiMode.edgeToEdge
             : hiddenChromeUiMode(fullscreen: fullscreen),
@@ -318,7 +323,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
         if (reduceMotion) {
           controller.value = visibility.value ? 1 : 0;
           if (visibility.value) {
-            SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+            systemBars(SystemUiMode.edgeToEdge);
             SystemChrome.setSystemUIOverlayStyle(readerOverlayStyle);
           }
         } else if (visibility.value) {
