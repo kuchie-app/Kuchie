@@ -13,6 +13,7 @@ import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../global_providers/package_info.dart';
 import '../../../l10n/shown_names.dart';
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
@@ -83,7 +84,7 @@ void _notify(BuildContext context, String message) => ProviderScope.containerOf(
 
 // Pages open over the tab bar: it belongs to More's own screen only.
 void _push(BuildContext context, Widget page) => unawaited(
-  detailNavigator(context).push(MaterialPageRoute<void>(builder: (_) => page)),
+  detailNavigator(context).push(AppPageRoute<void>(builder: (_) => page)),
 );
 
 void openLocalLibrarySettings(
@@ -2312,7 +2313,7 @@ class LocalDeleteDataRow extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final deleted = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => _DeleteDataPage(services: services)),
+      AppPageRoute(builder: (_) => _DeleteDataPage(services: services)),
     );
     if (deleted ?? false) onDeleted();
   }

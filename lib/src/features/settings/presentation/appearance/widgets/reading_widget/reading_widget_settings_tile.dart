@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
+import '../../../../../../routes/navigation.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../widgets/compact_switch.dart';
@@ -32,7 +33,7 @@ class ReadingWidgetSettingsTile extends StatelessWidget {
       title: context.l10n.readingWidgetSettings,
       trailing: const SettingsChevron(),
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        AppPageRoute<void>(
           builder: (_) => const ReadingWidgetSettingsPage(),
         ),
       ),

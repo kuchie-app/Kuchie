@@ -193,12 +193,13 @@ class ReaderTopBarView extends ConsumerWidget {
               ),
       );
     }
+    final corner = ReaderCornerInset.of(context);
     final systemTopInset = MediaQuery.viewPaddingOf(context).top;
     return Material(
       color: readerNavSurface(context.theme.colorScheme),
       elevation: 0,
       child: Padding(
-        padding: EdgeInsets.only(top: systemTopInset),
+        padding: corner.copyWith(top: systemTopInset),
         child: Row(
           children: [
             ReaderToolbarBack(onBack: onBack),
@@ -275,9 +276,9 @@ class FloatingReaderTopBar extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          14 + corner,
+          14 + corner.left,
           systemTopInset + 4,
-          14 + corner,
+          14 + corner.right,
           14,
         ),
         child: LayoutBuilder(

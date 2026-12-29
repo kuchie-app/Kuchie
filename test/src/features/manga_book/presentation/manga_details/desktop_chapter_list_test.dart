@@ -31,6 +31,7 @@ import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
 import 'package:kuchie/src/utils/theme/brand.dart';
 import 'package:kuchie/src/widgets/desktop/desktop_top_bar.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/selection_action_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -285,6 +286,7 @@ Future<void> _pumpDesktop(
   Size size = const Size(1400, 980),
   List<Override> overrides = const [],
   List<ChapterDto>? chapters,
+  bool glass = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -294,7 +296,10 @@ Future<void> _pumpDesktop(
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
   await tester.pumpWidget(
-    _app(preferences, overrides: overrides, chapters: chapters),
+    AppleGlassScope(
+      available: glass,
+      child: _app(preferences, overrides: overrides, chapters: chapters),
+    ),
   );
   await tester.pumpAndSettle();
 }
@@ -441,6 +446,61 @@ void main() {
     );
     expect(page.position.pixels, 0);
   });
+
+  // A closed iPhone Duo keeps its camera and the status bar in 84 points at
+  // the right, from the top down.
+  for (final glass in [true, false]) {
+    testWidgets('On a closed iPhone Duo only the cover runs under the camera, '
+        'glass: $glass', (tester) async {
+      const strip = FakeViewPadding(right: 84, bottom: 34);
+      tester.view
+        ..padding = strip
+        ..viewPadding = strip;
+      addTearDown(tester.view.reset);
+      await _pumpDesktop(
+        tester,
+        size: const Size(466, 678),
+        chapters: [for (var id = 1; id <= 40; id++) _chapter(id: id)],
+        glass: glass,
+      );
+
+      void expectClear() {
+        final parts = find
+            .descendant(
+              of: find.byType(MangaDetailsScreen),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Text ||
+                    widget is Icon ||
+                    widget is ButtonStyleButton ||
+                    widget is FloatingActionButton,
+              ),
+            )
+            .hitTestable();
+        expect(parts, findsAtLeastNWidgets(8));
+        for (final element in parts.evaluate()) {
+          final box = element.renderObject! as RenderBox;
+          final right = box.localToGlobal(box.size.topRight(Offset.zero)).dx;
+          expect(
+            right,
+            lessThanOrEqualTo(466 - 84),
+            reason: '${element.widget}',
+          );
+        }
+      }
+
+      expectClear();
+      await tester.drag(
+        find.byType(CustomScrollView).first,
+        const Offset(0, -900),
+      );
+      await tester.pumpAndSettle();
+      expectClear();
+      await tester.longPress(find.byType(ChapterListTile).hitTestable().at(1));
+      await tester.pumpAndSettle();
+      expectClear();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }
 
   testWidgets('Series page follows the window size classes', (tester) async {
     await _pumpDesktop(tester, size: const Size(839, 900));

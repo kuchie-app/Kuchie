@@ -11,6 +11,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../routes/navigation.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/launch_url_in_web.dart';
@@ -33,7 +34,7 @@ void openGoogleCloudSetup(BuildContext context) => unawaited(
   openDetailOnce(
     context,
     GoogleCloudScreen,
-    () => MaterialPageRoute<void>(builder: (_) => const GoogleCloudScreen()),
+    () => AppPageRoute<void>(builder: (_) => const GoogleCloudScreen()),
   ),
 );
 

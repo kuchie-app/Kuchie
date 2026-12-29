@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../constants/urls.dart';
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/launch_url_in_web.dart';
@@ -466,7 +467,7 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
   /// Opens the titles saved on this iPhone, newest download first.
   Future<void> _openRecentlyDownloaded(LocalCollectionServices services) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      AppPageRoute(
         builder: (_) => RecentlyDownloadedPage(
           load: () async => [
             for (final entry in await localSavedTitlesNewestFirst(

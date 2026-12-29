@@ -2,6 +2,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/compact_switch.dart';
@@ -17,7 +18,7 @@ import '../../widgets/settings_group_card/settings_group_card.dart';
 /// closed the whole shell and landed on More instead of General.
 Future<void> openCustomizeTabs(BuildContext context) => detailNavigator(
   context,
-).push<void>(MaterialPageRoute(builder: (_) => const CustomizeTabsScreen()));
+).push<void>(AppPageRoute(builder: (_) => const CustomizeTabsScreen()));
 
 /// Arrange the bottom tabs like Tachimanga: a live preview, a Labels switch,
 /// and the tabs to show, dragged into order. More always stays.

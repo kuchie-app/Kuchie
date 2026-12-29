@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../global_providers/global_providers.dart';
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/extensions/custom_extensions.dart';
@@ -40,7 +41,7 @@ import 'sync_step_list.dart';
 /// Opens the Suwayomi connect flow; it returns the saved choice.
 Future<ConnectChoice?> openSuwayomiConnect(BuildContext context) =>
     Navigator.of(context).push(
-      MaterialPageRoute<ConnectChoice>(
+      AppPageRoute<ConnectChoice>(
         builder: (_) => const SuwayomiConnectFlow(),
       ),
     );

@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
+import '../../../../../../routes/navigation.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
@@ -22,7 +23,7 @@ import '../../../../widgets/settings_group_card/settings_group_card.dart';
 
 void openDisplayModePage(BuildContext context) => detailNavigator(
   context,
-).push(MaterialPageRoute<void>(builder: (_) => const DisplayModePage()));
+).push(AppPageRoute<void>(builder: (_) => const DisplayModePage()));
 
 /// iOS: the library's display mode as a page, with a small library that
 /// takes each shape as it is picked.

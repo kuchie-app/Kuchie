@@ -471,6 +471,7 @@ class ReaderBottomDock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final corner = ReaderCornerInset.of(context);
     final systemBottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final navSurface = readerNavSurface(context.theme.colorScheme);
     final rows = [
@@ -582,10 +583,8 @@ class ReaderBottomDock extends ConsumerWidget {
     // corner across from it.
     if (floating && seekBarAtSide) {
       final barAtLeft = ref.watch(leftHandedVerticalSeekbarProvider).ifNull();
-      final corner = ReaderCornerInset.of(context);
-      final edge = corner + ReaderSideSeekBar.inset + 4;
+      const edge = ReaderSideSeekBar.inset + 4;
       final clear =
-          corner +
           2 * ReaderSideSeekBar.inset +
           (context.isLandscapePhone
               ? ReaderSideSeekBar.shortWidth
@@ -593,9 +592,9 @@ class ReaderBottomDock extends ConsumerWidget {
       return measured(
         Padding(
           padding: EdgeInsets.fromLTRB(
-            barAtLeft ? clear : edge,
+            corner.left + (barAtLeft ? clear : edge),
             0,
-            barAtLeft ? edge : clear,
+            corner.right + (barAtLeft ? edge : clear),
             systemBottomInset + 8,
           ),
           child: Align(
@@ -685,7 +684,12 @@ class ReaderBottomDock extends ConsumerWidget {
       );
       return measured(
         Padding(
-          padding: EdgeInsets.fromLTRB(5, 0, 5, systemBottomInset + 8),
+          padding: EdgeInsets.fromLTRB(
+            corner.left + 5,
+            0,
+            corner.right + 5,
+            systemBottomInset + 8,
+          ),
           child: line,
         ),
       );
@@ -704,16 +708,16 @@ class ReaderBottomDock extends ConsumerWidget {
               child: Padding(
                 padding:
                     KEdgeInsets.h16.size +
-                    EdgeInsets.only(bottom: systemBottomInset),
+                    corner.copyWith(bottom: systemBottomInset),
                 child: rowOf(row),
               ),
             )
           else
             Padding(
               padding: EdgeInsets.fromLTRB(
-                floating ? 8 : 0,
+                corner.left + (floating ? 8 : 0),
                 0,
-                floating ? 8 : 0,
+                corner.right + (floating ? 8 : 0),
                 row != rows.last ? (floating ? 6 : 8) : 0,
               ),
               child: rowOf(row),

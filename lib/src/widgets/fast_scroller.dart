@@ -159,7 +159,10 @@ class _FastScrollerState extends State<FastScroller>
                 ValueListenableBuilder<double>(
                   valueListenable: _fraction,
                   builder: (context, fraction, thumb) => PositionedDirectional(
-                    end: 0,
+                    end: switch (Directionality.of(context)) {
+                      TextDirection.ltr => padding.right,
+                      TextDirection.rtl => padding.left,
+                    },
                     top: top + fraction * track,
                     child: thumb!,
                   ),

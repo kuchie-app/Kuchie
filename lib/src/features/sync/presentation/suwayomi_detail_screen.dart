@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/device_name.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
@@ -20,7 +21,7 @@ import 'suwayomi_connect_flow.dart';
 import 'sync_status_icon.dart';
 
 void _push(BuildContext context, Widget screen) => unawaited(
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen)),
+  Navigator.of(context).push(AppPageRoute<void>(builder: (_) => screen)),
 );
 
 /// Sync → Suwayomi (design 3.4): only what needs attention up front; the

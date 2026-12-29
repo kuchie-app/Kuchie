@@ -4,6 +4,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
@@ -31,7 +32,7 @@ import 'manage_storage_screen.dart';
 void openStorageSettings(BuildContext context) => unawaited(
   detailNavigator(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const StorageScreen())),
+  ).push(AppPageRoute<void>(builder: (_) => const StorageScreen())),
 );
 
 const _chevron = SettingsChevron();
@@ -190,7 +191,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
   Future<void> _manage(Widget screen) async {
     await detailNavigator(
       context,
-    ).push(MaterialPageRoute<void>(builder: (_) => screen));
+    ).push(AppPageRoute<void>(builder: (_) => screen));
     await _measure();
   }
 

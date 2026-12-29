@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../routes/navigation.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/platform/platform_runtime.dart';
@@ -30,7 +31,7 @@ Future<void> openCleanModelChoice(
   bool turnOn = false,
 }) => openDetailOnce(context, CleanModelScreen, () async {
   final lamaFits = await CleanModel.lamaFits;
-  return MaterialPageRoute<void>(
+  return AppPageRoute<void>(
     builder: (_) => CleanModelScreen(turnOn: turnOn, lamaFits: lamaFits),
   );
 });

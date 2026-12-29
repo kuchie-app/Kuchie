@@ -8,12 +8,23 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/sync/controller/series_sides.dart';
+import '../widgets/shell/detail_navigation_shell_screen.dart';
 import 'router_config.dart';
+
+/// A page opened without go_router. It gets the frame go_router's pages have,
+/// so it too stays clear of what the phone keeps at a side of the screen.
+class AppPageRoute<T> extends MaterialPageRoute<T> {
+  AppPageRoute({required super.builder});
+
+  @override
+  Widget buildContent(BuildContext context) =>
+      PhonePageFrame(child: super.buildContent(context));
+}
 
 /// A page the reader types on, over a series' page. It stays when the screens
 /// go from the server's to this iPhone's copy, so what was typed isn't lost;
 /// it saves with [SeriesSides.current].
-class TypingPageRoute<T> extends MaterialPageRoute<T> {
+class TypingPageRoute<T> extends AppPageRoute<T> {
   TypingPageRoute({required super.builder});
 }
 

@@ -37,7 +37,7 @@ Future<void> openCombinePicker(
   required String title,
 }) async {
   final elsewhere = await Navigator.of(context).push<String>(
-    MaterialPageRoute(
+    AppPageRoute(
       builder: (_) => CombinePickerScreen(mangaId: mangaId, title: title),
     ),
   );

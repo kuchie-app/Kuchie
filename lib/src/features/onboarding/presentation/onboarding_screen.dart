@@ -20,6 +20,7 @@ import '../../../constants/db_keys.dart';
 import '../../../constants/enum.dart';
 import '../../../constants/urls.dart';
 import '../../../global_providers/global_providers.dart';
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/launch_url_in_web.dart';
@@ -1787,7 +1788,7 @@ Widget _iosServerStep(
   );
 
   void pickAuth() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    AppPageRoute<void>(
       builder: (page) => SettingsListPage(
         title: l10n.onboardingAuthMode,
         children: [
@@ -1821,7 +1822,7 @@ Widget _iosServerStep(
   );
 
   void editHeaders() => Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    AppPageRoute<void>(
       builder: (_) => SettingsListPage(
         title: l10n.customHeaders,
         children: const [CustomHeadersSection()],

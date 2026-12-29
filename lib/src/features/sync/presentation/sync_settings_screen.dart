@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/power/low_power_mode.dart';
@@ -31,7 +32,7 @@ import 'sync_method_list.dart';
 void openSyncSettings(BuildContext context) => unawaited(
   detailNavigator(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
+  ).push(AppPageRoute<void>(builder: (_) => const SyncSettingsScreen())),
 );
 
 /// More → Sync (design 3.2): the live diagram, the methods, and FAQ.
@@ -199,7 +200,7 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
                   if (!context.mounted) return;
                   unawaited(
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      AppPageRoute<void>(
                         builder: (detail) => SuwayomiDetailScreen(
                           onDisconnect: () async {
                             if (await showDisconnectDialog(detail) &&

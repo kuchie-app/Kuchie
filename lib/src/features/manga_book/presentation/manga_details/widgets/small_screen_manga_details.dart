@@ -290,6 +290,10 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
         chapters: [...chapters, end],
       );
     }
+    // Upright too a phone can keep a side of the screen for itself, as a closed
+    // iPhone Duo does. Only the cover runs under it.
+    Widget clear(Widget sliver) =>
+        SliverSafeArea(top: false, bottom: false, sliver: sliver);
     // The arrow shows under the bar, which the page scrolls behind.
     return PullToRefresh(
       onRefresh: () => onRefresh(true),
@@ -302,9 +306,9 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               ...about,
-              if (onOpenChapterFilters == null) recommends,
-              ...chapters,
-              if (onOpenChapterFilters != null) recommends,
+              if (onOpenChapterFilters == null) clear(recommends),
+              for (final sliver in chapters) clear(sliver),
+              if (onOpenChapterFilters != null) clear(recommends),
               end,
             ],
           ),

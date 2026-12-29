@@ -148,22 +148,23 @@ class ReaderSideSeekBar extends StatelessWidget {
   }
 }
 
-/// Tells the corner buttons how far in to sit, so they line up with the side
-/// seek bar.
+/// Tells the corner buttons how far in to sit: in line with the side seek bar,
+/// and clear of what the phone keeps at the side of the screen.
 class ReaderCornerInset extends InheritedWidget {
   const ReaderCornerInset({
     super.key,
-    required this.extra,
+    required this.insets,
     required super.child,
   });
 
-  final double extra;
+  /// Only left and right.
+  final EdgeInsets insets;
 
-  static double of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ReaderCornerInset>()?.extra ??
-      0;
+  static EdgeInsets of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReaderCornerInset>()?.insets ??
+      EdgeInsets.zero;
 
   @override
   bool updateShouldNotify(ReaderCornerInset oldWidget) =>
-      extra != oldWidget.extra;
+      insets != oldWidget.insets;
 }

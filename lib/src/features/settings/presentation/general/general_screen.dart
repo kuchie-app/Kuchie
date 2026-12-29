@@ -10,6 +10,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/platform/platform_runtime.dart';
@@ -37,7 +38,7 @@ import 'quick_search_toggle/quick_search_toggle_tile.dart';
 void openGeneralSettings(BuildContext context) => unawaited(
   detailNavigator(
     context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const GeneralScreen())),
+  ).push(AppPageRoute<void>(builder: (_) => const GeneralScreen())),
 );
 
 /// The settings people look for first: language, theme, tabs and storage.

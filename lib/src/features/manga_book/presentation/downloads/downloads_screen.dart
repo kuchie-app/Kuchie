@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../routes/navigation.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/app_utils.dart';
@@ -272,7 +273,7 @@ class DownloadsScreen extends HookConsumerWidget {
               if (iosHeader) queueActions,
               RecentlyDownloadedRow(
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  AppPageRoute(
                     builder: (_) => RecentlyDownloadedPage(
                       load: () async {
                         ref.invalidate(serverDownloadedTitlesProvider);

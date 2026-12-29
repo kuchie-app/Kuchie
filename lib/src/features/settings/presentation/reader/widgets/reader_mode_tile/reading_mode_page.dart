@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
+import '../../../../../../routes/navigation.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
@@ -21,7 +22,7 @@ void openReadingModePage(BuildContext context) =>
     // The navigator that shows the page it opens from.
     Navigator.of(
       context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const ReadingModePage()));
+    ).push(AppPageRoute<void>(builder: (_) => const ReadingModePage()));
 
 /// iOS: the reading mode as a page. A small phone shows how the pages
 /// move, beside the mode's name and a line on how to turn the page.

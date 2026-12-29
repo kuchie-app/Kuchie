@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
+import '../../../../../../routes/navigation.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
@@ -410,7 +411,7 @@ class _BadgesTile extends ConsumerWidget {
       onTap: IOSSettingsGroupScope.of(context)
           ? () => detailNavigator(
               context,
-            ).push(MaterialPageRoute<void>(builder: (_) => const _BadgesPage()))
+            ).push(AppPageRoute<void>(builder: (_) => const _BadgesPage()))
           : () => showAppBottomSheet<void>(
               context: context,
               builder: (_) => const _BadgesSheet(),

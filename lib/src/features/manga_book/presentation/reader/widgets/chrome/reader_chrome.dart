@@ -356,11 +356,20 @@ class ReaderChromeLayout extends HookConsumerWidget {
         .ifNull(false);
     final showPageNumber = ref.watch(showPageNumberProvider).ifNull(true);
     final safe = MediaQuery.viewPaddingOf(context);
-    final cornerInset = floating && showSideSeekBar
+    // On its side a phone has its camera in the middle of an edge and its
+    // corners free. Upright, what is at a side is in the corner too: a closed
+    // iPhone Duo has its camera and the status bar there.
+    final onSide = context.isLandscapePhone;
+    final cornerInset = onSide && floating && showSideSeekBar
         ? ReaderSideSeekBar.cornerInsetOf(context)
         : 0.0;
-    final sideInset = floating ? ReaderSideSeekBar.inset + cornerInset : 6.0;
-    final short = floating && context.isLandscapePhone;
+    final sideRoom = onSide
+        ? EdgeInsets.zero
+        : EdgeInsets.only(left: safe.left, right: safe.right);
+    final sideInset =
+        (floating ? ReaderSideSeekBar.inset + cornerInset : 6.0) +
+        (leftHanded ? sideRoom.left : sideRoom.right);
+    final short = floating && onSide;
     final showMode = useState(modeLabel != null);
     useEffect(() {
       if (modeLabel == null) return null;
@@ -376,7 +385,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
       valueListenable: visibility,
       builder: (context, visible, _) {
         return ReaderCornerInset(
-          extra: cornerInset,
+          insets: sideRoom + EdgeInsets.symmetric(horizontal: cornerInset),
           child: Stack(
             children: [
               // Tint only the page: filters stay below flash and chrome bars.

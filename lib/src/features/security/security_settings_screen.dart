@@ -4,6 +4,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../routes/navigation.dart';
 import '../../routes/router_config.dart';
 import '../../utils/device_name.dart';
 import '../../utils/extensions/custom_extensions.dart';
@@ -23,7 +24,7 @@ const _chevron = SettingsChevron();
 
 void openSecuritySettings(BuildContext context) => unawaited(
   detailNavigator(context).push(
-    MaterialPageRoute<void>(builder: (_) => const SecuritySettingsScreen()),
+    AppPageRoute<void>(builder: (_) => const SecuritySettingsScreen()),
   ),
 );
 

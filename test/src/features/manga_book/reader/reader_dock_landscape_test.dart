@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSlider;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/apple_glass_reader_slider.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_bottom_controls.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_top_bar.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_prefs.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
@@ -122,11 +126,15 @@ void main() {
       Size size, {
       bool leftHanded = false,
       double cutout = 0,
+      FakeViewPadding? safe,
+      Widget? topBar,
+      bool glass = true,
+      bool sideSeekBar = true,
     }) async {
       tester.view
         ..physicalSize = size
         ..devicePixelRatio = 1
-        ..viewPadding = FakeViewPadding(left: cutout, right: cutout);
+        ..viewPadding = safe ?? FakeViewPadding(left: cutout, right: cutout);
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({
         'leftHandedVerticalSeekbar': leftHanded,
@@ -139,22 +147,22 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             builder: (_, child) =>
-                AppleGlassScope(available: true, child: child!),
+                AppleGlassScope(available: glass, child: child!),
             home: Scaffold(
               body: ReaderChromeLayout(
                 currentIndex: 0,
                 pageCount: 17,
                 visibility: ValueNotifier(true),
-                showSideSeekBar: true,
+                showSideSeekBar: sideSeekBar,
                 onChanged: (_) {},
                 onPreviousChapter: () {},
                 onNextChapter: () {},
-                topBar: (_) => const SizedBox(height: 66),
+                topBar: (_) => topBar ?? const SizedBox(height: 66),
                 bottomBar: (floating) => ReaderBottomDock(
                   currentIndex: 0,
                   pageCount: 17,
                   floating: floating,
-                  seekBarAtSide: true,
+                  seekBarAtSide: sideSeekBar,
                   reverseSeekBar: false,
                   onChanged: (_) {},
                   layout: const ReaderToolbarLayout({
@@ -207,6 +215,62 @@ void main() {
           expect(outer, moreOrLessEquals(bar, epsilon: 1));
         },
       );
+    }
+
+    // A closed iPhone Duo keeps its camera and the status bar in 84 points at
+    // the right, from the top down.
+    for (final (name, glass, sideSeekBar, leftHanded) in [
+      ('glass', true, true, false),
+      ('glass, left-handed', true, true, true),
+      ('glass, seek bar below', true, false, false),
+      ('plain', false, true, false),
+      ('plain, seek bar below', false, false, false),
+    ]) {
+      testWidgets('on a closed iPhone Duo nothing is under the camera: $name', (
+        tester,
+      ) async {
+        await pumpSide(
+          tester,
+          const Size(466, 678),
+          safe: const FakeViewPadding(right: 84, bottom: 34),
+          leftHanded: leftHanded,
+          glass: glass,
+          sideSeekBar: sideSeekBar,
+          topBar: FloatingReaderTopBar(
+            chapterTitle: 'Chapter 12',
+            onBack: () {},
+            onOpenChapters: () {},
+            menu: [
+              AppleGlassToolbarMenuItem(
+                id: 'share',
+                title: 'Share',
+                symbol: 'square.and.arrow.up',
+                fallbackIcon: Icons.share,
+                onSelected: () {},
+              ),
+            ],
+          ),
+        );
+        final controls = find.byWidgetPredicate(
+          (widget) =>
+              widget is AppleGlassToolbarButton ||
+              widget is IconButton ||
+              widget is Slider ||
+              widget is CupertinoSlider ||
+              widget is AppleGlassReaderSlider,
+        );
+        expect(controls, findsAtLeastNWidgets(5));
+        final rects = [
+          for (final element in controls.evaluate())
+            tester.getRect(find.byElementPredicate((e) => e == element)),
+        ];
+        for (final rect in rects) {
+          expect(rect.right, lessThanOrEqualTo(466 - 84), reason: '$rect');
+          expect(rect.left, greaterThanOrEqualTo(0));
+        }
+        // The free side keeps its small margin.
+        expect(rects.map((rect) => rect.left).reduce(math.min), lessThan(20));
+      });
     }
 
     testWidgets('an iPad has the same floating buttons', (tester) async {

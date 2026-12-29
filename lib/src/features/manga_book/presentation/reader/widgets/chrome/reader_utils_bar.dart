@@ -18,6 +18,7 @@ import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_webtoon_prefs/reader_webtoon_prefs.dart';
 import '../../controller/auto_scroll_controller.dart';
+import 'reader_side_seekbar.dart';
 
 class ReaderUtilsBar extends ConsumerWidget {
   const ReaderUtilsBar({
@@ -38,6 +39,7 @@ class ReaderUtilsBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.theme.colorScheme;
+    final corner = ReaderCornerInset.of(context);
     final active = ref.watch(autoScrollActiveProvider);
 
     // Scroll and page advance share a toggle but retain separate intervals.
@@ -114,7 +116,7 @@ class ReaderUtilsBar extends ConsumerWidget {
           child: !isOpen
               ? const SizedBox(width: double.infinity, height: 0)
               : Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                  padding: corner + const EdgeInsets.fromLTRB(12, 6, 12, 0),
                   // A landscape phone would stretch it edge to edge.
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 480),
@@ -150,10 +152,12 @@ class ReaderUtilsBar extends ConsumerWidget {
               child: !isOpen
                   ? const SizedBox(width: double.infinity, height: 0)
                   : Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
+                      padding:
+                          corner +
+                          const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
                       child: controls,
                     ),
             ),
