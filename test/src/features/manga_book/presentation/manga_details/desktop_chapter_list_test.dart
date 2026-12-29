@@ -330,7 +330,118 @@ Future<void> _selectRange(WidgetTester tester, String from, String to) async {
   await tester.pumpAndSettle();
 }
 
+/// The chapter whose row is the first one wholly in view.
+int _topChapter(WidgetTester tester) {
+  final rows = [
+    for (final element in find.byType(ChapterListTile).evaluate())
+      (
+        id: (element.widget as ChapterListTile).chapter.id,
+        top: (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+      ),
+  ]..sort((a, b) => a.top.compareTo(b.top));
+  // Rows under the bar do not count.
+  return rows.firstWhere((row) => row.top >= kToolbarHeight - 1).id;
+}
+
+Future<void> _fold(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('Folding and unfolding keep the chapter that was on top', (
+    tester,
+  ) async {
+    const closed = Size(411, 900);
+    const open = Size(852, 883);
+    await _pumpDesktop(
+      tester,
+      size: closed,
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    final page = find
+        .descendant(
+          of: find.byType(SmallScreenMangaDetails),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.drag(page, const Offset(0, -2600));
+    await tester.pumpAndSettle();
+    final top = _topChapter(tester);
+    expect(top, greaterThan(15));
+
+    await _fold(tester, open);
+    expect(find.byType(BigScreenMangaDetails), findsOneWidget);
+    expect(_topChapter(tester), closeTo(top, 1));
+
+    await _fold(tester, closed);
+    expect(find.byType(SmallScreenMangaDetails), findsOneWidget);
+    expect(_topChapter(tester), closeTo(top, 1));
+
+    // On its side the phone has two columns of its own.
+    await _fold(tester, const Size(900, 411));
+    expect(_topChapter(tester), closeTo(top, 1));
+    await _fold(tester, closed);
+    expect(_topChapter(tester), closeTo(top, 1));
+  });
+
+  testWidgets('Folding under the reader keeps the chapter for the way back', (
+    tester,
+  ) async {
+    await _pumpDesktop(
+      tester,
+      size: const Size(411, 900),
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(SmallScreenMangaDetails),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -2600),
+    );
+    await tester.pumpAndSettle();
+    final top = _topChapter(tester);
+
+    // Any opaque page on top, as the reader is, leaves this one without a size.
+    final navigator = Navigator.of(
+      tester.element(find.byType(MangaDetailsScreen)),
+    );
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('r'))),
+    );
+    await tester.pumpAndSettle();
+    await _fold(tester, const Size(852, 883));
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(BigScreenMangaDetails), findsOneWidget);
+    expect(_topChapter(tester), closeTo(top, 1));
+  });
+
+  testWidgets('Folding a page that was not scrolled leaves it at the top', (
+    tester,
+  ) async {
+    await _pumpDesktop(
+      tester,
+      size: const Size(411, 900),
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    await _fold(tester, const Size(852, 883));
+    expect(find.text('Chapter 1'), findsOneWidget);
+    await _fold(tester, const Size(411, 900));
+    final page = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(SmallScreenMangaDetails),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(page.position.pixels, 0);
+  });
+
   testWidgets('Series page follows the window size classes', (tester) async {
     await _pumpDesktop(tester, size: const Size(839, 900));
     expect(find.byType(SmallScreenMangaDetails), findsOneWidget);

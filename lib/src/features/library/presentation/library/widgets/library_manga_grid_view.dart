@@ -20,6 +20,7 @@ import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
+import '../../../../../widgets/manga_cover/keeps_manga_place.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_descriptive_list_tile.dart';
 import '../../../../../widgets/manga_cover/list/manga_cover_list_tile.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
@@ -76,22 +77,26 @@ class LibraryMangaGridView extends StatelessWidget {
   Widget build(BuildContext context) {
     final coverInset = LibraryCoverInset.paddingOf(context);
     // The inset already reaches below the title bar and category track.
-    return FastScroller(
-      top: coverInset > 0 ? coverInset : null,
-      child: CustomScrollView(
-        slivers: [
-          if (coverInset > 0)
-            SliverToBoxAdapter(child: SizedBox(height: coverInset)),
-          LibraryMangaSliver(
-            items: items,
-            onOpen: onOpen,
-            onLongPress: onLongPress,
-            selection: selection,
-            selecting: selecting,
-            linkLocationFor: linkLocationFor,
-          ),
-          const SliverBottomInset(),
-        ],
+    return KeepsMangaPlace(
+      items: () => items,
+      inset: coverInset,
+      child: FastScroller(
+        top: coverInset > 0 ? coverInset : null,
+        child: CustomScrollView(
+          slivers: [
+            if (coverInset > 0)
+              SliverToBoxAdapter(child: SizedBox(height: coverInset)),
+            LibraryMangaSliver(
+              items: items,
+              onOpen: onOpen,
+              onLongPress: onLongPress,
+              selection: selection,
+              selecting: selecting,
+              linkLocationFor: linkLocationFor,
+            ),
+            const SliverBottomInset(),
+          ],
+        ),
       ),
     );
   }

@@ -24,6 +24,7 @@ import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/kuchie_character_motion.dart';
 import '../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
+import '../../../../../widgets/manga_cover/keeps_manga_place.dart';
 import '../../../../../widgets/paging_footer.dart';
 import '../../../../../widgets/settling_loading_view.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
@@ -180,10 +181,14 @@ class SourceMangaGridView extends ConsumerWidget {
               ),
       ),
     );
-    final scroller = FastScroller(
-      // Below the filter bar that stays pinned once the title collapses.
-      topInset: topPadding > 0 ? kSourceFastScrollTopInset : 0,
-      child: view,
+    final scroller = KeepsMangaPlace(
+      items: () => [...?controller.value.pages?.expand((page) => page)],
+      inset: topPadding,
+      child: FastScroller(
+        // Below the filter bar that stays pinned once the title collapses.
+        topInset: topPadding > 0 ? kSourceFastScrollTopInset : 0,
+        child: view,
+      ),
     );
     return glassGrid
         ? scroller

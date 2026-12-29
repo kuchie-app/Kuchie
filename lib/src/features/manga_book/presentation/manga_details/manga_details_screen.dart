@@ -32,6 +32,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/keeps_list_place.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import '../../../library/presentation/category/controller/edit_category_controller.dart';
@@ -54,6 +55,7 @@ import '../../domain/chapter/chapter_model.dart';
 import '../../domain/manga/manga_model.dart';
 import '../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart';
+import 'controller/chapter_list_entry.dart';
 import 'controller/manga_details_controller.dart';
 import 'controller/resume_chapter.dart';
 import 'controller/series_chapters.dart';
@@ -63,6 +65,8 @@ import 'server_web_url.dart';
 import 'widgets/add_to_library_category.dart';
 import 'widgets/big_screen_manga_details.dart';
 import 'widgets/chapter_download_presets_button.dart';
+import 'widgets/chapter_grid_tile.dart';
+import 'widgets/chapter_list_tile.dart';
 import 'widgets/edit_manga_category_dialog.dart';
 import 'widgets/manga_chapter_organizer.dart';
 import 'widgets/manga_description.dart';
@@ -126,6 +130,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
     final selecting = selectMode.value || selectedChapters.value.isNotEmpty;
     final offline = ref.watch(serverUnreachableProvider);
     final twoColumn = context.windowSizeClass >= WindowSizeClass.expanded;
+    final chapterPlace = useMemoized(GlobalKey.new, [mangaId]);
     final compactGlass = !twoColumn && supportsAppleGlass(context);
     // Liquid Glass devices keep Start in the page unless asked to float it.
     // On its side a phone never floats it: it would cover the chapter list.
@@ -681,69 +686,94 @@ class MangaDetailsScreen extends HookConsumerWidget {
                             }
                             return false;
                           },
-                          child: data != null
-                              ? twoColumn
-                                    ? BigScreenMangaDetails(
-                                        expansion: infoExpansion,
-                                        chapterList: chapterListEntries,
-                                        manga: data,
-                                        mangaId: mangaId,
-                                        onRefresh: refresh,
-                                        onDescriptionRefresh: mangaRefresh,
-                                        onMigrate: () => startSeriesMigration(
-                                          context,
-                                          mangaId,
-                                          data,
-                                        ),
-                                        onListRefresh: chapterListRefresh,
-                                        selectedChapters: selectedChapters,
-                                      )
-                                    : SmallScreenMangaDetails(
-                                        showResumeFab: showResumeFab,
-                                        onOpenChapterFilters: compactGlass
-                                            ? openChapterFilters
-                                            : null,
-                                        continueReading:
-                                            inlineStart &&
-                                                firstUnreadChapter != null
-                                            ? (
-                                                // In the page there is room
-                                                // to say it in full.
-                                                label: started
-                                                    ? context
-                                                          .l10n
-                                                          .continueReading
-                                                    : context.l10n.startReading,
-                                                chapter:
-                                                    firstUnreadChapter.name,
-                                                // Dimmed, not gone: the
-                                                // rows stay under the finger.
-                                                open: selecting
-                                                    ? null
-                                                    : openNextChapter,
-                                              )
-                                            : null,
-                                        chapterList: chapterListEntries,
-                                        manga: data,
-                                        mangaId: mangaId,
-                                        onRefresh: refresh,
-                                        onDescriptionRefresh: mangaRefresh,
-                                        onMigrate: () => startSeriesMigration(
-                                          context,
-                                          mangaId,
-                                          data,
-                                        ),
-                                        onListRefresh: chapterListRefresh,
-                                        selectedChapters: selectedChapters,
-                                        selecting: selecting,
-                                      )
-                              : Emoticons(
-                                  title: context.l10n.noMangaFound,
-                                  button: TextButton(
-                                    onPressed: refresh,
-                                    child: Text(context.l10n.refresh),
+                          // One column and two each have a chapter list of
+                          // their own, which would open at the first chapter.
+                          child: KeepsListPlace(
+                            key: chapterPlace,
+                            layout: twoColumn
+                                ? 'two columns'
+                                : (
+                                    context.windowSizeClass,
+                                    context.isLandscapePhone,
                                   ),
-                                ),
+                            idOf: (widget) => switch (widget) {
+                              ChapterListTile(:final chapter) => chapter.id,
+                              ChapterGridTile(:final chapter) => chapter.id,
+                              _ => null,
+                            },
+                            ids: () => [
+                              for (final entry
+                                  in chapterListEntries.value ??
+                                      const <MangaChapterListEntry>[])
+                                if (entry is MangaChapterEntry)
+                                  entry.chapter.id,
+                            ],
+                            child: data != null
+                                ? twoColumn
+                                      ? BigScreenMangaDetails(
+                                          expansion: infoExpansion,
+                                          chapterList: chapterListEntries,
+                                          manga: data,
+                                          mangaId: mangaId,
+                                          onRefresh: refresh,
+                                          onDescriptionRefresh: mangaRefresh,
+                                          onMigrate: () => startSeriesMigration(
+                                            context,
+                                            mangaId,
+                                            data,
+                                          ),
+                                          onListRefresh: chapterListRefresh,
+                                          selectedChapters: selectedChapters,
+                                        )
+                                      : SmallScreenMangaDetails(
+                                          showResumeFab: showResumeFab,
+                                          onOpenChapterFilters: compactGlass
+                                              ? openChapterFilters
+                                              : null,
+                                          continueReading:
+                                              inlineStart &&
+                                                  firstUnreadChapter != null
+                                              ? (
+                                                  // In the page there is room
+                                                  // to say it in full.
+                                                  label: started
+                                                      ? context
+                                                            .l10n
+                                                            .continueReading
+                                                      : context
+                                                            .l10n
+                                                            .startReading,
+                                                  chapter:
+                                                      firstUnreadChapter.name,
+                                                  // Dimmed, not gone: the
+                                                  // rows stay under the finger.
+                                                  open: selecting
+                                                      ? null
+                                                      : openNextChapter,
+                                                )
+                                              : null,
+                                          chapterList: chapterListEntries,
+                                          manga: data,
+                                          mangaId: mangaId,
+                                          onRefresh: refresh,
+                                          onDescriptionRefresh: mangaRefresh,
+                                          onMigrate: () => startSeriesMigration(
+                                            context,
+                                            mangaId,
+                                            data,
+                                          ),
+                                          onListRefresh: chapterListRefresh,
+                                          selectedChapters: selectedChapters,
+                                          selecting: selecting,
+                                        )
+                                : Emoticons(
+                                    title: context.l10n.noMangaFound,
+                                    button: TextButton(
+                                      onPressed: refresh,
+                                      child: Text(context.l10n.refresh),
+                                    ),
+                                  ),
+                          ),
                         ),
                         if (selecting && !twoColumn)
                           Positioned(
