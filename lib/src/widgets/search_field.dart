@@ -44,7 +44,9 @@ class SearchField extends HookWidget {
   final VoidCallback? onClose;
 
   /// For a search opened from a button: Android's Back closes it before it
-  /// leaves the page. A selection made in the results is cleared first.
+  /// leaves the page, and so does the arrow in the field. A selection made in
+  /// the results is cleared first. A field that is always there keeps its
+  /// magnifier: the only arrow is the page's own.
   final bool closesOnBack;
   final bool autofocus;
   final List<Widget>? actions;
@@ -68,6 +70,11 @@ class SearchField extends HookWidget {
     final ownFocusNode = useFocusNode();
     final effectiveFocusNode = focusNode ?? ownFocusNode;
     useListenable(effectiveFocusNode);
+    // Without a close button, one to clear the text while there is any.
+    final clearable = useListenableSelector(
+      textController,
+      () => onClose == null && textController.text.isNotEmpty,
+    );
     useEffect(() {
       if (!isAndroidRuntime || !autofocus) return null;
       // Autofocus gives way to what the page focused before, as it does after
@@ -86,8 +93,14 @@ class SearchField extends HookWidget {
       onSubmitted?.call(null);
     }
 
+    void clearAction() {
+      closeAction();
+      effectiveFocusNode.requestFocus();
+    }
+
+    final showsArrow = closesOnBack && effectiveFocusNode.hasFocus;
     void prefixAction() {
-      if (effectiveFocusNode.hasFocus) {
+      if (showsArrow) {
         effectiveFocusNode.unfocus();
         closeAction();
       } else {
@@ -116,6 +129,12 @@ class SearchField extends HookWidget {
         ? IconButton(
             tooltip: context.l10n.close,
             onPressed: closeAction,
+            icon: const Icon(FluentIcons.dismiss_24_regular),
+          )
+        : clearable
+        ? IconButton(
+            tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
+            onPressed: clearAction,
             icon: const Icon(FluentIcons.dismiss_24_regular),
           )
         : null;
@@ -150,11 +169,9 @@ class SearchField extends HookWidget {
             ? decorationHint ?? decorationLabel
             : decorationHint,
         prefixIcon: IconButton(
-          tooltip: effectiveFocusNode.hasFocus
-              ? context.l10n.back
-              : context.l10n.search,
+          tooltip: showsArrow ? context.l10n.back : context.l10n.search,
           icon: Icon(
-            effectiveFocusNode.hasFocus
+            showsArrow
                 ? FluentIcons.arrow_left_24_regular
                 : FluentIcons.search_24_regular,
           ),

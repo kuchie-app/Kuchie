@@ -140,4 +140,39 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('home'), findsOneWidget);
   });
+
+  testWidgets('a field that is always there has no arrow, only an X while '
+      'there is text', (tester) async {
+    final changes = <String?>[];
+    final submitted = <String?>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SearchField(onChanged: changes.add, onSubmitted: submitted.add),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(find.byTooltip('Back'), findsNothing);
+    expect(find.byTooltip('Clear text'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'ferry');
+    await tester.pump();
+    // The magnifier leaves the text alone.
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pump();
+    expect(field.controller!.text, 'ferry');
+
+    await tester.tap(find.byTooltip('Clear text'));
+    await tester.pumpAndSettle();
+    expect(field.controller!.text, isEmpty);
+    expect(changes, ['ferry', null]);
+    expect(submitted, [null]);
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(find.byTooltip('Clear text'), findsNothing);
+  });
 }
