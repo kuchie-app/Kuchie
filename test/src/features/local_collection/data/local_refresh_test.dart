@@ -268,10 +268,15 @@ void main() {
       // that came out lately under their own day.
       await catalog.updatesFile.delete();
       final uploaded = DateTime.now().subtract(const Duration(days: 2));
-      final kept = root
-          .listSync(recursive: true)
-          .whereType<File>()
-          .singleWhere((file) => file.path.contains('cache/chapters'));
+      List<File> lists() => [
+        for (final file in root.listSync(recursive: true).whereType<File>())
+          if (file.path.contains('cache/chapters')) file,
+      ];
+      // A save still running has its .part file beside the list.
+      for (var i = 0; i < 100 && lists().length != 1; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final kept = lists().single;
       // Saved compressed; written back plain, as before compression.
       final list =
           jsonDecode(utf8.decode(gzip.decode(kept.readAsBytesSync()))) as Map;
