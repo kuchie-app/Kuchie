@@ -231,6 +231,7 @@ class HistoryScreen extends HookConsumerWidget {
       ),
       if (!compactGlass)
         IconButton(
+          tooltip: l10n.refresh,
           onPressed: () => ref.read(history.notifier).refresh(),
           icon: const Icon(FluentIcons.arrow_clockwise_24_regular),
         ),

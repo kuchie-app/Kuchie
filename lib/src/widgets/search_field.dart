@@ -114,6 +114,7 @@ class SearchField extends HookWidget {
 
     final closeIcon = onClose != null
         ? IconButton(
+            tooltip: context.l10n.close,
             onPressed: closeAction,
             icon: const Icon(FluentIcons.dismiss_24_regular),
           )
@@ -149,6 +150,9 @@ class SearchField extends HookWidget {
             ? decorationHint ?? decorationLabel
             : decorationHint,
         prefixIcon: IconButton(
+          tooltip: effectiveFocusNode.hasFocus
+              ? context.l10n.back
+              : context.l10n.search,
           icon: Icon(
             effectiveFocusNode.hasFocus
                 ? FluentIcons.arrow_left_24_regular

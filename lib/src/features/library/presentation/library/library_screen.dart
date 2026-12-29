@@ -659,6 +659,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                                 )
                               else
                                 IconButton(
+                                  tooltip: context.l10n.search,
                                   onPressed: () => searchToggled.value = true,
                                   icon: const Icon(
                                     FluentIcons.search_24_regular,
@@ -1191,6 +1192,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                               )
                             else
                               IconButton(
+                                tooltip: context.l10n.search,
                                 onPressed: () => searchToggled.value = true,
                                 icon: const Icon(FluentIcons.search_24_regular),
                               ),

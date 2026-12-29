@@ -70,6 +70,16 @@ void main() {
     expect(find.text('home'), findsOneWidget);
   });
 
+  testWidgets('the icons of a search field have names for TalkBack', (
+    tester,
+  ) async {
+    debugAndroidOverride = true;
+    await openSearch(tester);
+    await tester.pump();
+    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+  });
+
   testWidgets('Back leaves the search open while titles are selected', (
     tester,
   ) async {

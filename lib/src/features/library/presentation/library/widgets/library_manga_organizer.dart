@@ -161,6 +161,7 @@ class LibraryOrganizerButton extends StatelessWidget {
     label: context.l10n.filter,
     onPressed: onPressed,
     fallback: IconButton(
+      tooltip: context.l10n.filter,
       onPressed: onPressed,
       icon: const Icon(FluentIcons.filter_24_regular),
     ),
