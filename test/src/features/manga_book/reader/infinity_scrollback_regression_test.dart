@@ -363,6 +363,88 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final textureLimit in [null, 16384]) {
+    testWidgets('Folding, unfolding or turning the phone keeps the line being '
+        'read in webtoon mode (texture limit $textureLimit)', (tester) async {
+      final pages = ChapterPagesDto(
+        chapter: ChapterPagesChapterDto(id: 2, pageCount: 24),
+        pages: _localPages(24, 'fold'),
+      );
+      for (final uri in pages.pages) {
+        File.fromUri(
+          Uri.parse(uri),
+        ).writeAsBytesSync(img.encodePng(img.Image(width: 128, height: 192)));
+      }
+      await _pumpReaderOnChapter2(
+        tester,
+        prevPages: () => null,
+        chapterPages: pages,
+        textureLimit: textureLimit,
+      );
+      Future<void> settle() async {
+        for (var i = 0; i < 14; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      const closed = Size(400, 900), open = Size(850, 880);
+      tester.view.physicalSize = closed;
+      await settle();
+      ScrollablePositionedList list() => tester
+          .widget<ScrollablePositionedList>(
+            find.byType(ScrollablePositionedList),
+          );
+      ScrollPosition position() => list().scrollOffsetController!.position;
+      ({int page, double into}) place() {
+        final top = list().itemPositionsNotifier!.itemPositions.value
+            .where((item) => item.itemTrailingEdge > 0)
+            .reduce((a, b) => a.index < b.index ? a : b);
+        return (
+          page: top.index,
+          into:
+              -top.itemLeadingEdge /
+              (top.itemTrailingEdge - top.itemLeadingEdge),
+        );
+      }
+
+      tester
+          .widget<ReaderWrapper>(find.byType(ReaderWrapper))
+          .onChanged(9);
+      await settle();
+      position().jumpTo(position().pixels + 240);
+      await settle();
+      final before = place();
+      expect(before.page, 9);
+      expect(before.into, closeTo(.4, .02));
+
+      for (final (name, size) in [
+        ('unfolded', open),
+        ('folded', closed),
+        ('turned', const Size(900, 400)),
+        ('turned back', closed),
+      ]) {
+        tester.view.physicalSize = size;
+        await settle();
+        final now = place();
+        expect(now.page, before.page, reason: name);
+        expect(now.into, closeTo(before.into, .02), reason: name);
+      }
+
+      // A half-finished fold: a second size before the first one settled.
+      tester.view.physicalSize = open;
+      await tester.pump();
+      tester.view.physicalSize = closed;
+      await settle();
+      expect(place().page, before.page);
+      expect(place().into, closeTo(before.into, .02));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('Webtoon idle fetches nearby pages and warms after a seek', (
     tester,
   ) async {
