@@ -1,7 +1,10 @@
 package app.kuchie.reader
 
 import android.content.ComponentCallbacks2
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
 import android.view.KeyEvent
 import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -36,6 +39,12 @@ class MainActivity : FlutterFragmentActivity() {
         downloads.dispose()
         super.cleanUpFlutterEngine(flutterEngine)
     }
+
+    // The launcher opens an icon's alias, which has no settings of its own: without this Flutter misses
+    // the ones in the manifest, among them the theme that keeps Android from tinting the whole app.
+    override fun getMetaData(): Bundle? =
+        packageManager.getActivityInfo(ComponentName(this, MainActivity::class.java), PackageManager.GET_META_DATA)
+            .metaData
 
     override fun onNewIntent(intent: Intent) {
         // A sign-in's answer goes to the page that asked for it, not to the app's link handler.
