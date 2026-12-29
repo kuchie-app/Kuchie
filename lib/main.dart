@@ -182,8 +182,10 @@ Future<void> _startApp() async {
 
   final secure = container.read(secureStorageProvider);
 
-  // Load the seal key before any background credential reads or writes.
-  if (!await RecordSeal.load(secure, create: true)) {
+  // Load the seal key before any background credential reads or writes. Without a secret there is
+  // nothing to seal: the first sign-in makes the key.
+  if (!await secureStoreIsEmpty() &&
+      !await RecordSeal.load(secure, create: true)) {
     _logBoot('background credentials key unavailable');
   }
 

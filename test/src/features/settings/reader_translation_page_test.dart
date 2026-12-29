@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/constants/db_keys.dart';
+import 'package:kuchie/src/features/auth/data/secure_credentials_provider.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/ai_translate_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/translation/google_cloud_screen.dart';
@@ -108,6 +109,7 @@ void main() {
 
   testWidgets('Android recommends the quick model', (tester) async {
     debugAndroidOverride = true;
+    debugSecureStoreUsed = true; // The key saved in setUp.
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
       deviceChannel,
@@ -115,6 +117,7 @@ void main() {
     );
     addTearDown(() {
       debugAndroidOverride = null;
+      debugSecureStoreUsed = false;
       messenger.setMockMethodCallHandler(deviceChannel, null);
     });
     await pump(
