@@ -53,6 +53,7 @@ object ExtensionHost {
 
     /** What extensions ask Injekt for; the same types Mihon exposes. */
     private fun provide(app: Application): NetworkHelper {
+        ModernTls.install()
         val network = NetworkHelper(app)
         Injekt.addSingleton<Application>(app)
         Injekt.addSingleton<Context>(app)

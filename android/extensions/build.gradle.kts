@@ -51,5 +51,7 @@ dependencies {
 
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
+    // TLS 1.3 for Android 7 to 9, see ModernTls.
+    implementation("org.conscrypt:conscrypt-android:2.10.0")
     testImplementation("junit:junit:4.13.2")
 }

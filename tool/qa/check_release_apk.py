@@ -3,7 +3,8 @@
 
 R8 sees no extension, so it may turn a class or method nothing in Kuchie extends into a final
 one. Every extension that extends it then fails to load, in release builds only. This compares
-the APK with the library jars Gradle downloaded.
+the APK with the library jars Gradle downloaded. It also looks for the TLS 1.3 library that
+Android 7 to 9 need to reach sources.
 
     tool/qa/check_release_apk.py build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 """
@@ -138,12 +139,17 @@ def main():
         for method in sorted(methods):
             if now.get(method, 0) & FINAL:
                 problems.append(f"{name}.{method} is final")
+    with zipfile.ZipFile(sys.argv[1]) as archive:
+        if not any(entry.endswith("/libconscrypt_jni.so") for entry in archive.namelist()):
+            problems.append("TLS 1.3 for Android 7 to 9 (libconscrypt_jni.so) is missing")
+    if "app/kuchie/extensions/ModernTls" not in built or "org/conscrypt/Conscrypt" not in built:
+        problems.append("TLS 1.3 for Android 7 to 9 (Conscrypt) is missing")
     if checked < 500:
         sys.exit(f"Only {checked} shared classes found: wrong APK or empty Gradle cache.")
     if problems:
         print(*problems[:40], sep="\n")
-        sys.exit(f"{len(problems)} classes and methods extensions can no longer extend.")
-    print(f"{checked} shared classes stay open for extensions.")
+        sys.exit(f"{len(problems)} problems: extensions would fail with this APK.")
+    print(f"{checked} shared classes stay open for extensions, TLS 1.3 is there for Android 7 to 9.")
 
 
 if __name__ == "__main__":
