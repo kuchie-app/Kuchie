@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kuchie/src/features/local_collection/data/local_browse_repositories.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_services.dart';
 import 'package:kuchie/src/features/local_collection/data/local_mihon_runtime.dart';
@@ -321,8 +322,16 @@ void main() {
       final variants = await reopened.sources();
       expect(variants.map((item) => item.id), [
         '$package:1234',
+        '$package:9012',
         '$package:5678',
       ]);
+      // Two of them share a name, so their language tells them apart.
+      expect(variants.map((item) => localSourceJson(item)['displayName']), [
+        'Example EN (EN)',
+        'Example EN (ALL)',
+        'Example ID',
+      ]);
+      expect(variants[1].name, 'Example EN');
       expect((await reopened.extensions()).single.packageId, package);
       final second = variants.last;
       expect(second.language, 'id');
@@ -1320,6 +1329,7 @@ class _FixtureRuntime extends MihonRuntimeClient {
     expect(packageName, package);
     return const [
       MihonRuntimeSource(id: '1234', name: 'Example EN', language: 'en'),
+      MihonRuntimeSource(id: '9012', name: 'Example EN', language: 'all'),
       MihonRuntimeSource(id: '5678', name: 'Example ID', language: 'id'),
     ];
   }

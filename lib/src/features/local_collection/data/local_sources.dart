@@ -138,6 +138,20 @@ class LocalExtension {
   String get packageName => _manifest.name;
   String get packageLanguage => _manifest.language;
   String get name => _runtimeSource?.name ?? _manifest.name;
+
+  /// [name], with the language behind it as the server writes it when the
+  /// extension has several sources of that name.
+  String get displayName {
+    final source = _runtimeSource;
+    final shared =
+        source != null &&
+        source.language.isNotEmpty &&
+        _manifest.runtimeSources.any(
+          (other) => other.id != source.id && other.name == source.name,
+        );
+    return shared ? '$name (${source.language.toUpperCase()})' : name;
+  }
+
   String get version => _manifest.version;
   String get language => _runtimeSource?.language ?? _manifest.language;
   Uri get catalogOrigin => Uri.parse(_manifest.catalog.origin);

@@ -51,7 +51,7 @@ Map<String, dynamic> localSourceJson(
   bool hidden = false,
 }) => {
   '__typename': 'SourceType',
-  'displayName': source.name,
+  'displayName': source.displayName,
   'homeUrl': source.homepage?.toString(),
   'iconUrl': source.icon?.toString() ?? '',
   'id': source.id,

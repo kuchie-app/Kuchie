@@ -314,6 +314,7 @@ LocalLibraryIndex buildLocalLibraryIndex({
           ? null
           : (
               name: extension.name,
+              displayName: extension.displayName,
               language: extension.language,
               nsfw: extension.isNsfw,
               icon: extension.icon,
@@ -528,7 +529,7 @@ Map<String, dynamic> localMangaJson(
             'id': source.sourceId,
             'name': extension?.name ?? source.sourceName ?? source.sourceId,
             'displayName':
-                extension?.name ?? source.sourceName ?? source.sourceId,
+                extension?.displayName ?? source.sourceName ?? source.sourceId,
             'lang': extension?.language ?? '',
             'contentWarning': extension?.isNsfw ?? false ? 'NSFW' : 'SAFE',
             'iconUrl': extension?.icon?.toString() ?? '',
