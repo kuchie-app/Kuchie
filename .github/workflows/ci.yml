@@ -71,6 +71,10 @@ jobs:
       - name: Build for Android (release, arm64)
         run: flutter build apk --release --target-platform android-arm64 --split-per-abi
 
+      # Here because this job already has JDK 21.
+      - name: Extension runtime for iPhone
+        run: tool/qa/check_extension_runtime.sh
+
       - name: Native tests
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest :extensions:testDebugUnitTest
