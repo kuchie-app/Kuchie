@@ -38,6 +38,7 @@ import 'package:kuchie/src/features/offline/data/background/catchup_work_spec.da
 import 'package:kuchie/src/features/offline/data/offline_nav_status.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/offline/data/offline_server_identity_repository.dart';
+import 'package:kuchie/src/features/settings/presentation/reader/reader_settings_screen.dart';
 import 'package:kuchie/src/features/settings/presentation/settings/settings_window.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/global_providers/package_info.dart';
@@ -122,11 +123,13 @@ class _EmptyChapters extends MangaBookRepository {
 Future<GoRouter> _pumpRouter(
   WidgetTester tester, {
   bool withDesktopScaffold = false,
+  Size size = const Size(1400, 900),
+  bool desktop = true,
 }) async {
-  tester.view.physicalSize = const Size(1400, 900);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  debugDesktopPlatformOverride = true;
+  debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(const MethodChannel('window_manager'), (
@@ -235,6 +238,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.takeException(), isNull);
     expect(find.byType(NavigationShellScreen), findsOneWidget);
+  });
+
+  // Settings are a page on a closed foldable and a window on an open one.
+  testWidgets('folding keeps a settings page and its place', (tester) async {
+    const closed = Size(443, 994);
+    final router = await _pumpRouter(tester, size: closed, desktop: false);
+    unawaited(router.push(const ReaderSettingsRoute().location));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final list = find
+        .descendant(
+          of: find.byType(ReaderSettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    double offset() => tester.state<ScrollableState>(list).position.pixels;
+    await tester.drag(list, const Offset(0, -600));
+    await tester.pump(const Duration(seconds: 1));
+    final read = offset();
+    expect(read, greaterThan(300));
+
+    for (final size in [const Size(852, 883), closed, const Size(852, 883)]) {
+      tester.view.physicalSize = size;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull, reason: '$size');
+      expect(
+        find.byType(SettingsWindowPageList),
+        size == closed ? findsNothing : findsOneWidget,
+      );
+      expect(offset(), read, reason: '$size');
+    }
   });
 
   testWidgets('resizing keeps the migration route and its extra', (

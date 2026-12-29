@@ -9,10 +9,38 @@ Page<void> detailNavigationPage(
   return _detailNavigationPage(
     context,
     state,
-    SettingsPaneScope.maybeOf(context) == null
-        ? DetailNavigationShellScreen(child: child)
-        : SettingsWindowPageBody(child: child),
+    _DetailPageFrame(
+      inSettingsWindow: SettingsPaneScope.maybeOf(context) != null,
+      child: child,
+    ),
   );
+}
+
+/// Moves the page from one frame to the other when the window's width changes,
+/// as a folding phone's does. Built anew it lost its place in its list and
+/// what was typed on it.
+class _DetailPageFrame extends StatefulWidget {
+  const _DetailPageFrame({required this.inSettingsWindow, required this.child});
+
+  final bool inSettingsWindow;
+  final Widget child;
+
+  @override
+  State<_DetailPageFrame> createState() => _DetailPageFrameState();
+}
+
+class _DetailPageFrameState extends State<_DetailPageFrame> {
+  final _pageKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.inSettingsWindow) {
+      return SettingsWindowPageBody(pageKey: _pageKey, child: widget.child);
+    }
+    return DetailNavigationShellScreen(
+      child: KeyedSubtree(key: _pageKey, child: widget.child),
+    );
+  }
 }
 
 /// Outer shell pages also fade because their sidebars move with the page.

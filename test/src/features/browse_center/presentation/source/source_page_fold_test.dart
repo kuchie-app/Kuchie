@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/browse_center/data/source_repository/source_repository.dart';
 import 'package:kuchie/src/features/browse_center/domain/filter/filter_model.dart';
@@ -10,6 +11,7 @@ import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated_
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/kuchie_app.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/routes/router_config.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/manga_cover/grid/manga_cover_grid_tile.dart';
@@ -37,6 +39,23 @@ void main() {
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final preferences = await SharedPreferences.getInstance();
+      // In the frame the app gives it, which changes with the width.
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            pageBuilder: (context, state) => detailNavigationPage(
+              context,
+              state,
+              const SourceMangaListScreen(
+                sourceId: '1',
+                sourceType: SourceType.POPULAR,
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -44,16 +63,13 @@ void main() {
             toastProvider.overrideWithValue(null),
             sourceRepositoryProvider.overrideWithValue(_Sources()),
           ],
-          child: MaterialApp(
+          child: MaterialApp.router(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             scrollBehavior: const AppScrollBehavior(),
             builder: (_, child) =>
                 AppleGlassScope(available: glass, child: child!),
-            home: const SourceMangaListScreen(
-              sourceId: '1',
-              sourceType: SourceType.POPULAR,
-            ),
+            routerConfig: router,
           ),
         ),
       );

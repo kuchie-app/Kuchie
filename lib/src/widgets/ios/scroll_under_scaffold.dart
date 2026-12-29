@@ -75,6 +75,9 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
   /// 0 while nothing is under the bar, 1 once a little has gone under it.
   final _covered = ValueNotifier<double>(0);
 
+  /// The body moves between the two scaffolds below when a phone unfolds.
+  final _bodyKey = GlobalKey();
+
   /// From the middle of the title row to the bottom of its buttons.
   static const _titleHalfHeight = 24.0;
 
@@ -99,6 +102,7 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
   @override
   Widget build(BuildContext context) {
     final appBar = widget.appBar;
+    final page = KeyedSubtree(key: _bodyKey, child: widget.body);
     if (appBar == null || !widget.scrollUnder) {
       return Scaffold(
         appBar: appBar,
@@ -106,7 +110,10 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
         resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
         bottomNavigationBar: widget.bottomNavigationBar,
         floatingActionButton: widget.floatingActionButton,
-        body: widget.body,
+        body: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: page,
+        ),
       );
     }
     final theme = Theme.of(context);
@@ -144,10 +151,10 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
       child: appBar,
     );
     final body = header == null
-        ? widget.body
+        ? page
         : AppleGlassFloatingHeader(
             inset: barBottom + header.preferredSize.height + 8,
-            child: widget.body,
+            child: page,
           );
     return Scaffold(
       extendBodyBehindAppBar: true,

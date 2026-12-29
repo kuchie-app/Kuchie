@@ -187,8 +187,43 @@ Widget titleTopBarSlot({
   List<Widget> actions = const [],
   double? minWidth,
   required Widget child,
-}) => Builder(
-  builder: (context) {
+}) => _TitleTopBarSlot(
+  topBar: topBar,
+  leading: leading,
+  title: title,
+  actions: actions,
+  minWidth: minWidth,
+  child: child,
+);
+
+class _TitleTopBarSlot extends StatefulWidget {
+  const _TitleTopBarSlot({
+    required this.topBar,
+    required this.leading,
+    required this.title,
+    required this.actions,
+    required this.minWidth,
+    required this.child,
+  });
+
+  final bool topBar;
+  final Widget? leading;
+  final Widget title;
+  final List<Widget> actions;
+  final double? minWidth;
+  final Widget child;
+
+  @override
+  State<_TitleTopBarSlot> createState() => _TitleTopBarSlotState();
+}
+
+class _TitleTopBarSlotState extends State<_TitleTopBarSlot> {
+  /// The page moves between the shapes below when a phone unfolds.
+  final _pageKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    final page = KeyedSubtree(key: _pageKey, child: widget.child);
     final pane = SettingsPaneScope.maybeOf(context);
     if (pane != null) {
       return Column(
@@ -200,16 +235,16 @@ Widget titleTopBarSlot({
               child: Row(
                 children: [
                   if (pane.nested)
-                    leading ?? BackButton(onPressed: pane.onBack),
+                    widget.leading ?? BackButton(onPressed: pane.onBack),
                   Expanded(
                     child: DefaultTextStyle(
                       style: Theme.of(context).textTheme.titleLarge!,
                       child: pane.tabs != null && !pane.nested
                           ? Text(context.l10n.server)
-                          : title,
+                          : widget.title,
                     ),
                   ),
-                  ...actions,
+                  ...widget.actions,
                   CloseButton(onPressed: pane.onClose),
                 ],
               ),
@@ -219,25 +254,27 @@ Widget titleTopBarSlot({
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 24),
-              child: child,
+              child: page,
             ),
           ),
         ],
       );
     }
-    return topBar
+    return widget.topBar
         ? TopBarSlot(
             content: DesktopTitleSlot(
-              leading: leading,
-              title: title,
-              actions: actions,
+              leading: widget.leading,
+              title: widget.title,
+              actions: widget.actions,
             ),
-            minWidth: minWidth ?? titleTopBarSlotMinWidth(actions.length),
-            child: child,
+            minWidth:
+                widget.minWidth ??
+                titleTopBarSlotMinWidth(widget.actions.length),
+            child: page,
           )
-        : child;
-  },
-);
+        : page;
+  }
+}
 
 const double kDesktopToolbarSlotHPadding = 12.0;
 

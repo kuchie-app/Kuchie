@@ -141,7 +141,10 @@ bool _isServerPath(String path) =>
     path.startsWith('/more/account/users');
 
 class SettingsWindowPageBody extends ConsumerWidget {
-  const SettingsWindowPageBody({super.key, required this.child});
+  const SettingsWindowPageBody({super.key, this.pageKey, required this.child});
+
+  /// On the page itself, unless the window shows another one for it.
+  final Key? pageKey;
   final Widget child;
 
   @override
@@ -155,7 +158,7 @@ class SettingsWindowPageBody extends ConsumerWidget {
       }
       return const ServerOpdsScreen();
     }
-    return child;
+    return KeyedSubtree(key: pageKey, child: child);
   }
 }
 
