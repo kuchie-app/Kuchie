@@ -9,7 +9,8 @@ import 'dart:math';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef _Tile = ({Object id, Element element, RenderBox box, double top});
+/// [top] is measured from the top of the page.
+typedef _Tile = ({Object id, Element element, double top});
 
 /// Keeps the item on top of a long list where it is while the page is laid out
 /// anew: a foldable opens or closes, a phone turns, a window is resized.
@@ -146,12 +147,14 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
     if (position == null || !position.hasContentDimensions) return true;
     final double distance;
     if (target != null) {
+      final edge = _edge(target);
       // What is above the first row stays in view.
-      if (index == 0 && target.top >= _edge(target)) return true;
+      if (index == 0 && target.top >= edge) return true;
+      // On a lower screen no further down than where all of it shows.
+      final room = position.viewportDimension - _inset;
+      final height = (target.element.renderObject! as RenderBox).size.height;
       distance =
-          target.top -
-          _edge(target) -
-          min(below, position.viewportDimension / 2);
+          target.top - edge - min(below, max(0, min(room / 2, room - height)));
     } else if (tiles.length > 1) {
       // Tiles are built as they come near; go by the height of those there are.
       final first = ids.indexOf(tiles.first.id);
@@ -185,13 +188,12 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
         group = outer;
         return;
       }
-      final box = element.renderObject;
-      if (box is RenderBox && box.attached && box.hasSize) {
+      final top = _topOf(element.renderObject);
+      if (top != null) {
         tiles.add((
           id: group == null ? id : (group, id),
           element: element,
-          box: box,
-          top: box.localToGlobal(Offset.zero).dy,
+          top: top,
         ));
       }
     }
@@ -219,13 +221,20 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
   }
 
   /// Where [tile]'s list starts to show.
-  double _edge(_Tile tile) {
-    final page = _page.currentContext!.findRenderObject()! as RenderBox;
-    final list = _scrollOf(tile)?.context.findRenderObject();
-    return max(
-      page.localToGlobal(Offset.zero).dy + _inset,
-      list is RenderBox ? list.localToGlobal(Offset.zero).dy : 0,
-    );
+  double _edge(_Tile tile) =>
+      max(_inset, _topOf(_scrollOf(tile)?.context.findRenderObject()) ?? 0);
+
+  /// How far below the top of the page [object] is; null when it is not in the
+  /// page or has no place yet. It looks no higher than the page: what is around
+  /// it may be new, without a size until this frame is laid out.
+  double? _topOf(RenderObject? object) {
+    final page = _page.currentContext?.findRenderObject();
+    if (object is! RenderBox || page is! RenderBox) return null;
+    for (RenderObject? at = object; ; at = at.parent) {
+      if (at == null || at is RenderBox && !at.hasSize) return null;
+      if (at == page) break;
+    }
+    return object.localToGlobal(Offset.zero, ancestor: page).dy;
   }
 
   ScrollPosition? _firstScroll() {

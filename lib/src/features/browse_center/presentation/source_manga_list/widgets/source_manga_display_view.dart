@@ -78,6 +78,8 @@ class SourceMangaDisplayView extends HookConsumerWidget {
     }, [selecting]);
     final desktop = context.usesDesktopShell;
     final gridFocusNode = useFocusNode();
+    // The keyboard shortcuts of a wide screen come and go around the list.
+    final listKey = useMemoized(GlobalKey.new);
 
     // Use the container across awaits; the widget ref may be disposed.
     final container = ProviderScope.containerOf(context, listen: false);
@@ -305,7 +307,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       );
     }
 
-    final display = switch (displayMode) {
+    final list = switch (displayMode) {
       DisplayMode.grid => SourceMangaGridView(
         sourceId: sourceId,
         sourceType: sourceType,
@@ -345,6 +347,8 @@ class SourceMangaDisplayView extends HookConsumerWidget {
         topPadding: topPadding,
       ),
     };
+
+    final display = KeyedSubtree(key: listKey, child: list);
 
     void selectAll() => selection.value = {
       for (final m in controller.items ?? const <MangaDto>[]) m.id,

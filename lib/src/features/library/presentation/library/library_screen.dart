@@ -248,30 +248,39 @@ bool _showTabBar(LibraryGroupStyle style, bool categoryTabsOn) =>
 bool _showInlineHeaders(LibraryGroupStyle style, bool showAllCategories) =>
     style == LibraryGroupStyle.headers && !showAllCategories;
 
+/// [key] lives as long as the screen: a phone that folds changes what is
+/// around the lists, and they keep their place through it.
 Widget _groupedBody({
+  required GlobalKey key,
   required bool useTabs,
   required List<LibrarySection> sections,
   required bool byCategory,
   required bool showCounts,
   required List<Widget> Function() tabViews,
 }) => Builder(
+  key: key,
   builder: (context) => Padding(
     padding: context.usesDesktopShell ? EdgeInsets.zero : KEdgeInsets.h8.size,
     child: useTabs
         ? Builder(
             builder: (context) {
-              final tabs = tabViews();
-              if (!context.usesDesktopShell) {
-                // Tabs share the ambient controller here; scrollbars would attach to multiple positions.
-                return ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(
-                    context,
-                  ).copyWith(scrollbars: false),
-                  child: TouchTabPager(children: tabs),
-                );
-              }
-              return TouchTabPager(
-                children: [for (final tab in tabs) _TabScrollHost(child: tab)],
+              final desktop = context.usesDesktopShell;
+              // On a phone tabs share the ambient controller; scrollbars would
+              // attach to multiple positions.
+              return ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: desktop),
+                child: TouchTabPager(
+                  children: [
+                    for (final tab in tabViews())
+                      _TabScrollHost(
+                        key: tab.key,
+                        ownController: desktop,
+                        child: tab,
+                      ),
+                  ],
+                ),
               );
             },
           )
@@ -285,14 +294,25 @@ Widget _groupedBody({
 
 /// Gives each desktop tab its own controller so the scrollbar attaches to only one position.
 class _TabScrollHost extends HookWidget {
-  const _TabScrollHost({required this.child});
+  const _TabScrollHost({
+    super.key,
+    required this.ownController,
+    required this.child,
+  });
 
+  final bool ownController;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final controller = useScrollController();
-    return PrimaryScrollController(controller: controller, child: child);
+    final own = useScrollController();
+    final controller = ownController
+        ? own
+        : PrimaryScrollController.maybeOf(context);
+    // The same widget either way, so the list below lives on.
+    return controller == null
+        ? PrimaryScrollController.none(child: child)
+        : PrimaryScrollController(controller: controller, child: child);
   }
 }
 
@@ -537,6 +557,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
     final categoryList = ref.watch(libraryShownCategoryListProvider);
     final searchToggled = useState(false);
     final openTabs = useMemoized(() => _CategoryTabs(categoryId));
+    final bodyKey = useMemoized(GlobalKey.new);
     final scaffoldKey = useMemoized(GlobalKey<ScaffoldState>.new);
     useEffect(() {
       openTabs.openId = categoryId;
@@ -748,6 +769,7 @@ class _DefaultLibraryToggledSearch extends HookConsumerWidget {
                             )
                           : null,
                       _groupedBody(
+                        key: bodyKey,
                         useTabs: useTabs,
                         sections: _categorySections(data),
                         byCategory: true,
@@ -807,6 +829,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
     final toast = ref.watch(toastProvider);
     final categoryList = ref.watch(libraryShownCategoryListProvider);
     final openTabs = useMemoized(() => _CategoryTabs(categoryId));
+    final bodyKey = useMemoized(GlobalKey.new);
     useEffect(() {
       openTabs.openId = categoryId;
       return null;
@@ -1007,6 +1030,7 @@ class _DefaultLibraryStickySearch extends HookConsumerWidget {
                                 )
                               : null,
                           _groupedBody(
+                            key: bodyKey,
                             useTabs: useTabs,
                             sections: _categorySections(data),
                             byCategory: true,
@@ -1078,6 +1102,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toast = ref.watch(toastProvider);
     final groupedTabsAsync = ref.watch(libraryGroupedTabsProvider);
+    final bodyKey = useMemoized(GlobalKey.new);
     final searchToggled = useState(false);
     final style =
         ref.watch(libraryGroupStyleKeyProvider) ?? LibraryGroupStyle.tabs;
@@ -1266,6 +1291,7 @@ class _GroupedLibraryToggledSearch extends HookConsumerWidget {
                           )
                         : null,
                     _groupedBody(
+                      key: bodyKey,
                       useTabs: useTabs,
                       sections: _groupSections(tabs),
                       byCategory: false,
@@ -1320,6 +1346,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final toast = ref.watch(toastProvider);
     final groupedTabsAsync = ref.watch(libraryGroupedTabsProvider);
+    final bodyKey = useMemoized(GlobalKey.new);
     final scrollController = useScrollController();
     final searchBarKey = useMemoized(() => GlobalKey());
     final isSearchBarHidden = _useIsSearchBarHidden(
@@ -1484,6 +1511,7 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
                                 )
                               : null,
                           _groupedBody(
+                            key: bodyKey,
                             useTabs: useTabs,
                             sections: _groupSections(tabs),
                             byCategory: false,

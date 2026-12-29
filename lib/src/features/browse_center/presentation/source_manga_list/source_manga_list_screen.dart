@@ -215,6 +215,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
       controller.refresh();
     }
 
+    // A phone that folds or turns has another page around the list, which
+    // keeps its place and what is selected in it.
+    final displayKey = useMemoized(GlobalKey.new);
     final filterButtonKey = useMemoized(GlobalKey.new);
     final displayButtonKey = useMemoized(GlobalKey.new);
     final switcherButtonKey = useMemoized(GlobalKey.new);
@@ -576,6 +579,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
         );
         Widget displayView({required double topPadding}) =>
             SourceMangaDisplayView(
+              key: displayKey,
               sourceId: sourceId,
               sourceType: sourceType,
               controller: controller,

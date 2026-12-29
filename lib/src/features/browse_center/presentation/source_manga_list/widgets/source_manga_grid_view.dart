@@ -181,17 +181,18 @@ class SourceMangaGridView extends ConsumerWidget {
               ),
       ),
     );
-    final scroller = KeepsMangaPlace(
+    final scroller = FastScroller(
+      // Below the filter bar that stays pinned once the title collapses.
+      topInset: topPadding > 0 ? kSourceFastScrollTopInset : 0,
+      child: view,
+    );
+    // Outermost: a phone on its side has the bleed around its list.
+    return KeepsMangaPlace(
       items: () => [...?controller.value.pages?.expand((page) => page)],
       inset: topPadding,
-      child: FastScroller(
-        // Below the filter bar that stays pinned once the title collapses.
-        topInset: topPadding > 0 ? kSourceFastScrollTopInset : 0,
-        child: view,
-      ),
+      child: glassGrid
+          ? scroller
+          : DesktopBoxBleed(start: kMangaCoverCardInset / 2, child: scroller),
     );
-    return glassGrid
-        ? scroller
-        : DesktopBoxBleed(start: kMangaCoverCardInset / 2, child: scroller);
   }
 }
