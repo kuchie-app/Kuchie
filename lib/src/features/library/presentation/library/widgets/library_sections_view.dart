@@ -16,9 +16,12 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/fast_scroller.dart';
+import '../../../../../widgets/keeps_list_place.dart';
+import '../../../../../widgets/manga_cover/keeps_manga_place.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/shell/update_banner_state.dart';
 import '../../../../manga_book/data/updates/updates_repository.dart';
+import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../offline/data/server_reachability.dart';
 import '../controller/category_library_options.dart';
 import '../controller/library_controller.dart';
@@ -44,6 +47,18 @@ class LibrarySectionsView extends HookConsumerWidget {
   final bool byCategory;
 
   final bool showCounts;
+
+  List<MangaDto>? _items(WidgetRef ref, LibrarySection section) =>
+      (byCategory
+              ? ref.read(
+                  categoryMangaListWithQueryAndFilterProvider(
+                    categoryId: section.id,
+                  ),
+                )
+              : ref.read(
+                  groupedMangaListWithQueryAndFilterProvider(tabId: section.id),
+                ))
+          .value;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -120,21 +135,33 @@ class LibrarySectionsView extends HookConsumerWidget {
         child: Padding(
           padding: EdgeInsets.only(top: LibraryCoverInset.paddingOf(context)),
           // Padded below the header already, so the track starts at the top.
-          child: FastScroller(
-            top: 8,
-            child: CustomScrollView(
-              controller: scrollController,
-              slivers: [
-                for (final section in sections)
-                  _Section(
-                    key: ValueKey(section.id),
-                    headerKey: headerKeys.value[section.id]!,
-                    section: section,
-                    byCategory: byCategory,
-                    showCount: showCounts,
-                  ),
-                const SliverBottomInset(),
-              ],
+          child: KeepsListPlace(
+            layout: MediaQuery.sizeOf(context).width,
+            idOf: KeepsMangaPlace.idOf,
+            groupOf: (widget) =>
+                widget is _Section ? widget.section.id : null,
+            ids: () => [
+              for (final section in sections)
+                for (final manga in _items(ref, section) ?? const <MangaDto>[])
+                  (section.id, manga.id),
+            ],
+            inset: _SectionHeaderDelegate._height,
+            child: FastScroller(
+              top: 8,
+              child: CustomScrollView(
+                controller: scrollController,
+                slivers: [
+                  for (final section in sections)
+                    _Section(
+                      key: ValueKey(section.id),
+                      headerKey: headerKeys.value[section.id]!,
+                      section: section,
+                      byCategory: byCategory,
+                      showCount: showCounts,
+                    ),
+                  const SliverBottomInset(),
+                ],
+              ),
             ),
           ),
         ),

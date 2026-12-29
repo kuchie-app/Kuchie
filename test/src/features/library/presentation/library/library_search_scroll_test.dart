@@ -4,6 +4,7 @@ import 'package:kuchie/src/features/account/data/account_providers.dart';
 import 'package:kuchie/src/features/account/domain/account_access.dart';
 import 'package:kuchie/src/features/library/presentation/library/category_manga_list.dart';
 import 'package:kuchie/src/features/library/presentation/library/controller/library_controller.dart';
+import 'package:kuchie/src/features/library/presentation/library/widgets/library_sections_view.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
@@ -70,18 +71,59 @@ void main() {
     ]) {
       await change(size);
       if (size != closed) expect(columns(), greaterThan(2));
-      expect(_topSeries(tester), closeTo(top, 5), reason: '$size');
+      expect(
+        _topSeries(tester),
+        closeTo(top, size == closed ? 0 : 5),
+        reason: '$size',
+      );
+    }
+  });
+
+  testWidgets('unfolding keeps the series in the category it was read in, '
+      'also when an earlier category has it too', (tester) async {
+    await _pump(
+      tester,
+      home: const LibrarySectionsView(
+        sections: [(id: 0, name: 'One'), (id: 1, name: 'Two')],
+        byCategory: true,
+      ),
+    );
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    // Both categories hold the same 80 series; stop in the second.
+    for (var i = 0; i < 4; i++) {
+      position.jumpTo(position.maxScrollExtent * .75);
+      await tester.pump();
+    }
+    final top = _topSeries(tester, below: 40);
+    final share = position.pixels / position.maxScrollExtent;
+    expect(top, greaterThan(20));
+    for (final size in const [Size(852, 883), Size(402, 874)]) {
+      tester.view.physicalSize = size;
+      for (var i = 0; i < 14; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final now = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+      expect(_topSeries(tester, below: 40), closeTo(top, 5), reason: '$size');
+      expect(now.pixels / now.maxScrollExtent, closeTo(share, .08));
     }
   });
 }
 
-int _topSeries(WidgetTester tester) => [
+int _topSeries(WidgetTester tester, {double below = 0}) => [
   for (final tile in find.byType(MangaCoverGridTile).evaluate())
-    if ((tile.renderObject! as RenderBox).localToGlobal(Offset.zero).dy >= -1)
+    if ((tile.renderObject! as RenderBox).localToGlobal(Offset.zero).dy >=
+        below - 1)
       (tile.widget as MangaCoverGridTile).manga!.id,
 ].reduce((a, b) => a < b ? a : b);
 
-Future<ProviderContainer> _pump(WidgetTester tester) async {
+Future<ProviderContainer> _pump(
+  WidgetTester tester, {
+  Widget home = const CategoryMangaList(categoryId: 0),
+}) async {
   tester.view.physicalSize = const Size(402, 874);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -94,19 +136,20 @@ Future<ProviderContainer> _pump(WidgetTester tester) async {
       settledAccountAccessProvider.overrideWithValue(
         AccountAccess(capability: AccountCapability.unsupported),
       ),
-      categoryMangaListWithQueryAndFilterProvider(
-        categoryId: 0,
-      ).overrideWith(_Many.new),
+      for (final category in [0, 1])
+        categoryMangaListWithQueryAndFilterProvider(
+          categoryId: category,
+        ).overrideWith(_Many.new),
     ],
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: const MaterialApp(
+      child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: CategoryMangaList(categoryId: 0)),
+        home: Scaffold(body: home),
       ),
     ),
   );

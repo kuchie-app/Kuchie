@@ -9,7 +9,7 @@ import 'dart:math';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-typedef _Tile = ({int id, Element element, RenderBox box, double top});
+typedef _Tile = ({Object id, Element element, RenderBox box, double top});
 
 /// Keeps the item on top of a long list where it is while the page is laid out
 /// anew: a foldable opens or closes, a phone turns, a window is resized.
@@ -26,6 +26,7 @@ class KeepsListPlace extends StatefulWidget {
     super.key,
     required this.layout,
     required this.idOf,
+    this.groupOf,
     required this.ids,
     this.inset,
     required this.child,
@@ -37,8 +38,12 @@ class KeepsListPlace extends StatefulWidget {
   /// The item a tile shows, null for any other widget.
   final int? Function(Widget widget) idOf;
 
+  /// The group a widget holds, for a list that can show an item in more than
+  /// one of them; [ids] are then (group, id) pairs.
+  final Object? Function(Widget widget)? groupOf;
+
   /// The items in list order; asked only when there is a place to find.
-  final List<int> Function() ids;
+  final List<Object> Function() ids;
 
   /// Height of what floats over the top of the list; the safe area's when null.
   final double? inset;
@@ -53,8 +58,13 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
   final _page = GlobalKey();
 
   /// The item to bring back, and how far below the top edge it was.
-  ({int id, double below})? _item;
+  ({Object id, double below})? _item;
   bool _moving = false;
+
+  /// The item last brought back and where that left the list. Until the reader
+  /// scrolls it stays the one: with the first of its row instead, folding back
+  /// and forth would creep up the list.
+  ({Object id, double below, double pixels})? _kept;
 
   /// What floated over the list when it was last built.
   double _inset = 0;
@@ -65,7 +75,16 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
     // The old layout is still in place below. Folded twice before the page
     // was shown again, the first item still counts.
     if (oldWidget.layout == widget.layout || _item != null) return;
-    for (final tile in _tiles()) {
+    final tiles = _tiles();
+    final kept = _kept;
+    _kept = null;
+    if (kept != null &&
+        tiles.isNotEmpty &&
+        _scrollOf(tiles.first)?.position.pixels == kept.pixels) {
+      _item = (id: kept.id, below: kept.below);
+      return;
+    }
+    for (final tile in tiles) {
       final below = tile.top - _edge(tile);
       if (below < -1) continue;
       _item = (id: tile.id, below: below);
@@ -96,7 +115,7 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
     return false;
   }
 
-  void _approach(List<int> ids, int index, double below, int tries) {
+  void _approach(List<Object> ids, int index, double below, int tries) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _item != null &&
@@ -104,18 +123,24 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
           !_arrived(ids, index, below)) {
         return _approach(ids, index, below, tries - 1);
       }
+      final item = _item;
       _moving = false;
       _item = null;
+      if (!mounted || item == null) return;
+      final tile = _tiles().firstOrNull;
+      final position = tile == null ? null : _scrollOf(tile)?.position;
+      if (position == null) return;
+      _kept = (id: item.id, below: item.below, pixels: position.pixels);
     });
     WidgetsBinding.instance.scheduleFrame();
   }
 
   /// Jumps towards the item; true once it is back or as near as it gets.
-  bool _arrived(List<int> ids, int index, double below) {
+  bool _arrived(List<Object> ids, int index, double below) {
     final tiles = _tiles();
     final target = tiles.where((tile) => tile.id == ids[index]).firstOrNull;
     final position = switch (target ?? tiles.firstOrNull) {
-      final tile? => Scrollable.maybeOf(tile.element)?.position,
+      final tile? => _scrollOf(tile)?.position,
       null => _firstScroll(),
     };
     if (position == null || !position.hasContentDimensions) return true;
@@ -150,13 +175,20 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
   /// The built tiles from top to bottom.
   List<_Tile> _tiles() {
     final tiles = <_Tile>[];
+    Object? group;
     void visit(Element element) {
       final id = widget.idOf(element.widget);
-      if (id == null) return element.visitChildren(visit);
+      if (id == null) {
+        final outer = group;
+        group = widget.groupOf?.call(element.widget) ?? outer;
+        element.visitChildren(visit);
+        group = outer;
+        return;
+      }
       final box = element.renderObject;
       if (box is RenderBox && box.attached && box.hasSize) {
         tiles.add((
-          id: id,
+          id: group == null ? id : (group, id),
           element: element,
           box: box,
           top: box.localToGlobal(Offset.zero).dy,
@@ -170,13 +202,29 @@ class _KeepsListPlaceState extends State<KeepsListPlace> {
     return tiles..sort((a, b) => a.top.compareTo(b.top));
   }
 
+  /// The scroll view that moves [tile]: not the grid of one row it may sit in.
+  ScrollableState? _scrollOf(_Tile tile) {
+    final nearest = Scrollable.maybeOf(tile.element);
+    var scroll = nearest;
+    while (scroll != null) {
+      final position = scroll.position;
+      if (position.axis == Axis.vertical &&
+          position.hasContentDimensions &&
+          position.maxScrollExtent > position.minScrollExtent) {
+        return scroll;
+      }
+      scroll = Scrollable.maybeOf(scroll.context);
+    }
+    return nearest;
+  }
+
   /// Where [tile]'s list starts to show.
   double _edge(_Tile tile) {
     final page = _page.currentContext!.findRenderObject()! as RenderBox;
-    final RenderObject? viewport = RenderAbstractViewport.maybeOf(tile.box);
+    final list = _scrollOf(tile)?.context.findRenderObject();
     return max(
       page.localToGlobal(Offset.zero).dy + _inset,
-      viewport is RenderBox ? viewport.localToGlobal(Offset.zero).dy : 0,
+      list is RenderBox ? list.localToGlobal(Offset.zero).dy : 0,
     );
   }
 

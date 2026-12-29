@@ -30,7 +30,8 @@ class KeepsMangaPlace extends StatelessWidget {
 
   final Widget child;
 
-  static int? _idOf(Widget widget) => switch (widget) {
+  /// The series a cover tile shows.
+  static int? idOf(Widget widget) => switch (widget) {
     MangaCoverGridTile(:final manga) => manga?.id,
     MangaCoverListTile(:final manga) => manga?.id,
     MangaCoverDescriptiveListTile(:final manga) => manga?.id,
@@ -40,7 +41,7 @@ class KeepsMangaPlace extends StatelessWidget {
   @override
   Widget build(BuildContext context) => KeepsListPlace(
     layout: MediaQuery.sizeOf(context).width,
-    idOf: _idOf,
+    idOf: idOf,
     ids: () => [for (final manga in items()) manga.id],
     inset: inset,
     child: child,

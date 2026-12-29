@@ -33,6 +33,7 @@ import '../../../../widgets/inline_retry_row.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/keeps_list_place.dart';
 import '../../../../widgets/kuchie_face.dart';
 import '../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../widgets/paging_footer.dart';
@@ -1010,6 +1011,8 @@ class UpdatesScreen extends HookConsumerWidget {
     final scheme = context.theme.colorScheme;
     final filterButtonKey = useMemoized(GlobalKey.new);
     final displayButtonKey = useMemoized(GlobalKey.new);
+    // Around it changes with the layout; what it remembers has to live on.
+    final listPlace = useMemoized(GlobalKey.new);
     final selectionMoreButtonKey = useMemoized(GlobalKey.new);
     final filterFocus = useMemoized(FocusNode.new);
     final displayFocus = useMemoized(FocusNode.new);
@@ -1296,44 +1299,61 @@ class UpdatesScreen extends HookConsumerWidget {
                               .check(force: true),
                         )
                       : resetList(),
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: MediaQuery.paddingOf(context).top,
-                        ),
-                      ),
-                      // The list is already there; a check only adds to it.
-                      if (showLastUpdated)
-                        SliverToBoxAdapter(
-                          child: _lastUpdatedLine(
-                            context,
-                            lastUpdated,
-                            localUpdates?.progress,
-                          ),
-                        )
-                      else if (localUpdates?.progress case final progress?)
-                        SliverToBoxAdapter(
-                          child: _localCheckingLine(context, progress),
-                        ),
-                      _UpdatesPagedList(
-                        controller: controller,
-                        groupingMode: groupingMode,
-                        displayMode: displayMode,
-                        gridWidth: gridWidth,
-                        fixedColumns: fixedColumns,
-                        selectedChapters: selectedChapters,
-                        selectionAnchor: selectionAnchor,
-                        getGeneration: () => generation.value,
-                        screenContext: screenContext,
-                        resetList: resetList,
-                        refetchChapter: (id) => refetchChapter(ref, id),
-                        lastUpdatedAboveList: showLastUpdated,
-                        combined: combined,
-                        titleQuery: phoneSearch ? titleQuery.value : '',
-                      ),
-                      const SliverBottomInset(),
+                  child: KeepsListPlace(
+                    key: listPlace,
+                    layout: MediaQuery.sizeOf(context).width,
+                    idOf: (widget) => switch (widget) {
+                      ChapterMangaListTile(:final chapterWithMangaDto) =>
+                        chapterWithMangaDto.id,
+                      ChapterMangaGroupedTile(:final head) => head.id,
+                      UpdatesGridCard(:final group) => group.head.id,
+                      _ => null,
+                    },
+                    ids: () => [
+                      for (final page
+                          in controller.value.pages ??
+                              const <List<ChapterWithMangaDto>>[])
+                        for (final item in page) item.id,
                     ],
+                    child: CustomScrollView(
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: MediaQuery.paddingOf(context).top,
+                          ),
+                        ),
+                        // The list is already there; a check only adds to it.
+                        if (showLastUpdated)
+                          SliverToBoxAdapter(
+                            child: _lastUpdatedLine(
+                              context,
+                              lastUpdated,
+                              localUpdates?.progress,
+                            ),
+                          )
+                        else if (localUpdates?.progress case final progress?)
+                          SliverToBoxAdapter(
+                            child: _localCheckingLine(context, progress),
+                          ),
+                        _UpdatesPagedList(
+                          controller: controller,
+                          groupingMode: groupingMode,
+                          displayMode: displayMode,
+                          gridWidth: gridWidth,
+                          fixedColumns: fixedColumns,
+                          selectedChapters: selectedChapters,
+                          selectionAnchor: selectionAnchor,
+                          getGeneration: () => generation.value,
+                          screenContext: screenContext,
+                          resetList: resetList,
+                          refetchChapter: (id) => refetchChapter(ref, id),
+                          lastUpdatedAboveList: showLastUpdated,
+                          combined: combined,
+                          titleQuery: phoneSearch ? titleQuery.value : '',
+                        ),
+                        const SliverBottomInset(),
+                      ],
+                    ),
                   ),
                 ),
               ),
