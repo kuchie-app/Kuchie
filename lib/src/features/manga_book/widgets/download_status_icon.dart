@@ -162,6 +162,7 @@ class DownloadStatusIcon extends HookConsumerWidget {
               icon: Icon(
                 FluentIcons.checkmark_circle_24_filled,
                 color: context.iconColor,
+                semanticLabel: context.l10n.downloaded,
               ),
             )
           : IconButton(
@@ -240,7 +241,10 @@ class DownloadStatusIcon extends HookConsumerWidget {
             onPressed: !canDownload
                 ? null
                 : () => toggleChapterToQueue(toast, ref, isError: true),
-            icon: const Icon(FluentIcons.replay_24_regular),
+            icon: Icon(
+              FluentIcons.replay_24_regular,
+              semanticLabel: context.l10n.retry,
+            ),
           );
         } else if (downloadUpdate.state == DownloadState.QUEUED) {
           // Use a determinate ring for queued chapters to avoid per-frame animation on every visible row.
@@ -249,12 +253,18 @@ class DownloadStatusIcon extends HookConsumerWidget {
             onPressed: !canDownload
                 ? null
                 : () => toggleChapterToQueue(toast, ref, isRemove: true),
-            icon: downloadUpdate.progress > 0
-                ? MiniCircularProgressIndicator(
-                    value: downloadUpdate.progress,
-                    color: context.iconColor,
-                  )
-                : Icon(FluentIcons.clock_24_regular, color: context.iconColor),
+            icon: Semantics(
+              label: context.l10n.cancel,
+              child: downloadUpdate.progress > 0
+                  ? MiniCircularProgressIndicator(
+                      value: downloadUpdate.progress,
+                      color: context.iconColor,
+                    )
+                  : Icon(
+                      FluentIcons.clock_24_regular,
+                      color: context.iconColor,
+                    ),
+            ),
           );
         } else {
           return IconButton(
@@ -262,11 +272,14 @@ class DownloadStatusIcon extends HookConsumerWidget {
             onPressed: !canDownload
                 ? null
                 : () => toggleChapterToQueue(toast, ref, isRemove: true),
-            icon: MiniCircularProgressIndicator(
-              value: downloadUpdate.progress == 0
-                  ? null
-                  : downloadUpdate.progress,
-              color: context.iconColor,
+            icon: Semantics(
+              label: context.l10n.cancel,
+              child: MiniCircularProgressIndicator(
+                value: downloadUpdate.progress == 0
+                    ? null
+                    : downloadUpdate.progress,
+                color: context.iconColor,
+              ),
             ),
           );
         }
@@ -276,6 +289,7 @@ class DownloadStatusIcon extends HookConsumerWidget {
             icon: Icon(
               FluentIcons.cloud_checkmark_24_filled,
               color: context.theme.colorScheme.primary,
+              semanticLabel: context.l10n.deleteServerDownloads,
             ),
             onPressed: () async {
               final current = ref
@@ -318,13 +332,18 @@ class DownloadStatusIcon extends HookConsumerWidget {
           if (isEnqueuing.value) {
             return IconButton(
               onPressed: null,
-              icon: MiniCircularProgressIndicator(color: context.iconColor),
+              icon: Semantics(
+                label: context.l10n.queued,
+                child: MiniCircularProgressIndicator(color: context.iconColor),
+              ),
             );
           }
           return IconButton(
             icon: Icon(
               FluentIcons.cloud_arrow_down_24_regular,
               color: context.theme.colorScheme.onSurfaceVariant,
+              // Not a tooltip: a long press on the icon selects the chapter.
+              semanticLabel: context.l10n.downloadToServer,
             ),
             tooltip: canDownload ? null : context.l10n.accountPermissionDenied,
             onPressed: !canDownload
