@@ -71,6 +71,9 @@ jobs:
       - name: Build for Android (release, arm64)
         run: flutter build apk --release --target-platform android-arm64 --split-per-abi
 
+      - name: Check that extensions can still extend the shared libraries
+        run: tool/qa/check_release_apk.py build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
       # Here because this job already has JDK 21.
       - name: Extension runtime for iPhone
         run: tool/qa/check_extension_runtime.sh

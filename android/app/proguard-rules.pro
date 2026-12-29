@@ -18,6 +18,15 @@
 -keep,allowoptimization class com.squareup.zstd.** { public protected *; }
 -keep,allowoptimization class nl.adaptivity.xmlutil.** { public protected *; }
 
+# Extensions also extend these. R8 sees no subclass, so allowoptimization lets it make open classes
+# and methods final and call them directly: the extension then fails to load, in release builds only.
+# tool/qa/check_release_apk.py checks this list in CI.
+-keep !final class androidx.preference.**, app.cash.quickjs.**, com.squareup.zstd.**, kotlin.**,
+    kotlinx.coroutines.**, kotlinx.serialization.**, nl.adaptivity.xmlutil.**, okhttp3.**, okio.**,
+    org.jsoup.**, rx.**, uy.kohesive.injekt.** {
+    public protected !static !final <methods>;
+}
+
 -keepclassmembers class * implements java.io.Serializable {
     java.lang.Object writeReplace();
     java.lang.Object readResolve();
