@@ -37,6 +37,7 @@ import '../utils/hooks/debounced_hook.dart';
 import '../utils/misc/app_utils.dart';
 import '../utils/motion/reduce_motion.dart';
 import '../utils/network/graphql_errors.dart';
+import '../utils/page_decode_cap.dart';
 import '../utils/texture_limit.dart';
 import 'cover_cache/cover_cache.dart';
 import 'custom_circular_progress_indicator.dart';
@@ -236,7 +237,7 @@ class ServerImage extends HookConsumerWidget {
     this.cropBorders = false,
     this.memCacheWidth,
     this.memCacheHeight,
-    this.localDecodeBounds,
+    this.decodeCap,
     this.fallbackImageUrl,
     this.coverVersion,
     this.fallbackCoverVersion,
@@ -280,12 +281,18 @@ class ServerImage extends HookConsumerWidget {
   /// Display-pixel decode size (logical × DPR); one dimension preserves aspect ratio.
   final int? memCacheWidth;
   final int? memCacheHeight;
-  final Size? localDecodeBounds;
+
+  /// Limits a reader page's decoded size, unless [memCacheWidth] or
+  /// [memCacheHeight] already sets it.
+  final PageDecodeCap? decodeCap;
 
   ImageProvider _capDecode(ImageProvider base, int? width, int? height) {
-    final capped = (width == null && height == null)
-        ? base
-        : ResizeImage(base, width: width, height: height);
+    final cap = decodeCap;
+    final capped = width != null || height != null
+        ? ResizeImage(base, width: width, height: height)
+        : cap != null
+        ? CappedPageImageProvider(base, cap)
+        : base;
     return TextureLimitedImageProvider(capped);
   }
 
@@ -389,9 +396,6 @@ class ServerImage extends HookConsumerWidget {
             ? Uri.parse(imageUrl).toFilePath()
             : null);
     if (localPath != null) {
-      final bounds = localDecodeBounds;
-      final width = bounds?.width.round() ?? cacheWidth;
-      final height = bounds?.height.round() ?? cacheHeight;
       if (wantCrop) {
         return renderCrop(
           CroppedImageProvider(
@@ -400,20 +404,15 @@ class ServerImage extends HookConsumerWidget {
             localPath: localPath,
             targetWidth: cacheWidth,
             targetHeight: cacheHeight,
+            decodeCap: decodeCap,
           ),
         );
       }
-      final source = offlineImageProvider(localPath);
-      final provider = bounds == null
-          ? _capDecode(source, width, height)
-          : TextureLimitedImageProvider(
-              ResizeImage(
-                source,
-                width: width,
-                height: height,
-                policy: ResizeImagePolicy.fit,
-              ),
-            );
+      final provider = _capDecode(
+        offlineImageProvider(localPath),
+        cacheWidth,
+        cacheHeight,
+      );
       if (imageBuilder != null) {
         return AppUtils.wrapOn(wrapper, imageBuilder!(context, provider));
       }
@@ -748,6 +747,7 @@ class ServerImage extends HookConsumerWidget {
           headers: httpHeaders,
           targetWidth: cacheWidth,
           targetHeight: cacheHeight,
+          decodeCap: decodeCap,
         ),
       );
     }

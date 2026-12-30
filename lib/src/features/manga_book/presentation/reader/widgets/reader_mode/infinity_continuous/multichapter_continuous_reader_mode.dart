@@ -1438,6 +1438,11 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             if (extent > 0) pageHeights.value[loc.imageUrl] = extent;
           },
           sharpen: sharpen,
+          // Strips are not cropped, and beside each other a page shrinks to
+          // the screen's height: those pages stay whole.
+          splitLongPages: !cropBorders && !isHorizontal,
+          // As far ahead as the strip itself keeps pages (see cacheExtent).
+          screensAhead: lightDevice ? 1 : 2,
           fallback: page,
         );
       }

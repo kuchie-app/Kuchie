@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
+import '../../../../../../utils/page_decode_cap.dart';
 import '../../../../../../widgets/server_image.dart';
 import '../../sharpen/sharpened_image_provider.dart';
 import '../../translation/page_translation_overlay.dart';
@@ -39,7 +40,7 @@ class DoublePageView extends StatelessWidget {
     this.sharpen = PageSharpen.off,
     this.preparePage,
     this.retryCount,
-    this.localDecodeSize,
+    this.decodeCap,
   });
 
   final SpreadEntry entry;
@@ -74,7 +75,9 @@ class DoublePageView extends StatelessWidget {
   final PageSharpen sharpen;
   final Future<File> Function(String uri)? preparePage;
   final ValueListenable<int>? retryCount;
-  final Size? localDecodeSize;
+
+  /// Limits each page's decoded size on a device with little memory.
+  final PageDecodeCap? decodeCap;
 
   bool get _marginOnDouble =>
       centerMargin == CenterMarginType.doublePage ||
@@ -130,7 +133,7 @@ class DoublePageView extends StatelessWidget {
       appendApiToUrl: false,
       cropBorders: cropBorders,
       imageUrl: url,
-      localDecodeBounds: localDecodeSize,
+      decodeCap: decodeCap,
       imageBuilder: (context, imageProvider) => _SpreadImage(
         imageUrl: url,
         imageProvider: imageProvider,

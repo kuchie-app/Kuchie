@@ -4,17 +4,33 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 
+import '../motion/motion_tier.dart';
+import '../soft_clear_image_cache.dart';
 import 'device_channel.dart';
 import 'platform_runtime.dart';
 
-/// Android closes the app that uses the most memory first, and phones there
+/// The device's memory in bytes, once [fitImageCacheToMemory] has read it.
+int? _memory;
+
+/// Whether this is a 2 or 3 GB device: iPhone 8, X, XR, SE 2, iPad 6. False
+/// where the size is not known.
+bool get hasLittleMemory {
+  final memory = _memory;
+  return memory != null && memory < kLightMotionMemoryBytes;
+}
+
+@visibleForTesting
+set debugDeviceMemory(int? bytes) => _memory = bytes;
+
+/// iOS and Android close the app that uses the most memory first, and phones
 /// start at 1 GB: decoded pictures get a share that leaves room for the page
 /// on screen.
 Future<void> fitImageCacheToMemory() async {
-  if (!isAndroidRuntime) return;
+  if (!isMobileRuntime) return;
   int? memory;
   try {
     memory = await deviceChannel.invokeMethod<int>('physicalMemory');
@@ -24,7 +40,14 @@ Future<void> fitImageCacheToMemory() async {
     return;
   }
   if (memory == null) return;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = imageCacheFor(memory);
+  _memory = memory;
+  final cache = PaintingBinding.instance.imageCache;
+  cache.maximumSizeBytes = imageCacheFor(memory);
+  // Android asks for memory whenever Kuchie goes to the background. iOS asks
+  // only when it is running out, so more of a small cache goes then.
+  if (!isAndroidRuntime && hasLittleMemory && cache is SoftClearImageCache) {
+    cache.floorBytes = cache.maximumSizeBytes ~/ 4;
+  }
 }
 
 /// The cap in bytes on a phone with [memory] bytes; 256 MiB from 4 GB on.
