@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/crash/diagnostics.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
+import '../../../../../../utils/page_decode_cap.dart';
 import '../../utils/tap_zones.dart';
 import '../reader_hold_gesture_detector.dart';
 import '../reader_page_loader.dart';
@@ -125,7 +126,6 @@ class PagedReaderViewport extends StatefulWidget {
     required this.navigateToPan,
     this.preparePage,
     this.retryCount,
-    this.constrainLocalDecode = false,
     this.onIdle,
     this.onReachedStartEdge,
     this.onReachedEndEdge,
@@ -166,7 +166,6 @@ class PagedReaderViewport extends StatefulWidget {
   final PageSharpen sharpen;
   final Future<File> Function(String uri)? preparePage;
   final ValueListenable<int>? retryCount;
-  final bool constrainLocalDecode;
 
   /// Chapter-scoped: two chapters may each have a wide page at raw index zero.
   final void Function(int chapterId, int raw, bool isWide) onPageWide;
@@ -1392,29 +1391,12 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
             sharpen: widget.sharpen,
             preparePage: widget.preparePage,
             retryCount: widget.retryCount,
-            localDecodeSize: _decodeBounds(context, spread.entry.isPair),
+            decodeCap: widget.pagesAtNaturalSize
+                ? null
+                : PageDecodeCap.of(context),
           ),
         ),
       ),
-    );
-  }
-
-  Size? _decodeBounds(BuildContext context, bool pair) {
-    if (!widget.constrainLocalDecode || widget.pagesAtNaturalSize) return null;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    if (_viewportSize.isEmpty) return null;
-    // Leave headroom for zoom without holding source-resolution scans on both sides.
-    final scale = dpr * 1.5;
-    final width = pair && !widget.cropBorders
-        ? _viewportSize.width / 2
-        : _viewportSize.width;
-    final height = _viewportSize.height;
-    final extent = widget.rotateWide
-        ? Size.square(math.max(width, height))
-        : Size(width, height);
-    return Size(
-      math.max(1, extent.width * scale),
-      math.max(1, extent.height * scale),
     );
   }
 

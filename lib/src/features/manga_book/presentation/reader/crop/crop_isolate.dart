@@ -39,7 +39,41 @@ class _CropRequest {
   final int? textureLimit;
 }
 
-/// Returns null if decoding/cropping fails; downscales raw cropped pixels because decode-time caps cannot.
+/// The part of a decoded page (premultiplied RGBA) within its borders, found
+/// and copied off the main thread; null when it has none.
+Future<CroppedImageData?> cropPixels(
+  Uint8List rgba,
+  int width,
+  int height, {
+  int threshold = 20,
+}) => compute(_cropPixels, (rgba, width, height, threshold));
+
+CroppedImageData? _cropPixels((Uint8List, int, int, int) page) {
+  final (rgba, width, height, threshold) = page;
+  final rect = findContentRect(rgba, width, height, threshold: threshold);
+  if (rect == null) return null;
+  return CroppedImageData(
+    rgba: _pixelsWithin(rgba, width, rect),
+    width: rect.width,
+    height: rect.height,
+  );
+}
+
+Uint8List _pixelsWithin(Uint8List rgba, int width, ContentRect rect) {
+  final out = Uint8List(rect.width * rect.height * 4);
+  var dst = 0;
+  for (var y = rect.top; y < rect.bottom; y++) {
+    final rowStart = (y * width + rect.left) * 4;
+    final rowEnd = rowStart + rect.width * 4;
+    out.setRange(dst, dst + (rowEnd - rowStart), rgba, rowStart);
+    dst += rowEnd - rowStart;
+  }
+  return out;
+}
+
+/// Decodes and crops a page in Dart, which takes many times the time and
+/// memory of [cropPixels]: only for a page the system cannot decode or read
+/// back. Returns null if decoding/cropping fails; downscales raw cropped pixels because decode-time caps cannot.
 Future<CroppedImageData?> cropImageBytes(
   Uint8List encodedBytes, {
   int threshold = 20,
@@ -70,14 +104,7 @@ CroppedImageData? _cropEntry(_CropRequest req) {
   final rect = findContentRect(rgba, width, height, threshold: req.threshold);
   if (rect == null) return null;
 
-  final out = Uint8List(rect.width * rect.height * 4);
-  var dst = 0;
-  for (var y = rect.top; y < rect.bottom; y++) {
-    final rowStart = (y * width + rect.left) * 4;
-    final rowEnd = rowStart + rect.width * 4;
-    out.setRange(dst, dst + (rowEnd - rowStart), rgba, rowStart);
-    dst += rowEnd - rowStart;
-  }
+  final out = _pixelsWithin(rgba, width, rect);
 
   var targetWidth = req.targetWidth;
   var targetHeight = req.targetHeight;

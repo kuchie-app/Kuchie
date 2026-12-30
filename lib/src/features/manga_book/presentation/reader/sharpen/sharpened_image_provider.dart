@@ -99,7 +99,10 @@ class SharpenedImageProvider extends ImageProvider<SharpenedImageKey> {
         ? cache.putIfAbsent(key.inner, () => inner.loadImage(key.inner, decode))
         : null;
     return OneFrameImageStreamCompleter(
-      _load(shared ?? inner.loadImage(key.inner, decode), key.inner, shared),
+      evictOnError(
+        key,
+        _load(shared ?? inner.loadImage(key.inner, decode), key.inner, shared),
+      ),
       informationCollector: () => <DiagnosticsNode>[
         DiagnosticsProperty<ImageProvider>('Sharpened provider', inner),
       ],
@@ -155,6 +158,15 @@ class SharpenedImageKey {
   @override
   int get hashCode => Object.hash(inner, amount);
 }
+
+/// [image], with [key] taken out of the image cache when it fails. The cache
+/// would keep the failure otherwise, and the picture would stay broken when
+/// it comes back on screen.
+Future<ImageInfo> evictOnError(Object key, Future<ImageInfo> image) =>
+    image.onError((error, stack) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+      return Future<ImageInfo>.error(error!, stack);
+    });
 
 Future<ImageInfo> _firstFrame(ImageStreamCompleter source) {
   final done = Completer<ImageInfo>();
