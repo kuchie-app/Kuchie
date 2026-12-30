@@ -13,6 +13,7 @@ import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../widgets/settings_list_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../data/account_administration.dart';
@@ -215,7 +216,7 @@ class AccountCodesScreen extends HookConsumerWidget {
                     Expanded(
                       child: codes!.showUiWhenData(
                         context,
-                        (data) => ListView(
+                        (data) => SettingsListView(
                           padding: settingsPagePadding(context),
                           children: [
                             SettingsGroupCard(

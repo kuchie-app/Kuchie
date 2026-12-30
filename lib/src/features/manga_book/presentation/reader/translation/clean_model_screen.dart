@@ -230,7 +230,7 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
           constraints: settingsPageConstraints(context),
           // Short: built whole, so every row is there at once.
           child: SingleChildScrollView(
-            padding: settingsPagePadding(context),
+            padding: settingsPagePadding(context) ?? EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

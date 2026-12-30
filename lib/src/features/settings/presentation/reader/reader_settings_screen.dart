@@ -23,6 +23,7 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../manga_book/presentation/reader/translation/page_translation_settings.dart';
@@ -799,7 +800,7 @@ class ReaderSettingsScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(context),
               children: [
                 const DesktopPageLeadingGap(16),

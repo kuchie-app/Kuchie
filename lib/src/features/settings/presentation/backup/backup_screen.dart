@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../controller/server_controller.dart';
 import '../../search/settings_search_registry.dart';
@@ -39,7 +40,7 @@ class BackupScreen extends ConsumerWidget {
             child: Center(
               child: ConstrainedBox(
                 constraints: settingsPageConstraints(context),
-                child: ListView(
+                child: SettingsListView(
                   padding: settingsPagePadding(context),
                   children: const [
                     BackupAndRestoreSection(),

@@ -9,6 +9,7 @@ import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
+import '../../../../../../widgets/settings_list_view.dart';
 import '../../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../../account/data/account_providers.dart';
 import '../../../../../account/domain/account_access.dart';
@@ -223,7 +224,7 @@ class _ImageProcessingScreenState extends ConsumerState<ImageProcessingScreen> {
     return Center(
       child: ConstrainedBox(
         constraints: settingsPageConstraints(context),
-        child: ListView(
+        child: SettingsListView(
           padding: settingsPagePadding(context, const EdgeInsets.all(16)),
           children: [
             for (var i = 0; i < _rules!.length; i++)

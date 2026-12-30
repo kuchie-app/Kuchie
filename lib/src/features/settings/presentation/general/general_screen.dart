@@ -18,6 +18,7 @@ import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
 import '../../../local_collection/data/local_collection_platform.dart';
@@ -114,7 +115,7 @@ class GeneralScreen extends ConsumerWidget {
             constraints: settingsPageConstraints(context),
             child: ListTileTheme.merge(
               iconColor: colors.onSurfaceVariant,
-              child: ListView(
+              child: SettingsListView(
                 padding: settingsPagePadding(context),
                 children: [
                   const DesktopPageLeadingGap(16),

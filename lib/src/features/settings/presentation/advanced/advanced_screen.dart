@@ -15,6 +15,7 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../history/presentation/history_controller.dart';
 import '../../../library/data/category_repository.dart';
@@ -40,7 +41,7 @@ class AdvancedScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(context),
               children: [
                 const DesktopPageLeadingGap(16),

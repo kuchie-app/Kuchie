@@ -142,7 +142,7 @@ Future<void> loginToTracker(WidgetRef ref, Fragment$TrackerDto tracker) async {
                 title: Text(tracker.name),
                 child: Scaffold(
                   body: SingleChildScrollView(
-                    padding: settingsPagePadding(ctx),
+                    padding: settingsPagePadding(ctx) ?? EdgeInsets.zero,
                     child: credentials(ctx),
                   ),
                 ),

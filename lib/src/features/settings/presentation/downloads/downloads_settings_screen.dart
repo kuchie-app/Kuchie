@@ -13,6 +13,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../library/domain/category/category_model.dart';
@@ -137,7 +138,7 @@ class _ServerDownloadsPage extends ConsumerWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: settingsPageConstraints(context),
-              child: ListView(
+              child: SettingsListView(
                 padding: settingsPagePadding(context),
                 children: [
                   SettingsGroupCard(

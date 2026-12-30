@@ -76,7 +76,7 @@ class SyncYomiSettingsScreen extends ConsumerWidget {
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
         child: SingleChildScrollView(
-          padding: settingsPagePadding(context),
+          padding: settingsPagePadding(context) ?? EdgeInsets.zero,
           child: const SyncYomiSettingsBody(),
         ),
       ),

@@ -38,6 +38,7 @@ import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../helpers/iphone_duo.dart';
 import 'reader_test_fixtures.dart';
 
 /// Reader pages ask whether translation is on: here it is off.
@@ -327,6 +328,7 @@ void main() {
     int lastPageRead = 0,
     bool isRead = false,
     void Function(List<String> pages)? onPages,
+    bool still = true,
   }) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
@@ -349,6 +351,7 @@ void main() {
 
     await tester.pumpWidget(
       StillLoaders(
+        still: still,
         child: ProviderScope(
           overrides: [
             sharedPreferencesProvider.overrideWithValue(prefs),
@@ -387,7 +390,7 @@ void main() {
       }
       return repo;
     }
-    await tester.pumpAndSettle();
+    if (still) await tester.pumpAndSettle();
     return repo;
   }
 
@@ -422,6 +425,54 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 3));
   });
+
+  for (final mode in [
+    ReaderMode.singleHorizontalLTR,
+    ReaderMode.singleHorizontalRTL,
+    ReaderMode.singleVertical,
+  ]) {
+    testWidgets('folding and turning an iPhone Duo keeps the page: '
+        '${mode.name}', (tester) async {
+      await pumpSingleChapter(tester, mode: mode, pageCount: 12, still: false);
+      Future<void> settle() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      DuoPose.closed.apply(tester);
+      await settle();
+      final turn = switch (mode) {
+        ReaderMode.singleHorizontalLTR => const Offset(-300, 0),
+        ReaderMode.singleHorizontalRTL => const Offset(300, 0),
+        _ => const Offset(0, -450),
+      };
+      for (var i = 0; i < 4; i++) {
+        await tester.drag(find.byType(PagedReaderViewport), turn);
+        await settle();
+      }
+      expect(find.text('5 / 12'), findsOneWidget);
+      for (final pose in DuoPose.trip) {
+        pose.apply(tester);
+        await settle();
+        expect(tester.takeException(), isNull, reason: pose.name);
+        // On its side the screen has room for pages 5 and 6 together.
+        final pair =
+            pose.size.width > pose.size.height &&
+            mode != ReaderMode.singleVertical;
+        expect(
+          find.text(pair ? '6 / 12' : '5 / 12'),
+          findsOneWidget,
+          reason: pose.name,
+        );
+      }
+      await tester.drag(find.byType(PagedReaderViewport), turn);
+      await settle();
+      expect(find.text('6 / 12'), findsOneWidget, reason: 'the next page');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 3));
+    });
+  }
 
   testWidgets('a fresh one-page chapter is recorded as read on open', (
     tester,

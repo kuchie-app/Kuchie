@@ -26,6 +26,7 @@ import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/popup_widgets/pop_button.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
@@ -257,7 +258,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
                     );
                   }
                   if (ios) {
-                    return ListView(
+                    return SettingsListView(
                       padding: settingsPagePadding(context),
                       children: [
                         ...iosStores(stores),
@@ -265,7 +266,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
                       ],
                     );
                   }
-                  return ListView(
+                  return SettingsListView(
                     padding: settingsPagePadding(context, KEdgeInsets.a8.size),
                     children: [
                       SettingsGroupCard(

@@ -9,6 +9,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/settings_list_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../widgets/web_selection_area.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -42,9 +43,7 @@ class ManageUsersScreen extends HookConsumerWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.accountPermissionManageUsers);
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: WebSelectionArea(
         child: !access.canManageUsers
             ? Center(child: Text(context.l10n.accountSettingsUnavailable))
@@ -117,7 +116,7 @@ class ManageUsersScreen extends HookConsumerWidget {
                           context,
                           (data) => RefreshIndicator(
                             onRefresh: refresh,
-                            child: ListView(
+                            child: SettingsListView(
                               padding: settingsPagePadding(context),
                               physics: const AlwaysScrollableScrollPhysics(),
                               children: [
@@ -134,11 +133,9 @@ class ManageUsersScreen extends HookConsumerWidget {
                                         Future<void> editUser() async {
                                           await showDialog<void>(
                                             context: context,
-                                            builder: (_) => EditAccountDialog(
-                                              user: user,
-                                            ),
-                                            animationStyle:
-                                                context.motionStyle,
+                                            builder: (_) =>
+                                                EditAccountDialog(user: user),
+                                            animationStyle: context.motionStyle,
                                           );
                                           if (context.mounted) {
                                             ref.invalidate(
@@ -146,6 +143,7 @@ class ManageUsersScreen extends HookConsumerWidget {
                                             );
                                           }
                                         }
+
                                         return ListTile(
                                           title: Text(user.username),
                                           subtitle: Text(

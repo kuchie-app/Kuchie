@@ -47,6 +47,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../helpers/iphone_duo.dart';
+
 const _png1x1 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
 
@@ -393,8 +395,8 @@ void main() {
       const closed = Size(400, 900), open = Size(850, 880);
       tester.view.physicalSize = closed;
       await settle();
-      ScrollablePositionedList list() => tester
-          .widget<ScrollablePositionedList>(
+      ScrollablePositionedList list() =>
+          tester.widget<ScrollablePositionedList>(
             find.byType(ScrollablePositionedList),
           );
       ScrollPosition position() => list().scrollOffsetController!.position;
@@ -410,9 +412,7 @@ void main() {
         );
       }
 
-      tester
-          .widget<ReaderWrapper>(find.byType(ReaderWrapper))
-          .onChanged(9);
+      tester.widget<ReaderWrapper>(find.byType(ReaderWrapper)).onChanged(9);
       await settle();
       position().jumpTo(position().pixels + 240);
       await settle();
@@ -425,6 +425,8 @@ void main() {
         ('folded', closed),
         ('turned', const Size(900, 400)),
         ('turned back', closed),
+        for (final pose in DuoPose.trip) ('Duo ${pose.name}', pose.size),
+        ('back', closed),
       ]) {
         tester.view.physicalSize = size;
         await settle();

@@ -23,6 +23,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/contro
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/manga_details_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/big_screen_manga_details.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/chapter_list_tile.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/manga_chapter_organizer.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/small_screen_manga_details.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/tracking/data/tracker_repository.dart';
@@ -35,6 +36,8 @@ import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/selection_action_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../../../helpers/iphone_duo.dart';
 
 ChapterDto _chapter({
   required int id,
@@ -345,7 +348,8 @@ int _topChapter(WidgetTester tester) {
       ),
   ]..sort((a, b) => a.top.compareTo(b.top));
   // Rows under the bar do not count.
-  return rows.firstWhere((row) => row.top >= kToolbarHeight - 1).id;
+  final bar = kToolbarHeight + tester.view.padding.top;
+  return rows.firstWhere((row) => row.top >= bar - 1).id;
 }
 
 Future<void> _fold(WidgetTester tester, Size size) async {
@@ -389,6 +393,55 @@ void main() {
     await _fold(tester, closed);
     expect(_topChapter(tester), closeTo(top, 1));
   });
+
+  testWidgets('Folding and turning an iPhone Duo keep the chapter on top and '
+      'an open filter sheet', (tester) async {
+    addTearDown(tester.view.reset);
+    DuoPose.closed.apply(tester);
+    await _pumpDesktop(
+      tester,
+      size: DuoPose.closed.size,
+      chapters: [for (var id = 1; id <= 80; id++) _chapter(id: id)],
+    );
+    await tester.drag(
+      find
+          .descendant(
+            of: find.byType(MangaDetailsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -2600),
+    );
+    await tester.pumpAndSettle();
+    final top = _topChapter(tester);
+    expect(top, greaterThan(15));
+    for (final pose in DuoPose.trip) {
+      pose.apply(tester);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: pose.name);
+      expect(_topChapter(tester), closeTo(top, 1), reason: pose.name);
+    }
+
+    await tester.tap(find.byIcon(FluentIcons.filter_24_regular).hitTestable());
+    await tester.pumpAndSettle();
+    for (final pose in [DuoPose.closed, ...DuoPose.trip]) {
+      pose.apply(tester);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: pose.name);
+      final sheet = find.byType(MangaChapterOrganizer);
+      expect(sheet, findsOneWidget, reason: pose.name);
+      final texts = find
+          .descendant(of: sheet, matching: find.byType(Text))
+          .hitTestable();
+      expect(texts, findsAtLeastNWidgets(3), reason: pose.name);
+      for (final text in texts.evaluate()) {
+        final box = text.renderObject! as RenderBox;
+        final at = box.localToGlobal(Offset.zero) & box.size;
+        expect(at.left, greaterThanOrEqualTo(pose.free.left - .1));
+        expect(at.right, lessThanOrEqualTo(pose.free.right + .1));
+      }
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('Folding under the reader keeps the chapter for the way back', (
     tester,

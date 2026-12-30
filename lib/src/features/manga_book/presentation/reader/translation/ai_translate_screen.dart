@@ -23,6 +23,7 @@ import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
 import '../../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../../widgets/search_field.dart';
+import '../../../../../widgets/settings_list_view.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -436,7 +437,7 @@ class AiTranslateScreen extends HookConsumerWidget {
       body: Center(
         child: ConstrainedBox(
           constraints: settingsPageConstraints(context),
-          child: ListView(
+          child: SettingsListView(
             padding: settingsPagePadding(context),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: settingsUseIOSGroups(context)

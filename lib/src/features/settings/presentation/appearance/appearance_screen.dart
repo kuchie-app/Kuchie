@@ -12,6 +12,7 @@ import '../../../../utils/device_name.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../app_icon/data/apple_app_icon.dart';
 import '../../../app_icon/presentation/app_icon_settings_tile.dart';
@@ -45,7 +46,7 @@ class AppearanceScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(context),
               children: [
                 SettingsGroupHeading(

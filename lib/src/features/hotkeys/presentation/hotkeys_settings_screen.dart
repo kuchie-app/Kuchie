@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/settings_list_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../widgets/web_selection_area.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -53,14 +54,12 @@ class HotkeysSettingsScreen extends StatelessWidget {
     final topBar = showsMergedTopBar(context);
     final title = Text(l.keyboardShortcuts);
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: WebSelectionArea(
         child: Center(
           child: ConstrainedBox(
             constraints: settingsPageConstraints(context, maxWidth: 640),
-            child: ListView(
+            child: SettingsListView(
               padding: settingsPagePadding(
                 context,
                 const EdgeInsets.only(bottom: 24),

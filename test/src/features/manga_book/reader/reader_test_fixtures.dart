@@ -58,13 +58,14 @@ ChapterDto testChapter({int id = 1, String name = 'Chapter 1'}) =>
 /// Pages never decode in a widget test, so their loading signs would turn
 /// for ever and pumpAndSettle never end. Under this they stand still.
 class StillLoaders extends StatelessWidget {
-  const StillLoaders({super.key, required this.child});
+  const StillLoaders({super.key, this.still = true, required this.child});
 
+  final bool still;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => MediaQuery(
-    data: MediaQuery.of(context).copyWith(disableAnimations: true),
+    data: MediaQuery.of(context).copyWith(disableAnimations: still),
     child: Localizations(
       locale: const Locale('en'),
       delegates: AppLocalizations.localizationsDelegates,

@@ -16,6 +16,8 @@ import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../helpers/iphone_duo.dart';
+
 void main() {
   testWidgets('unfolding and folding keep the update that was on top', (
     tester,
@@ -63,17 +65,19 @@ void main() {
     await tester.pump();
     final top = _top(tester);
     expect(top, greaterThan(20));
-    for (final size in const [Size(852, 883), closed, Size(951, 669), closed]) {
+    for (final size in [
+      const Size(852, 883),
+      closed,
+      for (final pose in DuoPose.trip) pose.size,
+    ]) {
+      final wide = size.shortestSide >= 600;
       tester.view.physicalSize = size;
       for (var i = 0; i < 16; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
-      expect(
-        find.byType(UpdatesGridCard),
-        size == closed ? findsNothing : findsWidgets,
-      );
+      expect(find.byType(UpdatesGridCard), wide ? findsWidgets : findsNothing);
       // Its row's first card is on top when unfolded, itself when folded.
-      expect(_top(tester), closeTo(top, size == closed ? 0 : 5));
+      expect(_top(tester), closeTo(top, wide ? 5 : 0), reason: '$size');
     }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
