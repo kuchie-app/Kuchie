@@ -79,7 +79,7 @@ void main() {
       expect(await decoded(tester, own), const Size(400, 600));
     });
 
-    testWidgets('is within the cap after its borders are cropped', (
+    testWidgets('is decoded within the cap before its borders go', (
       tester,
     ) async {
       CroppedImageProvider cropped(PageDecodeCap? cap) => CroppedImageProvider(
@@ -91,10 +91,11 @@ void main() {
       final whole = await decoded(tester, cropped(null));
       expect(whole.width, inInclusiveRange(290, 320));
       final small = await decoded(tester, cropped(cap));
-      expect(small.width, 200);
+      // Three quarters of the page's 400 pixels are artwork.
+      expect(small.width, closeTo(150, 2));
       expect(
         small.height / small.width,
-        closeTo(whole.height / whole.width, 0.02),
+        closeTo(whole.height / whole.width, 0.03),
       );
     });
 

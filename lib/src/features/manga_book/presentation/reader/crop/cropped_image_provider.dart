@@ -6,6 +6,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -47,11 +48,12 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
   final int threshold;
   final double scale;
 
-  /// ResizeImage cannot resize the raw-pixel crop branch; apply display-pixel caps internally.
+  /// The size the page is shown at, once its borders are gone: ResizeImage
+  /// cannot resize a cropped page.
   final int? targetWidth;
   final int? targetHeight;
 
-  /// Limits the page once its borders are gone, when no target size does.
+  /// Limits the page, borders included, when no target size does.
   final PageDecodeCap? decodeCap;
 
   @override
@@ -71,19 +73,78 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
     );
   }
 
+  /// The page being cropped now; the next one starts after it. The reader
+  /// asks for the pages either side as well, and each takes several copies of
+  /// its pixels while its borders are found.
+  static Future<void> _lastCrop = Future<void>.value();
+
   Future<ImageInfo> _load(ImageDecoderCallback decode) async {
     final bytes = await _fetchBytes();
-    final cropped = await cropImageBytes(
-      bytes,
-      threshold: threshold,
-      textureLimit: await deviceTextureLimit,
-      targetWidth: targetWidth,
-      targetHeight: targetHeight,
+    final crop = _lastCrop.then((_) => _crop(bytes, decode));
+    _lastCrop = crop.then<void>((_) {}, onError: (Object _) {});
+    return ImageInfo(image: await crop, scale: scale);
+  }
+
+  Future<ui.Image> _crop(Uint8List bytes, ImageDecoderCallback decode) async {
+    try {
+      return await _cropDecoded(bytes, decode);
+    } catch (_) {
+      // A format only Dart reads, or pixels the GPU does not give back.
+      final cropped = await cropImageBytes(
+        bytes,
+        threshold: threshold,
+        textureLimit: await deviceTextureLimit,
+        targetWidth: targetWidth,
+        targetHeight: targetHeight,
+      );
+      return cropped != null
+          ? await _decodeRgba(cropped)
+          : await _decodeEncoded(bytes, decode);
+    }
+  }
+
+  Future<ui.Image> _cropDecoded(
+    Uint8List bytes,
+    ImageDecoderCallback decode,
+  ) async {
+    // Borders rarely take half of a page, so twice the size it is shown at
+    // leaves enough once they are gone.
+    final page = await _decodeEncoded(bytes, decode, spare: 2);
+    var keep = false;
+    try {
+      final pixels = await page.toByteData();
+      if (pixels == null) throw StateError('The page has no pixels');
+      final cropped = await cropPixels(
+        pixels.buffer.asUint8List(pixels.offsetInBytes, pixels.lengthInBytes),
+        page.width,
+        page.height,
+        threshold: threshold,
+      );
+      if (cropped != null) return await _decodeRgba(cropped);
+      keep = _sizeFor(page.width, page.height) == null;
+      return keep ? page : await _decodeEncoded(bytes, decode);
+    } finally {
+      if (!keep) page.dispose();
+    }
+  }
+
+  /// The size to show a page of [width] x [height] at, times [spare]; null for
+  /// its own. A page is never enlarged.
+  ui.TargetImageSize? _sizeFor(int width, int height, {double spare = 1}) {
+    if (targetWidth == null && targetHeight == null) {
+      return decodeCap?.sizeFor(width, height);
+    }
+    final scale =
+        spare *
+        math.min(
+          (targetWidth ?? width) / width,
+          (targetHeight ?? height) / height,
+        );
+    if (scale >= 1) return null;
+    return ui.TargetImageSize(
+      width: math.max(1, (width * scale).round()),
+      height: math.max(1, (height * scale).round()),
     );
-    final ui.Image image = cropped != null
-        ? await _decodeRgba(cropped)
-        : await _decodeEncoded(bytes, decode);
-    return ImageInfo(image: image, scale: scale);
   }
 
   Future<Uint8List> _fetchBytes() async {
@@ -100,7 +161,7 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
   }
 
   Future<ui.Image> _decodeRgba(CroppedImageData data) async {
-    final capped = decodeCap?.sizeFor(data.width, data.height);
+    final capped = _sizeFor(data.width, data.height);
     final target =
         textureLimitedSize(
           capped?.width ?? data.width,
@@ -121,20 +182,18 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
     return completer.future;
   }
 
-  /// Use the engine decode callback so size caps also apply when no border is cropped.
+  /// The page with its borders, decoded by the system within [_sizeFor].
   Future<ui.Image> _decodeEncoded(
     Uint8List bytes,
-    ImageDecoderCallback decode,
-  ) async {
+    ImageDecoderCallback decode, {
+    double spare = 1,
+  }) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
     final codec = await decodeWithinTextureLimit(
       buffer,
       decode,
-      getTargetSize: (targetWidth == null && targetHeight == null)
-          ? (int width, int height) =>
-                decodeCap?.sizeFor(width, height) ?? const ui.TargetImageSize()
-          : (int intrinsicWidth, int intrinsicHeight) =>
-                ui.TargetImageSize(width: targetWidth, height: targetHeight),
+      getTargetSize: (width, height) =>
+          _sizeFor(width, height, spare: spare) ?? const ui.TargetImageSize(),
     );
     final frame = await codec.getNextFrame().whenComplete(codec.dispose);
     return frame.image;
