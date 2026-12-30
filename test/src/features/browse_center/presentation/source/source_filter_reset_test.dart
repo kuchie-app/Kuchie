@@ -14,6 +14,7 @@ import 'package:kuchie/src/features/browse_center/domain/filter/filter_model.dar
 import 'package:kuchie/src/features/browse_center/domain/manga_page/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/browse_center/domain/manga_page/manga_page.dart';
 import 'package:kuchie/src/features/browse_center/domain/source/source_model.dart';
+import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/source_manga_list_screen.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
@@ -56,6 +57,51 @@ void main() {
     ('desktop panel', false, const Size(1400, 980)),
   ]) {
     group(name, () {
+      testWidgets('Reset asks for the filters again and shows them', (
+        tester,
+      ) async {
+        final sources = _Sources();
+        await _openFilters(tester, sources, size: size, glass: glass);
+        expect(find.text(_hint), findsOneWidget);
+        expect(find.text('Romance'), findsNothing);
+        sources.calls.clear();
+
+        await tester.tap(find.text('Reset'));
+        await _frames(tester);
+
+        // First the filters: an extension answers one request at a time, and
+        // the list of series waits for the site.
+        expect(sources.calls, ['filters', 'series']);
+        expect(find.text('Romance'), findsOneWidget);
+        expect(find.text(_hint), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('Reset keeps the filters when they cannot be read again', (
+        tester,
+      ) async {
+        final sources = _Sources();
+        await _openFilters(tester, sources, size: size, glass: glass);
+        final answer = sources.nextFilters = Completer();
+        await tester.tap(find.text('Completed'));
+        await tester.enterText(find.byType(TextField).last, 'Oda');
+        await _frames(tester);
+        expect(_ticked(tester, 'Completed'), isTrue);
+        expect(find.text('Oda'), findsOneWidget);
+
+        await tester.tap(find.text('Reset'));
+        await _frames(tester);
+        expect(find.text(_hint), findsOneWidget, reason: 'while asking');
+        expect(_ticked(tester, 'Completed'), isFalse);
+        expect(find.text('Oda'), findsNothing);
+
+        answer.completeError(Exception('The source did not answer'));
+        await _frames(tester);
+        expect(find.text(_hint), findsOneWidget);
+        expect(_ticked(tester, 'Completed'), isFalse);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('the next series are those of the filters now', (
         tester,
       ) async {
@@ -76,6 +122,54 @@ void main() {
         expect(sources.lastFilters, isEmpty);
         expect(_ticked(tester, 'Completed'), isFalse);
         expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a choice made before the filters arrive stays with its '
+          'filter', (tester) async {
+        final sources = _Sources();
+        await _openFilters(tester, sources, size: size, glass: glass);
+        final answer = sources.nextFilters = Completer();
+        await tester.tap(find.text('Reset'));
+        await _frames(tester);
+        await tester.tap(find.text('Completed'));
+        await _frames(tester);
+
+        answer.complete(_after);
+        await _frames(tester);
+        expect(_ticked(tester, 'Romance'), isFalse);
+        expect(_ticked(tester, 'Completed'), isTrue);
+
+        await tester.tap(find.byType(FilledButton));
+        await _frames(tester);
+        expect(sources.lastFilters, [
+          FilterChange(checkBoxState: true, position: 1),
+        ]);
+      });
+
+      testWidgets('filters applied before the new ones arrive stay with their '
+          'filter', (tester) async {
+        final sources = _Sources();
+        await _openFilters(tester, sources, size: size, glass: glass);
+        final answer = sources.nextFilters = Completer();
+        await tester.tap(find.text('Reset'));
+        await _frames(tester);
+        await tester.tap(find.text('Completed'));
+        await _frames(tester);
+        await tester.tap(find.byType(FilledButton));
+        await _frames(tester);
+        expect(sources.lastFilters, [
+          FilterChange(checkBoxState: true, position: 0),
+        ]);
+
+        answer.complete(_after);
+        await _frames(tester);
+        final screen = tester.element(find.byType(SourceMangaListScreen));
+        expect(
+          ProviderScope.containerOf(
+            screen,
+          ).read(appliedSourceFilterProvider('1')),
+          [FilterChange(checkBoxState: true, position: 1)],
+        );
       });
     });
   }

@@ -13,6 +13,7 @@ import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../data/source_repository/source_repository.dart';
 import '../../../domain/filter/filter_model.dart';
 import '../../../domain/source/source_model.dart';
+import 'source_filter_changes.dart';
 
 part 'source_manga_controller.g.dart';
 
@@ -30,7 +31,18 @@ class AppliedSourceFilter extends _$AppliedSourceFilter {
   @override
   List<FilterChange> build(String sourceId) => const [];
 
+  List<Filter>? _listed;
+
   void apply(List<FilterChange> filters) => state = filters;
+
+  /// The source now lists [filters], maybe more than on the last visit: what
+  /// is applied stays with its filter.
+  void follow(List<Filter> filters) {
+    final before = _listed;
+    _listed = filters;
+    if (before == null || state.isEmpty) return;
+    state = moveFilterChanges(state, before, filters);
+  }
 
   void reset() => state = const [];
 }
