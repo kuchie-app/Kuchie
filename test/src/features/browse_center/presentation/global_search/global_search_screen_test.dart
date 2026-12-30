@@ -19,6 +19,7 @@ import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/routes/navigation.dart';
+import 'package:kuchie/src/utils/platform/platform_runtime.dart';
 import 'package:kuchie/src/widgets/desktop/desktop_top_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -264,6 +265,9 @@ void main() {
       ..physicalSize = const Size(669, 951)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // Window buttons would follow the field on a computer.
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
     await _pumpSearch(tester, sources: const []);
     final field = tester.getRect(
       find.descendant(
