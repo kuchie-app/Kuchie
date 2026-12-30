@@ -64,7 +64,7 @@ Kuchie uses the bundle ID `app.kuchie.reader` with its own settings, credentials
 
 ## Build from source
 
-Requirements: macOS with Xcode 26 or newer, the Flutter version pinned in [`.fvmrc`](.fvmrc), and an iOS simulator or device. Flutter resolves the native plugins through Swift Package Manager.
+Requirements: macOS with Xcode 26 or newer (27.1 for the iPhone Duo layout), the Flutter version pinned in [`.fvmrc`](.fvmrc), and an iOS simulator or device. Flutter resolves the native plugins through Swift Package Manager.
 
 ```sh
 tool/bootstrap                                   # pub get + code generation
