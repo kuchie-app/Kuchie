@@ -17,6 +17,10 @@ import '../../../translation/page_translation_overlay.dart';
 import 'measure_size.dart';
 
 const _stripChannel = MethodChannel('kuchie/page_strips');
+
+bool get _hasNativeStrips =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
 int _nextStripOwner = 0;
 
 Future<ui.Size> tallPageIntrinsicSize(String path) async {
@@ -121,7 +125,7 @@ class _TallPageSource {
 
   Future<_StripPixels> pixels(int index) async {
     if (_disposed) throw StateError('Page has been released');
-    if (defaultTargetPlatform == TargetPlatform.android && !_nativeFailed) {
+    if (_hasNativeStrips && !_nativeFailed) {
       try {
         final result = await _stripChannel
             .invokeMapMethod<String, dynamic>('decodeStrip', {
@@ -156,6 +160,7 @@ class _TallPageSource {
     return strips[index];
   }
 
+  /// Android keeps the page open between strips; iOS does not.
   void _releaseNative() {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     unawaited(
