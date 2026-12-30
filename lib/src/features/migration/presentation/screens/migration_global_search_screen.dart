@@ -12,6 +12,7 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source/controller/source_controller.dart';
@@ -124,17 +125,19 @@ class MigrationGlobalSearchScreen extends HookConsumerWidget {
     final scaffold = Scaffold(
       appBar: topBar
           ? null
-          : AppBar(
-              leading: onClose == null
-                  ? detailNavigationBackButton(context)
-                  : IconButton(
-                      onPressed: onClose,
-                      icon: const Icon(Icons.close),
-                    ),
-              title: title,
-              bottom: PreferredSize(
-                preferredSize: kCalculateAppBarBottomSize([true, true]),
-                child: Column(children: [searchBox]),
+          : SideAppBar(
+              AppBar(
+                leading: onClose == null
+                    ? detailNavigationBackButton(context)
+                    : IconButton(
+                        onPressed: onClose,
+                        icon: const Icon(Icons.close),
+                      ),
+                title: title,
+                bottom: PreferredSize(
+                  preferredSize: kCalculateAppBarBottomSize([true, true]),
+                  child: Column(children: [searchBox]),
+                ),
               ),
             ),
       body: topBar

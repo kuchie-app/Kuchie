@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'apple_glass_capability.dart';
 import 'apple_glass_floating_header.dart';
 import 'scroll_edge_blur.dart';
+import 'side_bar.dart';
 
 /// A [Scaffold] whose content scrolls on up behind its app bar instead of
 /// stopping under it, as in iOS apps. Once content is under the bar, a
@@ -101,7 +102,10 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final appBar = widget.appBar;
+    final appBar = switch (widget.appBar) {
+      final AppBar bar => SideAppBar(bar),
+      final other => other,
+    };
     final page = KeyedSubtree(key: _bodyKey, child: widget.body);
     if (appBar == null || !widget.scrollUnder) {
       return Scaffold(

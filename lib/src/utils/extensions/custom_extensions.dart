@@ -19,6 +19,7 @@ import '../../features/local_collection/data/local_library_bridge.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/custom_circular_progress_indicator.dart';
 import '../../widgets/emoticons.dart';
+import '../../widgets/ios/side_bar.dart';
 import '../../widgets/kuchie_character_motion.dart';
 import '../../widgets/server_unauthorized_view.dart';
 import '../../widgets/server_unreachable_view.dart';

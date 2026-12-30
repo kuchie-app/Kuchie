@@ -51,6 +51,7 @@ import 'widgets/desktop/desktop_page_frame.dart';
 import 'widgets/desktop/desktop_window_scaffold.dart';
 import 'widgets/ios/apple_glass_capability.dart';
 import 'widgets/ios/apple_glass_toolbar.dart';
+import 'widgets/ios/side_bar.dart';
 import 'widgets/kuchie_character_motion.dart';
 import 'widgets/web_page_title.dart';
 
@@ -183,54 +184,58 @@ class KuchieApp extends HookConsumerWidget {
         final toastWrapped = FToastBuilder()(context, child);
         final glassBars =
             appleGlass && context.windowSizeClass == WindowSizeClass.compact;
-        return AppleGlassScope(
-          available: appleGlass,
-          capability: glassCapability,
-          child: Theme(
-            data: glassBars
-                ? appleGlassBarTheme(Theme.of(context))
-                : Theme.of(context),
-            child: ScrollbarTheme(
-              data: context.windowSizeClass >= WindowSizeClass.medium
-                  ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
-                  : const ScrollbarThemeData(),
-              child: ReduceMotionScope(
-                child: AppDateFormatScope(
-                  child: DesktopWindowScaffold(
-                    child: AppSecurityGate(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          DownloadLiveActivityHost(
-                            enabled: !sessionChanging,
-                            serverEnabled: serverEnabled,
-                          ),
-                          const LocalDownloadLifecycleHost(),
-                          ReadingWidgetHost(enabled: !sessionChanging),
-                          Offstage(
-                            offstage: sessionChanging,
-                            child: TickerMode(
+        return SideBarHost(
+          child: AppleGlassScope(
+            available: appleGlass,
+            capability: glassCapability,
+            child: Theme(
+              data: glassBars
+                  ? appleGlassBarTheme(Theme.of(context))
+                  : Theme.of(context),
+              child: ScrollbarTheme(
+                data: context.windowSizeClass >= WindowSizeClass.medium
+                    ? wideScreenScrollbarTheme(Theme.of(context).colorScheme)
+                    : const ScrollbarThemeData(),
+                child: ReduceMotionScope(
+                  child: AppDateFormatScope(
+                    child: DesktopWindowScaffold(
+                      child: AppSecurityGate(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            DownloadLiveActivityHost(
                               enabled: !sessionChanging,
-                              child: ReauthBannerHost(
-                                enabled: serverEnabled,
-                                child: kIsWeb
-                                    ? _WebTitleBridge(
-                                        routes: routes,
-                                        child: _IncognitoNotificationBridge(
+                              serverEnabled: serverEnabled,
+                            ),
+                            const LocalDownloadLifecycleHost(),
+                            ReadingWidgetHost(enabled: !sessionChanging),
+                            Offstage(
+                              offstage: sessionChanging,
+                              child: TickerMode(
+                                enabled: !sessionChanging,
+                                child: ReauthBannerHost(
+                                  enabled: serverEnabled,
+                                  child: kIsWeb
+                                      ? _WebTitleBridge(
+                                          routes: routes,
+                                          child: _IncognitoNotificationBridge(
+                                            child: toastWrapped,
+                                          ),
+                                        )
+                                      : _IncognitoNotificationBridge(
                                           child: toastWrapped,
                                         ),
-                                      )
-                                    : _IncognitoNotificationBridge(
-                                        child: toastWrapped,
-                                      ),
+                                ),
                               ),
                             ),
-                          ),
-                          if (sessionChanging)
-                            const Scaffold(
-                              body: Center(child: CircularProgressIndicator()),
-                            ),
-                        ],
+                            if (sessionChanging)
+                              const Scaffold(
+                                body: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

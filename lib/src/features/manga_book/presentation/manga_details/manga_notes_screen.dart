@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../sync/controller/series_sides.dart';
 import '../../data/manga_book/manga_book_repository.dart';
@@ -106,7 +107,9 @@ class MangaNotesScreen extends HookConsumerWidget {
         leading: back,
         title: title,
         child: Scaffold(
-          appBar: topBar ? null : AppBar(leading: back, title: title),
+          appBar: topBar
+              ? null
+              : SideAppBar(AppBar(leading: back, title: title)),
           body: Column(
             children: [
               Expanded(

@@ -51,6 +51,9 @@ import workmanager_apple
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleGlassToolbar") {
       AppleGlassToolbarFactory.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SideBarBridge") {
+      SideBarBridge.register(with: registrar)
+    }
     if #available(iOS 26.0, *),
        let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "AppleGlassReaderSlider") {
       AppleGlassReaderSliderFactory.register(with: registrar)

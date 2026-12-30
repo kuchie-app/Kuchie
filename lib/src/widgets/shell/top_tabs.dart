@@ -116,6 +116,111 @@ class TopTabs extends ConsumerWidget {
   }
 }
 
+/// The shell's tabs as icons in the strip beside the page, for an iPhone Duo.
+/// Phones show the tabs of Settings, the open Duo all of them, as an iPad.
+class SideTabs extends ConsumerWidget implements PreferredSizeWidget {
+  const SideTabs({
+    super.key,
+    required this.tabs,
+    required this.selectedIndex,
+    required this.onSelected,
+    this.visible = true,
+  });
+
+  /// Every branch, in route order, for a screen as wide as an iPad's.
+  factory SideTabs.wide({
+    required int selectedBranch,
+    required ValueChanged<int> onSelected,
+  }) => SideTabs(
+    tabs: WideTopTabs._byBranch,
+    selectedIndex: WideTopTabs._byBranch.indexWhere(
+      (tab) => tab.branch == selectedBranch,
+    ),
+    onSelected: (index) => onSelected(WideTopTabs._byBranch[index].branch),
+  );
+
+  final List<AppTab> tabs;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  /// Hidden tabs leave their room to the page's buttons.
+  final bool visible;
+
+  /// 44pt each inside the 2pt edge of the glass.
+  @override
+  Size get preferredSize => Size(48, visible ? 4 + 44.0 * tabs.length : 0);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final extensionUpdates =
+        ref.watch(extensionUpdateBadgeCountProvider).value ?? 0;
+    final downloadsPaused = ref.watch(downloadsPausedBadgeProvider);
+    final data = [for (final tab in tabs) navTabData(tab, labels: true)];
+    final scheme = context.colorScheme;
+    final segments = AppleGlassSegments(
+      upright: true,
+      labels: [for (final tab in data) tab.label(context)],
+      symbols: [for (final tab in data) tab.symbol],
+      counts: [
+        for (final tab in data)
+          tab.motion == NavMotion.browse && extensionUpdates > 0
+              ? extensionUpdates
+              : null,
+      ],
+      alertCounts: true,
+      selectedIndex: selectedIndex,
+      onSelected: onSelected,
+      selectedColor: scheme.primary,
+      fallback: PreferredSize(
+        preferredSize: Size(48, 4 + 44.0 * data.length),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: scheme.surfaceContainerHigh,
+              shape: const StadiumBorder(),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (index, tab) in data.indexed)
+                  Semantics(
+                    selected: index == selectedIndex,
+                    child: IconButton(
+                      tooltip: tab.label(context),
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(44),
+                        minimumSize: const Size.square(44),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        backgroundColor: index == selectedIndex
+                            ? scheme.primary.withValues(alpha: 0.16)
+                            : null,
+                        foregroundColor: index == selectedIndex
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                      ),
+                      onPressed: () => onSelected(index),
+                      icon: badgedNavIcon(
+                        Icon(
+                          index == selectedIndex ? tab.activeIcon : tab.icon,
+                        ),
+                        tab,
+                        downloadsPaused,
+                        extensionUpdates,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Visibility(visible: visible, maintainState: true, child: segments);
+  }
+}
+
 /// A tab's icon, or its label with any badge after it rather than over the
 /// text.
 Widget _label(

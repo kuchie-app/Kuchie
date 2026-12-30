@@ -15,6 +15,7 @@ import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/manga/manga_model.dart';
 import '../../../manga_details/widgets/chapter_context_menu.dart';
@@ -284,53 +285,61 @@ class FloatingReaderTopBar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final pillWidth = (constraints.maxWidth - 108).clamp(48.0, 174.0);
-            final row = Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                ReaderToolbarBack(onBack: onBack, floating: true),
-                AppleGlassToolbarButton(
-                  id: 'reader-chapter-picker',
-                  symbol: 'chevron.down',
-                  title: chapterTitle,
-                  label: '${context.l10n.includeChapters}: $chapterTitle',
-                  width: pillWidth,
-                  dark: true,
-                  shade: ReaderOverlayColors.glassShade,
-                  onPressed: chapterMenu.isEmpty ? onOpenChapters : null,
-                  menu: chapterMenu,
-                  fallback: SizedBox(
-                    width: pillWidth,
-                    height: 48,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: OnImage.text,
-                        backgroundColor:
-                            ReaderOverlayColors.chapterPickerButtonSurface,
-                      ),
-                      onPressed: onOpenChapters,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              chapterTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Icon(
-                            FluentIcons.chevron_down_16_regular,
-                            size: 14,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+            final row = SideControls(
+              leading: ReaderToolbarBack(onBack: onBack, floating: true),
+              actions: [
                 if (menu.isNotEmpty)
                   ReaderToolbarMore(floating: true, menu: menu),
               ],
+              builder: (context, back, more) => Row(
+                mainAxisAlignment: back == null
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.spaceBetween,
+                children: [
+                  ?back,
+                  AppleGlassToolbarButton(
+                    id: 'reader-chapter-picker',
+                    symbol: 'chevron.down',
+                    title: chapterTitle,
+                    label: '${context.l10n.includeChapters}: $chapterTitle',
+                    width: pillWidth,
+                    dark: true,
+                    shade: ReaderOverlayColors.glassShade,
+                    onPressed: chapterMenu.isEmpty ? onOpenChapters : null,
+                    menu: chapterMenu,
+                    fallback: SizedBox(
+                      width: pillWidth,
+                      height: 48,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: OnImage.text,
+                          backgroundColor:
+                              ReaderOverlayColors.chapterPickerButtonSurface,
+                        ),
+                        onPressed: onOpenChapters,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                chapterTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              FluentIcons.chevron_down_16_regular,
+                              size: 14,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  ...more,
+                ],
+              ),
             );
             final shown = address;
             if (shown == null) return row;

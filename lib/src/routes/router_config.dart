@@ -80,6 +80,7 @@ import '../utils/motion/reduce_motion.dart';
 import '../utils/platform/platform_runtime.dart';
 import '../utils/theme/android_theme.dart';
 import '../widgets/desktop/desktop_page_frame.dart';
+import '../widgets/ios/side_bar.dart';
 import '../widgets/shell/detail_navigation_shell_screen.dart';
 import '../widgets/shell/nav_tabs_preference.dart';
 import '../widgets/shell/navigation_shell_screen.dart';

@@ -46,7 +46,7 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
     bool offlineEscapeHatch = false,
   }) {
     if (addScaffoldWrapper) {
-      wrapper = (body) => Scaffold(appBar: AppBar(), body: body);
+      wrapper = (body) => Scaffold(appBar: SideAppBar(AppBar()), body: body);
     }
     return when(
       data: data,

@@ -83,7 +83,10 @@ abstract class DetailShellRouteData extends GoRouteData {
         },
         restorationId: state.pageKey.value,
         child: edgeToEdge
-            ? DesktopPageFrame(child: build(context, state))
+            ? SideFrame(
+                edgeToEdge: true,
+                child: DesktopPageFrame(child: build(context, state)),
+              )
             : PhonePageFrame(
                 child: DesktopPageFrame(child: build(context, state)),
               ),

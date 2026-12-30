@@ -6,6 +6,7 @@ import '../../../../constants/app_sizes.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/motion/reduce_motion.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 
@@ -154,14 +155,16 @@ class _MoreSplitViewState extends State<MoreSplitView> {
               ),
               // Its own back stack: a page opened from a page goes on top,
               // and back returns to it, as on a phone.
-              child: HeroControllerScope.none(
-                child: Navigator(
-                  key: _pane,
-                  observers: [_routes],
-                  onGenerateInitialRoutes: (_, _) => [
-                    _MorePane.route(const _NothingChosen()),
-                  ],
-                  onDidRemovePage: (_) {},
+              child: SideControlsStay(
+                child: HeroControllerScope.none(
+                  child: Navigator(
+                    key: _pane,
+                    observers: [_routes],
+                    onGenerateInitialRoutes: (_, _) => [
+                      _MorePane.route(const _NothingChosen()),
+                    ],
+                    onDidRemovePage: (_) {},
+                  ),
                 ),
               ),
             ),

@@ -19,6 +19,8 @@ import 'apple_glass_capability.dart';
 import 'apple_glass_popover.dart';
 import 'apple_glass_popup_button.dart';
 import 'route_glass_view.dart';
+import 'side_bar.dart';
+import 'side_fold.dart';
 
 const _viewType = 'kuchie/apple_liquid_glass/toolbar';
 
@@ -52,6 +54,20 @@ class AppleGlassToolbarMenuItem {
   final bool inline;
 
   bool get enabled => onSelected != null || children.isNotEmpty;
+
+  /// The same item in a menu where its id may be taken.
+  AppleGlassToolbarMenuItem _under(String prefix) => AppleGlassToolbarMenuItem(
+    id: '$prefix-$id',
+    title: title,
+    symbol: symbol,
+    fallbackIcon: fallbackIcon,
+    onSelected: onSelected,
+    selected: selected,
+    destructive: destructive,
+    children: [for (final item in children) item._under(prefix)],
+    subtitle: subtitle,
+    inline: inline,
+  );
 
   Map<String, Object> toNative() => {
     'id': id,
@@ -191,6 +207,17 @@ class AppleGlassToolbarAction {
   bool _matches(AppleGlassToolbarAction other) =>
       _native == other._native &&
       AppleGlassToolbarMenuItem._sameMenu(menu, other.menu);
+
+  /// This button in another one's menu, which has room for its label.
+  AppleGlassToolbarMenuItem asMenuItem() => AppleGlassToolbarMenuItem(
+    id: 'button-$id',
+    title: title ?? label,
+    symbol: symbol,
+    fallbackIcon: fallbackIcon ?? Icons.more_horiz,
+    onSelected: menu.isEmpty ? onPressed : null,
+    selected: color != null,
+    children: [for (final item in menu) item._under(id)],
+  );
 
   /// What stands for it where there is no native glass.
   Widget fallbackButton(BuildContext context) =>
@@ -446,7 +473,10 @@ class AppleGlassToolbar extends StatelessWidget {
       fallback ??
       (actions.length == 1
           ? actions.single.fallbackButton(context)
-          : Row(
+          : Flex(
+              direction: SideBarAxis.uprightOf(context)
+                  ? Axis.vertical
+                  : Axis.horizontal,
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final action in actions) action.fallbackButton(context),
@@ -456,10 +486,16 @@ class AppleGlassToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (actions.isEmpty) return const SizedBox.shrink();
+    final upright = SideBarAxis.uprightOf(context);
+    if (upright && FoldingToolbar.asks(context)) {
+      return FoldingToolbar(toolbar: this);
+    }
     if (kIsWeb ||
         defaultTargetPlatform != TargetPlatform.iOS ||
+        SideBarAxis.onGlassOf(context) ||
         !(supportsAppleGlass(context) ||
-            ((wide || shade != null) && appleGlassEnabled(context)))) {
+            ((wide || upright || shade != null) &&
+                appleGlassEnabled(context)))) {
       return _fallback(context);
     }
     return Center(
@@ -470,9 +506,11 @@ class AppleGlassToolbar extends StatelessWidget {
         dark: dark ?? (Theme.of(context).brightness == Brightness.dark),
         shade: shade,
         joined: joined,
-        allowParentScroll: allowParentScroll,
+        // The strip scrolls when it holds more than fits.
+        allowParentScroll: allowParentScroll || upright,
         maxWidth: maxWidth,
         direction: Directionality.of(context),
+        upright: upright,
       ),
     );
   }
@@ -487,6 +525,7 @@ class _NativeGlassToolbar extends StatefulWidget {
     required this.allowParentScroll,
     required this.maxWidth,
     required this.direction,
+    required this.upright,
   });
 
   final List<AppleGlassToolbarAction> actions;
@@ -497,8 +536,12 @@ class _NativeGlassToolbar extends StatefulWidget {
   final double? maxWidth;
   final TextDirection direction;
 
+  /// One below the other, each a round button.
+  final bool upright;
+
   /// How wide each action is drawn, in order.
   List<double> get widths {
+    if (upright) return List.filled(actions.length, 48);
     final whole = actions.fold<double>(0, (sum, action) => sum + action.width);
     final fits = math.min(1, (maxWidth ?? whole) / whole);
     return [for (final action in actions) action.width * fits];
@@ -509,6 +552,7 @@ class _NativeGlassToolbar extends StatefulWidget {
     if (shade != null) 'shade': shade!.toARGB32(),
     'joined': joined,
     'rtl': direction == TextDirection.rtl,
+    if (upright) 'upright': true,
     'actions': [
       for (final (index, action) in actions.indexed)
         {
@@ -519,7 +563,7 @@ class _NativeGlassToolbar extends StatefulWidget {
           'width': widths[index],
           if (action.menu.isNotEmpty)
             'menu': [for (final item in action.menu) item.toNative()],
-          if (action.title != null) 'title': action.title,
+          if (action.title != null && !upright) 'title': action.title,
           if (action.symbolLeading) 'symbolLeading': true,
           if (action.alignTitleLeading) 'alignTitleLeading': true,
           if (action.accessibilityValue != null)
@@ -573,14 +617,16 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
         Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
     final widths = widget.widths;
     final before = widths.take(index).fold<double>(0, (sum, w) => sum + w);
-    final button = Rect.fromLTWH(
-      widget.direction == TextDirection.rtl
-          ? bar.size.width - before - widths[index]
-          : before,
-      0,
-      widths[index],
-      bar.size.height,
-    );
+    final button = widget.upright
+        ? Rect.fromLTWH(0, before, bar.size.width, widths[index])
+        : Rect.fromLTWH(
+            widget.direction == TextDirection.rtl
+                ? bar.size.width - before - widths[index]
+                : before,
+            0,
+            widths[index],
+            bar.size.height,
+          );
     unawaited(
       showAppleGlassMenu<void>(
         context: context,
@@ -605,6 +651,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
         previous.joined != widget.joined ||
         previous.maxWidth != widget.maxWidth ||
         previous.direction != widget.direction ||
+        previous.upright != widget.upright ||
         previous.actions.length != widget.actions.length ||
         widget.actions.asMap().entries.any(
           (entry) => !entry.value._matches(previous.actions[entry.key]),
@@ -620,24 +667,27 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: widget.widths.fold<double>(0, (sum, width) => sum + width),
-    height: 48,
-    child: RouteGlassView(
-      child: UiKitView(
-        viewType: _viewType,
-        layoutDirection: widget.direction,
-        creationParams: widget.configuration,
-        creationParamsCodec: const StandardMessageCodec(),
-        onPlatformViewCreated: _created,
-        gestureRecognizers: widget.allowParentScroll
-            ? const {}
-            : {
-                Factory<OneSequenceGestureRecognizer>(
-                  EagerGestureRecognizer.new,
-                ),
-              },
+  Widget build(BuildContext context) {
+    final length = widget.widths.fold<double>(0, (sum, width) => sum + width);
+    return SizedBox(
+      width: widget.upright ? 48 : length,
+      height: widget.upright ? length : 48,
+      child: RouteGlassView(
+        child: UiKitView(
+          viewType: _viewType,
+          layoutDirection: widget.direction,
+          creationParams: widget.configuration,
+          creationParamsCodec: const StandardMessageCodec(),
+          onPlatformViewCreated: _created,
+          gestureRecognizers: widget.allowParentScroll
+              ? const {}
+              : {
+                  Factory<OneSequenceGestureRecognizer>(
+                    EagerGestureRecognizer.new,
+                  ),
+                },
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

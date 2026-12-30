@@ -21,6 +21,7 @@ import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../utils/theme/reader_overlay_colors.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_surface.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../domain/chapter/chapter_model.dart';
@@ -391,7 +392,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
     return ValueListenableBuilder<bool>(
       valueListenable: visibility,
       builder: (context, visible, _) {
-        return ReaderCornerInset(
+        final chrome = ReaderCornerInset(
           insets: sideRoom + EdgeInsets.symmetric(horizontal: cornerInset),
           child: Stack(
             children: [
@@ -527,6 +528,16 @@ class ReaderChromeLayout extends HookConsumerWidget {
               ),
             ],
           ),
+        );
+        // A full bar keeps its buttons, also beside an iPhone Duo's camera.
+        if (!floating) return chrome;
+        return SideFrame(
+          edgeToEdge: true,
+          stripBuilder: (strip) => IgnorePointer(
+            ignoring: !visible,
+            child: FadeTransition(opacity: fade, child: strip),
+          ),
+          child: chrome,
         );
       },
     );

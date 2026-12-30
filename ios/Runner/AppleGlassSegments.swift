@@ -66,7 +66,9 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
     let glass = UIGlassEffect(style: .regular)
     glass.isInteractive = true
     surface = UIVisualEffectView(effect: glass)
-    segments = SegmentScrollView(scrollable: configuration["scrollable"] as? Bool == true)
+    segments = SegmentScrollView(
+      scrollable: configuration["scrollable"] as? Bool == true,
+      upright: configuration["upright"] as? Bool == true)
     self.channel = channel
     super.init()
 
@@ -135,6 +137,8 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
 
 private final class SegmentScrollView: UIScrollView {
   private let scrollable: Bool
+  /// The symbols alone, one below the other, for the strip beside the page on an iPhone Duo.
+  private let upright: Bool
   private let selection = UIView()
   private let font = UIFont.systemFont(ofSize: 15, weight: .semibold)
   private var buttons: [UIButton] = []
@@ -153,8 +157,9 @@ private final class SegmentScrollView: UIScrollView {
   private var revealAfterLayout = false
   var onSelect: ((Int) -> Void)?
 
-  init(scrollable: Bool) {
+  init(scrollable: Bool, upright: Bool) {
     self.scrollable = scrollable
+    self.upright = upright
     super.init(frame: .zero)
     isScrollEnabled = scrollable
     showsHorizontalScrollIndicator = false
@@ -220,7 +225,8 @@ private final class SegmentScrollView: UIScrollView {
         accessibilityElements = buttons
         self.selectedIndex = nil
       }
-      let symbolConfiguration = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+      let symbolConfiguration = UIImage.SymbolConfiguration(
+        pointSize: upright ? 18 : 14, weight: .semibold)
       for (index, button) in buttons.enumerated() {
         let icon = symbols.indices.contains(index) && !symbols[index].isEmpty
           ? UIImage(systemName: symbols[index], withConfiguration: symbolConfiguration) : nil
@@ -234,6 +240,13 @@ private final class SegmentScrollView: UIScrollView {
         var title = AttributedString(labels[index])
         title.font = font
         let count = counts.indices.contains(index) ? counts[index] : nil
+        if upright {
+          style.contentInsets = .zero
+          button.configuration = style
+          button.accessibilityLabel = count.map { "\(labels[index]), \($0)" } ?? labels[index]
+          badge(button, count: count)
+          continue
+        }
         if let count {
           // The count sits in its own small pill beside the name.
           var gap = AttributedString("  ")
@@ -255,6 +268,22 @@ private final class SegmentScrollView: UIScrollView {
     select(selectedIndex)
     colorLabels()
     if needsSegmentLayout { setNeedsLayout() }
+  }
+
+  /// The count over the symbol's upper corner, as a tab bar shows it.
+  private func badge(_ button: UIButton, count: Int?) {
+    let tag = 1000
+    button.viewWithTag(tag)?.removeFromSuperview()
+    guard let count, let image = countPill(count).image else { return }
+    let badge = UIImageView(image: image)
+    badge.tag = tag
+    badge.isUserInteractionEnabled = false
+    badge.translatesAutoresizingMaskIntoConstraints = false
+    button.addSubview(badge)
+    NSLayoutConstraint.activate([
+      badge.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: 11),
+      badge.centerYAnchor.constraint(equalTo: button.centerYAnchor, constant: -11),
+    ])
   }
 
   /// A badge holding [count], drawn once per label change: white on red as
@@ -333,6 +362,18 @@ private final class SegmentScrollView: UIScrollView {
     viewportSize = bounds.size
     layer.cornerRadius = min(bounds.width, bounds.height) / 2
 
+    if upright {
+      let height = bounds.height / CGFloat(buttons.count)
+      for (index, button) in buttons.enumerated() {
+        button.frame = CGRect(
+          x: 0, y: height * CGFloat(index), width: bounds.width, height: height)
+      }
+      contentSize = bounds.size
+      showSelection(animated: false, reveal: false)
+      revealAfterLayout = false
+      return
+    }
+
     let natural = buttons.map { max(64, ceil($0.intrinsicContentSize.width) + 12) }
     let equal = bounds.width / CGFloat(buttons.count)
     let values: [CGFloat]
@@ -400,7 +441,8 @@ private final class SegmentScrollView: UIScrollView {
     guard let selectedIndex, buttons.indices.contains(selectedIndex) else { return }
     let segment = buttons[selectedIndex].frame
     let thumb = segment.insetBy(dx: 4, dy: 4)
-    selection.layer.cornerRadius = max(0, thumb.height / 2)
+    selection.layer.cornerRadius = max(
+      0, (upright ? min(thumb.width, thumb.height) : thumb.height) / 2)
     if animated {
       UIView.animate(
         withDuration: 0.25,

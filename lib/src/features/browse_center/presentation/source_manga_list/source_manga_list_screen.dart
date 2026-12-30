@@ -28,6 +28,7 @@ import '../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/collapsing_title_scaffold.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/settling_loading_view.dart';
@@ -352,7 +353,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
 
         final glassActions = <Widget>[
           Padding(
-            padding: const EdgeInsetsDirectional.only(end: 12),
+            padding: EdgeInsetsDirectional.only(
+              end: SideControls.aside(context) ? 0 : 12,
+            ),
             child: AppleGlassToolbar(
               joined: true,
               actions: [
@@ -897,11 +900,14 @@ class SourceMangaListScreen extends HookConsumerWidget {
                         actionCount: slotActionCount,
                       )
                     : _sourceSwitcherNameMaxWidth;
+                final aside = SideControls.aside(context);
                 return desktopToolbarRow(
+                  // The source's name has no room beside the page.
+                  back: aside ? backButton : null,
                   leading: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (backButton != null)
+                      if (backButton != null && !aside)
                         SizedBox.square(
                           dimension: kDesktopToolbarIconButtonExtent,
                           child: backButton,
@@ -964,22 +970,24 @@ class SourceMangaListScreen extends HookConsumerWidget {
         final scaffold = Scaffold(
           appBar: topBar
               ? null
-              : AppBar(
-                  leading: backButton,
-                  title: glass ? null : title,
-                  actions: glass ? glassActions : actions,
-                  bottom: glass
-                      ? null
-                      : PreferredSize(
-                          // Android's chips keep a 48 px touch target.
-                          preferredSize: isAndroidRuntime
-                              ? Size.fromHeight(showSearch.value ? 120 : 64)
-                              : kCalculateAppBarBottomSize([
-                                  true,
-                                  showSearch.value,
-                                ]),
-                          child: toolbarBottom,
-                        ),
+              : SideAppBar(
+                  AppBar(
+                    leading: backButton,
+                    title: glass ? null : title,
+                    actions: glass ? glassActions : actions,
+                    bottom: glass
+                        ? null
+                        : PreferredSize(
+                            // Android's chips keep a 48 px touch target.
+                            preferredSize: isAndroidRuntime
+                                ? Size.fromHeight(showSearch.value ? 120 : 64)
+                                : kCalculateAppBarBottomSize([
+                                    true,
+                                    showSearch.value,
+                                  ]),
+                            child: toolbarBottom,
+                          ),
+                  ),
                 ),
           // Edge-drag conflicts with the system back gesture.
           endDrawerEnableOpenDragGesture: false,
@@ -1132,7 +1140,9 @@ class SourceMangaListScreen extends HookConsumerWidget {
         final backButton = detailNavigationBackButton(context);
         final title = Text(context.l10n.source);
         final scaffold = Scaffold(
-          appBar: topBar ? null : AppBar(leading: backButton, title: title),
+          appBar: topBar
+              ? null
+              : SideAppBar(AppBar(leading: backButton, title: title)),
           body: body,
         );
         return titleTopBarSlot(

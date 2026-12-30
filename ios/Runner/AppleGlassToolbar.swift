@@ -65,6 +65,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
   private let channel: FlutterMethodChannel
   private var actionIDs: [String] = []
   private var widths: [NSLayoutConstraint] = []
+  private var lyingDown: [NSLayoutConstraint] = []
+  private var standing: [NSLayoutConstraint] = []
   private var menuDefinitions: [String: NSArray] = [:]
 
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: [String: Any]) {
@@ -91,10 +93,18 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       chrome.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
       chrome.topAnchor.constraint(equalTo: surface.topAnchor),
       chrome.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+    ])
+    lyingDown = [
       stack.leadingAnchor.constraint(equalTo: chrome.leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: chrome.trailingAnchor),
       stack.centerYAnchor.constraint(equalTo: chrome.centerYAnchor),
-    ])
+    ]
+    // One below the other, in the strip beside the page on an iPhone Duo.
+    standing = [
+      stack.topAnchor.constraint(equalTo: chrome.topAnchor),
+      stack.centerXAnchor.constraint(equalTo: chrome.centerXAnchor),
+    ]
+    NSLayoutConstraint.activate(lyingDown)
     update(configuration)
 
     channel.setMethodCallHandler { [weak self] call, result in
@@ -123,7 +133,13 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     guard actions.count == ids.count else { return }
     let joined = configuration["joined"] as? Bool == true && actions.count > 1
     if joined && surface.effect == nil {
-      surface.effect = UIGlassEffect(style: .regular)
+      if let shade = UIColor.kuchieARGB(configuration["shade"]) {
+        let glass = UIGlassEffect(style: .clear)
+        glass.tintColor = shade
+        surface.effect = glass
+      } else {
+        surface.effect = UIGlassEffect(style: .regular)
+      }
     } else if !joined && surface.effect != nil {
       surface.effect = nil
     }
@@ -132,6 +148,13 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       configuration["dark"] as? Bool == true ? .dark : .light
     stack.semanticContentAttribute =
       configuration["rtl"] as? Bool == true ? .forceRightToLeft : .forceLeftToRight
+
+    let upright = configuration["upright"] as? Bool == true
+    if upright != (stack.axis == .vertical) {
+      NSLayoutConstraint.deactivate(upright ? lyingDown : standing)
+      stack.axis = upright ? .vertical : .horizontal
+      NSLayoutConstraint.activate(upright ? standing : lyingDown)
+    }
 
     // Clear glass dimmed by this colour. Regular glass would turn light or dark with what
     // lies behind it, each button on its own.
@@ -205,7 +228,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         }
       }
       if joined {
-        style.baseForegroundColor = .label
+        style.baseForegroundColor = shade == nil ? .label : .white
+        style.baseBackgroundColor = nil
       }
       // Flutter sends an opaque colour as a 64-bit number, which `as? UInt32` refuses.
       if let color = UIColor.kuchieARGB(action["color"]) {
