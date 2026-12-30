@@ -30,6 +30,9 @@ jobs:
       - name: Generate code
         run: tool/bootstrap
 
+      - name: Extension conversion for iPhone
+        run: JAVA_HOME="$JAVA_HOME_21_X64" tool/qa/check_extension_conversion.sh
+
       - name: Analyze
         run: flutter analyze
 

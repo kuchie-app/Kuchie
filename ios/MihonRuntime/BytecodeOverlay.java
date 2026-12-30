@@ -7,6 +7,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -16,6 +17,9 @@ import org.objectweb.asm.commons.Method;
 /** Applies compatibility fixes to the checksum-pinned upstream v16 runtime. */
 public final class BytecodeOverlay {
     private static final String CLASS_HIERARCHY = "mextensionserver/util/BytecodeEditor$ClassHierarchy.class";
+    private static final String CHAPTER_ACCESS = "eu/kanade/tachiyomi/source/model/SChapter$ContentAccess.class";
+    private static final String REPAIR_SIGNATURE =
+            "(Lorg/objectweb/asm/tree/analysis/SourceValue;Ljava/lang/String;Ljava/lang/String;)Z";
     private static final String ANALYZER = "org/objectweb/asm/tree/analysis/Analyzer";
     private static final String ANALYZE_SIGNATURE =
             "(Ljava/lang/String;Lorg/objectweb/asm/tree/MethodNode;)[Lorg/objectweb/asm/tree/analysis/Frame;";
@@ -43,7 +47,12 @@ public final class BytecodeOverlay {
         }
         try (var input = new JarFile(arguments[0]);
              var output = new JarOutputStream(Files.newOutputStream(Path.of(arguments[1])))) {
-            writeClass(output, CLASS_HIERARCHY, fixDexAnalysis(readClass(input, CLASS_HIERARCHY)));
+            if (input.getEntry(CHAPTER_ACCESS) != null) {
+                throw new IllegalArgumentException("The runtime has its own " + CHAPTER_ACCESS
+                        + ": remove Kuchie's from model/, see README.md");
+            }
+            writeClass(output, CLASS_HIERARCHY, keepUnknownAllocations(
+                    new ClassReader(fixDexAnalysis(readClass(input, CLASS_HIERARCHY)))));
             String compressionClass = COMPRESSION.getInternalName() + ".class";
             writeClass(output, compressionClass, fixCompression(readClass(input, compressionClass)));
             String imageProxyClass = IMAGE_PROXY + ".class";
@@ -100,6 +109,49 @@ public final class BytecodeOverlay {
         }, 0);
         if (replaced[0] != 1) {
             throw new IllegalArgumentException("Expected 1 runtime ASM analysis call. Found " + replaced[0]);
+        }
+        return writer.toByteArray();
+    }
+
+    private static byte[] keepUnknownAllocations(ClassReader input) {
+        // The allocation repair gives an object the type its use asks for when
+        // the two share a parent. A class the runtime does not have looks like
+        // Object's sibling, as neither has a known parent, so passing one to an
+        // Object parameter (List.add) made it "new Object" with the other
+        // class's constructor, and the JVM refused the whole extension class.
+        // Object asks for nothing, so there is nothing to repair. The server
+        // does the same from v1.0.10.2 on.
+        int[] replaced = {0};
+        var writer = new ClassWriter(0);
+        input.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor,
+                    String signature, String[] exceptions) {
+                var delegate = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!"repairAllocation".equals(name) || !REPAIR_SIGNATURE.equals(descriptor)) {
+                    return delegate;
+                }
+                return new MethodVisitor(Opcodes.ASM9, delegate) {
+                    @Override
+                    public void visitCode() {
+                        super.visitCode();
+                        var repair = new Label();
+                        super.visitLdcInsn("java/lang/Object");
+                        super.visitVarInsn(Opcodes.ALOAD, 2);
+                        super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String",
+                                "equals", "(Ljava/lang/Object;)Z", false);
+                        super.visitJumpInsn(Opcodes.IFEQ, repair);
+                        super.visitInsn(Opcodes.ICONST_0);
+                        super.visitInsn(Opcodes.IRETURN);
+                        super.visitLabel(repair);
+                        super.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+                        replaced[0]++;
+                    }
+                };
+            }
+        }, 0);
+        if (replaced[0] != 1) {
+            throw new IllegalArgumentException("Expected 1 runtime allocation repair. Found " + replaced[0]);
         }
         return writer.toByteArray();
     }
