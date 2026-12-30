@@ -10,6 +10,7 @@ import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../ios/apple_glass_capability.dart';
 import '../ios/apple_glass_toolbar.dart';
+import '../ios/side_bar.dart';
 import 'big_screen_navigation_bar.dart';
 import 'nav_tabs_preference.dart';
 import 'top_tabs.dart';
@@ -54,6 +55,9 @@ Widget detailNavigationBar(
   Widget? back,
 }) {
   back ??= detailNavigationBackButton(context);
+  if (SideControls.aside(context)) {
+    return SideAppBar(buildBar(null), leading: back);
+  }
   if (back == null || !supportsAppleGlass(context)) return buildBar(back);
 
   final bar = buildBar(const SizedBox.shrink());
@@ -95,7 +99,9 @@ Widget detailBackButton(VoidCallback onPressed) => Builder(
           ? RoundBackButton(onPressed: onPressed)
           : BackButton(onPressed: onPressed),
     );
-    if (!supportsAppleGlass(context)) return button;
+    if (!supportsAppleGlass(context) || SideBarAxis.uprightOf(context)) {
+      return button;
+    }
     // Mirrors the trailing actions' margin so both edges line up.
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: kAppleGlassBarInset),
@@ -198,7 +204,7 @@ class PhonePageFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: Theme.of(context).scaffoldBackgroundColor,
-    child: SafeArea(top: false, bottom: false, child: child),
+    child: SideFrame(child: SafeArea(top: false, bottom: false, child: child)),
   );
 }
 
@@ -254,34 +260,40 @@ class DetailNavigationShellScreen extends ConsumerWidget {
 
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: SafeArea(
-        child: Column(
-          children: [
-            if (context.usesTopTabBar)
-              WideTopTabs(
-                selectedBranch: selectedIndex,
-                onSelected: goToBranch,
-              ),
-            if (showsMergedTopBar(context)) const DesktopTopBar(),
-            // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
-            Expanded(
-              key: const ValueKey('shellBody'),
-              child: Row(
-                children: [
-                  if (!context.usesTopTabBar)
-                    BigScreenNavigationBar(
-                      selectedIndex: selectedIndex,
-                      onDestinationSelected: goToBranch,
+      child: SideFrame(
+        tabs: SideTabs.wide(
+          selectedBranch: selectedIndex,
+          onSelected: goToBranch,
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              if (context.usesTopTabBar && SideBar.maybeOf(context) == null)
+                WideTopTabs(
+                  selectedBranch: selectedIndex,
+                  onSelected: goToBranch,
+                ),
+              if (showsMergedTopBar(context)) const DesktopTopBar(),
+              // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
+              Expanded(
+                key: const ValueKey('shellBody'),
+                child: Row(
+                  children: [
+                    if (!context.usesTopTabBar)
+                      BigScreenNavigationBar(
+                        selectedIndex: selectedIndex,
+                        onDestinationSelected: goToBranch,
+                      ),
+                    Expanded(
+                      child: Scaffold(
+                        body: framed ? DesktopPageFrame(child: child) : child,
+                      ),
                     ),
-                  Expanded(
-                    child: Scaffold(
-                      body: framed ? DesktopPageFrame(child: child) : child,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -24,6 +24,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../widgets/settings_list_view.dart';
@@ -335,10 +336,13 @@ class ExtensionStoreScreen extends ConsumerWidget {
         ),
       ),
     );
+    final aside = SideControls.aside(context);
     final scaffold = Scaffold(
       appBar: topBar || glass
           ? null
-          : AppBar(leading: backButton, title: title, actions: actions),
+          : SideAppBar(
+              AppBar(leading: backButton, title: title, actions: actions),
+            ),
       floatingActionButton: canManage && !glass
           ? FloatingActionButton(
               tooltip: l10n.addExtensionStore,
@@ -385,26 +389,32 @@ class ExtensionStoreScreen extends ConsumerWidget {
                   ),
                   // Paint native controls after the Flutter content so it stays
                   // in the base layer rather than the platform-view overlay.
-                  if (backButton != null)
+                  if (backButton != null && !aside)
                     // The button carries the bar inset itself, like an
                     // AppBar's leading slot on every other detail page.
                     PositionedDirectional(start: 0, top: 4, child: backButton),
                   PositionedDirectional(
                     end: 12,
                     top: 4,
-                    child: AppleGlassToolbar(
-                      joined: true,
+                    child: SideControls(
+                      leading: aside ? backButton : null,
                       actions: [
-                        refreshAction,
-                        if (canManage)
-                          AppleGlassToolbarAction(
-                            id: 'add-extension-store',
-                            symbol: 'plus',
-                            label: l10n.addExtensionStore,
-                            fallbackIcon: FluentIcons.add_24_regular,
-                            onPressed: addStore,
-                          ),
+                        AppleGlassToolbar(
+                          joined: true,
+                          actions: [
+                            refreshAction,
+                            if (canManage)
+                              AppleGlassToolbarAction(
+                                id: 'add-extension-store',
+                                symbol: 'plus',
+                                label: l10n.addExtensionStore,
+                                fallbackIcon: FluentIcons.add_24_regular,
+                                onPressed: addStore,
+                              ),
+                          ],
+                        ),
                       ],
+                      builder: (context, _, actions) => Row(children: actions),
                     ),
                   ),
                 ],

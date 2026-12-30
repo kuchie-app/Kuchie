@@ -20,6 +20,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -252,28 +253,30 @@ class GlobalSearchScreen extends HookConsumerWidget {
         child: Scaffold(
           appBar: context.usesDesktopShell || glass
               ? null
-              : AppBar(
-                  leading: detailNavigationBackButton(context),
-                  title: Text(context.l10n.globalSearch),
-                  bottom: PreferredSize(
-                    preferredSize: kCalculateAppBarBottomSize([true]),
-                    child: Column(
-                      children: [
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: SizedBox(
-                            width:
-                                context.windowSizeClass >=
-                                    WindowSizeClass.expanded
-                                ? context.widthScale(scale: .5)
-                                : null,
-                            child: Padding(
-                              padding: KEdgeInsets.h16v4.size,
-                              child: searchField,
+              : SideAppBar(
+                  AppBar(
+                    leading: detailNavigationBackButton(context),
+                    title: Text(context.l10n.globalSearch),
+                    bottom: PreferredSize(
+                      preferredSize: kCalculateAppBarBottomSize([true]),
+                      child: Column(
+                        children: [
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: SizedBox(
+                              width:
+                                  context.windowSizeClass >=
+                                      WindowSizeClass.expanded
+                                  ? context.widthScale(scale: .5)
+                                  : null,
+                              child: Padding(
+                                padding: KEdgeInsets.h16v4.size,
+                                child: searchField,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -323,20 +326,9 @@ class GlobalSearchScreen extends HookConsumerWidget {
                           kAppleGlassBarInset,
                           4,
                         ),
-                        child: Row(
-                          children: [
-                            ?detailNavigationBackButton(context),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  context.l10n.globalSearch,
-                                  style: context.textTheme.headlineSmall
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
+                        child: SideControls(
+                          leading: detailNavigationBackButton(context),
+                          actions: [
                             _GlassSearchFilters(
                               hasPinned: hasPinned,
                               scope: scope,
@@ -344,6 +336,31 @@ class GlobalSearchScreen extends HookConsumerWidget {
                               onInteract: cancelAutoOpen,
                             ),
                           ],
+                          builder: (context, back, filters) => ConstrainedBox(
+                            // As tall as with the buttons in it.
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                ?back,
+                                SizedBox(
+                                  width: SideControls.aside(context) ? 16 : 8,
+                                ),
+                                Expanded(
+                                  child: Semantics(
+                                    header: true,
+                                    child: Text(
+                                      context.l10n.globalSearch,
+                                      style: context.textTheme.headlineSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                ...filters,
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                       Padding(
@@ -499,18 +516,24 @@ class _DesktopHeader extends StatelessWidget {
       height: 72,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            if (backButton != null) ...[backButton, const SizedBox(width: 20)],
-            Flexible(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: searchField,
+        child: SideControls(
+          leading: backButton,
+          builder: (context, backButton, _) => Row(
+            children: [
+              if (backButton != null) ...[
+                backButton,
+                const SizedBox(width: 20),
+              ],
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: searchField,
+                ),
               ),
-            ),
-            const SizedBox(width: 28),
-            chips,
-          ],
+              const SizedBox(width: 28),
+              chips,
+            ],
+          ),
         ),
       ),
     );

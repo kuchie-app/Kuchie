@@ -32,6 +32,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/in_app_web_view.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/keeps_list_place.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
@@ -132,6 +133,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
     final twoColumn = context.windowSizeClass >= WindowSizeClass.expanded;
     final chapterPlace = useMemoized(GlobalKey.new, [mangaId]);
     final compactGlass = !twoColumn && supportsAppleGlass(context);
+    final aside = SideControls.aside(context);
     // Liquid Glass devices keep Start in the page unless asked to float it.
     // On its side a phone never floats it: it would cover the chapter list.
     final floatingStart = ref.watch(floatingStartButtonProvider).ifNull();
@@ -562,26 +564,31 @@ class MangaDetailsScreen extends HookConsumerWidget {
               menu: overflowMenu,
             ),
           ];
+          // The strip beside an open iPhone Duo's page has room for Edit and
+          // More; the menu holds the rest.
+          final gathered = twoColumn && aside;
           final pageActions = [
-            if (twoColumn && inLibrary && data != null)
+            if (gathered)
+              AppleGlassToolbar(joined: true, actions: groupedActions),
+            if (twoColumn && !gathered && inLibrary && data != null)
               IconButton(
                 tooltip: context.l10n.notes,
                 icon: const Icon(FluentIcons.note_edit_24_regular),
                 onPressed: () => openMangaNotes(context, data),
               ),
-            if (twoColumn && inLibrary)
+            if (twoColumn && !gathered && inLibrary)
               IconButton(
                 tooltip: context.l10n.migrate,
                 icon: const Icon(FluentIcons.arrow_swap_24_regular),
                 onPressed: () => startSeriesMigration(context, mangaId, data),
               ),
-            if (twoColumn && inLibrary)
+            if (twoColumn && !gathered && inLibrary)
               IconButton(
                 tooltip: context.l10n.editInfo,
                 icon: const Icon(FluentIcons.edit_24_regular),
                 onPressed: () => openMangaEdit(context, mangaId),
               ),
-            if (twoColumn && inLibrary)
+            if (twoColumn && !gathered && inLibrary)
               AppleGlassToolbarButton(
                 id: 'manga-edit-category',
                 symbol: 'tag',
@@ -589,7 +596,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.tag_24_regular,
                 onPressed: openEditCategories,
               ),
-            if (twoColumn && siteUrl != null)
+            if (twoColumn && !gathered && siteUrl != null)
               IconButton(
                 tooltip: context.l10n.share,
                 icon: const Icon(FluentIcons.share_24_regular),
@@ -643,7 +650,9 @@ class MangaDetailsScreen extends HookConsumerWidget {
             },
             child: Scaffold(
               extendBodyBehindAppBar:
-                  !twoColumn && !offline && (!compactGlass || coverBehindBar),
+                  !twoColumn &&
+                  !offline &&
+                  (!compactGlass || coverBehindBar || aside),
               appBar: topBar
                   ? null
                   : MangaDetailsAppBar(
@@ -655,6 +664,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                       scrollOffset: scrollPx,
                       coverBehindBar: coverBehindBar,
                       twoColumn: twoColumn,
+                      aside: aside,
                       actions: barActions,
                     ),
               endDrawerEnableOpenDragGesture: false,
@@ -819,7 +829,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
           final topBar = showsMergedTopBar(context);
           final title = Text(context.l10n.manga);
           final scaffold = Scaffold(
-            appBar: topBar ? null : AppBar(title: title),
+            appBar: topBar ? null : SideAppBar(AppBar(title: title)),
             body: body,
           );
           return titleTopBarSlot(

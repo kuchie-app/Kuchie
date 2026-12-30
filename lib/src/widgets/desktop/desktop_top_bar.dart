@@ -15,6 +15,7 @@ import '../../utils/desktop/linux_button_layout.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import '../../utils/platform/platform_runtime.dart';
+import '../ios/side_bar.dart';
 import '../shell/desktop_sidebar.dart';
 import '../shell/sidebar_expanded.dart';
 import 'desktop_brand.dart';
@@ -284,34 +285,48 @@ Widget desktopToolbarRow({
   required Widget search,
   required List<Widget> actions,
   Widget? leading,
+  Widget? back,
   int spacedActionCount = 0,
   double gap = kDesktopTopBarGap,
-}) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: kDesktopToolbarSlotHPadding),
-  child: Row(
-    spacing: gap,
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      ?leading,
-      Expanded(
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kDesktopSearchMaxWidth),
-            child: _desktopToolbarIconTheme(search),
+}) => SideControls(
+  leading: back ?? leading,
+  actions: actions,
+  // The boxes stay beside the search field.
+  staysInBar: (action) =>
+      !SideControls.isIcon(action) &&
+      actions.take(spacedActionCount).contains(action),
+  plain: true,
+  builder: (context, moving, stay) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: kDesktopToolbarSlotHPadding,
+    ),
+    child: Row(
+      spacing: gap,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ?(back == null ? moving : leading),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: kDesktopSearchMaxWidth,
+              ),
+              child: _desktopToolbarIconTheme(search),
+            ),
           ),
         ),
-      ),
-      ...actions.take(spacedActionCount),
-      if (actions.length > spacedActionCount)
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final action in actions.skip(spacedActionCount))
-              _desktopToolbarIconButton(action),
-          ],
-        ),
-    ],
+        ...stay.take(spacedActionCount),
+        if (stay.length > spacedActionCount)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final action in stay.skip(spacedActionCount))
+                _desktopToolbarIconButton(action),
+            ],
+          ),
+      ],
+    ),
   ),
 );
 
@@ -364,27 +379,33 @@ class DesktopTitleSlot extends StatelessWidget {
     // An iPad bar reads like an iPadOS one: the 48pt round back button and
     // a 17pt semibold title.
     final iPad = context.usesTopTabBar;
-    return _desktopToolbarIconTheme(
-      Row(
-        children: [
-          if (leading != null)
-            iPad ? leading! : _desktopToolbarIconButton(leading!),
-          if (leading != null && iPad) const SizedBox(width: 8),
-          Expanded(
-            child: iPad
-                ? DefaultTextStyle.merge(
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    child: title,
-                  )
-                : title,
-          ),
-          ...actions,
-        ],
+    return SideControls(
+      leading: leading,
+      actions: actions,
+      plain: true,
+      builder: (context, back, actions) => _desktopToolbarIconTheme(
+        Row(
+          children: [
+            // Its button gone, the title keeps clear of the screen's corner.
+            if (leading != null && back == null) const SizedBox(width: 12),
+            if (back != null) iPad ? back : _desktopToolbarIconButton(back),
+            if (back != null && iPad) const SizedBox(width: 8),
+            Expanded(
+              child: iPad
+                  ? DefaultTextStyle.merge(
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: title,
+                    )
+                  : title,
+            ),
+            ...actions,
+          ],
+        ),
       ),
     );
   }

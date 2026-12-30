@@ -30,6 +30,7 @@ import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../../widgets/ios/side_bar.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../../settings/presentation/reader/reader_settings_screen.dart';
@@ -578,6 +579,58 @@ class ReaderBottomDock extends ConsumerWidget {
       },
       child: ExcludeFocus(child: child),
     );
+
+    // Beside the page on an iPhone Duo; only the seek bar stays below it.
+    if (floating && SideControls.aside(context)) {
+      final seekBarBelow = !seekBarAtSide && layout.seekBar != null;
+      final slots = layout.buttons.keys.toList()..sort();
+      final tools = [for (final slot in slots) layout.buttons[slot]!];
+      // The chapters before and after it are at its ends.
+      Widget? chapter(ReaderToolbarButton button) =>
+          seekBarBelow && tools.contains(button)
+          ? buttonFor(button, onBar: false)
+          : null;
+      final previous = chapter(ReaderToolbarButton.previousChapter);
+      final next = chapter(ReaderToolbarButton.nextChapter);
+      return measured(
+        SideControls(
+          atEnd: true,
+          actions: [
+            AppleGlassToolbar(
+              joined: true,
+              dark: true,
+              shade: ReaderOverlayColors.glassShade,
+              actions: [
+                for (final button in tools)
+                  if (!seekBarBelow || !button.changesChapter)
+                    actionFor(button),
+              ],
+            ),
+          ],
+          builder: (context, _, _) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              corner.left + 8,
+              0,
+              corner.right + 8,
+              systemBottomInset + 8,
+            ),
+            child: seekBarBelow
+                ? SizedBox(
+                    height: kReaderToolbarButtonSize,
+                    child: Row(
+                      spacing: 4,
+                      children: [
+                        ?previous,
+                        Expanded(child: Center(child: seekBar)),
+                        ?next,
+                      ],
+                    ),
+                  )
+                : null,
+          ),
+        ),
+      );
+    }
 
     // The side seek bar reaches down to this line, so the buttons gather in the
     // corner across from it.

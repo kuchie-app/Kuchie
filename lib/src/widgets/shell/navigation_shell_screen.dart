@@ -32,6 +32,7 @@ import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../emoticons.dart';
 import '../ios/apple_glass_capability.dart';
+import '../ios/side_bar.dart';
 import '../selection_action_bar.dart';
 import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
@@ -214,8 +215,10 @@ class NavigationShellScreen extends HookConsumerWidget {
             ),
           )
         : child;
+    // An iPhone Duo has its tabs beside the page, in line with its camera.
+    final side = SideBar.maybeOf(context) != null;
     // A phone on its side has no height for a bar at the bottom as well.
-    final tabsOnTop = context.isLandscapePhone;
+    final tabsOnTop = !side && context.isLandscapePhone;
     final tabs = [
       for (final tab in phoneTabs) navTabData(tab, labels: navTabs.labels),
     ];
@@ -235,46 +238,55 @@ class NavigationShellScreen extends HookConsumerWidget {
       scaffold = Material(
         color: Theme.of(context).scaffoldBackgroundColor,
         // Without a bottom bar, protect rail/content from system navigation controls and cutouts.
-        child: SafeArea(
-          child: Column(
-            children: [
-              if (context.usesTopTabBar)
-                WideTopTabs(
-                  selectedBranch: child.currentIndex,
-                  onSelected: (branch) => switchTo(branchOrder.indexOf(branch)),
-                ),
-              if (showsMergedTopBar(context)) const DesktopTopBar(),
-              // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
-              Expanded(
-                key: const ValueKey('shellBody'),
-                child: Row(
-                  children: [
-                    if (!context.usesTopTabBar)
-                      BigScreenNavigationBar(
-                        selectedIndex: child.currentIndex,
-                        onDestinationSelected: switchTo,
-                      ),
-                    // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
-                    Expanded(
-                      child: Scaffold(
-                        body: Column(
-                          children: [
-                            const AccountStorageRecoveryBanner(insetTop: true),
-                            Expanded(
-                              child: DesktopPageFrame(
-                                wrapsNavigator: true,
-                                child: content,
+        child: SideFrame(
+          tabs: SideTabs.wide(
+            selectedBranch: child.currentIndex,
+            onSelected: (branch) => switchTo(branchOrder.indexOf(branch)),
+          ),
+          child: SafeArea(
+            child: Column(
+              children: [
+                if (context.usesTopTabBar && !side)
+                  WideTopTabs(
+                    selectedBranch: child.currentIndex,
+                    onSelected: (branch) =>
+                        switchTo(branchOrder.indexOf(branch)),
+                  ),
+                if (showsMergedTopBar(context)) const DesktopTopBar(),
+                // Move the keyed body across breakpoints without remounting scroll, focus or drafts.
+                Expanded(
+                  key: const ValueKey('shellBody'),
+                  child: Row(
+                    children: [
+                      if (!context.usesTopTabBar)
+                        BigScreenNavigationBar(
+                          selectedIndex: child.currentIndex,
+                          onDestinationSelected: switchTo,
+                        ),
+                      // Root Scaffold for banners and snackbars: right of the rail, below the top bar.
+                      Expanded(
+                        child: Scaffold(
+                          body: Column(
+                            children: [
+                              const AccountStorageRecoveryBanner(
+                                insetTop: true,
                               ),
-                            ),
-                            const IncognitoBanner(),
-                          ],
+                              Expanded(
+                                child: DesktopPageFrame(
+                                  wrapsNavigator: true,
+                                  child: content,
+                                ),
+                              ),
+                              const IncognitoBanner(),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -282,27 +294,35 @@ class NavigationShellScreen extends HookConsumerWidget {
       scaffold = Scaffold(
         extendBody: glass,
         // The sensor housing is beside the page when the phone is on its side.
-        body: SafeArea(
-          top: false,
-          bottom: false,
-          child: Column(
-            children: [
-              const AccountStorageRecoveryBanner(insetTop: true),
-              if (glass) IncognitoBanner(insetTop: !recoveryShown),
-              Expanded(
-                child: glass && !tabsOnTop
-                    ? AppleGlassDockScope(
-                        height: NavigationBarTheme.of(context).height ?? 80,
-                        child: content,
-                      )
-                    : content,
-              ),
-              if (!glass) const IncognitoBanner(),
-            ],
+        body: SideFrame(
+          tabs: SideTabs(
+            tabs: phoneTabs,
+            selectedIndex: tabSelection,
+            onSelected: switchTo,
+            visible: !selecting,
+          ),
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: Column(
+              children: [
+                const AccountStorageRecoveryBanner(insetTop: true),
+                if (glass) IncognitoBanner(insetTop: !recoveryShown),
+                Expanded(
+                  child: glass && !tabsOnTop && !side
+                      ? AppleGlassDockScope(
+                          height: NavigationBarTheme.of(context).height ?? 80,
+                          child: content,
+                        )
+                      : content,
+                ),
+                if (!glass) const IncognitoBanner(),
+              ],
+            ),
           ),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        bottomNavigationBar: tabsOnTop
+        bottomNavigationBar: tabsOnTop || side
             ? null
             // Without glass the bar sat above the home indicator; keep that
             // room so the selection bar does not drop under it.

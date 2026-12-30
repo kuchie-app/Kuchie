@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
@@ -36,9 +36,11 @@ jobs:
             exit 1
           fi
 
+      # Pinned: another Xcode can change how iOS draws the app. Compare pictures
+      # of an ordinary iPhone before raising it.
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: latest-stable
+          xcode-version: "27.2"
 
       - name: Read the Flutter version from .fvmrc
         id: flutter

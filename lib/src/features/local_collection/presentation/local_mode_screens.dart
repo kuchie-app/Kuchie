@@ -19,6 +19,7 @@ import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
 import '../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../widgets/ios/side_bar.dart';
 import '../../../widgets/scroll_bottom_inset.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../security/security_settings_screen.dart';
@@ -372,7 +373,7 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
             : PreferredSize(
                 preferredSize: const Size.fromHeight(kToolbarHeight),
                 child: queue == null
-                    ? AppBar(title: Text(context.l10n.downloads))
+                    ? SideAppBar(AppBar(title: Text(context.l10n.downloads)))
                     : ListenableBuilder(
                         listenable: queue,
                         builder: (context, _) => detailNavigationBar(
