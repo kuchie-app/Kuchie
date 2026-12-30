@@ -2,6 +2,8 @@ import eu.kanade.tachiyomi.source.model.SChapter;
 import eu.kanade.tachiyomi.source.model.SManga;
 import io.kuchie.runtime.DexJarCache;
 import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -13,6 +15,10 @@ import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
 import mextensionserver.util.BytecodeEditor;
 import mextensionserver.util.PackageTools;
+import okio.Buffer;
+import okio.Okio;
+import okio.Sink;
+import okio.Source;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -33,6 +39,7 @@ public final class ConversionCheck {
                 writeExtension(jar);
                 BytecodeEditor.INSTANCE.fixAndroidClasses(jar.toPath());
                 verify("made-up extension", jar, problems);
+                checkCache(jar, problems);
                 checkModels(problems);
             }
             for (String apk : apks) {
@@ -74,7 +81,41 @@ public final class ConversionCheck {
         System.out.println(extension + ": " + classes + " classes, " + refused + " refused");
     }
 
-    /** What Keiyoushi's shared code does with models the runtime may not have. */
+    /**
+     * Keiyoushi's shared code keeps the filters it reads from a site in a file
+     * compressed with Zstandard, and shows none of them until that worked.
+     */
+    private static void checkCache(File jar, List<String> problems) throws Exception {
+        String filters = "{\"genres\":[\"Action\",\"Komedi\",\"恋愛\"]}".repeat(5000);
+        try (var loader = new URLClassLoader(new URL[] {jar.toURI().toURL()})) {
+            var extension = loader.loadClass("Mapper");
+            var kept = new Buffer();
+            try (var sink = Okio.buffer((Sink) extension.getMethod("compress", Sink.class).invoke(null, kept))) {
+                sink.writeUtf8(filters);
+            }
+            var read = extension.getMethod("decompress", Source.class);
+            var cut = new Buffer().write(kept.peek().readByteArray(kept.size() / 2));
+            System.out.println("filter cache: " + filters.length() + " characters in " + kept.size() + " bytes");
+            try (var source = Okio.buffer((Source) read.invoke(null, kept))) {
+                if (!filters.equals(source.readUtf8())) {
+                    problems.add("filter cache: came back different");
+                }
+            }
+            // Extensions fetch the filters again after an IOException, and only then.
+            for (var damaged : List.of(cut, new Buffer().writeUtf8("not a filter cache"))) {
+                try (var source = Okio.buffer((Source) read.invoke(null, damaged))) {
+                    source.readUtf8();
+                    problems.add("filter cache: a damaged file was accepted");
+                } catch (IOException expected) {
+                    // What extensions handle.
+                }
+            }
+        } catch (InvocationTargetException error) {
+            problems.add("filter cache: " + error.getCause());
+        }
+    }
+
+    /** What Keiyoushi's shared code does with models the runtime may not have, and its filter cache. */
     private static void writeExtension(File jar) throws Exception {
         var writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V1_6, Opcodes.ACC_PUBLIC, "Mapper", null, "java/lang/Object", null);
@@ -112,6 +153,9 @@ public final class ConversionCheck {
         access.visitInsn(Opcodes.RETURN);
         access.visitMaxs(0, 0);
         access.visitEnd();
+
+        pass(writer, "compress", "zstdCompress", "(Lokio/Sink;)Lokio/Sink;");
+        pass(writer, "decompress", "zstdDecompress", "(Lokio/Source;)Lokio/Source;");
         writer.visitEnd();
 
         try (var output = new JarOutputStream(Files.newOutputStream(jar.toPath()))) {
@@ -119,6 +163,17 @@ public final class ConversionCheck {
             output.write(writer.toByteArray());
             output.closeEntry();
         }
+    }
+
+    /** A method that hands its argument to the Zstandard library extensions are built with. */
+    private static void pass(ClassWriter writer, String name, String codec, String descriptor) {
+        var code = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, name, descriptor, null, null);
+        code.visitCode();
+        code.visitVarInsn(Opcodes.ALOAD, 0);
+        code.visitMethodInsn(Opcodes.INVOKESTATIC, "com/squareup/zstd/okio/OkioZstd", codec, descriptor, false);
+        code.visitInsn(Opcodes.ARETURN);
+        code.visitMaxs(0, 0);
+        code.visitEnd();
     }
 
     private static void pushState(MethodVisitor code, String state) {
