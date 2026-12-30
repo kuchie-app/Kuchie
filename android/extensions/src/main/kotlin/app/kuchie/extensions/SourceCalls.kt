@@ -100,7 +100,7 @@ internal class SourceCalls(
         put("title", orNull(manga::title).orEmpty())
         put("artist", manga.artist)
         put("author", manga.author)
-        put("description", manga.description)
+        put("description", manga.fullDescription())
         put("genre", manga.genre)
         put("status", manga.status)
         put("thumbnail_url", if (cover != null && source is HttpSource) images.cover(source, cover) else cover)
@@ -108,7 +108,7 @@ internal class SourceCalls(
 
     private fun chapter(source: Source, chapter: SChapter) = buildJsonObject {
         put("url", chapter.wireUrl(source.id))
-        put("name", orNull(chapter::name).orEmpty())
+        put("name", chapter.fullName())
         put("date_upload", chapter.date_upload)
         put("chapter_number", chapter.chapter_number)
         put("scanlator", chapter.scanlator)
