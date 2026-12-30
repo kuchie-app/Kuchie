@@ -21,6 +21,7 @@ import workmanager_apple
     WorkmanagerPlugin.registerPeriodicTask(
       withIdentifier: "app.kuchie.reader.sync",
       earliestBeginInSeconds: NSNumber(value: 30 * 60))
+    FlutterScrollViewEdges.hide()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -278,5 +279,28 @@ import workmanager_apple
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+}
+
+/// While VoiceOver or a similar feature is on, Flutter keeps an empty scroll view over every list.
+/// In an app built with the iOS 27 SDK, iOS blurs the status bar's area under one that reaches the
+/// top of the screen. Kuchie draws its own blur there, so theirs stays off.
+private enum FlutterScrollViewEdges {
+  static func hide() {
+    guard #available(iOS 26.0, *), let type = NSClassFromString("FlutterSemanticsScrollView")
+    else { return }
+    let selector = #selector(UIView.didMoveToSuperview)
+    typealias Moved = @convention(c) (UIView, Selector) -> Void
+    guard let original = class_getMethodImplementation(type, selector) else { return }
+    let moved = unsafeBitCast(original, to: Moved.self)
+    let block: @convention(block) (UIScrollView) -> Void = { view in
+      moved(view, selector)
+      view.topEdgeEffect.isHidden = true
+      view.bottomEdgeEffect.isHidden = true
+      view.leftEdgeEffect.isHidden = true
+      view.rightEdgeEffect.isHidden = true
+    }
+    // Added to Flutter's class alone; other scroll views keep UIScrollView's own.
+    class_addMethod(type, selector, imp_implementationWithBlock(block), "v@:")
   }
 }
