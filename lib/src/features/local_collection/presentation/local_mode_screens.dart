@@ -14,6 +14,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/launch_url_in_web.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../widgets/compact_switch.dart';
+import '../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/apple_page_title.dart';
@@ -45,6 +46,13 @@ import 'local_ui.dart';
 
 /// The More tab in Local mode: this iPhone's settings, in Tachimanga's flat
 /// list.
+/// A tab's title in the bar of a wide screen, where the other tabs have
+/// their search field.
+Widget _barTitle(String title) => Padding(
+  padding: const EdgeInsetsDirectional.only(start: kDesktopToolbarSlotHPadding),
+  child: Text(title),
+);
+
 class LocalMoreScreen extends ConsumerStatefulWidget {
   const LocalMoreScreen({super.key});
 
@@ -56,26 +64,35 @@ class _LocalMoreScreenState extends ConsumerState<LocalMoreScreen> {
   void _refresh() => ref.read(localLibraryActionsProvider).changed?.call();
 
   @override
-  Widget build(BuildContext context) => ScrollUnderScaffold(
-    // A large title on the left, like the other tabs.
-    appBar: AppBar(
-      centerTitle: ApplePageTitle.centered(context),
-      title: ApplePageTitle(context.l10n.more),
-    ),
-    body: switch (ref.watch(localCollectionServicesProvider)) {
-      // Inside the scaffold, whose padding includes the bar.
-      AsyncData(value: final services) => Builder(
-        builder: (context) => _more(context, services),
+  Widget build(BuildContext context) {
+    final topBar = showsMergedTopBar(context);
+    return titleTopBarSlot(
+      topBar: topBar,
+      title: _barTitle(context.l10n.more),
+      child: ScrollUnderScaffold(
+        // A large title on the left, like the other tabs.
+        appBar: topBar
+            ? null
+            : AppBar(
+                centerTitle: ApplePageTitle.centered(context),
+                title: ApplePageTitle(context.l10n.more),
+              ),
+        body: switch (ref.watch(localCollectionServicesProvider)) {
+          // Inside the scaffold, whose padding includes the bar.
+          AsyncData(value: final services) => Builder(
+            builder: (context) => _more(context, services),
+          ),
+          AsyncError() => Center(
+            child: TextButton(
+              onPressed: () => ref.invalidate(localCollectionServicesProvider),
+              child: Text(context.l10n.retry),
+            ),
+          ),
+          _ => const Center(child: CircularProgressIndicator()),
+        },
       ),
-      AsyncError() => Center(
-        child: TextButton(
-          onPressed: () => ref.invalidate(localCollectionServicesProvider),
-          child: Text(context.l10n.retry),
-        ),
-      ),
-      _ => const Center(child: CircularProgressIndicator()),
-    },
-  );
+    );
+  }
 
   Widget _more(BuildContext context, LocalCollectionServices services) {
     // iOS Settings' rounded groups and coloured icons, in the same order as
@@ -330,23 +347,45 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
     final leading = widget.standalone
         ? detailBackButton(() => Navigator.of(context).maybePop())
         : null;
-    return Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(kToolbarHeight),
-        child: queue == null
-            ? AppBar(title: Text(context.l10n.downloads))
-            : ListenableBuilder(
-                listenable: queue,
-                builder: (context, _) => detailNavigationBar(
-                  context,
-                  (leading) => _downloadsBar(leading, queue),
-                  back: leading,
-                ),
+    final topBar = showsMergedTopBar(context);
+    return titleTopBarSlot(
+      topBar: topBar,
+      leading: leading,
+      title: leading == null
+          ? _barTitle(context.l10n.downloads)
+          : Text(context.l10n.downloads),
+      actions: [
+        if (queue != null) ...[
+          ListenableBuilder(
+            listenable: queue,
+            builder: (_, _) => queue.value.isEmpty
+                ? const SizedBox.shrink()
+                : _clearButton(queue),
+          ),
+          _settingsButton(),
+          const SizedBox(width: kDesktopToolbarSlotHPadding),
+        ],
+      ],
+      child: Scaffold(
+        appBar: topBar
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(kToolbarHeight),
+                child: queue == null
+                    ? AppBar(title: Text(context.l10n.downloads))
+                    : ListenableBuilder(
+                        listenable: queue,
+                        builder: (context, _) => detailNavigationBar(
+                          context,
+                          (leading) => _downloadsBar(leading, queue),
+                          back: leading,
+                        ),
+                      ),
               ),
+        body: services == null
+            ? const Center(child: CircularProgressIndicator())
+            : _downloadsPage(services),
       ),
-      body: services == null
-          ? const Center(child: CircularProgressIndicator())
-          : _downloadsPage(services),
     );
   }
 
@@ -430,39 +469,42 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
   }
 
   /// The Downloads bar: title centred, clear queue and settings on the right.
-  AppBar _downloadsBar(Widget? leading, LocalDownloadQueue? queue) {
+  AppBar _downloadsBar(Widget? leading, LocalDownloadQueue queue) => AppBar(
+    leading: leading,
+    centerTitle: true,
+    title: Text(context.l10n.downloads),
+    actions: [
+      if (queue.value.isNotEmpty) _clearButton(queue),
+      _settingsButton(),
+    ],
+  );
+
+  Widget _clearButton(LocalDownloadQueue queue) {
     final l10n = context.l10n;
-    return AppBar(
-      leading: leading,
-      centerTitle: true,
-      title: Text(l10n.downloads),
-      actions: [
-        if (queue != null && queue.value.isNotEmpty)
-          AppleGlassToolbarButton(
-            id: 'clear-downloads',
-            symbol: 'trash',
-            label: l10n.confirmClearQueueTitle,
-            fallbackIcon: FluentIcons.delete_24_regular,
-            onPressed: () async {
-              if (await localConfirm(
-                context,
-                l10n.confirmClearQueueTitle,
-                l10n.confirmClearQueueMessage,
-              )) {
-                await _runQueue(queue.clear);
-              }
-            },
-          ),
-        AppleGlassToolbarButton(
-          id: 'download-settings',
-          symbol: 'gearshape',
-          label: localText(context, 'Download settings', 'Setelan unduhan'),
-          fallbackIcon: FluentIcons.settings_24_regular,
-          onPressed: () => openLocalDownloadSettings(context),
-        ),
-      ],
+    return AppleGlassToolbarButton(
+      id: 'clear-downloads',
+      symbol: 'trash',
+      label: l10n.confirmClearQueueTitle,
+      fallbackIcon: FluentIcons.delete_24_regular,
+      onPressed: () async {
+        if (await localConfirm(
+          context,
+          l10n.confirmClearQueueTitle,
+          l10n.confirmClearQueueMessage,
+        )) {
+          await _runQueue(queue.clear);
+        }
+      },
     );
   }
+
+  Widget _settingsButton() => AppleGlassToolbarButton(
+    id: 'download-settings',
+    symbol: 'gearshape',
+    label: localText(context, 'Download settings', 'Setelan unduhan'),
+    fallbackIcon: FluentIcons.settings_24_regular,
+    onPressed: () => openLocalDownloadSettings(context),
+  );
 
   /// Opens the titles saved on this iPhone, newest download first.
   Future<void> _openRecentlyDownloaded(LocalCollectionServices services) async {
