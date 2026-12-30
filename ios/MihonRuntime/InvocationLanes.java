@@ -26,9 +26,9 @@ public final class InvocationLanes {
     // Loading an extension reads its whole APK, converts it the first time
     // and defines its classes: the heaviest work the runtime does. Since
     // v1.0.10.0 the server loads every extension asked for at once, up to
-    // eight during a Local update check, which on a 2 GB device (256 MB heap,
-    // see MihonRuntimeBridge.mm) fills the heap and takes every core from
-    // the app. Loads take turns instead: one at a time there, as before, two
+    // eight during a Local update check, which on a 2 or 3 GB device (256 MB
+    // heap, see MihonRuntimeBridge.mm) fills the heap and takes every core
+    // from the app. Loads take turns instead: one at a time there, as before, two
     // on larger devices. A details or pages request (the user waiting) goes
     // before the loads still waiting.
     private static final int LOAD_SLOTS =
