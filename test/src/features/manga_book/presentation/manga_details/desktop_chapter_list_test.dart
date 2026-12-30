@@ -441,6 +441,21 @@ void main() {
         expect(at.right, lessThanOrEqualTo(pose.free.right + .1));
       }
     }
+
+    // Unfolded with the sheet open, the page's title and buttons are in
+    // the top bar again once the sheet is closed.
+    DuoPose.open.apply(tester);
+    await tester.pumpAndSettle();
+    await tester.tapAt(DuoPose.open.free.topLeft + const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(MangaChapterOrganizer), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(DesktopTopBar),
+        matching: find.text('Test series'),
+      ),
+      findsOneWidget,
+    );
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('Folding under the reader keeps the chapter for the way back', (

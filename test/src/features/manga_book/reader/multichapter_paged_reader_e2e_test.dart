@@ -426,12 +426,14 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  for (final mode in [
-    ReaderMode.singleHorizontalLTR,
-    ReaderMode.singleHorizontalRTL,
-    ReaderMode.singleVertical,
+  // Page 5 is the first of its pair on a wide screen, page 6 the second.
+  for (final (mode, page) in [
+    (ReaderMode.singleHorizontalLTR, 5),
+    (ReaderMode.singleHorizontalLTR, 6),
+    (ReaderMode.singleHorizontalRTL, 6),
+    (ReaderMode.singleVertical, 5),
   ]) {
-    testWidgets('folding and turning an iPhone Duo keeps the page: '
+    testWidgets('folding and turning an iPhone Duo keeps page $page: '
         '${mode.name}', (tester) async {
       await pumpSingleChapter(tester, mode: mode, pageCount: 12, still: false);
       Future<void> settle() async {
@@ -447,11 +449,11 @@ void main() {
         ReaderMode.singleHorizontalRTL => const Offset(300, 0),
         _ => const Offset(0, -450),
       };
-      for (var i = 0; i < 4; i++) {
+      for (var i = 1; i < page; i++) {
         await tester.drag(find.byType(PagedReaderViewport), turn);
         await settle();
       }
-      expect(find.text('5 / 12'), findsOneWidget);
+      expect(find.text('$page / 12'), findsOneWidget);
       for (final pose in DuoPose.trip) {
         pose.apply(tester);
         await settle();
@@ -461,14 +463,18 @@ void main() {
             pose.size.width > pose.size.height &&
             mode != ReaderMode.singleVertical;
         expect(
-          find.text(pair ? '6 / 12' : '5 / 12'),
+          find.text(pair ? '6 / 12' : '$page / 12'),
           findsOneWidget,
           reason: pose.name,
         );
       }
       await tester.drag(find.byType(PagedReaderViewport), turn);
       await settle();
-      expect(find.text('6 / 12'), findsOneWidget, reason: 'the next page');
+      expect(
+        find.text('${page + 1} / 12'),
+        findsOneWidget,
+        reason: 'the next page',
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 3));
     });

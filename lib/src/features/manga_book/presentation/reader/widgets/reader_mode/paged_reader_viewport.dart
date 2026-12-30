@@ -374,6 +374,27 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
     super.dispose();
   }
 
+  /// The page last read on its own, from before a wider screen paired it.
+  ({int chapterId, PageUnit unit})? _readAlone;
+
+  /// Where that page is alone again after [pair], once the screen is narrow.
+  /// The first page of the pair would be a step back from its second.
+  int _backToReadAlone(SpreadDisplay pair) {
+    final read = _readAlone;
+    if (read == null ||
+        read.chapterId != pair.chapterId ||
+        (read.unit != pair.entry.first && read.unit != pair.entry.second)) {
+      return -1;
+    }
+    final target = widget.window.chapterUnitToDisplay(
+      read.chapterId,
+      read.unit,
+    );
+    if (target < 0) return -1;
+    final item = widget.window.items[target];
+    return item is SpreadDisplay && item.entry.second == null ? target : -1;
+  }
+
   void _reanchor(PagedDisplayWindow oldWindow, {bool anchorLast = false}) {
     _abandonMotion('reanchor');
 
@@ -382,10 +403,19 @@ class _PagedReaderViewportState extends State<PagedReaderViewport>
         : null;
     var target = -1;
     if (item is SpreadDisplay) {
-      target = widget.window.chapterUnitToDisplay(
-        item.chapterId,
-        anchorLast ? (item.entry.second ?? item.entry.first) : item.entry.first,
-      );
+      if (item.entry.second == null) {
+        _readAlone = (chapterId: item.chapterId, unit: item.entry.first);
+      } else {
+        target = _backToReadAlone(item);
+      }
+      if (target < 0) {
+        target = widget.window.chapterUnitToDisplay(
+          item.chapterId,
+          anchorLast
+              ? (item.entry.second ?? item.entry.first)
+              : item.entry.first,
+        );
+      }
     } else if (item is TransitionDisplay) {
       // A transition is content too: rebuilding spread mappings (e.g. when a
       // wide page is decoded) must not turn the notice into the next page.
