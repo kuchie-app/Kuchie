@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
@@ -358,12 +359,18 @@ class ReaderChromeLayout extends HookConsumerWidget {
     final safe = MediaQuery.viewPaddingOf(context);
     // On its side a phone has its camera in the middle of an edge and its
     // corners free. Upright, what is at a side is in the corner too: a closed
-    // iPhone Duo has its camera and the status bar there.
+    // iPhone Duo has its camera and the status bar there, and on its side the
+    // camera is still in a corner. Other iPhones on their side keep the same
+    // room at both ends, the Duo only at that one.
     final onSide = context.isLandscapePhone;
-    final cornerInset = onSide && floating && showSideSeekBar
+    final cornersFree =
+        onSide &&
+        (defaultTargetPlatform != TargetPlatform.iOS ||
+            (safe.left > 0) == (safe.right > 0));
+    final cornerInset = cornersFree && floating && showSideSeekBar
         ? ReaderSideSeekBar.cornerInsetOf(context)
         : 0.0;
-    final sideRoom = onSide
+    final sideRoom = cornersFree
         ? EdgeInsets.zero
         : EdgeInsets.only(left: safe.left, right: safe.right);
     final sideInset =

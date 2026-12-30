@@ -230,11 +230,15 @@ class GlobalSearchScreen extends HookConsumerWidget {
         query.value = value?.trim();
       },
     );
-    final searchTitleBox = Align(
-      alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: searchField,
+    final searchTitleBox = Padding(
+      // Nothing follows the field in the bar.
+      padding: const EdgeInsetsDirectional.only(end: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: searchField,
+        ),
       ),
     );
     final content = Listener(

@@ -218,59 +218,68 @@ void main() {
     }
 
     // A closed iPhone Duo keeps its camera and the status bar in 84 points at
-    // the right, from the top down.
-    for (final (name, glass, sideSeekBar, leftHanded) in [
-      ('glass', true, true, false),
-      ('glass, left-handed', true, true, true),
-      ('glass, seek bar below', true, false, false),
-      ('plain', false, true, false),
-      ('plain, seek bar below', false, false, false),
-    ]) {
-      testWidgets('on a closed iPhone Duo nothing is under the camera: $name', (
-        tester,
-      ) async {
-        await pumpSide(
-          tester,
-          const Size(466, 678),
-          safe: const FakeViewPadding(right: 84, bottom: 34),
-          leftHanded: leftHanded,
-          glass: glass,
-          sideSeekBar: sideSeekBar,
-          topBar: FloatingReaderTopBar(
-            chapterTitle: 'Chapter 12',
-            onBack: () {},
-            onOpenChapters: () {},
-            menu: [
-              AppleGlassToolbarMenuItem(
-                id: 'share',
-                title: 'Share',
-                symbol: 'square.and.arrow.up',
-                fallbackIcon: Icons.share,
-                onSelected: () {},
-              ),
-            ],
-          ),
-        );
-        final controls = find.byWidgetPredicate(
-          (widget) =>
-              widget is AppleGlassToolbarButton ||
-              widget is IconButton ||
-              widget is Slider ||
-              widget is CupertinoSlider ||
-              widget is AppleGlassReaderSlider,
-        );
-        expect(controls, findsAtLeastNWidgets(5));
-        final rects = [
-          for (final element in controls.evaluate())
-            tester.getRect(find.byElementPredicate((e) => e == element)),
-        ];
-        for (final rect in rects) {
-          expect(rect.right, lessThanOrEqualTo(466 - 84), reason: '$rect');
-          expect(rect.left, greaterThanOrEqualTo(0));
-        }
-        // The free side keeps its small margin.
-        expect(rects.map((rect) => rect.left).reduce(math.min), lessThan(20));
-      });
+    // the right, from the top down; on its side that is the left.
+    for (final onSide in [false, true]) {
+      for (final (name, glass, sideSeekBar, leftHanded) in [
+        ('glass', true, true, false),
+        ('glass, left-handed', true, true, true),
+        ('glass, seek bar below', true, false, false),
+        ('plain', false, true, false),
+        ('plain, seek bar below', false, false, false),
+      ]) {
+        testWidgets('on a closed iPhone Duo${onSide ? ' on its side' : ''} '
+            'nothing is under the camera: $name', (tester) async {
+          await pumpSide(
+            tester,
+            onSide ? const Size(678, 466) : const Size(466, 678),
+            safe: onSide
+                ? const FakeViewPadding(left: 84, bottom: 34)
+                : const FakeViewPadding(right: 84, bottom: 34),
+            leftHanded: leftHanded,
+            glass: glass,
+            sideSeekBar: sideSeekBar,
+            topBar: FloatingReaderTopBar(
+              chapterTitle: 'Chapter 12',
+              onBack: () {},
+              onOpenChapters: () {},
+              menu: [
+                AppleGlassToolbarMenuItem(
+                  id: 'share',
+                  title: 'Share',
+                  symbol: 'square.and.arrow.up',
+                  fallbackIcon: Icons.share,
+                  onSelected: () {},
+                ),
+              ],
+            ),
+          );
+          final controls = find.byWidgetPredicate(
+            (widget) =>
+                widget is AppleGlassToolbarButton ||
+                widget is IconButton ||
+                widget is Slider ||
+                widget is CupertinoSlider ||
+                widget is AppleGlassReaderSlider,
+          );
+          expect(controls, findsAtLeastNWidgets(5));
+          final rects = [
+            for (final element in controls.evaluate())
+              tester.getRect(find.byElementPredicate((e) => e == element)),
+          ];
+          final (from, to) = onSide ? (84.0, 678.0) : (0.0, 466.0 - 84);
+          for (final rect in rects) {
+            expect(rect.right, lessThanOrEqualTo(to), reason: '$rect');
+            expect(rect.left, greaterThanOrEqualTo(from), reason: '$rect');
+          }
+          // The free side keeps its small margin.
+          expect(
+            onSide
+                ? to - rects.map((rect) => rect.right).reduce(math.max)
+                : rects.map((rect) => rect.left).reduce(math.min),
+            lessThan(20),
+          );
+        }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+      }
     }
 
     testWidgets('an iPad has the same floating buttons', (tester) async {

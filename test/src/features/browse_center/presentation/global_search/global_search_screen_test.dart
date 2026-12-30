@@ -257,6 +257,23 @@ void main() {
     },
   );
 
+  testWidgets('on a narrow wide screen the field keeps a margin', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(669, 951)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await _pumpSearch(tester, sources: const []);
+    final field = tester.getRect(
+      find.descendant(
+        of: find.byType(DesktopTopBar),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(669 - field.right, inInclusiveRange(12, 24));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   for (final everySource in [true, false]) {
     testWidgets(
       everySource

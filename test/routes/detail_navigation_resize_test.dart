@@ -272,6 +272,34 @@ void main() {
     }
   });
 
+  // An open iPhone Duo keeps its camera and the clock at the right.
+  testWidgets('the settings window stays clear of a camera at the side', (
+    tester,
+  ) async {
+    const side = FakeViewPadding(right: 84, bottom: 34);
+    tester.view
+      ..padding = side
+      ..viewPadding = side;
+    final router = await _pumpRouter(
+      tester,
+      size: const Size(951, 669),
+      desktop: false,
+    );
+    unawaited(router.push(const ReaderSettingsRoute().location));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final window = tester.getRect(find.byKey(const ValueKey('settingsWindow')));
+    expect(window.left, 32);
+    expect(window.right, 951 - 84 - 32);
+    // The room is kept once, not again by the rows inside.
+    expect(
+      MediaQuery.paddingOf(
+        tester.element(find.byType(ReaderSettingsScreen)),
+      ).right,
+      0,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets('resizing keeps the migration route and its extra', (
     tester,
   ) async {
@@ -281,7 +309,9 @@ void main() {
       targetSourceIds: const [],
       options: MigrationOption(),
     );
-    unawaited(router.push(MigrationBulkRunRoute($extra: data).location, extra: data));
+    unawaited(
+      router.push(MigrationBulkRunRoute($extra: data).location, extra: data),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(MigrationBulkRunScreen), findsOneWidget);
