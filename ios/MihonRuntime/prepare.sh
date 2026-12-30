@@ -57,7 +57,7 @@ cp "$archives/MExtensionServer-ios.jar" "$runtime/MExtensionServer.jar"
 "$java_home/bin/java" --class-path "$runtime/MExtensionServer.jar" \
   "$source_dir/BytecodeOverlay.java" "$runtime/MExtensionServer.jar" "$runtime/ExtCompat.jar"
 "$java_home/bin/javac" --release 21 -proc:none -classpath "$runtime/MExtensionServer.jar" \
-  "$source_dir/model/"*.java \
+  "$source_dir/model/"*.java "$source_dir/SourceFrames.java" \
   -d "$work/bridge-classes" "$source_dir/ExtensionRuntime.java" "$source_dir/DexJarCache.java" \
   "$source_dir/ConstructorRestorer.java" "$source_dir/InvocationLanes.java"
 "$java_home/bin/jar" --create --file "$runtime/KuchieExtensionRuntime.jar" \

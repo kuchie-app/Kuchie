@@ -6,7 +6,8 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ### Extensions
 - New Keiyoushi builds work again on iPhone and iPad. They installed, but every request ended with "The extension could not complete the request". Extensions convert once more on first use after this update.
-- Kuchie no longer closes when an extension starts on devices with 3 GB of memory, such as iPhone XR.
+- Kuchie no longer closes when an extension starts on devices with 3 GB of memory, such as iPhone XR. Extensions also use less memory there.
+- An extension opens about twice as fast or better the first time after it is installed or updated.
 
 ## [2.6.0] - 2026-12-19
 

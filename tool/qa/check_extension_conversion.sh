@@ -26,15 +26,15 @@ server_jar="$archives/MExtensionServer-ios.jar"
   "$source_dir/BytecodeOverlay.java" "$server_jar" "$work/ExtCompat.jar"
 "$java_home/bin/javac" --release 21 -proc:none -classpath "$server_jar" -d "$work/bridge" \
   "$source_dir/ExtensionRuntime.java" "$source_dir/DexJarCache.java" \
-  "$source_dir/ConstructorRestorer.java" "$source_dir/InvocationLanes.java" \
+  "$source_dir/ConstructorRestorer.java" "$source_dir/InvocationLanes.java" "$source_dir/SourceFrames.java" \
   "$source_dir/model/"*.java
 "$java_home/bin/javac" --release 21 -proc:none -classpath "$work/bridge:$server_jar" \
   -d "$work/check" "$root_dir/tool/qa/ConversionCheck.java"
 
-# The bridge's memory options: those every device gets, then the 2 GB ones or the rest.
+# The bridge's memory options: those every device gets, then those of 2 and 3 GB devices or the rest.
 options() {
   awk -v device="$1" '
-    /compact \? @\[/ { part = "2gb"; next }
+    /compact \? @\[/ { part = "small"; next }
     /^    \] : @\[/ { part = "other"; next }
     /arguments = \[@\[/ { part = "every"; next }
     /^    \]/ { part = "" }
@@ -42,7 +42,7 @@ options() {
   ' "$bridge"
 }
 
-for device in 2gb other; do
+for device in small other; do
   options="$(options "$device")"
   echo "$device devices:" $options
   # shellcheck disable=SC2086
