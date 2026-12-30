@@ -139,8 +139,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
     final appliedFilterNotifier = ref.watch(
       appliedSourceFilterProvider(sourceId).notifier,
     );
-    final liveAppliedFilter = useRef(appliedFilter);
-    liveAppliedFilter.value = appliedFilter;
     final filterList = ref
         .watch(baseSourceMangaFilterListProvider(sourceId))
         .value;
@@ -166,7 +164,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
           webUiBoolProvider('hideLibraryEntries'),
         );
         final currentQuery = query.value;
-        final currentFilter = liveAppliedFilter.value;
+        final currentFilter = ref.read(appliedSourceFilterProvider(sourceId));
         return sourcePages.fetch(
           pageKey,
           (sourcePage) => _fetchPage(
