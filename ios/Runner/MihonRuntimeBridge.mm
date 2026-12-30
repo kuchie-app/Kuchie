@@ -170,7 +170,6 @@ struct EmbeddedRuntime {
       @"-Xmx256m",
       @"-XX:NewSize=16m",
       @"-XX:MaxNewSize=96m",
-      @"-XX:CompressedClassSpaceSize=96m",
       @"-XX:MaxMetaspaceSize=160m",
       @"-XX:ReservedCodeCacheSize=32m",
     ] : @[
@@ -199,6 +198,12 @@ struct EmbeddedRuntime {
       // on each launch only slowed the interpreter's startup.
       @"-XX:+UseSerialGC",
       @"-Xss8m",
+      // The JVM reserves 1 GB for class data unless told otherwise, and ends
+      // the app without a crash log when it can't. iOS gives devices with up
+      // to 3 GB of memory (iPhone XR, X, 8 Plus) a small address space, where
+      // that doesn't fit beside the heap. A hundred loaded extensions use
+      // 8 MB of it.
+      @"-XX:CompressedClassSpaceSize=96m",
     ] arrayByAddingObjectsFromArray:memory];
     std::vector<std::string> strings;
     for (NSString *argument in arguments) {
