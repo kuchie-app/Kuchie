@@ -13,6 +13,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../../../../../utils/avif/avif_codec.dart';
+import '../../../../../utils/page_decode_cap.dart';
 import '../../../../../utils/texture_limit.dart';
 import '../../../../../widgets/cover_cache/server_page_cache_manager.dart';
 import 'crop_isolate.dart';
@@ -30,6 +31,7 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
     this.scale = 1.0,
     this.targetWidth,
     this.targetHeight,
+    this.decodeCap,
   });
 
   /// Token-appended fetch URL; ignored for [localPath] pages.
@@ -48,6 +50,9 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
   /// ResizeImage cannot resize the raw-pixel crop branch; apply display-pixel caps internally.
   final int? targetWidth;
   final int? targetHeight;
+
+  /// Limits the page once its borders are gone, when no target size does.
+  final PageDecodeCap? decodeCap;
 
   @override
   Future<CroppedImageProvider> obtainKey(ImageConfiguration configuration) =>
@@ -95,11 +100,14 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
   }
 
   Future<ui.Image> _decodeRgba(CroppedImageData data) async {
-    final target = textureLimitedSize(
-      data.width,
-      data.height,
-      await deviceTextureLimit,
-    );
+    final capped = decodeCap?.sizeFor(data.width, data.height);
+    final target =
+        textureLimitedSize(
+          capped?.width ?? data.width,
+          capped?.height ?? data.height,
+          await deviceTextureLimit,
+        ) ??
+        capped;
     final completer = Completer<ui.Image>();
     ui.decodeImageFromPixels(
       data.rgba,
@@ -123,7 +131,8 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
       buffer,
       decode,
       getTargetSize: (targetWidth == null && targetHeight == null)
-          ? null
+          ? (int width, int height) =>
+                decodeCap?.sizeFor(width, height) ?? const ui.TargetImageSize()
           : (int intrinsicWidth, int intrinsicHeight) =>
                 ui.TargetImageSize(width: targetWidth, height: targetHeight),
     );
@@ -139,7 +148,8 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
       other.threshold == threshold &&
       other.scale == scale &&
       other.targetWidth == targetWidth &&
-      other.targetHeight == targetHeight;
+      other.targetHeight == targetHeight &&
+      other.decodeCap == decodeCap;
 
   @override
   int get hashCode => Object.hash(
@@ -149,6 +159,7 @@ class CroppedImageProvider extends ImageProvider<CroppedImageProvider> {
     scale,
     targetWidth,
     targetHeight,
+    decodeCap,
   );
 
   @override

@@ -10,7 +10,7 @@ import 'package:flutter/painting.dart';
 class SoftClearImageCache extends ImageCache {
   SoftClearImageCache({required this.floorBytes});
 
-  final int floorBytes;
+  int floorBytes;
 
   // Keep in-flight loads; cancelling visible covers would immediately request them again.
   @override
