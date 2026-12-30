@@ -1,5 +1,7 @@
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
@@ -11,8 +13,10 @@ import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.GeneratorAdapter;
 import org.objectweb.asm.commons.Method;
+import org.objectweb.asm.commons.Remapper;
 
 /** Applies compatibility fixes to the checksum-pinned upstream v16 runtime. */
 public final class BytecodeOverlay {
@@ -30,6 +34,10 @@ public final class BytecodeOverlay {
     private static final String CONSTRUCTOR_SIGNATURE = "(" + ALGORITHMS.getDescriptor() + ")V";
     private static final Method SUPPORTED_ALGORITHMS =
             new Method("kuchieSupportedAlgorithms", ALGORITHMS, new Type[] {ALGORITHMS});
+    private static final String PORTABLE_ZSTD = "mextensionserver/util/PortableZstd";
+    private static final Map<String, String> CACHE_CODECS = Map.of(
+            "io/airlift/compress/zstd/ZstdOutputStream", "java/util/zip/DeflaterOutputStream",
+            "io/airlift/compress/zstd/ZstdInputStream", "java/util/zip/InflaterInputStream");
     private static final String IMAGE_PROXY = "mextensionserver/impl/MihonImageProxy";
     private static final String IMAGE_SECRET = "kuchieImageTokenSecret";
     private static final String LOADER = "mextensionserver/impl/MExtensionServerLoader";
@@ -55,6 +63,8 @@ public final class BytecodeOverlay {
                     new ClassReader(fixDexAnalysis(readClass(input, CLASS_HIERARCHY)))));
             String compressionClass = COMPRESSION.getInternalName() + ".class";
             writeClass(output, compressionClass, fixCompression(readClass(input, compressionClass)));
+            String zstdClass = PORTABLE_ZSTD + ".class";
+            writeClass(output, zstdClass, compressCaches(readClass(input, zstdClass)));
             String imageProxyClass = IMAGE_PROXY + ".class";
             writeClass(output, imageProxyClass, keepImageProtocols(
                     new ClassReader(protectImageTokens(readClass(input, imageProxyClass)))));
@@ -289,6 +299,33 @@ public final class BytecodeOverlay {
         }, 0);
         if (replaced[0] != 1) {
             throw new IllegalArgumentException("Expected 1 extension load. Found " + replaced[0]);
+        }
+        return writer.toByteArray();
+    }
+
+    private static byte[] compressCaches(ClassReader input) {
+        // Extensions compress the files they keep for themselves, such as the
+        // filters read from a site, and the server gives them a Zstandard in
+        // Java for it. That needs sun.misc.Unsafe, which the iPhone's Java
+        // image lacks, so no file was ever written and those filters never
+        // appeared. Only the extension that wrote a file reads it, so Deflate,
+        // which the image has as native code, does the same job. Responses
+        // from the network don't come through here: see fixCompression.
+        var replaced = new HashSet<String>();
+        var writer = new ClassWriter(0);
+        input.accept(new ClassRemapper(writer, new Remapper(Opcodes.ASM9) {
+            @Override
+            public String map(String name) {
+                String codec = CACHE_CODECS.get(name);
+                if (codec == null) {
+                    return name;
+                }
+                replaced.add(name);
+                return codec;
+            }
+        }), 0);
+        if (!replaced.equals(CACHE_CODECS.keySet())) {
+            throw new IllegalArgumentException("Expected 2 runtime cache codecs. Found " + replaced);
         }
         return writer.toByteArray();
     }
