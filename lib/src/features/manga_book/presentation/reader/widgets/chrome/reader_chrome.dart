@@ -535,11 +535,54 @@ class ReaderChromeLayout extends HookConsumerWidget {
           edgeToEdge: true,
           stripBuilder: (strip) => IgnorePointer(
             ignoring: !visible,
-            child: FadeTransition(opacity: fade, child: strip),
+            child: FadeTransition(
+              opacity: fade,
+              child: onSide ? strip : _ClockShade(child: strip),
+            ),
           ),
           child: chrome,
         );
       },
+    );
+  }
+}
+
+/// A soft shade behind an iPhone Duo's white clock, which stands lower than the
+/// top bar's own shade reaches. Closed on its side a Duo shows no clock.
+class _ClockShade extends StatelessWidget {
+  const _ClockShade({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = SideBar.maybeOf(context);
+    if (bar == null) return child;
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        // The clock and the ring below it end 14 above the first button.
+        Positioned(
+          top: bar.top - 94,
+          height: 80,
+          left: (bar.width - 64) / 2,
+          width: 64,
+          child: DecoratedBox(
+            key: const ValueKey('reader-clock-shade'),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(32),
+              boxShadow: [
+                BoxShadow(
+                  color: ReaderOverlayColors.topBarScrim.first,
+                  blurRadius: 24,
+                ),
+              ],
+            ),
+          ),
+        ),
+        child,
+      ],
     );
   }
 }

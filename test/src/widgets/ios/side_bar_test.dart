@@ -589,6 +589,16 @@ void main() {
         final more = tester.getRect(_button('reader-more'));
         final tools = tester.getRect(_button('settings'));
         final leave = tester.getRect(_button('reader-back'));
+        // Behind the clock, where the strip has one.
+        final shade = find.byKey(const ValueKey('reader-clock-shade'));
+        if (pose == DuoPose.closed || pose == DuoPose.open) {
+          final rect = tester.getRect(shade);
+          expect(rect.left, greaterThan(pose.free.right));
+          expect(rect.right, lessThan(pose.size.width));
+          expect(rect.bottom, lessThan(leave.top), reason: pose.name);
+        } else {
+          expect(shade, findsNothing, reason: pose.name);
+        }
         if (pose == DuoPose.openTurned) {
           for (final rect in [more, tools, leave]) {
             expect(pose.free.expandToInclude(rect), pose.free);
