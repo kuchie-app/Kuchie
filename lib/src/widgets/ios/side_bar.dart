@@ -236,6 +236,8 @@ class SideBarColumn extends StatelessWidget {
             children: [
               Expanded(
                 child: SingleChildScrollView(
+                  // The page's scroll controller is for its own list alone.
+                  primary: false,
                   // The page behind the free part still gets its taps.
                   hitTestBehavior: HitTestBehavior.deferToChild,
                   child: Column(
@@ -255,6 +257,7 @@ class SideBarColumn extends StatelessWidget {
                     maxHeight: math.max(0, box.maxHeight - _topRoom),
                   ),
                   child: SingleChildScrollView(
+                    primary: false,
                     hitTestBehavior: HitTestBehavior.deferToChild,
                     child: SideFoldSlot(index: top.length, child: bottom!),
                   ),

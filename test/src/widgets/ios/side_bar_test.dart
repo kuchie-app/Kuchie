@@ -488,6 +488,59 @@ void main() {
     expect(shown.last.menu.map((item) => item.enabled), [true, false]);
   }, variant: iOS);
 
+  testWidgets("a page's own list is the only one its scrollbar follows", (
+    tester,
+  ) async {
+    DuoPose.closed.apply(tester);
+    late ScrollController page;
+    await _pump(
+      tester,
+      PhonePageFrame(
+        child: ScrollUnderScaffold(
+          appBar: AppBar(
+            title: const Text('List'),
+            actions: [
+              AppleGlassToolbar(
+                joined: true,
+                actions: [
+                  AppleGlassToolbarAction(
+                    id: 'list-filter',
+                    symbol: 'plus',
+                    label: 'filter',
+                    onPressed: () {},
+                    fallbackIcon: Icons.add,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          body: Builder(
+            builder: (context) {
+              page = PrimaryScrollController.of(context);
+              return Scrollbar(
+                child: ListView(
+                  children: [
+                    for (var row = 0; row < 60; row++)
+                      SizedBox(height: 50, child: Text('Row $row')),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    for (final pose in [..._duo, DuoPose.openTurned, DuoPose.closed]) {
+      pose.apply(tester);
+      await tester.pumpAndSettle();
+      expect(page.positions, hasLength(1), reason: pose.name);
+      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: pose.name);
+    }
+    expect(page.offset, greaterThan(0));
+  }, variant: iOS);
+
   testWidgets('more buttons than fit scroll, the tabs stay', (tester) async {
     DuoPose.closedTurned.apply(tester);
     await _pump(
