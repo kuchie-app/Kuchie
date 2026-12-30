@@ -6,7 +6,9 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/browse_center/domain/filter/filter_model.dart';
+import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/widgets/source_manga_filter.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
@@ -23,18 +25,22 @@ Widget _harness({
   required List<FilterChange> appliedChanges,
   ValueChanged<List<FilterChange>?>? onSubmitted,
   bool useGlassSheet = false,
-}) => MaterialApp(
-  builder: (_, child) =>
-      AppleGlassScope(available: useGlassSheet, child: child!),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
-  supportedLocales: AppLocalizations.supportedLocales,
-  home: SourceMangaFilter(
-    filters: filters,
-    sourceId: '1',
-    appliedChanges: appliedChanges,
-    onSubmitted: onSubmitted ?? (_) {},
-    onReset: () {},
-    inSheet: useGlassSheet,
+}) => ProviderScope(
+  overrides: [
+    baseSourceMangaFilterListProvider('1').overrideWith((ref) => filters),
+  ],
+  child: MaterialApp(
+    builder: (_, child) =>
+        AppleGlassScope(available: useGlassSheet, child: child!),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: SourceMangaFilter(
+      sourceId: '1',
+      appliedChanges: appliedChanges,
+      onSubmitted: onSubmitted ?? (_) {},
+      onReset: () {},
+      inSheet: useGlassSheet,
+    ),
   ),
 );
 

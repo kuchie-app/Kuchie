@@ -5,6 +5,8 @@
 // file, you can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/widgets/source_manga_filter.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/app_bottom_sheet.dart';
@@ -56,19 +58,25 @@ void main() {
   ) async {
     var submitted = false;
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: SizedBox(
-            height: 140,
-            child: SourceMangaFilter(
-              inSheet: true,
-              filters: const [],
-              sourceId: 'test',
-              appliedChanges: const [],
-              onReset: () {},
-              onSubmitted: (_) => submitted = true,
+      ProviderScope(
+        overrides: [
+          baseSourceMangaFilterListProvider(
+            'test',
+          ).overrideWith((ref) => const []),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SizedBox(
+              height: 140,
+              child: SourceMangaFilter(
+                inSheet: true,
+                sourceId: 'test',
+                appliedChanges: const [],
+                onReset: () {},
+                onSubmitted: (_) => submitted = true,
+              ),
             ),
           ),
         ),

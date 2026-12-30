@@ -156,11 +156,11 @@ class SourceMangaListScreen extends HookConsumerWidget {
     final appliedFilterNotifier = ref.watch(
       appliedSourceFilterProvider(sourceId).notifier,
     );
-    final liveAppliedFilter = useRef(appliedFilter);
-    liveAppliedFilter.value = appliedFilter;
-    final filterList = ref
-        .watch(baseSourceMangaFilterListProvider(sourceId))
-        .value;
+    final filtersProvider = baseSourceMangaFilterListProvider(sourceId);
+    final filterList = ref.watch(filtersProvider).value;
+    ref.listen(filtersProvider, (_, next) {
+      if (next.value case final filters?) appliedFilterNotifier.follow(filters);
+    });
     final source = ref.watch(sourceProvider(sourceId));
 
     final query = useState(initialQuery);
@@ -185,7 +185,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
           webUiBoolProvider('hideLibraryEntries'),
         );
         final currentQuery = query.value;
-        final currentFilter = liveAppliedFilter.value;
+        final currentFilter = ref.read(appliedSourceFilterProvider(sourceId));
         Future<ServerPage<MangaDto>> fetch() => sourcePages.fetch(
           pageKey,
           (sourcePage) => _fetchPage(
@@ -240,6 +240,18 @@ class SourceMangaListScreen extends HookConsumerWidget {
       refresh();
       return null;
     }, [hideLibraryEntries]);
+
+    void resetFilters() {
+      if (!context.mounted) return;
+      appliedFilterNotifier.reset();
+      // As Mihon's Reset: many extensions read genres from their site after
+      // the first request and list them from the next. Before the series, as
+      // an extension answers one request at a time and those wait for the site.
+      // ignore: unused_result
+      ref.refresh(filtersProvider);
+      refresh();
+    }
+
     return source.showUiWhenData(
       context,
       (data) {
@@ -318,7 +330,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
             context: context,
             builder: (sheetContext) => SourceMangaFilter(
               inSheet: true,
-              filters: filters.toList(),
               sourceId: sourceId,
               appliedChanges: appliedFilter,
               currentQuery: () => searchDraft.value,
@@ -328,10 +339,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                 appliedFilterNotifier.apply(changes);
                 openType(SourceType.SEARCH, withQuery: savedQuery);
               },
-              onReset: () {
-                appliedFilterNotifier.reset();
-                refresh();
-              },
+              onReset: resetFilters,
               onSubmitted: (value) {
                 Navigator.pop(sheetContext);
                 if (!context.mounted) return;
@@ -623,7 +631,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
               panelWidth: 720,
               panelHeight: 600,
               child: DesktopSourceFilterPanel(
-                filters: filters.toList(),
                 sourceId: sourceId,
                 appliedChanges: appliedFilter,
                 currentQuery: () => searchDraft.value,
@@ -640,10 +647,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                     ).go(context);
                   }
                 },
-                onReset: () {
-                  appliedFilterNotifier.reset();
-                  refresh();
-                },
+                onReset: resetFilters,
                 onSubmitted: (value) {
                   appliedFilterNotifier.apply(value ?? const []);
                   if (sourceType == SourceType.SEARCH) {
@@ -997,7 +1001,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
                   shape: const RoundedRectangleBorder(),
                   child: Builder(
                     builder: (context) => SourceMangaFilter(
-                      filters: filterList.toList(),
                       sourceId: sourceId,
                       appliedChanges: appliedFilter,
                       currentQuery: () => searchDraft.value,
@@ -1016,10 +1019,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                           ).go(context);
                         }
                       },
-                      onReset: () {
-                        appliedFilterNotifier.reset();
-                        refresh();
-                      },
+                      onReset: resetFilters,
                       onSubmitted: (value) {
                         Navigator.pop(context);
                         appliedFilterNotifier.apply(value ?? const []);
@@ -1091,7 +1091,6 @@ class SourceMangaListScreen extends HookConsumerWidget {
                             context: context,
                             builder: (context) => SourceMangaFilter(
                               inSheet: true,
-                              filters: filterList.toList(),
                               sourceId: sourceId,
                               appliedChanges: appliedFilter,
                               currentQuery: () => searchDraft.value,
@@ -1110,10 +1109,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                                   ).go(context);
                                 }
                               },
-                              onReset: () {
-                                appliedFilterNotifier.reset();
-                                refresh();
-                              },
+                              onReset: resetFilters,
                               onSubmitted: (value) {
                                 Navigator.pop(context);
                                 appliedFilterNotifier.apply(value ?? const []);

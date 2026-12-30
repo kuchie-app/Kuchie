@@ -5,18 +5,20 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../domain/filter/filter_model.dart';
+import '../controller/source_filter_changes.dart';
+import '../controller/source_manga_controller.dart';
 import 'filter_to_widget.dart';
 import 'saved_source_searches.dart';
 
-class SourceMangaFilter extends HookWidget {
+class SourceMangaFilter extends HookConsumerWidget {
   const SourceMangaFilter({
     super.key,
-    required this.filters,
     this.currentQuery,
     this.onSavedSearchSelected,
     required this.sourceId,
@@ -25,7 +27,6 @@ class SourceMangaFilter extends HookWidget {
     required this.onReset,
     this.inSheet = false,
   });
-  final List<Filter> filters;
   final String? Function()? currentQuery;
   final void Function(String?, List<FilterChange>)? onSavedSearchSelected;
   final String sourceId;
@@ -34,18 +35,12 @@ class SourceMangaFilter extends HookWidget {
   final VoidCallback onReset;
   final bool inSheet;
   @override
-  Widget build(BuildContext context) {
-    final filterChangeMap = useState<Map<int, List<FilterChange>>>(const {});
+  Widget build(BuildContext context, WidgetRef ref) {
+    final filters =
+        ref.watch(baseSourceMangaFilterListProvider(sourceId)).value ??
+        const <Filter>[];
+    final filterChangeMap = useSourceFilterChanges(filters, appliedChanges);
     final resetCount = useState(0);
-
-    useEffect(() {
-      final changeMap = <int, List<FilterChange>>{};
-      for (final change in appliedChanges) {
-        changeMap[change.position] = [...?changeMap[change.position], change];
-      }
-      filterChangeMap.value = changeMap;
-      return null;
-    }, [appliedChanges]);
 
     List<FilterChange> currentChanges() => [
       for (final changes in filterChangeMap.value.values) ...changes,
@@ -87,7 +82,7 @@ class SourceMangaFilter extends HookWidget {
       }
       final filterIndex = hasSavedSearches ? index - 1 : index;
       return FilterToWidget(
-        key: ValueKey((filterIndex, resetCount.value)),
+        key: ValueKey((filterIndex, filters[filterIndex], resetCount.value)),
         filter: filters[filterIndex],
         currentChanges: filterChangeMap.value[filterIndex] ?? const [],
         inSheet: inSheet,
