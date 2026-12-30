@@ -2,12 +2,46 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [2.7.0] - Unreleased
+
+Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions that work again, and lighter reading on small iPhones.
+
+### Android
+- Kuchie runs on Android 7 and later, from the same code as the iPhone app: Local and Server mode, extensions, downloads, tracking, backups and the Continue reading widget, with Material 3 controls. Material You in Settings › Appearance takes the colours from the wallpaper.
+- Extension APKs run inside Kuchie and are not installed as apps. Downloads go on after leaving the app, with one progress notification.
+- Page translation on the device reads Latin, Japanese, Korean and Chinese; Google Cloud and AI Translate work too. Clean translation redraws art behind text with the same models as on iPhone.
+
+### iPhone Duo and folding screens
+- On iPhone Duo, buttons and tabs stand beside the page, in line with the camera, when it is closed or open in landscape. Other iPhones and iPads look the same as before.
+- Lists, series pages and the reader keep their place when a screen folds, unfolds or turns.
 
 ### Extensions
 - New Keiyoushi builds work again on iPhone and iPad. They installed, but every request ended with "The extension could not complete the request". Extensions convert once more on first use after this update.
 - Kuchie no longer closes when an extension starts on devices with 3 GB of memory, such as iPhone XR. Extensions also use less memory there.
 - An extension opens about twice as fast or better the first time after it is installed or updated.
+- Genres and other filters that an extension reads from its site appear on iPhone and iPad. Reset in the filters asks the source again and shows new filters at once.
+- Filters picked on the Filter page count from the first page of results. Before, they did nothing until the second.
+- Extensions that run JavaScript or read their settings through the source work on iPhone and iPad.
+- Install an extension from an APK file: Browse › Extensions › + › Install extension.
+- With the same extension in two stores, updates come only from the store it was installed from. Update all goes on after one fails.
+
+### Reader
+- Paged reading uses far less memory on iPhones and iPads with 2 or 3 GB, such as iPhone 8, X and XR: very large scans are decoded at about twice the screen's sharpness instead of their full size. Usual pages and Original size are unchanged.
+- Those devices also keep fewer decoded pictures at once, so iOS closes Kuchie less often.
+- Crop borders shows pages about ten times sooner and uses less memory.
+- Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
+- A page that is still loading always shows its loading sign, and pages are loaded ahead.
+- Keep screen on, rotation and brightness stay as set in the next chapter.
+
+### Sync
+- While a sync runs, pages show that they are loading instead of an error. A sync that breaks off keeps what came in and goes on from there.
+- When the server stops answering, Kuchie goes on with this device's copy and returns to the server once it answers.
+
+### Lists
+- Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.
+- Enter in Browse › Sources searches every enabled source.
+- On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.
+- Texts that were still English are translated in all languages.
 
 ## [2.6.0] - 2026-12-19
 
