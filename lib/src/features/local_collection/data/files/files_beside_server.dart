@@ -23,6 +23,12 @@ import '../local_manga_book_repository.dart';
 bool answeredHere(T Function<T>(ProviderListenable<T>) read, int id) =>
     !canBeServerId(id) || read(localLibraryActiveProvider);
 
+/// Whether series [mangaId] is a file imported on this device, in either mode.
+bool isImportedFile(T Function<T>(ProviderListenable<T>) read, int mangaId) =>
+    !canBeServerId(mangaId) &&
+    (!read(localLibraryActiveProvider) ||
+        read(importedFilesProvider).any((file) => file.id == mangaId));
+
 /// Whether the page of series [mangaId] fills from this device. One of Local
 /// mode still open when the server comes back doesn't: it stays as it was.
 FutureOr<bool> pageFillsHere(Ref ref, int mangaId) {

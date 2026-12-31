@@ -55,7 +55,8 @@ Future<void> showChapterContextMenu({
   List<ChapterDto>? cachedBulkChapters,
   Future<List<ChapterDto>?> Function()? loadBulkChapters,
 }) async {
-  final connected = updatesMenu || historyMenu
+  final connected =
+      updatesMenu || historyMenu || areImportedFiles(ref, [chapter])
       ? false
       : koSyncOnline(ref)
       ? await ref
@@ -187,7 +188,7 @@ Future<void> showChapterContextMenu({
     final browserItem = _browserItem(context, ref, chapter, seriesUrl);
     final deleteItem = _DangerMenuItem(
       icon: FluentIcons.delete_24_regular,
-      label: context.l10n.deleteFromServer,
+      label: deleteChaptersLabel(context, ref, [chapter]),
       errorLabel: updatesMenu,
       onTap: () async {
         final deleted = await deleteChaptersFromServerWithConfirm(
@@ -348,7 +349,8 @@ Future<void> showChapterContextMenu({
   List<PopupMenuEntry<void>> buildSelectionItems() {
     final allRead = targets.every((c) => c.user.isRead.ifNull());
     final allBookmarked = targets.every((c) => c.user.isBookmarked.ifNull());
-    final canDownload = canDownloadChapters(ref);
+    final files = areImportedFiles(ref, targets);
+    final canDownload = canDownloadChapters(ref) && !files;
     return [
       PopupMenuItem(
         enabled: false,
@@ -401,7 +403,7 @@ Future<void> showChapterContextMenu({
           label: context.l10n.download,
         ),
       ),
-      if (ref.read(saveToIphoneAvailableProvider))
+      if (ref.read(saveToIphoneAvailableProvider) && !files)
         PopupMenuItem(
           onTap: () => saveChaptersToIphone(context, ref, targets),
           child: ChapterMenuRow(
@@ -412,7 +414,7 @@ Future<void> showChapterContextMenu({
       const PopupMenuDivider(),
       _DangerMenuItem(
         icon: FluentIcons.delete_24_regular,
-        label: context.l10n.deleteFromServer,
+        label: deleteChaptersLabel(context, ref, targets),
         onTap: () async {
           final deleted = await deleteChaptersFromServerWithConfirm(
             context: context,
@@ -446,6 +448,7 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
   final single = chapters.singleOrNull;
   final someRead = chapters.any((chapter) => chapter.user.isRead.ifNull());
   final allRead = chapters.every((chapter) => chapter.user.isRead.ifNull());
+  final files = areImportedFiles(ref, chapters);
   return [
     // A selection read all over has this on the bar itself.
     if (someRead && !allRead)
@@ -464,12 +467,15 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
       ),
     if (single != null) ...[
       ?_browserItem(context, ref, single, seriesUrl),
-      if (koSyncOnline(ref) &&
+      if (!files &&
+          koSyncOnline(ref) &&
           (ref.read(koSyncStatusProvider).value?.isLoggedIn ?? false))
         ..._koReaderItems(context, ref, single, refresh),
       ?_deviceCopyItem(context, ref, single, refresh),
       ?_iphoneCopyItem(context, ref, single),
-    ] else if (chapters.isNotEmpty && ref.read(saveToIphoneAvailableProvider))
+    ] else if (chapters.isNotEmpty &&
+        !files &&
+        ref.read(saveToIphoneAvailableProvider))
       PopupMenuItem(
         onTap: () async {
           await saveChaptersToIphone(context, ref, chapters);
@@ -483,7 +489,7 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
     if (chapters.any((chapter) => chapter.user.isDownloaded.ifNull()))
       _DangerMenuItem(
         icon: FluentIcons.delete_24_regular,
-        label: context.l10n.deleteFromServer,
+        label: deleteChaptersLabel(context, ref, chapters),
         onTap: () async {
           final deleted = await deleteChaptersFromServerWithConfirm(
             context: context,
@@ -568,6 +574,7 @@ PopupMenuItem<void>? _iphoneCopyItem(
   WidgetRef ref,
   ChapterDto chapter,
 ) {
+  if (areImportedFiles(ref, [chapter])) return null;
   final copy = ref
       .read(iphoneCopyProvider((chapter.mangaId, chapter.url)))
       .state;

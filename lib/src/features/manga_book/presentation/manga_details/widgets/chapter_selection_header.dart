@@ -82,16 +82,17 @@ class ChapterSelectionHeader extends ConsumerWidget {
           refresh: refresh,
         ),
       ),
-      _HeaderAction(
-        icon: FluentIcons.cloud_arrow_down_24_regular,
-        label: context.l10n.download,
-        onTap: () => queueServerDownload(
-          context: context,
-          ref: ref,
-          chapterIds: [for (final c in selected) c.id],
-          refresh: refresh,
+      if (!areImportedFiles(ref, selected))
+        _HeaderAction(
+          icon: FluentIcons.cloud_arrow_down_24_regular,
+          label: context.l10n.download,
+          onTap: () => queueServerDownload(
+            context: context,
+            ref: ref,
+            chapterIds: [for (final c in selected) c.id],
+            refresh: refresh,
+          ),
         ),
-      ),
     ];
 
     Future<void> markPrevious() async {

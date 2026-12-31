@@ -386,6 +386,22 @@ Future<void> keepChapterOffline(WidgetRef ref, int chapterId) async {
 Future<void> removeChapterFromDevice(WidgetRef ref, int chapterId) =>
     confirmDeleteChapterFromDevice(ref, chapterId);
 
+/// Whether [chapters] are all imported files: nothing to download, and only
+/// this device has them.
+bool areImportedFiles(WidgetRef ref, List<ChapterDto> chapters) =>
+    chapters.isNotEmpty &&
+    {
+      for (final chapter in chapters) chapter.mangaId,
+    }.every((id) => isImportedFile(ref.read, id));
+
+String deleteChaptersLabel(
+  BuildContext context,
+  WidgetRef ref,
+  List<ChapterDto> chapters,
+) => areImportedFiles(ref, chapters)
+    ? context.l10n.removeFromDevice
+    : context.l10n.deleteFromServer;
+
 Future<void> queueServerDownload({
   required BuildContext context,
   required WidgetRef ref,
@@ -527,7 +543,9 @@ Future<bool> deleteChaptersFromServerWithConfirm({
   if (!context.mounted || !current()) return false;
   final ok = await confirmAction(
     context,
-    title: context.l10n.deleteServerDownloads,
+    title: areImportedFiles(ref, chapters)
+        ? context.l10n.removeFromDevice
+        : context.l10n.deleteServerDownloads,
     message: [
       context.l10n.deleteChaptersConfirm,
       if (onDevice > 0) context.l10n.offlineBulkDeleteWarning(onDevice),

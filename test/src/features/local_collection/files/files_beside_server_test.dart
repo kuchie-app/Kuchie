@@ -317,4 +317,11 @@ void main() {
       expect(rows(), [numberOf(comic)]);
     });
   });
+
+  test('removing a file asks no server and leaves nothing behind', () async {
+    await repository().deleteChapters([chapterOf(book)]);
+    expect(await services.catalog.find(book.id), isNull);
+    expect(await services.catalog.find(comic.id), isNotNull);
+    expect(calls, isEmpty);
+  });
 }
