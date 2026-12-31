@@ -84,7 +84,8 @@ dependencies {
     // same, but make the app twice as much larger (36 MB against 19).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     // Pages of imported PDFs. Its guava serves a page cache Kuchie doesn't use.
-    implementation("io.legere:pdfiumandroid:2.0.3") { exclude(group = "com.google.guava") }
+    // From 2.0.2 on it wants compileSdk 37.
+    implementation("io.legere:pdfiumandroid:2.0.1") { exclude(group = "com.google.guava") }
     testImplementation("junit:junit:4.13.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }

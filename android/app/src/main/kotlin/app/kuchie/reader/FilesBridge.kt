@@ -109,7 +109,9 @@ class FilesBridge {
     private fun draw(call: MethodCall): Boolean {
         val target = File(requireNotNull(call.argument<String>("target")))
         val maxWidth = requireNotNull(call.argument<Int>("maxWidth"))
-        document(call).openPage(requireNotNull(call.argument<Int>("page"))).use { page ->
+        val page = document(call).openPage(requireNotNull(call.argument<Int>("page")))
+            ?: throw Failure("damaged")
+        page.use {
             val pageWidth = max(page.getPageWidthPoint(), 1).toDouble()
             val pageHeight = max(page.getPageHeightPoint(), 1).toDouble()
             // No page takes more than 16 million pixels, however long it is.

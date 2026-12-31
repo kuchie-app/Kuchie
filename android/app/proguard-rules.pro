@@ -75,4 +75,4 @@
 -keep class ai.onnxruntime.** { *; }
 
 # PDFium's page cache, unused here, wants a guava that isn't in the app.
--dontwarn com.google.common.cache.**
+-dontwarn com.google.common.**
