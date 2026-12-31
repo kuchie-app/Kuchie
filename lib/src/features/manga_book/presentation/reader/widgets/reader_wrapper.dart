@@ -868,6 +868,7 @@ class ReaderWrapper extends HookConsumerWidget {
                     ref: ref,
                     mangaId: manga.id,
                     visibility: visibility,
+                    page: chapterPages.pages.elementAtOrNull(currentIndex),
                     onKoReaderSync: (push) => unawaited(
                       syncKoReaderChapter(
                         context: context,

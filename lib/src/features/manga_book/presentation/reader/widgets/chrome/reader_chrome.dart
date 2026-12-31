@@ -27,7 +27,6 @@ import '../../../../../settings/presentation/reader/widgets/reader_left_handed_s
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../domain/manga/manga_model.dart';
-import '../../sharpen/page_sharpness_sign.dart';
 import '../reader_mode/infinity_continuous/measure_size.dart';
 import 'chrome_extents.dart';
 import 'reader_bottom_controls.dart';
@@ -105,7 +104,6 @@ class ReaderChrome extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return ReaderChromeView(
       currentIndex: currentIndex,
-      page: chapterPages.pages.elementAtOrNull(currentIndex),
       pageCount: totalPageCount ?? chapterPages.chapter.pageCount,
       visibility: visibility,
       utilsBarExpanded: utilsBarExpanded,
@@ -171,7 +169,6 @@ class ReaderChromeView extends StatelessWidget {
   const ReaderChromeView({
     super.key,
     required this.currentIndex,
-    this.page,
     required this.pageCount,
     required this.visibility,
     required this.utilsBarExpanded,
@@ -191,9 +188,6 @@ class ReaderChromeView extends StatelessWidget {
   });
 
   final int currentIndex;
-
-  /// The address of the page on screen.
-  final String? page;
   final int pageCount;
   final ValueNotifier<bool> visibility;
   final ValueNotifier<bool> utilsBarExpanded;
@@ -215,7 +209,6 @@ class ReaderChromeView extends StatelessWidget {
   Widget build(BuildContext context) {
     return ReaderChromeLayout(
       currentIndex: currentIndex,
-      page: page,
       pageCount: pageCount,
       visibility: visibility,
       showSideSeekBar: showSideSeekBar,
@@ -240,7 +233,6 @@ class ReaderChromeLayout extends HookConsumerWidget {
   const ReaderChromeLayout({
     super.key,
     required this.currentIndex,
-    this.page,
     required this.pageCount,
     required this.visibility,
     required this.showSideSeekBar,
@@ -258,9 +250,6 @@ class ReaderChromeLayout extends HookConsumerWidget {
   final String? modeLabel;
 
   final int currentIndex;
-
-  /// The address of the page on screen, for how sharp it is.
-  final String? page;
   final int pageCount;
   final ValueNotifier<bool> visibility;
   final bool showSideSeekBar;
@@ -451,27 +440,6 @@ class ReaderChromeLayout extends HookConsumerWidget {
                   ),
                 ),
 
-              // Above the bottom bar, and only with it: nothing while reading.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: extents.bottomInset + 12,
-                child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: controller,
-                    builder: (context, label) =>
-                        controller.isDismissed ? const SizedBox() : label!,
-                    child: FadeTransition(
-                      opacity: fade,
-                      child: Center(
-                        heightFactor: 1,
-                        child: PageSharpnessLabel(page: page, dark: floating),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
               // Measure both top and utils bars so the side seek bar clears expanded controls.
               Positioned(
                 top: 0,
@@ -621,29 +589,13 @@ class _ClockShade extends StatelessWidget {
 
 /// A small label over the page: the page number, or the reading mode.
 class ReaderOverlayBadge extends StatelessWidget {
-  const ReaderOverlayBadge({
-    super.key,
-    required this.text,
-    required this.dark,
-    this.leading,
-  });
+  const ReaderOverlayBadge({super.key, required this.text, required this.dark});
 
   final String text;
   final bool dark;
 
-  /// A sign before the text, in the text's colour.
-  final Widget Function(Color color)? leading;
-
-  Widget _content(BuildContext context, Color color) {
-    final label = Text(
-      text,
-      style: context.textTheme.labelMedium?.copyWith(color: color),
-    );
-    if (leading?.call(color) case final sign?) {
-      return Row(mainAxisSize: MainAxisSize.min, children: [sign, label]);
-    }
-    return label;
-  }
+  Widget _content(BuildContext context, Color color) =>
+      Text(text, style: context.textTheme.labelMedium?.copyWith(color: color));
 
   @override
   Widget build(BuildContext context) {

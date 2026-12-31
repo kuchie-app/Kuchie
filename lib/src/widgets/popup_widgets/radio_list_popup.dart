@@ -19,6 +19,7 @@ class RadioListPopup<T> extends StatelessWidget {
     required this.optionList,
     required this.value,
     required this.onChange,
+    this.header,
     this.getOptionTitle,
     this.getOptionSubtitle,
     this.isOptionEnabled,
@@ -29,6 +30,10 @@ class RadioListPopup<T> extends StatelessWidget {
   final List<T> optionList;
   final T value;
   final ValueChanged<T> onChange;
+
+  /// A line above the options; beside Cancel where the window is so short
+  /// that it would push options out of sight.
+  final Widget? header;
   final String Function(T)? getOptionTitle;
   final String Function(T)? getOptionSubtitle;
   final bool Function(T)? isOptionEnabled;
@@ -37,10 +42,22 @@ class RadioListPopup<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = appleGlassEnabled(context);
+    final short = context.height < 500;
+    final actions = [if (short) ?header, const PopButton()];
     final options = RadioList(
       optionList: optionList,
       value: value,
       onChange: onChange,
+      header: switch (header) {
+        final header? when !short => Padding(
+          padding: EdgeInsets.symmetric(horizontal: glass ? 12 : 24),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: header,
+          ),
+        ),
+        _ => null,
+      },
       getTitle: getOptionTitle,
       getSubtitle: getOptionSubtitle,
       isOptionEnabled: isOptionEnabled,
@@ -52,14 +69,14 @@ class RadioListPopup<T> extends StatelessWidget {
         title: title,
         content: options,
         scrollContent: false,
-        actions: const [PopButton()],
+        actions: actions,
       );
     }
     return AlertDialog(
       contentPadding: KEdgeInsets.v8.size,
       title: Text(title),
       content: options,
-      actions: const [PopButton()],
+      actions: actions,
     );
   }
 }
@@ -70,6 +87,7 @@ class RadioList<T> extends StatelessWidget {
     required this.optionList,
     required this.value,
     required this.onChange,
+    this.header,
     this.getTitle,
     this.getSubtitle,
     this.isOptionEnabled,
@@ -80,6 +98,7 @@ class RadioList<T> extends StatelessWidget {
   final List<T> optionList;
   final T value;
   final ValueChanged<T> onChange;
+  final Widget? header;
   final String Function(T)? getTitle;
   final String Function(T)? getSubtitle;
   final bool Function(T)? isOptionEnabled;
@@ -138,6 +157,7 @@ class RadioList<T> extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ?header,
               for (final option in optionList) ...[
                 if (separatorBefore != null && option == separatorBefore)
                   const Divider(height: 12, indent: 12, endIndent: 12),

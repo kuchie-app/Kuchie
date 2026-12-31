@@ -98,30 +98,32 @@ class _About extends StatelessWidget {
   const _About();
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SettingsGroupFooter(
-        localText(
-          context,
-          'Makes blurry pages crisper, so thin lines and small text are '
-              'easier to read. Auto picks the level each page needs.',
-          'Membuat halaman yang buram lebih tajam, jadi garis tipis dan teks '
-              'kecil lebih mudah dibaca. Otomatis memilih level yang pas '
-              'untuk tiap halaman.',
+  Widget build(BuildContext context) {
+    final name = context.l10n.pageSharpen;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsGroupFooter(
+          localText(
+            context,
+            'Makes blurry pages crisper, so thin lines and small text are '
+                'easier to read. Auto picks the level each page needs.',
+            'Membuat halaman yang buram lebih tajam, jadi garis tipis dan teks '
+                'kecil lebih mudah dibaca. Otomatis memilih level yang pas '
+                'untuk tiap halaman.',
+          ),
         ),
-      ),
-      SettingsGroupFooter(
-        localText(
-          context,
-          'Tap the middle of a page while reading to see whether it is '
-              'sharpened.',
-          'Ketuk bagian tengah halaman saat membaca untuk melihat apakah '
-              'sudah dipertajam.',
+        SettingsGroupFooter(
+          localText(
+            context,
+            'While reading, tap $name to see the level of the page on screen.',
+            'Saat membaca, ketuk $name untuk melihat level halaman yang '
+                'tampil.',
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// Two eyes of a manga face seen from close by: one as the page is, the
