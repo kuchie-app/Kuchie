@@ -191,6 +191,26 @@ void main() {
         },
     ];
 
+    /// Which part of the picture each piece shows.
+    List<AlignmentGeometry> parts(WidgetTester tester) => [
+      for (final box in tester.widgetList<OverflowBox>(
+        find.descendant(
+          of: find.byType(PageSharpenSample),
+          matching: find.byType(OverflowBox),
+        ),
+      ))
+        box.alignment,
+    ];
+    void expectExplained() {
+      for (final text in [
+        'Makes blurry pages crisper',
+        'Beside the page number',
+      ]) {
+        // It may be under the edge of a low screen.
+        expect(find.textContaining(text, skipOffstage: false), findsOneWidget);
+      }
+    }
+
     testWidgets('on iPhone its page stays open while levels are tried', (
       tester,
     ) async {
@@ -204,6 +224,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(labels(tester), ['Off']);
       expect(amounts(tester), [0]);
+      expect(parts(tester), [AlignmentDirectional.center]);
+      expectExplained();
 
       for (final level in [
         PageSharpen.low,
@@ -216,6 +238,10 @@ void main() {
         expect(container.read(pageSharpenKeyProvider), level);
         expect(labels(tester), ['Off', name]);
         expect(amounts(tester), [0, level.amount]);
+        expect(parts(tester), [
+          AlignmentDirectional.centerStart,
+          AlignmentDirectional.centerEnd,
+        ]);
       }
       await tester.tap(find.text('Auto'));
       await tester.pump();
@@ -229,6 +255,7 @@ void main() {
       await show(tester, const PageSharpenTile());
       expect(find.byType(FilterChip), findsNWidgets(5));
       expect(labels(tester), ['Off', 'Low']);
+      expectExplained();
       await end(tester);
     });
   });

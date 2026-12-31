@@ -116,6 +116,7 @@ flutter:
     - assets/kuchie/island/
     - assets/kuchie/splash/
     - assets/licenses/
+    - assets/reader/
     - assets/trackers/
     - assets/translation/
     - assets/fonts/inter/OFL.txt

@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -51,9 +52,11 @@ class PageSharpenTile extends ConsumerWidget {
           onSelected: choose,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: PageSharpenSample(level: level),
         ),
+        const _About(),
+        const SizedBox(height: 16),
       ],
     );
   }
@@ -85,29 +88,58 @@ class PageSharpenScreen extends ConsumerWidget {
               ),
           ],
         ),
+        const _About(),
       ],
     );
   }
 }
 
-/// A piece of a page at [level] beside the same piece as it is, sharpened as
-/// the reader does it. For Auto, a small page, which it sharpens, and a
-/// clear one, which it leaves alone.
+/// What Sharpen pages does, and what its sign in the reader means.
+class _About extends StatelessWidget {
+  const _About();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SettingsGroupFooter(
+        localText(
+          context,
+          'Makes blurry pages crisper, so thin lines and small text are '
+              'easier to read. Auto picks the level each page needs.',
+          'Membuat halaman yang buram lebih tajam, jadi garis tipis dan teks '
+              'kecil lebih mudah dibaca. Otomatis memilih level yang pas '
+              'untuk tiap halaman.',
+        ),
+      ),
+      SettingsGroupFooter(
+        localText(
+          context,
+          'Beside the page number: this page is sharpened.',
+          'Di samping nomor halaman: halaman ini sudah dipertajam.',
+        ),
+        icon: FluentIcons.image_sparkle_16_filled,
+      ),
+    ],
+  );
+}
+
+/// Two eyes of a manga face seen from close by: one as the page is, the
+/// other at [level], sharpened as the reader does it. For Auto, one from a
+/// small page, which it sharpens, and one from a clear page, which it leaves
+/// alone.
 class PageSharpenSample extends StatelessWidget {
   const PageSharpenSample({super.key, required this.level});
 
   final PageSharpen level;
 
-  static const _picture = AssetImage('assets/translation/clean-original.jpg');
-
-  /// The same page as a small scan, enlarged about as much as the reader
-  /// enlarges one.
-  static const _smallPage = ResizeImage(_picture, width: 170);
+  static const _smallPage = AssetImage('assets/reader/sharpen-soft.jpg');
+  static const _clearPage = AssetImage('assets/reader/sharpen-clear.jpg');
 
   @override
   Widget build(BuildContext context) {
     final off = context.l10n.pageSharpenOff;
-    final (left, right) = switch (level) {
+    final (start, end) = switch (level) {
       PageSharpen.off => ((_smallPage, off), null),
       PageSharpen.auto => (
         (
@@ -116,7 +148,7 @@ class PageSharpenSample extends StatelessWidget {
               '${PageSharpen.high.toLocale(context)}',
         ),
         (
-          _picture as ImageProvider,
+          _clearPage as ImageProvider,
           '${localText(context, 'Clear page', 'Halaman jernih')} · $off',
         ),
       ),
@@ -125,49 +157,74 @@ class PageSharpenSample extends StatelessWidget {
         (sharpenedPage(_smallPage, level), level.toLocale(context)),
       ),
     };
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox(
-        height: 150,
-        child: Row(
-          spacing: 2,
-          children: [
-            Expanded(
-              child: _Piece(image: left.$1, label: left.$2),
-            ),
-            if (right case final right?)
-              Expanded(
-                child: _Piece(image: right.$1, label: right.$2),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: AspectRatio(
+          aspectRatio: 370 / 150,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: LayoutBuilder(
+              builder: (context, card) => Row(
+                spacing: 2,
+                children: [
+                  Expanded(
+                    child: _Piece(
+                      image: start.$1,
+                      label: start.$2,
+                      card: card.biggest,
+                      side: end == null
+                          ? AlignmentDirectional.center
+                          : AlignmentDirectional.centerStart,
+                    ),
+                  ),
+                  if (end != null)
+                    Expanded(
+                      child: _Piece(
+                        image: end.$1,
+                        label: end.$2,
+                        card: card.biggest,
+                        side: AlignmentDirectional.centerEnd,
+                      ),
+                    ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
+/// The part at [side] of a picture as large as the whole [card].
 class _Piece extends StatelessWidget {
-  const _Piece({required this.image, required this.label});
+  const _Piece({
+    required this.image,
+    required this.label,
+    required this.card,
+    required this.side,
+  });
 
   final ImageProvider image;
   final String label;
+  final Size card;
+  final AlignmentGeometry side;
 
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      // The lettering in the middle of the picture, at the same place and
-      // size in both pieces.
       ClipRect(
         child: OverflowBox(
-          maxWidth: 440,
-          maxHeight: 275,
-          minWidth: 440,
-          minHeight: 275,
-          alignment: const Alignment(-0.15, 0.28),
+          minWidth: card.width,
+          maxWidth: card.width,
+          minHeight: card.height,
+          maxHeight: card.height,
+          alignment: side,
           child: Image(
             image: image,
-            fit: BoxFit.fill,
+            fit: BoxFit.cover,
             gaplessPlayback: true,
             filterQuality: FilterQuality.medium,
             excludeFromSemantics: true,
