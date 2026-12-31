@@ -99,7 +99,7 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AdaptiveAppAlert(
-          content: Text(removeFromLibraryPrompt(context, ids.length)),
+          content: Text(removeFromLibraryPrompt(context, ids)),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(false),

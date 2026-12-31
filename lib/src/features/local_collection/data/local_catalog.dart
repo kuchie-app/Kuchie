@@ -1037,6 +1037,7 @@ class LocalCatalog {
         if (target != null && named != null) await _orderChapters(db, id);
         return (seriesId: id, chapterId: chapterId, isNew: target == null);
       });
+      if (!added.isNew && seriesId == null) await _bringBack(added.seriesId);
       // Also for one already here, whose password may have been lost.
       if (staged.password case final password?) {
         await support!.rememberPassword(added.chapterId, password);
@@ -1070,6 +1071,24 @@ class LocalCatalog {
     } finally {
       if (await staging.exists()) await staging.delete(recursive: true);
     }
+  }
+
+  /// Puts an imported series back into the library, for a file of it that is
+  /// imported after it was taken out: nothing else would show it again.
+  Future<void> _bringBack(String seriesId) async {
+    final row = await (await _database)
+        .customSelect(
+          'SELECT title FROM series '
+          'WHERE id = ? AND in_library = 0 AND source IS NULL',
+          variables: [Variable.withString(seriesId)],
+        )
+        .getSingleOrNull();
+    if (row == null) return;
+    await setInLibrary(
+      seriesId: seriesId,
+      title: row.read<String>('title'),
+      inLibrary: true,
+    );
   }
 
   /// An id the shared screens can tell from a server's series, whose ids fit

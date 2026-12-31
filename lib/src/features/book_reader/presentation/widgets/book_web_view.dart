@@ -136,7 +136,13 @@ class _BookWebViewState extends State<BookWebView> implements BookPage {
   }
 
   @override
-  Widget build(BuildContext context) => InAppWebView(
+  Widget build(BuildContext context) => BookTaps(
+    onTap: (at, down) =>
+        call('tap', [at.dx, at.dy, down.millisecondsSinceEpoch]),
+    child: _webView(),
+  );
+
+  Widget _webView() => InAppWebView(
     initialUrlRequest: URLRequest(url: WebUri(_home)),
     initialUserScripts: UnmodifiableListView(const []),
     initialSettings: InAppWebViewSettings(
@@ -200,5 +206,66 @@ class _BookWebViewState extends State<BookWebView> implements BookPage {
     // Short of memory, the system closes the page of a book.
     onWebContentProcessDidTerminate: (_) => _tell('gone'),
     onRenderProcessGone: (_, _) => _tell('gone'),
+  );
+}
+
+/// Tells of the taps on [child], as part of its size, and when the finger
+/// came down. A web page misses some: the second of two quick ones, and one
+/// that comes just after a scroll.
+class BookTaps extends StatefulWidget {
+  const BookTaps({super.key, required this.onTap, required this.child});
+
+  final void Function(Offset at, DateTime down) onTap;
+  final Widget child;
+
+  @override
+  State<BookTaps> createState() => _BookTapsState();
+}
+
+class _BookTapsState extends State<BookTaps> {
+  static const _slop = 10.0;
+  static const _longest = Duration(milliseconds: 350);
+
+  final _fingers = <int>{};
+  PointerDownEvent? _down;
+  late DateTime _since;
+
+  void _pressed(PointerDownEvent event) {
+    _fingers.add(event.pointer);
+    final alone = _fingers.length == 1 && event.buttons == kPrimaryButton;
+    _down = alone ? event : null;
+    _since = DateTime.now();
+  }
+
+  void _moved(PointerMoveEvent event) {
+    if (_down case final down?
+        when (event.position - down.position).distance >= _slop) {
+      _down = null;
+    }
+  }
+
+  void _lifted(PointerUpEvent event) {
+    _fingers.remove(event.pointer);
+    final down = _down;
+    _down = null;
+    if (down == null || event.timeStamp - down.timeStamp >= _longest) return;
+    final size = context.size;
+    if (size == null || size.isEmpty) return;
+    final Offset(:dx, :dy) = event.localPosition;
+    widget.onTap(Offset(dx / size.width, dy / size.height), _since);
+  }
+
+  void _cancelled(PointerCancelEvent event) {
+    _fingers.remove(event.pointer);
+    _down = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _pressed,
+    onPointerMove: _moved,
+    onPointerUp: _lifted,
+    onPointerCancel: _cancelled,
+    child: widget.child,
   );
 }

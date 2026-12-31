@@ -276,7 +276,26 @@ const contentsOf = items => (items ?? []).map(({ label, href, subitems }) => ({
 
 // --- Touches --------------------------------------------------------------
 
-let lastTouch = 0
+let lastTouch = 0, lastTap = 0, lastClick = 0
+// When a touch last ended that had text selected.
+let lastSelecting = 0
+let lastScroll = 0
+
+const isControl = element => !!element?.closest?.(
+    'a[href], button, input, select, textarea, summary, audio, video')
+
+// What the book shows at a point of the screen.
+const elementAt = (x, y) => {
+    for (const { doc } of view.renderer.getContents()) {
+        const frame = doc?.defaultView?.frameElement
+        if (!frame) continue
+        const rect = frame.getBoundingClientRect()
+        const scale = frame.offsetWidth ? rect.width / frame.offsetWidth : 1
+        const element = doc.elementFromPoint((x - rect.left) / scale, (y - rect.top) / scale)
+        if (element) return element
+    }
+    return null
+}
 
 const watchTouches = target => {
     const doc = target.ownerDocument ?? target
@@ -293,18 +312,12 @@ const watchTouches = target => {
     // books written from top to bottom.
     const pulled = (dx, dy) => ({ 'vertical-rl': dx, 'vertical-lr': -dx })[
         inBook ? doc.defaultView.getComputedStyle(doc.body).writingMode : ''] ?? -dy
-    const tap = (point, element) => {
-        if (element?.closest?.('a[href], button, input, select, textarea, summary, audio, video'))
-            return
-        const { x, y } = at(point)
-        tell('tap', { x: x / innerWidth, y: y / innerHeight })
-    }
     let start
     target.addEventListener('touchstart', event => {
         const touch = event.changedTouches[0]
         const { renderer } = view
         start = event.touches.length > 1 ? null : {
-            x: touch.screenX, y: touch.screenY, time: event.timeStamp,
+            x: touch.screenX, y: touch.screenY,
             selecting: selecting(),
             atTop: renderer.scrolled && renderer.start <= 1,
             atBottom: renderer.scrolled && renderer.viewSize - renderer.end <= 2,
@@ -322,14 +335,13 @@ const watchTouches = target => {
         if (!start || event.touches.length) return
         const touch = event.changedTouches[0]
         const dx = touch.screenX - start.x, dy = touch.screenY - start.y
-        const { time, atTop, atBottom } = start
+        const { atTop, atBottom } = start
         const selected = start.selecting || selecting()
         start = null
-        if (selected) return
-        if (Math.hypot(dx, dy) < 10) {
-            if (event.timeStamp - time < 350) tap(touch, event.target)
-        }
-        else if (view.isFixedLayout) {
+        if (selected) lastSelecting = Date.now()
+        // The app tells of taps itself.
+        if (selected || Math.hypot(dx, dy) < 10) return
+        if (view.isFixedLayout) {
             if (visualViewport.scale < 1.05 && Math.abs(dx) > 48
                 && Math.abs(dx) > Math.abs(dy) * 1.5) dx < 0 ? view.goRight() : view.goLeft()
         }
@@ -337,9 +349,13 @@ const watchTouches = target => {
         else if (atBottom && pulled(dx, dy) > 48) view.next()
         else if (atTop && pulled(dx, dy) < -48) view.prev()
     }, { passive: true })
+    // Without a touch, as from VoiceOver.
     target.addEventListener('click', event => {
-        if (event.defaultPrevented || event.timeStamp - lastTouch < 800 || selecting()) return
-        tap(event, event.target)
+        if (event.defaultPrevented || event.timeStamp - lastTouch < 800
+            || Date.now() - lastTap < 800 || selecting() || isControl(event.target)) return
+        lastClick = Date.now()
+        const { x, y } = at(event)
+        tell('tap', { x: x / innerWidth, y: y / innerHeight })
     })
     target.addEventListener('keydown', event => {
         const turn = {
@@ -385,6 +401,7 @@ globalThis.kuchie = {
             view.history.addEventListener('index-change',
                 () => tell('history', view.history.canGoBack))
             watchTouches(document.documentElement)
+            view.renderer.addEventListener('scroll', () => lastScroll = Date.now())
             await this.start(place, percent)
             globalThis.bookState = 'open'
             tell('opened', {
@@ -421,6 +438,20 @@ globalThis.kuchie = {
     goTo: target => view?.goTo(target),
     goToPercent: percent => view?.goToFraction(percent / 100),
     back: () => view?.history.back(),
+    // A tap the app saw, at a part of the screen's size, by a finger that came
+    // down at [down]. The page itself never hears of the second of two quick
+    // ones, nor of one that comes just after a scroll.
+    tap(x, y, down) {
+        if (!view || Date.now() - lastClick < 300) return
+        lastTap = Date.now()
+        // It only stopped the scroll.
+        if (view.renderer.scrolled && lastScroll > down - 60) return
+        const { offsetLeft, offsetTop, width, height } = visualViewport
+        const element = elementAt(offsetLeft + x * width, offsetTop + y * height)
+        if (isControl(element) || lastTap - lastSelecting < 300
+            || element?.ownerDocument.getSelection()?.type === 'Range') return
+        tell('tap', { x, y })
+    },
     marks(places) {
         marks = places
         if (page) tell('mark', markOn(page))

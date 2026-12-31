@@ -256,7 +256,7 @@ Future<void> removeFromLibraryAsked(
     if (ids != null) await removeCombinedSources(container, group, ids);
     return;
   }
-  if (!confirmed && !await _confirmRemoval(context)) return;
+  if (!confirmed && !await _confirmRemoval(context, mangaId)) return;
   await _writeLibraryChange(
     container,
     mangaId,
@@ -340,18 +340,21 @@ bool _inLocalMode(BuildContext context) => ProviderScope.containerOf(
   listen: false,
 ).read(localLibraryActiveProvider);
 
-/// Asks to take [count] series out of the library, and says what happens to
-/// their downloads: Local mode keeps them, Server mode deletes them.
-String removeFromLibraryPrompt(BuildContext context, int count) =>
-    _inLocalMode(context)
-    ? localText(
-        context,
-        'Remove ${context.l10n.localEntryCount(count)} from your library? '
-            'Downloaded chapters stay on this device.',
-        'Hapus $count entri dari perpustakaan? '
-            'Chapter yang diunduh tetap ada di perangkat ini.',
-      )
-    : context.l10n.duplicatesRemoveConfirm(count);
+/// Asks to take the series [ids] out of the library, and says what happens to
+/// their downloads: Local mode keeps them, Server mode deletes them, except
+/// for imported files.
+String removeFromLibraryPrompt(BuildContext context, Iterable<int> ids) {
+  final count = ids.length;
+  return _inLocalMode(context) || !ids.any(canBeServerId)
+      ? localText(
+          context,
+          'Remove ${context.l10n.localEntryCount(count)} from your library? '
+              'Downloaded chapters stay on this device.',
+          'Hapus $count entri dari perpustakaan? '
+              'Chapter yang diunduh tetap ada di perangkat ini.',
+        )
+      : context.l10n.duplicatesRemoveConfirm(count);
+}
 
 /// Asks which sources of a combined series leave the library.
 Future<Set<int>?> _pickSourcesToRemove(
@@ -414,12 +417,12 @@ Future<Set<int>?> _pickSourcesToRemove(
   animationStyle: context.motionStyle,
 );
 
-Future<bool> _confirmRemoval(BuildContext context) async =>
+Future<bool> _confirmRemoval(BuildContext context, int mangaId) async =>
     await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AdaptiveAppAlert(
         title: Text(context.l10n.removeFromLibrary),
-        content: Text(removeFromLibraryPrompt(context, 1)),
+        content: Text(removeFromLibraryPrompt(context, [mangaId])),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),

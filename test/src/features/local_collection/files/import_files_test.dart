@@ -549,6 +549,20 @@ void main() {
     expect(localSeriesCoverUrl(book, catalog.keptCover), isNull);
   });
 
+  test('a file taken out of the library comes back when imported', () async {
+    final file = zip(at('a.cbz'), {'1.png': picture(1)});
+    final series = await import(file);
+    await catalog.setInLibrary(
+      seriesId: series.id,
+      title: series.title,
+      inLibrary: false,
+    );
+    final again = await import(file);
+    expect(again.id, series.id);
+    expect(again.inLibrary, isTrue);
+    expect(again.chapters, hasLength(1));
+  });
+
   test('no site is asked about documents, only about comics', () async {
     Future<bool> isDocument(File file) async => MangaDto.fromJson(
       localMangaJson(await import(file), id: 1, categoryIds: const []),
