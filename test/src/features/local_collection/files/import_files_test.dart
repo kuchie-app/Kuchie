@@ -83,6 +83,18 @@ void main() {
       () async => reads(write('a.cbz', rar(pages))),
     );
 
+    test('a web page saved in place of the file is no book', () async {
+      final page = utf8.encode('<!doctype html><p>Not found</p>');
+      for (final name in ['a.cbz', 'b.cbr', 'c.epub', 'd.pdf', 'e.azw3']) {
+        expect(
+          await problemOf(write(name, page)),
+          ImportProblem.damaged,
+          reason: name,
+        );
+      }
+      expect(await catalog.list(), isEmpty);
+    });
+
     test('damaged, empty and locked archives say so', () async {
       final whole = zip(at('a.cbz'), pages).readAsBytesSync();
       expect(
@@ -231,7 +243,7 @@ void main() {
         askPassword: (_, _) async => null,
       );
       expect(refused.failed.single, (
-        name: 'Other',
+        name: 'Other.pdf',
         problem: ImportProblem.password,
       ));
       expect(
@@ -514,7 +526,7 @@ void main() {
       good.path,
     ], ownsFiles: true);
     expect(result.imported, hasLength(1));
-    expect(result.failed.single.name, 'bad');
+    expect(result.failed.single.name, 'bad.cbz');
     expect(good.existsSync(), isFalse);
   });
 

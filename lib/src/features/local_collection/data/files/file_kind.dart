@@ -110,6 +110,27 @@ bool isHiddenPath(String path) => path
           part.startsWith('.') && part != '.' && part != '..',
     );
 
+/// What none of these formats looks like is text.
+const _neverText = {
+  '.cbz',
+  '.cbr',
+  '.cb7',
+  '.cbt',
+  '.zip',
+  '.rar',
+  '.7z',
+  '.tar',
+  '.pdf',
+  '.epub',
+  '.mobi',
+  '.prc',
+  '.azw',
+  '.azw3',
+  '.docx',
+  '.odt',
+  ...importImageExtensions,
+};
+
 /// Looks into [path]; throws [ImportException] for files Kuchie can't read.
 /// Blocks, so it runs off the UI isolate.
 FileKind detectFileKind(String path) {
@@ -162,8 +183,14 @@ FileKind detectFileKind(String path) {
       ascii(0, 'ITOLITLS') ||
       ascii(0, 'ITSF') ||
       ascii(7, '**ACE**') ||
+      ascii(0, 'TPZ') ||
       ascii(60, 'TEXtREAd')) {
     throw const ImportException(ImportProblem.unsupported);
+  }
+  final extension = p.extension(path).toLowerCase();
+  // Cut short, or the web page a download answered with instead of the file.
+  if (_neverText.contains(extension)) {
+    throw const ImportException(ImportProblem.damaged);
   }
 
   final markup = _asText(head)?.toLowerCase();
@@ -177,7 +204,6 @@ FileKind detectFileKind(String path) {
     throw const ImportException(ImportProblem.drm);
   }
   final beginning = markup.trimLeft();
-  final extension = p.extension(path).toLowerCase();
   if (beginning.startsWith('<!doctype html') ||
       beginning.startsWith('<html') ||
       beginning.startsWith('<?xml') && beginning.contains('<html') ||

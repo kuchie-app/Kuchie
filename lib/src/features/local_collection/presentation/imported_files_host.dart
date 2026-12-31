@@ -10,10 +10,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/router_config.dart';
+import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../library/presentation/library/controller/category_library_options.dart';
 import '../data/files/import_support.dart';
 import '../data/files/native_import_support.dart';
+import '../data/files/opened_files.dart';
 import '../data/local_collection_providers.dart';
 import '../data/local_history_bridge.dart';
 import '../data/local_library_bridge.dart';
@@ -41,6 +43,12 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
     actions.importFiles = () => unawaited(_pick());
     // Local mode's home reloads its own screens (see LocalModeHost).
     if (!ref.read(localLibraryActiveProvider)) actions.changed = _refresh;
+    // Kuchie may have been launched with a file.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(openedFilesProvider).isNotEmpty) {
+        unawaited(_takeOpened());
+      }
+    });
   }
 
   void _refresh() {
@@ -49,30 +57,93 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
     ref.invalidate(localHistoryIndexProvider);
   }
 
-  Future<void> _pick() async {
+  Future<void> _pick() => _run(() async {
+    // iOS hands over copies, Android too unless a folder was picked; the
+    // originals stay where they are.
+    final paths = await FilePicker.pickFileAndDirectoryPaths();
+    if (paths.isEmpty || !mounted) return;
+    await _finish(
+      await _import(paths, copies: defaultTargetPlatform == TargetPlatform.iOS),
+    );
+  });
+
+  /// Imports what another app opened in Kuchie; a single one opens at once.
+  Future<void> _takeOpened() => _run(() async {
+    // iOS brings several one by one.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (!mounted) return;
+    final paths = ref.read(openedFilesProvider.notifier).take();
+    if (paths.isEmpty) return;
+    final result = await _import(paths, copies: true);
+    unawaited(OpenedFiles.discard(paths));
+    if (!mounted) return;
+    if (result.failed.isEmpty && result.imported.length == 1) {
+      await _read(result.imported.single);
+    } else {
+      final shown = rootNavigatorKey.currentContext;
+      if (shown != null && shown.mounted && result.imported.isNotEmpty) {
+        const LibraryRoute(categoryId: filesTabId).go(shown);
+      }
+      await _finish(result);
+    }
+  });
+
+  /// One import at a time; files that came meanwhile follow.
+  Future<void> _run(Future<void> Function() work) async {
     if (_importing) return;
     _importing = true;
     try {
-      // iOS hands over copies, Android too unless a folder was picked; the
-      // originals stay where they are.
-      final paths = await FilePicker.pickFileAndDirectoryPaths();
-      if (paths.isEmpty || !mounted) return;
-      final result = await _import(paths);
-      if (!mounted) return;
-      _refresh();
-      // A new tab would go unnoticed behind the open one.
-      if (result.imported.isNotEmpty) {
-        ref.read(libraryActiveCategoryProvider.notifier).update(filesTabId);
-      }
-      await showImportResult(context, result);
+      await work();
     } catch (error) {
       if (mounted) localFailure(context, error);
     } finally {
       _importing = false;
     }
+    if (mounted && ref.read(openedFilesProvider).isNotEmpty) {
+      unawaited(_takeOpened());
+    }
   }
 
-  Future<ImportResult> _import(List<String> paths) async {
+  Future<void> _finish(ImportResult result) async {
+    if (!mounted) return;
+    _refresh();
+    if (result.imported.isNotEmpty) unawaited(_showTab());
+    final shown = rootNavigatorKey.currentContext;
+    if (shown != null && shown.mounted) await showImportResult(shown, result);
+  }
+
+  /// A new tab would go unnoticed behind the open one.
+  Future<void> _showTab() async {
+    await ref.read(hasImportedFilesProvider.future);
+    await ref.read(localLibraryIndexProvider.future);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    ref.read(libraryActiveCategoryProvider.notifier).update(filesTabId);
+  }
+
+  Future<void> _read(({String seriesId, String chapterId}) file) async {
+    _refresh();
+    // Its page and reader are found by the numbers the Library gives.
+    await ref.read(localLibraryIndexProvider.future);
+    final shown = rootNavigatorKey.currentContext;
+    if (shown == null || !shown.mounted) return;
+    final mangaId = localLibraryId(file.seriesId);
+    // Back leads to its page, as from History.
+    if (!shown.usesDesktopShell) {
+      unawaited(MangaRoute(mangaId: mangaId).push<void>(shown));
+    }
+    unawaited(
+      ReaderRoute(
+        mangaId: mangaId,
+        chapterId: localChapterNumber(file.seriesId, file.chapterId),
+      ).push<void>(shown),
+    );
+  }
+
+  Future<ImportResult> _import(
+    List<String> paths, {
+    required bool copies,
+  }) async {
     // Small files are done before anyone wonders.
     final waiting = Timer(const Duration(milliseconds: 600), () {
       if (!mounted) return;
@@ -82,7 +153,7 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
       final services = await ref.read(localCollectionServicesProvider.future);
       return await services.catalog.importFiles(
         paths,
-        ownsFiles: defaultTargetPlatform == TargetPlatform.iOS,
+        ownsFiles: copies,
         support: const NativeImportSupport(),
         askPassword: (name, wrong) async {
           waiting.cancel();
@@ -98,5 +169,10 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    ref.listen(openedFilesProvider, (_, paths) {
+      if (paths.isNotEmpty) unawaited(_takeOpened());
+    });
+    return widget.child;
+  }
 }

@@ -947,10 +947,10 @@ class LocalCatalog {
           folders.putIfAbsent(group, () => added.seriesId);
         }
       } on ImportException catch (error) {
-        failed.add((name: item.name, problem: error.problem));
+        failed.add((name: item.filename, problem: error.problem));
       } on FileSystemException catch (error) {
         failed.add((
-          name: item.name,
+          name: item.filename,
           problem: error.osError?.errorCode == 28
               ? ImportProblem.storageFull
               : ImportProblem.damaged,

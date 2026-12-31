@@ -30,6 +30,9 @@ class ImportItem {
   /// The file's or folder's name without its extension.
   final String name;
 
+  /// What the reader knows it by, extension and all.
+  String get filename => paths.length == 1 ? p.basename(paths.single) : name;
+
   /// One file, or the pictures of a chapter in reading order.
   final List<String> paths;
 

@@ -72,11 +72,18 @@ String importProblemText(BuildContext context, ImportProblem problem) =>
 /// naming each file that failed otherwise.
 Future<void> showImportResult(BuildContext context, ImportResult result) async {
   final done = result.imported.length;
-  if (result.failed.isEmpty) {
-    showAppNotice(localText(context, 'Import complete.', 'Impor selesai.'));
+  // A PDF whose password the reader chose not to give needs no message.
+  final problems = [
+    for (final failure in result.failed)
+      if (failure.problem != ImportProblem.password) failure,
+  ];
+  if (problems.isEmpty) {
+    if (done > 0) {
+      showAppNotice(localText(context, 'Import complete.', 'Impor selesai.'));
+    }
     return;
   }
-  final failed = result.failed.length;
+  final failed = problems.length;
   await showAppDialog<void>(
     context: context,
     builder: (context) => AdaptiveAppAlert(
@@ -95,7 +102,7 @@ Future<void> showImportResult(BuildContext context, ImportResult result) async {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          for (final (:name, :problem) in result.failed.take(_shownFailures))
+          for (final (:name, :problem) in problems.take(_shownFailures))
             Text.rich(
               TextSpan(
                 children: [

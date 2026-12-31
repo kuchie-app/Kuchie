@@ -399,6 +399,12 @@ class _TabSelectionScope extends HookConsumerWidget {
       onChange();
       return () => controller.removeListener(onChange);
     }, [controller, categories]);
+    // An import shows where its files are.
+    ref.listen(libraryActiveCategoryProvider, (_, id) {
+      if (id != filesTabId || selected.openId == id) return;
+      final index = categories.indexWhere((category) => category.id == id);
+      if (index >= 0) controller.animateTo(index);
+    });
     return child;
   }
 }
