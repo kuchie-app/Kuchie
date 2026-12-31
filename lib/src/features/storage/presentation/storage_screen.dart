@@ -170,6 +170,10 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 height: LocalSeriesCover.height,
                 child: ServerImage(
                   imageUrl: title.manga?.thumbnailUrl ?? '',
+                  size: const Size(
+                    LocalSeriesCover.width,
+                    LocalSeriesCover.height,
+                  ),
                   fit: BoxFit.cover,
                 ),
               ),

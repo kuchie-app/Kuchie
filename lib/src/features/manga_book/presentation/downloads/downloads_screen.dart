@@ -285,6 +285,7 @@ class DownloadsScreen extends HookConsumerWidget {
                             (
                               cover: ServerImage(
                                 imageUrl: title.thumbnailUrl ?? '',
+                                size: const Size(44, 62),
                                 fit: BoxFit.cover,
                               ),
                               title: title.title,

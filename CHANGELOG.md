@@ -32,6 +32,8 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 ### Reader
 - Paged reading uses far less memory on iPhones and iPads with 2 or 3 GB, such as iPhone 8, X and XR: very large scans are decoded at about twice the screen's sharpness instead of their full size. Usual pages and Original size are unchanged.
 - Those devices also keep fewer decoded pictures at once, so iOS closes Kuchie less often.
+- A series page scrolls lighter on iPhones without Liquid Glass and on Android: the blurred cover behind the title is drawn once instead of in every frame. It looks the same.
+- Covers in the download queue, Recently downloaded and Storage are decoded at the size they are shown.
 - Crop borders shows pages about ten times sooner and uses less memory.
 - Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.

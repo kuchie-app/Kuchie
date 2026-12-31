@@ -533,11 +533,27 @@ class ServerImage extends HookConsumerWidget {
     final staleKey = previousKey.value;
 
     // Delay shimmer so quick cache re-decodes do not flash a placeholder.
-    final Widget defaultIndicator = staleKey != null
+    final Widget defaultIndicator = staleKey != null && imageBuilder != null
+        ? Builder(
+            builder: (context) => imageBuilder!(
+              context,
+              _capDecode(
+                CachedNetworkImageProvider(
+                  fetchUrl,
+                  cacheKey: staleKey,
+                  cacheManager: cacheManager,
+                  headers: httpHeaders,
+                ),
+                cacheWidth,
+                cacheHeight,
+              ),
+            ),
+          )
+        : staleKey != null
         ? Image(
             image: ResizeImage.resizeIfNeeded(
-              imageBuilder == null ? cacheWidth : null,
-              imageBuilder == null ? cacheHeight : null,
+              cacheWidth,
+              cacheHeight,
               CachedNetworkImageProvider(
                 fetchUrl,
                 cacheKey: staleKey,
@@ -637,6 +653,7 @@ class ServerImage extends HookConsumerWidget {
             fallbackCoverVersion: fallbackCoverVersion,
             beforeRefresh: true,
             showNoImage: showNoImage,
+            imageBuilder: imageBuilder,
           ),
         );
       }
@@ -653,6 +670,7 @@ class ServerImage extends HookConsumerWidget {
             memCacheHeight: cacheHeight,
             beforeRefresh: beforeRefresh,
             showNoImage: showNoImage,
+            imageBuilder: imageBuilder,
           ),
         );
       }
@@ -668,6 +686,7 @@ class ServerImage extends HookConsumerWidget {
             memCacheHeight: cacheHeight,
             coverVersion: fallbackCoverVersion ?? coverVersion,
             showNoImage: showNoImage,
+            imageBuilder: imageBuilder,
           ),
         );
       }

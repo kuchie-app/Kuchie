@@ -6,7 +6,6 @@
 
 import 'dart:math' as math;
 
-import 'dart:ui' show ImageFilter;
 
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
@@ -26,6 +25,7 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/source_page_url.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/blurred_cover.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/in_app_web_view.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
@@ -414,6 +414,18 @@ class MangaDescription extends HookConsumerWidget {
       fit: BoxFit.cover,
       showNoImage: false,
     );
+    final blurredBackdrop = ServerImage(
+      imageUrl: manga.displayCoverUrl,
+      fallbackImageUrl: manga.thumbnailUrl,
+      coverVersion: manga.coverVersion,
+      fallbackCoverVersion: manga.thumbnailUrlLastFetched,
+      memCacheWidth: BlurredCover.decodeWidth,
+      imageBuilder: (context, image) => BlurredCover(
+        image: image,
+        grey: BrandColors.of(context).neutral,
+      ),
+      showNoImage: false,
+    );
     final lightHero =
         compactGlass && showBackdrop && manga.displayCoverUrl.isNotBlank;
 
@@ -473,47 +485,7 @@ class MangaDescription extends HookConsumerWidget {
           Stack(
             children: [
               if (manga.displayCoverUrl.isNotBlank)
-                Positioned.fill(
-                  // Blurred once and cached: scrolling the page moves the
-                  // layer instead of blurring the cover again every frame.
-                  child: RepaintBoundary(
-                    child: ClipRect(
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                        child: ColorFiltered(
-                          colorFilter: BrandColors.of(context).neutral
-                              ? const ColorFilter.matrix(<double>[
-                                  0.2126,
-                                  0.7152,
-                                  0.0722,
-                                  0,
-                                  0,
-                                  0.2126,
-                                  0.7152,
-                                  0.0722,
-                                  0,
-                                  0,
-                                  0.2126,
-                                  0.7152,
-                                  0.0722,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  0,
-                                  1,
-                                  0,
-                                ])
-                              : const ColorFilter.mode(
-                                  Colors.transparent,
-                                  BlendMode.dst,
-                                ),
-                          child: coverBackdrop,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                Positioned.fill(child: blurredBackdrop),
               if (showBackdrop)
                 Positioned.fill(
                   child: DecoratedBox(
