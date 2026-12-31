@@ -38,7 +38,7 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 - Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
-- Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page.
+- Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page. With the iPhone on its side, all levels are in sight without scrolling.
 - Settings › Reader › Sharpen pages shows each level beside Off on one manga face, sharpened the way the reader does it, and says what the setting does.
 - Every page under More lets its rows fade out behind the title, as Settings does: Extension stores, categories, tab order, server pages and others stopped at a hard edge. Lists under fixed buttons, such as Downloads, fade out below them.
 

@@ -16,6 +16,7 @@ import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/l10n/local_text.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/ios/ios_settings_group_scope.dart';
 import 'package:kuchie/src/widgets/popup_widgets/radio_list_popup.dart';
 import 'package:material_ui/material_ui.dart';
@@ -111,38 +112,67 @@ void main() {
     await end(tester);
   });
 
-  testWidgets('in a short window it leaves the room to the choices', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(874, 402);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    choose(PageSharpen.high);
-    Future<double> list({required bool line}) async {
-      await show(
-        tester,
-        RadioListPopup<PageSharpen>(
-          title: 'Sharpen pages',
-          header: line ? const PageSharpnessLine(page: 'a') : null,
-          optionList: PageSharpen.choices,
-          value: PageSharpen.high,
-          getOptionTitle: (level) => level.name,
-          onChange: (_) {},
-        ),
-      );
-      await report(tester, SharpenStage.sharpened, PageSharpen.high);
-      return tester.getSize(find.byType(RadioList<PageSharpen>)).height;
-    }
+  for (final glass in [true, false]) {
+    testWidgets('on an iPhone on its side every level is in sight, '
+        '${glass ? 'with' : 'without'} glass', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      choose(PageSharpen.high);
+      Future<Rect> list(Size window) async {
+        tester.view.physicalSize = window;
+        await show(
+          tester,
+          AppleGlassScope(
+            available: glass,
+            child: Padding(
+              // The home indicator's room.
+              padding: const EdgeInsets.only(bottom: 21),
+              child: RadioListPopup<PageSharpen>(
+                title: 'Sharpen pages',
+                header: const PageSharpnessLine(page: 'a'),
+                optionList: PageSharpen.choices,
+                value: PageSharpen.high,
+                getOptionTitle: (level) => level.name,
+                onChange: (_) {},
+              ),
+            ),
+          ),
+        );
+        await report(tester, SharpenStage.sharpened, PageSharpen.high);
+        expect(tester.takeException(), isNull);
+        return tester.getRect(find.byType(RadioList<PageSharpen>));
+      }
 
-    final before = await list(line: false);
-    expect(await list(line: true), before);
-    expect(
-      tester.getCenter(find.text('This page: High')).dy,
-      tester.getCenter(find.text('Cancel')).dy,
-    );
-    expect(tester.takeException(), isNull);
-    await end(tester);
-  });
+      double row() =>
+          tester.getSize(find.byType(RadioListTile<PageSharpen>).first).height;
+
+      for (final window in const [
+        Size(932, 430),
+        Size(874, 402),
+        Size(844, 390),
+        Size(812, 375),
+      ]) {
+        final seen = await list(window);
+        for (final level in PageSharpen.choices) {
+          final name = tester.getRect(find.text(level.name));
+          expect(name.top, greaterThanOrEqualTo(seen.top), reason: '$window');
+          expect(
+            name.bottom,
+            lessThanOrEqualTo(seen.bottom),
+            reason: '$window',
+          );
+        }
+        expect(
+          tester.getCenter(find.text('This page: High')).dy,
+          tester.getCenter(find.text('Cancel')).dy,
+        );
+      }
+      // Upright the rows are as they are in every other list.
+      await list(const Size(402, 874));
+      expect(row(), glass ? 48 : 56);
+      await end(tester);
+    });
+  }
 
   test('the line is translated with its value', () {
     expect(
