@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../../constants/enum.dart';
 import '../../../../../../../utils/avif/avif_codec.dart';
+import '../../../sharpen/page_sharpness.dart';
 import '../../../sharpen/sharpened_image_provider.dart';
 import '../../../translation/page_translation_overlay.dart';
 import 'measure_size.dart';
@@ -341,6 +342,7 @@ class TallPageImage extends HookWidget {
             filePath: source.path,
             fit: BoxFit.fill,
             child: _StripColumn(
+              page: pageUrl ?? cacheKey,
               source: source,
               width: width,
               level: level,
@@ -366,6 +368,7 @@ class TallPageImage extends HookWidget {
 /// loaded, and one check per scrolled frame finds them for the whole page.
 class _StripColumn extends StatefulWidget {
   const _StripColumn({
+    required this.page,
     required this.source,
     required this.width,
     required this.level,
@@ -374,6 +377,8 @@ class _StripColumn extends StatefulWidget {
     required this.onFrame,
   });
 
+  /// The page's address, for the reader's sharpness sign.
+  final String page;
   final _TallPageSource source;
   final double width;
   final PageSharpen level;
@@ -398,6 +403,9 @@ class _StripColumnState extends State<_StripColumn> {
   /// new version is there.
   final _shown = <int>{};
 
+  /// Those of them whose picture is at the level asked for now.
+  final _current = <int>{};
+
   double get _stripExtent =>
       widget.width * widget.source.stripHeight / widget.source.size.width;
 
@@ -410,6 +418,12 @@ class _StripColumnState extends State<_StripColumn> {
       _position = position;
       position?.addListener(_schedule);
     }
+  }
+
+  @override
+  void didUpdateWidget(_StripColumn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.level != widget.level) _current.clear();
   }
 
   void _schedule() {
@@ -452,16 +466,21 @@ class _StripColumnState extends State<_StripColumn> {
     if (near == _near) return;
     setState(() {
       _near = near;
-      _shown.removeWhere((i) => i < near.$1 || i >= near.$2);
+      bool away(int i) => i < near.$1 || i >= near.$2;
+      _shown.removeWhere(away);
+      _current.removeWhere(away);
     });
     if (near == (0, 0)) widget.source.releaseNative();
   }
 
   void _onPicture(int index) {
-    if (_shown.contains(index)) return;
+    if (_shown.contains(index) && _current.contains(index)) return;
+    final level = widget.level;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || index < _near.$1 || index >= _near.$2) return;
-      if (_shown.add(index)) setState(() {});
+      final first = _shown.add(index);
+      final current = level == widget.level && _current.add(index);
+      if (first || current) setState(() {});
       widget.onFrame();
     });
   }
@@ -498,6 +517,17 @@ class _StripColumnState extends State<_StripColumn> {
     final (first, end) = _near;
     double extentOf(int index) =>
         widget.width * source.heightAt(index) / source.size.width;
+    if (first < end) {
+      reportPageSharpness(
+        context,
+        widget.page,
+        level: widget.level,
+        image: sharpenedPage(_StripImageProvider(source, first), widget.level),
+        // Strips still to come say so themselves, further down the page.
+        drawn: _shown.isNotEmpty && _current.length == _shown.length,
+        shown: _shown.isNotEmpty,
+      );
+    }
     // The first run of near strips without a picture gets the loading sign.
     int? missing;
     var missingExtent = 0.0;

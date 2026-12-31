@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/page_decode_cap.dart';
 import '../../../../../../widgets/server_image.dart';
+import '../../sharpen/page_sharpness.dart';
 import '../../sharpen/sharpened_image_provider.dart';
 import '../../translation/page_translation_overlay.dart';
 import '../local_page_gate.dart';
@@ -344,18 +345,25 @@ class _SpreadImageState extends State<_SpreadImage> {
   Widget build(BuildContext context) {
     if (widget.sharpen != PageSharpen.auto) return _page(widget.sharpen);
     return LayoutBuilder(
-      builder: (context, slot) =>
-          _page(shownSharpen(PageSharpen.auto, _scale(slot))),
+      builder: (context, slot) {
+        final scale = _scale(slot);
+        return _page(
+          shownSharpen(PageSharpen.auto, scale),
+          measured: scale != null,
+        );
+      },
     );
   }
 
-  Widget _page(PageSharpen sharpen) {
+  /// [measured] is false while Auto does not know the page's size.
+  Widget _page(PageSharpen sharpen, {bool measured = true}) {
     if (widget.half != PageHalf.full) {
       final alignment = widget.half == PageHalf.left
           ? Alignment.centerLeft
           : Alignment.centerRight;
       return _image(
         sharpen,
+        measured: measured,
         place: (page) => FittedBox(
           fit: BoxFit.contain,
           child: ClipRect(
@@ -380,6 +388,7 @@ class _SpreadImageState extends State<_SpreadImage> {
     final rotated = widget.rotateWide && _isWide;
     final image = _image(
       sharpen,
+      measured: measured,
       fit: widget.naturalSize ? null : widget.fit,
       place: rotated
           ? (page) => RotatedBox(
@@ -403,33 +412,50 @@ class _SpreadImageState extends State<_SpreadImage> {
   /// loading sign, so decoding never looks like an empty screen.
   Widget _image(
     PageSharpen sharpen, {
+    required bool measured,
     required Widget Function(Widget page) place,
     BoxFit? fit,
-  }) => Image(
-    image: sharpenedPage(widget.imageProvider, sharpen),
-    // Turning sharpening on or off keeps the page until the new one is ready.
-    gaplessPlayback: true,
-    fit: fit,
-    alignment: widget.alignment,
-    frameBuilder: (context, page, frame, wasSynchronouslyLoaded) {
-      if (frame == null && !wasSynchronouslyLoaded && !_shown) {
-        return Center(child: ReaderPageLoader(pageNumber: widget.raw + 1));
-      }
-      _shown = true;
-      return place(page);
-    },
-    errorBuilder: (context, _, _) => readerPageRetry(context, () async {
-      _stop();
-      _pageKey = null;
-      await widget.imageProvider.evict();
-      if (mounted) {
-        _resolve();
-        _shown = false;
-        setState(() => _attempt++);
-      }
-    }),
-    key: ValueKey(_attempt),
-  );
+  }) {
+    final image = sharpenedPage(widget.imageProvider, sharpen);
+    void report({required bool drawn, required bool shown}) =>
+        reportPageSharpness(
+          context,
+          widget.imageUrl,
+          level: measured ? sharpen : null,
+          image: image,
+          drawn: drawn,
+          shown: shown,
+        );
+    return Image(
+      image: image,
+      // Turning sharpening on or off keeps the page until the new one is ready.
+      gaplessPlayback: true,
+      fit: fit,
+      alignment: widget.alignment,
+      frameBuilder: (context, page, frame, wasSynchronouslyLoaded) {
+        report(drawn: frame != null || wasSynchronouslyLoaded, shown: _shown);
+        if (frame == null && !wasSynchronouslyLoaded && !_shown) {
+          return Center(child: ReaderPageLoader(pageNumber: widget.raw + 1));
+        }
+        _shown = true;
+        return place(page);
+      },
+      errorBuilder: (context, _, _) {
+        report(drawn: false, shown: false);
+        return readerPageRetry(context, () async {
+          _stop();
+          _pageKey = null;
+          await widget.imageProvider.evict();
+          if (mounted) {
+            _resolve();
+            _shown = false;
+            setState(() => _attempt++);
+          }
+        });
+      },
+      key: ValueKey(_attempt),
+    );
+  }
 
   int _attempt = 0;
 }

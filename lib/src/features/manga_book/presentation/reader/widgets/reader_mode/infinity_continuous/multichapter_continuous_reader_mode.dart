@@ -45,6 +45,7 @@ import '../../../../recommends/end_of_series_suggestions.dart';
 import '../../../controller/auto_scroll_controller.dart';
 import '../../../controller/reader_controller.dart';
 import '../../../controller/reader_settings_model.dart';
+import '../../../sharpen/page_sharpness.dart';
 import '../../../sharpen/use_sharpened_page.dart';
 import '../../../translation/page_translation_overlay.dart';
 import '../../../utils/download_ahead.dart';
@@ -1342,7 +1343,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
             // new version is ready, instead of the loading placeholder.
             final shown = useRef(false);
             final dpr = MediaQuery.devicePixelRatioOf(context);
-            final page = useSharpenedPage(
+            final (image: page, :level) = useSharpenedPage(
               imageProvider,
               sharpen,
               scaleOf: (pixels) {
@@ -1356,6 +1357,15 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                 return shownSide * dpr / side;
               },
             );
+            void reportSharpness({required bool drawn, required bool shown}) =>
+                reportPageSharpness(
+                  context,
+                  loc.imageUrl,
+                  level: level,
+                  image: page,
+                  drawn: drawn,
+                  shown: shown,
+                );
             final image = Image(
               image: page,
               gaplessPlayback: true,
@@ -1367,16 +1377,23 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
                   ? null
                   : (isHorizontal ? double.infinity : null),
               // Deleted offline files need stable-extent placeholders when the user scrolls back.
-              errorBuilder: (context, error, stackTrace) => placeholderBox(
-                child: InViewCenter(
-                  child: Icon(
-                    FluentIcons.image_off_24_regular,
-                    color: context.theme.colorScheme.onSurfaceVariant,
+              errorBuilder: (context, error, stackTrace) {
+                reportSharpness(drawn: false, shown: false);
+                return placeholderBox(
+                  child: InViewCenter(
+                    child: Icon(
+                      FluentIcons.image_off_24_regular,
+                      color: context.theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
               // Reserve offline page extent until decode; file:// bypasses the network progress placeholder.
               frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                reportSharpness(
+                  drawn: frame != null || wasSynchronouslyLoaded,
+                  shown: shown.value,
+                );
                 if (frame == null && !wasSynchronouslyLoaded && !shown.value) {
                   return loadingPlaceholder();
                 }

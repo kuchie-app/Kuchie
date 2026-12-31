@@ -32,6 +32,7 @@ import '../../search/settings_search_registry.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 import '../more/more_split_view.dart';
 import 'widgets/long_strip_width_limit_slider/long_strip_width_limit_slider.dart';
+import 'widgets/page_sharpen/page_sharpen_tile.dart';
 import 'widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import 'widgets/reader_force_horizontal_seekbar_tile/reader_force_horizontal_seekbar_tile.dart';
 import 'widgets/reader_general_prefs/reader_general_prefs.dart';
@@ -150,17 +151,9 @@ class ReaderSettingsScreen extends ConsumerWidget {
             child: ReaderOrientationTile(),
           ),
           if (!kIsWeb)
-            SettingsHighlightTarget(
+            const SettingsHighlightTarget(
               id: 'pageSharpen',
-              child: ReaderChoiceChips<PageSharpen>(
-                label: context.l10n.pageSharpen,
-                values: PageSharpen.choices,
-                selected:
-                    enumOf(pageSharpenKeyProvider) ??
-                    DBKeys.pageSharpen.initial,
-                labelOf: (v) => v.toLocale(context),
-                onSelected: setEnum(pageSharpenKeyProvider.notifier),
-              ),
+              child: PageSharpenTile(),
             ),
         ],
       ),

@@ -274,7 +274,7 @@ void main() {
               page,
               level,
               scaleOf: (pixels) => 48 / pixels.width,
-            );
+            ).image;
             return const SizedBox();
           },
         ),
@@ -308,7 +308,7 @@ void main() {
               page,
               PageSharpen.auto,
               scaleOf: (pixels) => 48 / pixels.width,
-            );
+            ).image;
             return const SizedBox();
           },
         ),
@@ -340,7 +340,7 @@ void main() {
                 page,
                 PageSharpen.auto,
                 scaleOf: (pixels) => 48 / pixels.width,
-              ),
+              ).image,
               gaplessPlayback: true,
             ),
           ),
@@ -370,7 +370,7 @@ void main() {
               page,
               PageSharpen.auto,
               scaleOf: (pixels) => 16 / pixels.width,
-            );
+            ).image;
             return const SizedBox();
           },
         ),

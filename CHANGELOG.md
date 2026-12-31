@@ -35,6 +35,8 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 - Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
+- With Sharpen pages on, the page number shows a sign on a sharpened page and a ring while it is being sharpened. Picking another level in the reader says how the page came out.
+- Settings › Reader › Sharpen pages shows a picture with each level beside Off, sharpened the way the reader does it.
 
 ### Sync
 - While a sync runs, pages show that they are loading instead of an error. A sync that breaks off keeps what came in and goes on from there.

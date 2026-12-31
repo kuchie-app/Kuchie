@@ -10,17 +10,19 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../../../../../constants/enum.dart';
 import 'sharpened_image_provider.dart';
 
+typedef SharpenedPage = ({ImageProvider image, PageSharpen? level});
+
 /// [page] as the reader shows it at [level]. For Auto the page's pixel size
 /// is read from its own decode (the one that shows it, so nothing is decoded
 /// twice) and [scaleOf] turns it into how much the page is enlarged; until
-/// then the page shows as it is.
-ImageProvider useSharpenedPage(
+/// then the page shows as it is and the level is null.
+SharpenedPage useSharpenedPage(
   ImageProvider page,
   PageSharpen level, {
   required double Function(Size pixels) scaleOf,
 }) => use(_SharpenedPageHook(page, level, scaleOf));
 
-class _SharpenedPageHook extends Hook<ImageProvider> {
+class _SharpenedPageHook extends Hook<SharpenedPage> {
   const _SharpenedPageHook(this.page, this.level, this.scaleOf);
 
   final ImageProvider page;
@@ -32,18 +34,18 @@ class _SharpenedPageHook extends Hook<ImageProvider> {
 }
 
 class _SharpenedPageHookState
-    extends HookState<ImageProvider, _SharpenedPageHook> {
+    extends HookState<SharpenedPage, _SharpenedPageHook> {
   Object? _key;
   Size? _pixels;
   ImageStream? _stream;
   ImageStreamListener? _listener;
 
   @override
-  ImageProvider build(BuildContext context) {
+  SharpenedPage build(BuildContext context) {
     if (hook.level != PageSharpen.auto) {
       _stop();
       _key = null;
-      return sharpenedPage(hook.page, hook.level);
+      return (image: sharpenedPage(hook.page, hook.level), level: hook.level);
     }
     final configuration = createLocalImageConfiguration(context);
     final key = pageKeyNow(hook.page, configuration);
@@ -54,13 +56,9 @@ class _SharpenedPageHookState
       if (key != null && _pixels == null) _measure(configuration);
     }
     final pixels = _pixels;
-    return sharpenedPage(
-      hook.page,
-      shownSharpen(
-        PageSharpen.auto,
-        pixels == null ? null : hook.scaleOf(pixels),
-      ),
-    );
+    if (pixels == null) return (image: hook.page, level: null);
+    final level = shownSharpen(PageSharpen.auto, hook.scaleOf(pixels));
+    return (image: sharpenedPage(hook.page, level), level: level);
   }
 
   void _measure(ImageConfiguration configuration) {
