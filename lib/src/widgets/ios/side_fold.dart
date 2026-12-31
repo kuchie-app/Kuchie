@@ -28,6 +28,13 @@ class SideFold extends StatefulWidget {
 
   static const _button = 48.0;
 
+  /// How many buttons of one group stay in the strip, below [above] buttons
+  /// that stand alone, when the strip has [room] for all of them together.
+  static int fitting(double room, {required int above}) =>
+      ((room - above * (_button + SideBarColumn.gap) - SideBarColumn.gap) /
+              _button)
+          .floor();
+
   @override
   State<SideFold> createState() => _SideFoldState();
 }

@@ -13,6 +13,7 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 
 ### iPhone Duo and folding screens
 - On iPhone Duo, buttons and tabs stand beside the page, in line with the camera, when it is closed or open in landscape. Other iPhones and iPads look the same as before.
+- Settings › Reader › Bottom toolbar shows the buttons there as the reader does: in one column to drag up and down, with a line above those that go in the “…” menu.
 - Lists, series pages and the reader keep their place when a screen folds, unfolds or turns.
 
 ### Extensions

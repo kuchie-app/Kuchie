@@ -194,6 +194,31 @@ void main() {
     expect(tight.addSeekBar(), isNull);
   });
 
+  test('beside the page only the order of the buttons counts', () {
+    const share = ReaderToolbarButton.share;
+    // The chapter buttons are at the ends of the seek bar.
+    expect(_standard.beside, [_bookmark, _settings]);
+    expect(_standard.removeSeekBar().beside, hasLength(4));
+
+    // The slots that are taken stay so, for the board.
+    final moved = _standard.moveBeside(_settings, 0);
+    expect(moved.beside, [_settings, _bookmark]);
+    expect(moved.buttons.keys.toSet(), _standard.buttons.keys.toSet());
+    expect(moved.buttons[6], _standard.buttons[6]);
+    expect(moved.seekBar, _standard.seekBar);
+    expect(_standard.moveBeside(share, 0), _standard);
+
+    // A new one goes last, whichever slot is free.
+    final added = _standard.addBeside(share);
+    expect(added.beside, [_bookmark, _settings, share]);
+    expect(added.addBeside(share), added);
+    final early = _standard.removeSeekBar().addBeside(share);
+    expect(early.beside.last, share);
+    final chapter = _standard.remove(_next).addBeside(_next);
+    expect(chapter.beside, [_bookmark, _settings]);
+    expect(chapter.contains(_next), isTrue);
+  });
+
   testWidgets('the toolbar is arranged on its board', (tester) async {
     var layout = _standard;
     await tester.pumpWidget(

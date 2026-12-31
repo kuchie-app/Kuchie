@@ -4,15 +4,19 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/constants/enum.dart';
 import 'package:kuchie/src/features/browse_center/presentation/extension/controller/extension_update_badge.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_bottom_controls.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_top_bar.dart';
 import 'package:kuchie/src/features/offline/data/offline_nav_status.dart';
+import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_page.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_prefs.dart';
+import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_preview.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/routes/navigation.dart';
@@ -55,6 +59,7 @@ Future<void> _pump(
   final prefs = await SharedPreferences.getInstance();
   await tester.pumpWidget(
     ProviderScope(
+      key: UniqueKey(),
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         downloadsPausedBadgeProvider.overrideWith((ref) => false),
@@ -680,4 +685,308 @@ void main() {
       expect(back, 0);
     }, variant: iOS);
   }
+
+  group('the toolbar page on an iPhone Duo', () {
+    const share = ReaderToolbarButton.share;
+    const bookmark = ReaderToolbarButton.bookmark;
+    const settings = ReaderToolbarButton.settings;
+
+    /// The most a toolbar holds, in an order of its own.
+    final full = ReaderToolbarLayout({
+      for (var slot = 0; slot < 12; slot++)
+        slot: ReaderToolbarButton.values[(slot * 5) % 13],
+    });
+
+    Future<ProviderContainer> open(
+      WidgetTester tester,
+      ReaderToolbarLayout layout, {
+      bool glass = true,
+      ReaderToolbarStyle style = ReaderToolbarStyle.custom,
+    }) async {
+      await _pump(
+        tester,
+        SideFrame(
+          child: ScrollUnderScaffold(
+            appBar: AppBar(
+              title: const Text('Toolbar'),
+              actions: const [ReaderToolbarSaveButton()],
+            ),
+            body: ListView(children: const [ReaderToolbarPage()]),
+          ),
+        ),
+        glass: glass,
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ReaderToolbarPage)),
+      );
+      container.read(readerToolbarStyleKeyProvider.notifier).update(style);
+      container.read(readerToolbarDraftProvider.notifier).edit(layout);
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    Finder face(ReaderToolbarButton button) => find.descendant(
+      of: find.byType(ReaderToolbarPreview),
+      matching: find.byKey(ValueKey(button)),
+    );
+    final fold = find.byKey(const ValueKey('fold'));
+
+    testWidgets('its line is where the reader starts its menu', (tester) async {
+      for (final (pose, room) in [
+        (DuoPose.closed, 7),
+        (DuoPose.closedTurned, 4),
+        (DuoPose.open, 8),
+      ]) {
+        pose.apply(tester);
+        final visibility = ValueNotifier(true);
+        addTearDown(visibility.dispose);
+        await _pump(
+          tester,
+          Scaffold(
+            body: ReaderChromeLayout(
+              currentIndex: 0,
+              pageCount: 17,
+              visibility: visibility,
+              showSideSeekBar: false,
+              onChanged: (_) {},
+              onPreviousChapter: () {},
+              onNextChapter: () {},
+              topBar: (_) => FloatingReaderTopBar(
+                chapterTitle: 'Chapter 12',
+                onBack: () {},
+                onOpenChapters: () {},
+                menu: [
+                  AppleGlassToolbarMenuItem(
+                    id: 'own',
+                    title: 'Own',
+                    symbol: 'plus',
+                    fallbackIcon: Icons.add,
+                    onSelected: () {},
+                  ),
+                ],
+              ),
+              bottomBar: (floating) => ReaderBottomDock(
+                currentIndex: 0,
+                pageCount: 17,
+                floating: floating,
+                seekBarAtSide: false,
+                reverseSeekBar: false,
+                onChanged: (_) {},
+                layout: full,
+                actionFor: (button) => AppleGlassToolbarAction(
+                  id: button.name,
+                  symbol: button.symbol,
+                  label: button.name,
+                  onPressed: () {},
+                  fallbackIcon: button.icon,
+                ),
+              ),
+            ),
+          ),
+        );
+        final reader = [
+          for (final button in full.beside)
+            if (_button(button.name).evaluate().isNotEmpty) button,
+        ];
+        expect(reader, full.beside.take(room), reason: pose.name);
+
+        await open(tester, full);
+        final line = tester.getRect(fold);
+        final page = [
+          for (final button in full.beside)
+            if (tester.getRect(face(button)).bottom <= line.top + .1) button,
+        ];
+        expect(page, reader, reason: pose.name);
+        // One column, on the strip's side.
+        final column = {
+          for (final button in full.beside) tester.getCenter(face(button)).dx,
+        };
+        expect(column, hasLength(1));
+        final board = tester.getRect(find.byType(ReaderToolbarPreview));
+        expect(
+          column.single < board.center.dx,
+          pose == DuoPose.closedTurned,
+          reason: pose.name,
+        );
+        expect(tester.takeException(), isNull, reason: pose.name);
+      }
+    }, variant: iOS);
+
+    testWidgets('upright, without glass and elsewhere it is the board', (
+      tester,
+    ) async {
+      final board = find.byKey(const ValueKey(('free', 1)));
+      const layout = ReaderToolbarLayout.standard;
+      DuoPose.openTurned.apply(tester);
+      await open(tester, layout);
+      expect(board, findsOneWidget);
+      expect(find.textContaining("slider's ends"), findsOneWidget);
+      DuoPose.closed.apply(tester);
+      await tester.pumpAndSettle();
+      expect(board, findsNothing);
+      expect(find.textContaining("slider's ends"), findsNothing);
+      await open(tester, layout, glass: false);
+      expect(board, findsOneWidget);
+      for (final size in const [Size(393, 852), Size(852, 393)]) {
+        tester.view
+          ..physicalSize = size
+          ..padding = const FakeViewPadding(top: 59, bottom: 34)
+          ..viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+        await open(tester, layout);
+        expect(board, findsOneWidget, reason: '$size');
+      }
+      expect(tester.takeException(), isNull);
+    }, variant: iOS);
+
+    testWidgets('its buttons are moved, added and removed', (tester) async {
+      DuoPose.closed.apply(tester);
+      final container = await open(tester, ReaderToolbarLayout.standard);
+      ReaderToolbarLayout now() =>
+          container.read(readerToolbarDraftProvider) ??
+          container.read(customReaderToolbarProvider);
+      final taken = now().buttons.keys.toSet();
+      expect(fold, findsNothing);
+
+      // Hold and drag the last one above the first.
+      final gesture = await tester.startGesture(
+        tester.getCenter(face(settings)),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await gesture.moveTo(tester.getCenter(face(bookmark)));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(now().beside, [settings, bookmark]);
+      // Upright and on other devices nothing else moved.
+      expect(now().buttons.keys.toSet(), taken);
+      expect(now().seekBar, ReaderToolbarLayout.standard.seekBar);
+      expect(
+        tester.getCenter(face(settings)).dy,
+        lessThan(tester.getCenter(face(bookmark)).dy),
+      );
+
+      // The same without dragging.
+      final handle = tester.ensureSemantics();
+      final node = tester.getSemantics(face(settings));
+      final down = CustomSemanticsAction.getIdentifier(
+        const CustomSemanticsAction(label: 'Move down'),
+      );
+      expect(node.getSemanticsData().customSemanticsActionIds, [down]);
+      tester.binding.performSemanticsAction(
+        SemanticsActionEvent(
+          type: SemanticsAction.customAction,
+          viewId: tester.view.viewId,
+          nodeId: node.id,
+          arguments: down,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(now().beside, [bookmark, settings]);
+      handle.dispose();
+
+      // A new one goes below the others.
+      await tester.tap(find.byKey(const ValueKey('add')));
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      final choice = find.descendant(
+        of: sheet,
+        matching: find.byIcon(share.icon),
+      );
+      await tester.scrollUntilVisible(
+        choice,
+        80,
+        scrollable: find
+            .descendant(of: sheet, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.ensureVisible(choice);
+      await tester.pumpAndSettle();
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(now().beside, [bookmark, settings, share]);
+
+      await tester.tap(find.byKey(const ValueKey(('remove', settings))));
+      await tester.pumpAndSettle();
+      expect(now().beside, [bookmark, share]);
+
+      // Save is written out, so it stays in the title bar.
+      final save = find.widgetWithText(TextButton, 'Save');
+      final free = DuoPose.closed.free;
+      expect(free.expandToInclude(tester.getRect(save)), free);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(container.read(customReaderToolbarProvider), now());
+      expect(container.read(customReaderToolbarProvider).beside, [
+        bookmark,
+        share,
+      ]);
+      expect(tester.takeException(), isNull);
+    }, variant: iOS);
+
+    testWidgets('a long toolbar scrolls along with what is dragged', (
+      tester,
+    ) async {
+      DuoPose.closed.apply(tester);
+      final container = await open(tester, full);
+      final first = full.beside.first;
+      final gesture = await tester.startGesture(tester.getCenter(face(first)));
+      await tester.pump(const Duration(milliseconds: 200));
+      for (var i = 0; i < 120; i++) {
+        await gesture.moveTo(Offset(330, 660 + (i % 2).toDouble()));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final list = tester.state<ScrollableState>(
+        find
+            .ancestor(
+              of: find.byType(ReaderToolbarPreview),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(list.position.pixels, greaterThan(100));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final dropped = container.read(readerToolbarDraftProvider)!;
+      expect(dropped.beside.indexOf(first), greaterThan(7));
+      expect(dropped.beside.toSet(), full.beside.toSet());
+
+      // Unfolded while a button is held.
+      list.position.jumpTo(0);
+      await tester.pumpAndSettle();
+      final held = await tester.startGesture(
+        tester.getCenter(face(dropped.beside.first)),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await held.moveBy(const Offset(0, 60));
+      await tester.pump();
+      // Its badges are away while it is held.
+      expect(find.byIcon(Icons.remove_rounded), findsNothing);
+      for (final pose in DuoPose.trip) {
+        pose.apply(tester);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull, reason: pose.name);
+      }
+      await held.up();
+      await tester.pumpAndSettle();
+      expect(
+        container.read(readerToolbarDraftProvider)!.beside.toSet(),
+        full.beside.toSet(),
+      );
+      expect(tester.takeException(), isNull);
+    }, variant: iOS);
+
+    testWidgets('a ready-made toolbar is shown as it is', (tester) async {
+      DuoPose.closed.apply(tester);
+      for (final style in [
+        ReaderToolbarStyle.classic,
+        ReaderToolbarStyle.compact,
+      ]) {
+        await open(tester, full, style: style);
+        expect(face(settings), findsOneWidget);
+        expect(find.byKey(const ValueKey('add')), findsNothing);
+        expect(find.byKey(const ValueKey(('remove', settings))), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    }, variant: iOS);
+  });
 }

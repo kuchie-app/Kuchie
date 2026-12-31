@@ -492,6 +492,9 @@ class SideControlsStay extends StatelessWidget {
       _SideFrameScope(frame: null, child: child);
 }
 
+/// A bar's button that is written out and builds its [ButtonStyleButton] itself.
+abstract interface class WordedAction {}
+
 /// A bar's buttons. With a strip beside the page they move there and
 /// [builder] gets none, only what has to stay in the bar because it is
 /// written out. Without one, [builder] gets them all.
@@ -526,7 +529,8 @@ class SideControls extends StatefulWidget {
   builder;
 
   /// A button of words has no room in the strip.
-  static bool _worded(Widget action) => action is ButtonStyleButton;
+  static bool _worded(Widget action) =>
+      action is ButtonStyleButton || action is WordedAction;
 
   static bool _ownGlass(Widget action) =>
       action is AppleGlassToolbar || action is AppleGlassToolbarButton;
