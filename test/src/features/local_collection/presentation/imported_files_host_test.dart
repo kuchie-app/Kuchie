@@ -63,7 +63,7 @@ void main() {
     );
     final copies = [
       for (final name in ['Komik-03.cbr', 'Kosong.pdf'])
-        File(p.join(root.path, 'Inbox', name)),
+        File(p.join(root.path, 'opened', name)),
     ];
     await tester.runAsync(() async {
       for (final copy in copies) {
@@ -74,7 +74,9 @@ void main() {
       for (final copy in copies) {
         container.read(openedFilesProvider.notifier).add([copy.path]);
       }
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      for (var i = 0; i < 100 && copies.any((c) => c.existsSync()); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
     });
     await tester.pumpAndSettle();
     expect(find.text('Impor gagal'), findsOneWidget);

@@ -42,6 +42,9 @@ import workmanager_apple
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FilesBridge") {
       FilesBridge.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "OpenedFiles") {
+      OpenedFiles.register(with: registrar)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ReadingWidgetBridge") {
       ReadingWidgetBridge.register(with: registrar)
     }

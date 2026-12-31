@@ -35,7 +35,6 @@ import 'src/features/auth/data/auth_state.dart';
 import 'src/features/auth/data/basic_auth_migration.dart';
 import 'src/features/auth/data/custom_headers_store.dart';
 import 'src/features/auth/data/secure_credentials_provider.dart';
-import 'src/features/local_collection/data/files/opened_files.dart';
 import 'src/features/local_collection/data/local_collection_platform.dart';
 import 'src/features/local_collection/data/local_reading_stats.dart';
 import 'src/features/manga_book/domain/manga/device_covers.dart';
@@ -485,15 +484,8 @@ void _onFatalError(Object error, StackTrace stack) {
 void _setupDeepLinkListener(ProviderContainer Function() currentContainer) {
   var downloadOpenRequest = 0;
   Future<void> handleUri(Uri uri) async {
-    if (uri.isScheme('file')) {
-      // iOS: a file opened from another app, as a copy.
-      currentContainer().read(openedFilesProvider.notifier).add([
-        uri.toFilePath(),
-      ]);
-      return;
-    }
-    // Android: `OpenedFiles.kt` has it.
-    if (uri.isScheme('content')) return;
+    // Files opened from another app come through `OpenedFiles`.
+    if (uri.isScheme('file') || uri.isScheme('content')) return;
     if (isReadingWidgetLink(uri)) {
       currentContainer().read(readingWidgetLinkProvider.notifier).open(uri);
       return;

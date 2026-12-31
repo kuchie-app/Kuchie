@@ -10,14 +10,13 @@ import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 /// Files other apps opened in Kuchie or shared with it, waiting to be
-/// imported. The system hands over copies. On iPhone they come as links (see
-/// `main.dart`), on Android from `OpenedFiles.kt`.
+/// imported: copies made by `OpenedFiles.swift` and `OpenedFiles.kt`.
 class OpenedFiles extends Notifier<List<String>> {
   static const _channel = MethodChannel('kuchie/opened');
 
   @override
   List<String> build() {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb) {
       _channel.setMethodCallHandler((call) async {
         if (call.method == 'arrived') await _collect();
       });
@@ -49,8 +48,8 @@ class OpenedFiles extends Notifier<List<String>> {
   /// Deletes what importing left of the copies in [paths].
   static Future<void> discard(List<String> paths) async {
     for (final path in paths) {
-      // iOS keeps its copies in an Inbox folder, OpenedFiles.kt in "opened".
-      if (!path.contains('/Inbox/') && !path.contains('/opened/')) continue;
+      // Both keep them in a folder of this name.
+      if (!path.contains('/opened/')) continue;
       try {
         await File(path).delete();
       } on FileSystemException {
