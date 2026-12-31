@@ -295,7 +295,7 @@ LocalLibraryIndex buildLocalLibraryIndex({
         chapter: null,
       ));
     }
-    if (book.chapters.firstOrNull?.pages.firstOrNull case final page?) {
+    if (book.chapters.firstOrNull?.cover case final page?) {
       fallbackCovers[id] = FileImage(page);
     }
     final known = [

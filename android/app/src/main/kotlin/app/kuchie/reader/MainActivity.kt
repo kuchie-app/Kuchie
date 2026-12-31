@@ -19,6 +19,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val device = DeviceBridge(this)
     private val downloads = DownloadsBridge(this)
     private val signIn = WebSignInBridge(this)
+    private val files = FilesBridge()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -27,6 +28,7 @@ class MainActivity : FlutterFragmentActivity() {
         device.register(messenger)
         downloads.register(messenger)
         signIn.register(messenger)
+        files.register(messenger)
         ExtensionBridge.register(applicationContext, messenger)
         AppIconBridge.register(applicationContext, messenger)
         ReadingWidgetBridge.register(applicationContext, messenger)
@@ -38,6 +40,7 @@ class MainActivity : FlutterFragmentActivity() {
         images.dispose()
         device.dispose()
         downloads.dispose()
+        files.dispose()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

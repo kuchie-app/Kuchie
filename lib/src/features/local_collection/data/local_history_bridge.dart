@@ -117,7 +117,7 @@ LocalHistoryIndex buildLocalHistoryIndex(
     entries[chapterId] = entry;
     final cover =
         localSeriesCover(entry.book, keptCover) ??
-        switch (entry.chapter.pages.firstOrNull) {
+        switch (entry.chapter.cover) {
           final page? => FileImage(page),
           null => null,
         };
@@ -142,9 +142,9 @@ LocalHistoryIndex buildLocalHistoryIndex(
         },
         'mangaId': mangaId,
         'name': entry.chapter.title,
-        'pageCount': entry.chapter.pages.isEmpty
+        'pageCount': entry.chapter.length == 0
             ? entry.pageCount ?? 0
-            : entry.chapter.pages.length,
+            : entry.chapter.length,
         'realUrl': null,
         'scanlator': null,
         'sourceOrder': 0,

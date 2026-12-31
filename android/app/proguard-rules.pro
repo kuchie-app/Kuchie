@@ -73,3 +73,6 @@
 
 # ONNX Runtime's native code finds its Java classes by name.
 -keep class ai.onnxruntime.** { *; }
+
+# PDFium's page cache, unused here, wants a guava that isn't in the app.
+-dontwarn com.google.common.cache.**

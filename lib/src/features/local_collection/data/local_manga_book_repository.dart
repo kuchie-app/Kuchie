@@ -23,6 +23,9 @@ import '../../sync/controller/server_mode.dart';
 import '../../sync/controller/server_only_series.dart';
 import '../../sync/data/suwayomi/suwayomi_identity.dart';
 import 'chapter_page_resolver.dart';
+import 'files/drawn_pages.dart';
+import 'files/local_document.dart';
+import 'files/native_import_support.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
@@ -468,7 +471,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
           !read.lastReadAt.isAfter(keptReadAt)) {
         read = null;
       }
-      final pageCount = kept?.pages.length ?? read?.pageCount ?? 0;
+      final pageCount = kept?.length ?? read?.pageCount ?? 0;
       // Without a page count a finished chapter looks part-way through a
       // re-read; getChapter still resumes at its page.
       final page = pageCount == 0 && (mark?.read ?? false)
@@ -655,6 +658,29 @@ class LocalMangaBookRepository extends MangaBookRepository {
     );
   }
 
+  /// The PDFs open last, whose pages are drawn when the reader gets there:
+  /// two, as going to the next chapter opens it beside the last.
+  final _drawing = <String, DrawnPages>{};
+
+  void _prepareDrawing(LocalChapter chapter, LocalDocument document) {
+    if (_drawing.containsKey(chapter.id)) return;
+    while (_drawing.length > 1) {
+      final oldest = _drawing.remove(_drawing.keys.first)!..close();
+      for (final page in oldest.pages) {
+        localPagePreparers.remove(page.uri.toString());
+      }
+    }
+    final drawn = _drawing[chapter.id] = DrawnPages(
+      document: document,
+      pages: chapter.pages,
+      support: const NativeImportSupport(),
+      password: () => NativeImportSupport.passwordOf(chapter.id),
+    );
+    for (final page in chapter.pages) {
+      localPagePreparers[page.uri.toString()] = drawn.prepare;
+    }
+  }
+
   Future<void> _forget(int chapterId) async {
     final preview = _previews.remove(chapterId);
     if (preview == null) return;
@@ -684,7 +710,11 @@ class LocalMangaBookRepository extends MangaBookRepository {
     List<String> pages;
     final kept = series.chapters.where((c) => c.id == ref.chapterId);
     if (kept.isNotEmpty) {
-      pages = [for (final page in kept.first.pages) page.uri.toString()];
+      final chapter = kept.first;
+      pages = [for (final page in chapter.pages) page.uri.toString()];
+      if (chapter.document case final document?) {
+        _prepareDrawing(chapter, document);
+      }
     } else {
       final known = _previews[chapterId];
       final LocalPreviewPages preview;

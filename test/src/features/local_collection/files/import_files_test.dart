@@ -91,9 +91,7 @@ void main() {
       );
       final archive = rar(pages);
       expect(
-        await problemOf(
-          write('cut.cbr', archive.sublist(0, 200)),
-        ),
+        await problemOf(write('cut.cbr', archive.sublist(0, 200))),
         ImportProblem.damaged,
       );
       expect(
