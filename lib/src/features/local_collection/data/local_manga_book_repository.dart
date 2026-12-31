@@ -826,6 +826,27 @@ class LocalMangaBookRepository extends MangaBookRepository {
     _changed(reading: patch.lastPageRead != null);
   }
 
+  /// Keeps where a book was left; [finished], it is read to its end.
+  Future<void> saveBookPlace(
+    String seriesId,
+    String chapterId, {
+    required String place,
+    required int percent,
+    required bool finished,
+  }) async {
+    final catalog = (await _services).catalog;
+    if (finished) {
+      await catalog.setChapterMarks(seriesId, [chapterId], read: true);
+    }
+    await catalog.setProgress(
+      seriesId,
+      chapterId,
+      finished ? bookProgressEnd : percent,
+      place: place,
+    );
+    _changed(reading: true);
+  }
+
   /// Whether the source lists [chapterId], so it can be downloaded again.
   /// False for chapters imported from Files.
   bool canDownloadAgain(int chapterId) => _registry[chapterId]?.chapter != null;
@@ -1124,6 +1145,11 @@ final chaptersNeedServerProvider = FutureProvider.autoDispose.family<bool, int>(
     }
     return repository.readByServerOnly(mangaId);
   },
+);
+
+/// What is kept on this device, also while a server answers for the rest.
+final localFilesRepositoryProvider = Provider<LocalMangaBookRepository>(
+  (ref) => LocalMangaBookRepository(ref, ref.watch(graphQlClientProvider)),
 );
 
 /// Readers open now. While one is, saved reading progress does not reload

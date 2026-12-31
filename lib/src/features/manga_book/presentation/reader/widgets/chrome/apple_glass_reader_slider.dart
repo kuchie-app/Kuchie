@@ -29,7 +29,11 @@ class AppleGlassReaderSlider extends StatelessWidget {
     required this.fallback,
     this.shade,
     this.vertical = false,
+    this.percent = false,
   });
+
+  /// Reads as percents of a book, from 0, instead of page numbers.
+  final bool percent;
 
   final int currentIndex;
   final int pageCount;
@@ -59,6 +63,7 @@ class AppleGlassReaderSlider extends StatelessWidget {
       onChanged: onChanged,
       shade: shade,
       vertical: vertical,
+      percent: percent,
     );
   }
 }
@@ -72,8 +77,10 @@ class _NativeReaderSlider extends StatefulWidget {
     required this.onChanged,
     required this.shade,
     required this.vertical,
+    required this.percent,
   });
 
+  final bool percent;
   final bool vertical;
   final int index;
   final int count;
@@ -97,6 +104,7 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
     'pageLabel': context.l10n.page(0).replaceFirst('0', '%@'),
     if (widget.shade != null) 'shade': widget.shade!.toARGB32(),
     if (widget.vertical) 'vertical': true,
+    if (widget.percent) 'percent': true,
     'tint': _trackColor(Theme.of(context).colorScheme).toARGB32(),
   };
 

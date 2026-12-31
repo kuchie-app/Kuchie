@@ -420,9 +420,6 @@ export class View extends HTMLElement {
         }
     }
     async * search(opts) {
-        this.clearSearch()
-        this.#searchDraw = opts.draw ?? Overlayer.outline
-        this.#searchDrawOptions = opts.drawOptions
         const { searchMatcher } = await import('./search.js')
         const { query, index } = opts
         const matcher = searchMatcher(textWalker,
@@ -431,30 +428,25 @@ export class View extends HTMLElement {
             ? this.#searchSection(matcher, query, index)
             : this.#searchBook(matcher, query)
 
-        const list = []
-        this.#searchResults.set(index, list)
-
         for await (const result of iter) {
-            if (result.subitems){
-                const list = result.subitems
-                    .map(({ cfi }) => ({ value: SEARCH_PREFIX + cfi }))
-                this.#searchResults.set(result.index, list)
-                for (const item of list) this.addAnnotation(item)
-                yield {
-                    label: this.#tocProgress.getProgress(result.index)?.label ?? '',
-                    subitems: result.subitems,
-                }
+            if (result.subitems) yield {
+                label: this.#tocProgress.getProgress(result.index)?.label ?? '',
+                subitems: result.subitems,
             }
-            else {
-                if (result.cfi) {
-                    const item = { value: SEARCH_PREFIX + result.cfi }
-                    list.push(item)
-                    this.addAnnotation(item)
-                }
-                yield result
-            }
+            else yield result
         }
         yield 'done'
+    }
+    // Goes to one match and marks it, and no other.
+    async showMatch(cfi, options) {
+        this.clearSearch()
+        this.#searchDraw = Overlayer.highlight
+        this.#searchDrawOptions = options
+        const { index } = this.resolveNavigation(cfi)
+        const item = { value: SEARCH_PREFIX + cfi }
+        this.#searchResults.set(index, [item])
+        await this.goTo(cfi)
+        await this.addAnnotation(item)
     }
     clearSearch() {
         for (const list of this.#searchResults.values())

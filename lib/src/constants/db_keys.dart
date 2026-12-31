@@ -314,7 +314,15 @@ enum DBKeys<T> {
   invertedColors(false),
   // Continue reading widget.
   readingWidgetStyle(ReadingWidgetStyle.shelf),
-  readingWidgetNextChapter(true);
+  readingWidgetNextChapter(true),
+  // The text of books, in points.
+  bookFontSize(19),
+  bookFont(BookFont.book),
+  bookSpacing(BookSpacing.normal),
+  // Null follows the app: white, dark or black.
+  bookPaper(null),
+  // Scrolls through a chapter instead of turning pages.
+  bookScroll(false);
 
   const DBKeys(this.initial);
 

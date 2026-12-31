@@ -74,12 +74,14 @@ class ReaderRoute extends GoRouteData with $ReaderRoute {
     // Swipe from the left edge to close, back to the series page.
     return ReaderSwipeBackPage(
       key: state.pageKey,
-      child: ReaderScreen(
-        mangaId: mangaId,
-        chapterId: chapterId,
-        readerScanlatorGroup: readerScanlatorGroup,
-        showReaderLayoutAnimation: showReaderLayoutAnimation,
-        openAtEnd: openAtEnd,
+      child: ReaderGate(
+        pages: ReaderScreen(
+          mangaId: mangaId,
+          chapterId: chapterId,
+          readerScanlatorGroup: readerScanlatorGroup,
+          showReaderLayoutAnimation: showReaderLayoutAnimation,
+          openAtEnd: openAtEnd,
+        ),
       ),
       transitionsBuilder: transitionsBuilder,
     );

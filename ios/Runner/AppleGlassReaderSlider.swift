@@ -52,6 +52,7 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
   private var totalText = ""
   private var count = 0
   private var reversed = false
+  private let percent: Bool
   private var committedIndex = 0
   private var shownIndex = 0
   private var awaitingIndex: Int?
@@ -61,6 +62,7 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: [String: Any]) {
     surface = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     self.channel = channel
+    percent = configuration["percent"] as? Bool == true
     super.init()
 
     host.frame = frame
@@ -170,12 +172,12 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
       numbers.locale = Locale(identifier: locale)
     }
     if countChanged || localeChanged {
-      totalText = pageNumber(count)
+      totalText = label(count - 1)
       let width = (totalText as NSString).size(withAttributes: [.font: numberFont]).width
       // Reserve the widest page number once so crossing 9 / 10 doesn't resize the track.
       for constraint in numberWidths { constraint.constant = ceil(width) }
     }
-    let pageLabel = data["pageLabel"] as? String ?? "%@"
+    let pageLabel = percent ? "%@" : data["pageLabel"] as? String ?? "%@"
     if pageLabelTemplate != pageLabel {
       pageLabelTemplate = pageLabel
       slider.accessibilityLabel = pageLabel.replacingOccurrences(of: "%@", with: "")
@@ -291,12 +293,15 @@ private final class AppleGlassReaderSlider: NSObject, FlutterPlatformView, UIGes
     updateNumbers()
   }
 
-  private func pageNumber(_ value: Int) -> String {
-    numbers.string(from: NSNumber(value: value)) ?? "\(value)"
+  /// The page at `index`, or a book's percent.
+  private func label(_ index: Int) -> String {
+    let value = percent ? index : index + 1
+    let number = numbers.string(from: NSNumber(value: value)) ?? "\(value)"
+    return percent ? "\(number)%" : number
   }
 
   private func updateNumbers() {
-    let current = pageNumber(shownIndex + 1)
+    let current = label(shownIndex)
     let firstText = reversed ? totalText : current
     let lastText = reversed ? current : totalText
     if first.text != firstText { first.text = firstText }

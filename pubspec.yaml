@@ -117,6 +117,9 @@ flutter:
     - shaders/progressive_blur.frag
     - shaders/page_sharpen.frag
   assets:
+    - assets/book/
+    - assets/book/foliate/
+    - assets/book/foliate/vendor/
     - assets/icons/
     - assets/kuchie/character/
     - assets/kuchie/island/

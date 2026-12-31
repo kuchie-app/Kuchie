@@ -10,6 +10,7 @@ import '../constants/db_keys.dart';
 import '../features/about/presentation/about/about_screen.dart';
 import '../features/account/presentation/account_codes_screen.dart';
 import '../features/account/presentation/manage_users_screen.dart';
+import '../features/book_reader/presentation/reader_gate.dart';
 import '../features/browse_center/domain/source/source_model.dart';
 import '../features/browse_center/presentation/browse/browse_screen.dart';
 import '../features/browse_center/presentation/extension/extension_info_screen.dart';

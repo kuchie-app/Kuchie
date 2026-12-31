@@ -503,9 +503,9 @@ class MangaBookRepository {
 MangaBookRepository mangaBookRepository(Ref ref) =>
     // Local mode: the same calls, answered on this iPhone.
     ref.watch(localLibraryActiveProvider)
-    ? LocalMangaBookRepository(ref, ref.watch(graphQlClientProvider))
+    ? ref.watch(localFilesRepositoryProvider)
     : FilesBesideServerRepository(
         ref.watch(graphQlClientProvider),
         readOfflineDb: () => ref.read(offlineReadDatabaseProvider),
-        files: LocalMangaBookRepository(ref, ref.watch(graphQlClientProvider)),
+        files: ref.watch(localFilesRepositoryProvider),
       );

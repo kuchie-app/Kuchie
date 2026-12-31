@@ -102,7 +102,11 @@ class ReaderTopBarView extends ConsumerWidget {
     this.floating = false,
     this.onOpenChapters,
     this.chapterMenu = const [],
+    this.actions = const [],
   });
+
+  /// Shown first in the menu.
+  final List<AppleGlassToolbarMenuItem> actions;
 
   final String seriesTitle;
   final String chapterTitle;
@@ -138,6 +142,7 @@ class ReaderTopBarView extends ConsumerWidget {
     // answered waits for it instead of opening the series page.
     Future<String?> chapterPage() async => await resolveWebLink?.call();
     final menu = [
+      ...actions,
       if (web != null) ...[
         AppleGlassToolbarMenuItem(
           id: 'share',

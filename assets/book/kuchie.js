@@ -9,6 +9,7 @@ import './foliate/view.js'
 import { EPUB } from './foliate/epub.js'
 import { MOBI } from './foliate/mobi.js'
 import { unzlibSync } from './foliate/vendor/fflate.js'
+import * as CFI from './foliate/epubcfi.js'
 import { relativeSizes } from './clean.js'
 
 const tell = globalThis.tellApp
@@ -211,8 +212,28 @@ const wordsIn = range => {
     return words.replace(/\s+/g, ' ').trim().slice(0, 120)
 }
 
+// The bookmark on the page [cfi], if there is one.
+let marks = []
+// The section with the match on show.
+let matchIn = -1
+let page = ''
+const markOn = cfi => marks.find(mark => {
+    if (mark === cfi) return true
+    try {
+        const at = CFI.collapse(mark)
+        return CFI.compare(at, CFI.collapse(cfi)) >= 0
+            && CFI.compare(at, CFI.collapse(cfi, true)) < 0
+    } catch {
+        return false
+    }
+}) ?? null
+
 const onRelocate = ({ detail }) => {
-    const { cfi, fraction, section, tocItem, range } = detail
+    const { cfi, fraction, section, tocItem, range, reason } = detail
+    page = cfi
+    // A match stays marked until its page is turned, also into the next chapter.
+    if (reason === 'page' || reason === 'snap' || section?.current !== matchIn)
+        view.clearSearch()
     const now = fractionNow(fraction, section)
     tell('place', {
         place: cfi,
@@ -220,6 +241,7 @@ const onRelocate = ({ detail }) => {
         chapter: tocItem?.label?.trim() ?? '',
         href: tocItem?.href ?? null,
         text: wordsIn(range),
+        mark: markOn(cfi),
     })
 }
 
@@ -365,6 +387,14 @@ globalThis.kuchie = {
     goTo: target => view?.goTo(target),
     goToPercent: percent => view?.goToFraction(percent / 100),
     back: () => view?.history.back(),
+    marks(places) {
+        marks = places
+        if (page) tell('mark', markOn(page))
+    },
+    showMatch(place) {
+        matchIn = view.resolveNavigation(place).index
+        return view.showMatch(place, { color: look.colors.link })
+    },
     async search(id, query) {
         searching = id
         let count = 0
@@ -390,7 +420,6 @@ globalThis.kuchie = {
     },
     stopSearch() {
         searching = 0
-        view?.clearSearch()
     },
 }
 
