@@ -42,6 +42,7 @@ import '../../domain/filter/filter_model.dart';
 import '../../domain/source/source_model.dart';
 import '../source/controller/source_controller.dart';
 import '../source/widgets/source_context_menu.dart';
+import '../source_preference/controller/source_preference_controller.dart';
 import 'controller/source_manga_controller.dart';
 import 'source_page_sequence.dart';
 import 'widgets/desktop_source_display_panel.dart';
@@ -96,17 +97,6 @@ double _sourceSwitcherNameWidth(
   return (maxWidth - fixedBesidesSearch - _sourceSearchMinWidth)
       .clamp(0, _sourceSwitcherNameMaxWidth)
       .toDouble();
-}
-
-/// On Android the system's Back returns to the source from its settings; the
-/// iPhone's page replaces it.
-void _openSettings(BuildContext context, String sourceId) {
-  final settings = SourcePreferenceRoute(sourceId: sourceId);
-  if (isAndroidRuntime) {
-    unawaited(settings.push(context));
-  } else {
-    settings.go(context);
-  }
 }
 
 class SourceMangaListScreen extends HookConsumerWidget {
@@ -240,6 +230,32 @@ class SourceMangaListScreen extends HookConsumerWidget {
       refresh();
       return null;
     }, [hideLibraryEntries]);
+
+    // A source's settings decide what it lists, so it loads again after a
+    // change: once, when the reader is back from them.
+    final inSettings = useRef(false);
+    final changedThere = useRef(false);
+    void reload() {
+      changedThere.value = false;
+      // ignore: unused_result
+      ref.refresh(filtersProvider);
+      refresh();
+    }
+
+    ref.listen(sourcePreferenceChangesProvider(sourceId), (_, _) {
+      if (inSettings.value) {
+        changedThere.value = true;
+      } else {
+        reload();
+      }
+    });
+    // Over the source, so back returns to it.
+    Future<void> openSettings() async {
+      inSettings.value = true;
+      await SourcePreferenceRoute(sourceId: sourceId).push<void>(context);
+      inSettings.value = false;
+      if (context.mounted && changedThere.value) reload();
+    }
 
     void resetFilters() {
       if (!context.mounted) return;
@@ -395,7 +411,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
                         title: context.l10n.settings,
                         symbol: 'gearshape',
                         fallbackIcon: FluentIcons.settings_24_regular,
-                        onSelected: () => _openSettings(context, sourceId),
+                        onSelected: openSettings,
                       ),
                     if (data?.homeUrl.isNotBlank == true)
                       AppleGlassToolbarMenuItem(
@@ -432,7 +448,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
               ),
               if ((data?.isConfigurable).ifNull())
                 PopupMenuItem<void>(
-                  onTap: () => _openSettings(context, sourceId),
+                  onTap: openSettings,
                   child: Text(context.l10n.settings),
                 ),
               if (data?.homeUrl.isNotBlank ?? false)
@@ -502,42 +518,49 @@ class SourceMangaListScreen extends HookConsumerWidget {
         final toolbarBottom = Column(
           children: [
             if (!glass) ...[
-              Row(
-                children: [
-                  SourceTypeSelectableChip(
-                    value: SourceType.POPULAR,
-                    groupValue: sourceType,
-                    onSelected: (val) {
-                      if (sourceType == SourceType.POPULAR) return;
-                      SourceTypeRoute(
-                        sourceId: sourceId,
-                        sourceType: SourceType.POPULAR,
-                      ).go(context);
-                    },
+              // Longer words than a small phone's width scroll.
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      SourceTypeSelectableChip(
+                        value: SourceType.POPULAR,
+                        groupValue: sourceType,
+                        onSelected: (val) {
+                          if (sourceType == SourceType.POPULAR) return;
+                          SourceTypeRoute(
+                            sourceId: sourceId,
+                            sourceType: SourceType.POPULAR,
+                          ).go(context);
+                        },
+                      ),
+                      if ((data?.supportsLatest).ifNull())
+                        SourceTypeSelectableChip(
+                          value: SourceType.LATEST,
+                          groupValue: sourceType,
+                          onSelected: (val) {
+                            if (sourceType == SourceType.LATEST) return;
+                            SourceTypeRoute(
+                              sourceId: sourceId,
+                              sourceType: SourceType.LATEST,
+                            ).go(context);
+                          },
+                        ),
+                      Builder(
+                        builder: (context) => SourceTypeSelectableChip(
+                          value: SourceType.SEARCH,
+                          groupValue: sourceType,
+                          onSelected: (val) => SourceTypeRoute(
+                            sourceId: sourceId,
+                            sourceType: SourceType.SEARCH,
+                          ).go(context),
+                        ),
+                      ),
+                    ],
                   ),
-                  if ((data?.supportsLatest).ifNull())
-                    SourceTypeSelectableChip(
-                      value: SourceType.LATEST,
-                      groupValue: sourceType,
-                      onSelected: (val) {
-                        if (sourceType == SourceType.LATEST) return;
-                        SourceTypeRoute(
-                          sourceId: sourceId,
-                          sourceType: SourceType.LATEST,
-                        ).go(context);
-                      },
-                    ),
-                  Builder(
-                    builder: (context) => SourceTypeSelectableChip(
-                      value: SourceType.SEARCH,
-                      groupValue: sourceType,
-                      onSelected: (val) => SourceTypeRoute(
-                        sourceId: sourceId,
-                        sourceType: SourceType.SEARCH,
-                      ).go(context),
-                    ),
-                  ),
-                ],
+                ),
               ),
               const Divider(height: 0),
             ],
@@ -820,7 +843,7 @@ class SourceMangaListScreen extends HookConsumerWidget {
               if ((data?.isConfigurable).ifNull())
                 IconButton(
                   tooltip: context.l10n.settings,
-                  onPressed: () => _openSettings(context, sourceId),
+                  onPressed: openSettings,
                   icon: const Icon(FluentIcons.settings_24_regular),
                 ),
             ];

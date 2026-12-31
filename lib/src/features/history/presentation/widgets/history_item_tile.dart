@@ -453,10 +453,9 @@ class HistoryCover extends ConsumerWidget {
     final pageId = ref.watch(seriesPageIdProvider(item.mangaId));
     final localCover = ref.watch(localLibraryActiveProvider)
         ? ref.watch(
-            localHistoryIndexProvider.select((index) {
-              final covers = index.value?.covers;
-              return covers?[pageId] ?? covers?[item.mangaId];
-            }),
+            localHistoryCoversProvider.select(
+              (covers) => covers?.of(pageId) ?? covers?.of(item.mangaId),
+            ),
           )
         : null;
     if (localCover == null) {

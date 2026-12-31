@@ -24,6 +24,8 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 - Filters picked on the Filter page count from the first page of results. Before, they did nothing until the second.
 - Extensions that run JavaScript or read their settings through the source work on iPhone and iPad.
 - Install an extension from an APK file: Browse › Extensions › + › Install extension.
+- Back from a source's settings returns to the source instead of leaving it. If something was changed there, the source loads again.
+- Popular, Latest and Filter are no longer cut off on small iPhones in languages with long words: the row scrolls.
 - With the same extension in two stores, updates come only from the store it was installed from. Update all goes on after one fails.
 
 ### Reader
@@ -36,6 +38,7 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 
 ### Sync
 - While a sync runs, pages show that they are loading instead of an error. A sync that breaks off keeps what came in and goes on from there.
+- After disconnecting from a server, History shows covers as they arrive, without a pull to refresh.
 - When the server stops answering, Kuchie goes on with this device's copy and returns to the server once it answers.
 
 ### Lists

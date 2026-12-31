@@ -50,6 +50,10 @@ class SourcePreferenceScreen extends HookConsumerWidget {
         index: index,
         sourcePreference: sourcePreference,
         onChanged: (value) async {
+          // Held on to: the page may be left before the change is saved.
+          final changes = ref.read(
+            sourcePreferenceChangesProvider(sourceId).notifier,
+          );
           await AppUtils.guard(
             () => ref
                 .read(sourceRepositoryProvider)
@@ -59,6 +63,7 @@ class SourcePreferenceScreen extends HookConsumerWidget {
                 ),
             ref.read(toastProvider),
           );
+          changes.state++;
           if (context.mounted) ref.invalidate(preferenceProvider);
         },
       );

@@ -48,6 +48,31 @@ final localHistoryIndexProvider = FutureProvider<LocalHistoryIndex>((
   );
 });
 
+/// History's covers, looked up as its rows draw: one that sync keeps after
+/// the list was read (they arrive in the background once a server is
+/// disconnected) shows by itself, as in the Library.
+final localHistoryCoversProvider = Provider<LocalHistoryCovers?>((ref) {
+  ref.watch(localCoverEpochProvider);
+  final index = ref.watch(localHistoryIndexProvider).value;
+  if (index == null) return null;
+  final catalog = ref.watch(localCollectionServicesProvider).value?.catalog;
+  return LocalHistoryCovers(index, catalog?.keptCover);
+});
+
+class LocalHistoryCovers {
+  LocalHistoryCovers(this._index, this._keptCover);
+
+  final LocalHistoryIndex _index;
+  final File? Function(String seriesId)? _keptCover;
+  final _known = <int, ImageProvider?>{};
+
+  ImageProvider? of(int mangaId) => _known.putIfAbsent(mangaId, () {
+    final book = _index.series[mangaId];
+    return (book == null ? null : localSeriesCover(book, _keptCover)) ??
+        _index.covers[mangaId];
+  });
+}
+
 /// History as the catalog holds it right now, also while an open reader
 /// holds back [localHistoryIndexProvider]'s reload.
 Future<LocalHistoryIndex> readLocalHistoryIndex(

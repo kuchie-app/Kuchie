@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:hooks_riverpod/legacy.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../data/source_repository/source_repository.dart';
@@ -13,5 +14,12 @@ part 'source_preference_controller.g.dart';
 
 @riverpod
 Future<List<SourcePreference>?> baseSourcePreferenceList(
-        Ref ref, String sourceId) =>
-    ref.read(sourceRepositoryProvider).getSourcePreference(sourceId);
+  Ref ref,
+  String sourceId,
+) => ref.read(sourceRepositoryProvider).getSourcePreference(sourceId);
+
+/// How often a source's settings were changed since the app started, for the
+/// source's page to load again.
+final sourcePreferenceChangesProvider = StateProvider.family<int, String>(
+  (ref, sourceId) => 0,
+);
