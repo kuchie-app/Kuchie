@@ -12,6 +12,8 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../account/data/account_providers.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
@@ -27,13 +29,13 @@ class ServerScreen extends ConsumerWidget {
 
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.server);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: Center(
         child: ConstrainedBox(
           constraints: settingsPageConstraints(context),
-          child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+          child: SettingsListView(
+            padding: topBar ? const EdgeInsets.symmetric(vertical: 8) : null,
             children: [
               if (access.canManageUsers)
                 SettingsGroupCard(

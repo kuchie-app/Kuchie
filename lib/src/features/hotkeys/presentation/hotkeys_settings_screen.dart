@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/settings_list_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../widgets/web_selection_area.dart';
@@ -53,7 +54,7 @@ class HotkeysSettingsScreen extends StatelessWidget {
     ];
     final topBar = showsMergedTopBar(context);
     final title = Text(l.keyboardShortcuts);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: WebSelectionArea(
         child: Center(
@@ -62,7 +63,10 @@ class HotkeysSettingsScreen extends StatelessWidget {
             child: SettingsListView(
               padding: settingsPagePadding(
                 context,
-                const EdgeInsets.only(bottom: 24),
+                EdgeInsets.only(
+                  top: topBar ? 0 : ScrollUnderScaffold.barBottomOf(context),
+                  bottom: 24,
+                ),
               ),
               children: children,
             ),

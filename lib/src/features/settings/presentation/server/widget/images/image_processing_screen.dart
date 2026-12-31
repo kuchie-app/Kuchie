@@ -8,6 +8,7 @@ import '../../../../../../utils/misc/readable_error.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../../../widgets/settings_list_view.dart';
 import '../../../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -160,7 +161,7 @@ class _ImageProcessingScreenState extends ConsumerState<ImageProcessingScreen> {
       topBar: topBar,
       leading: detailNavigationBackButton(context),
       title: title,
-      child: Scaffold(
+      child: ScrollUnderScaffold(
         appBar: topBar ? null : detailNavigationAppBar(context, title: title),
         body: _isDownload
             ? ref
@@ -225,7 +226,18 @@ class _ImageProcessingScreenState extends ConsumerState<ImageProcessingScreen> {
       child: ConstrainedBox(
         constraints: settingsPageConstraints(context),
         child: SettingsListView(
-          padding: settingsPagePadding(context, const EdgeInsets.all(16)),
+          padding: settingsPagePadding(
+            context,
+            EdgeInsets.fromLTRB(
+              16,
+              16 +
+                  (showsMergedTopBar(context)
+                      ? 0
+                      : ScrollUnderScaffold.barBottomOf(context)),
+              16,
+              16,
+            ),
+          ),
           children: [
             for (var i = 0; i < _rules!.length; i++)
               _RuleCard(

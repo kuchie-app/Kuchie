@@ -13,6 +13,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/input_popup/domain/settings_prop_type.dart';
 import '../../../../widgets/input_popup/settings_prop_tile.dart';
 import '../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/multi_select_popup.dart';
 import '../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -72,12 +73,18 @@ class SyncYomiSettingsScreen extends ConsumerWidget {
     final l10n = context.l10n;
     final topBar = showsMergedTopBar(context);
     final title = Text(l10n.syncyomi);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: SettingsHighlightScope(
-        child: SingleChildScrollView(
-          padding: settingsPagePadding(context) ?? EdgeInsets.zero,
-          child: const SyncYomiSettingsBody(),
+        child: Builder(
+          builder: (context) => SingleChildScrollView(
+            padding:
+                settingsPagePadding(context) ??
+                EdgeInsets.only(
+                  top: topBar ? 0 : MediaQuery.paddingOf(context).top,
+                ),
+            child: const SyncYomiSettingsBody(),
+          ),
         ),
       ),
     );

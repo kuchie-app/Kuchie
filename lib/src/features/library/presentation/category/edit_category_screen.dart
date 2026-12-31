@@ -13,6 +13,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/lifted_reorder_proxy.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../data/default_category.dart';
@@ -45,7 +46,7 @@ class EditCategoryScreen extends HookConsumerWidget {
 
     final topBar = showsMergedTopBar(context);
     final title = Text(context.l10n.editCategory);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       floatingActionButton: categoryList.asError?.error != null
           ? null
@@ -63,13 +64,20 @@ class EditCategoryScreen extends HookConsumerWidget {
             ),
           );
         } else {
+          final underBar = topBar
+              ? 0.0
+              : ScrollUnderScaffold.barBottomOf(context);
           return RefreshIndicator(
+            edgeOffset: underBar,
             onRefresh: () => ref.refresh(categoryControllerProvider.future),
             child: Center(
               child: ConstrainedBox(
                 constraints: settingsPageConstraints(context),
                 child: ReorderableListView.builder(
-                  padding: settingsPagePadding(context),
+                  padding: settingsPagePadding(
+                    context,
+                    EdgeInsets.only(top: underBar),
+                  ),
                   // CategoryTile owns drag handles; the default category must have none.
                   buildDefaultDragHandles: false,
                   proxyDecorator: liftedReorderProxy(),

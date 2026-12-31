@@ -7,6 +7,7 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
@@ -109,7 +110,7 @@ class CustomizeTabsScreen extends ConsumerWidget {
             ),
       ],
     );
-    return Scaffold(
+    return ScrollUnderScaffold(
       appBar: detailNavigationAppBar(
         context,
         title: Text(context.l10n.customizeTabs),
@@ -121,7 +122,10 @@ class CustomizeTabsScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.only(
+          top: ScrollUnderScaffold.barBottomOf(context),
+          bottom: MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           // Preview of the bar as it will look.
           Padding(

@@ -18,6 +18,7 @@ import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -307,9 +308,11 @@ class DownloadsScreen extends HookConsumerWidget {
           ),
         ),
         Expanded(
-          child: _ServerDownloads(
-            downloadsChapterIds: downloadsChapterIds,
-            queueStatus: queueStatus,
+          child: ListTopFade(
+            child: _ServerDownloads(
+              downloadsChapterIds: downloadsChapterIds,
+              queueStatus: queueStatus,
+            ),
           ),
         ),
       ],

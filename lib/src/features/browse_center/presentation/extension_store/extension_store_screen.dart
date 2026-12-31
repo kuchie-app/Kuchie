@@ -24,7 +24,7 @@ import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
-import '../../../../widgets/ios/side_bar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/popup_widgets/pop_button.dart';
 import '../../../../widgets/settings_list_view.dart';
@@ -209,7 +209,6 @@ class ExtensionStoreScreen extends ConsumerWidget {
 
     final topBar = showsMergedTopBar(context);
     final glass = !topBar && supportsAppleGlass(context);
-    final backButton = detailNavigationBackButton(context);
     final title = Text(l10n.extensionStores);
     final refreshAction = AppleGlassToolbarAction(
       id: 'refresh-extension-stores',
@@ -229,119 +228,133 @@ class ExtensionStoreScreen extends ConsumerWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: settingsPageConstraints(context),
-          child: Column(
-            children: [
-              if (!canManage)
-                ios
-                    ? SettingsGroupFooter(context.l10n.accountPermissionDenied)
-                    : ListTile(
-                        subtitle: Text(context.l10n.accountPermissionDenied),
-                      ),
-              Expanded(
-                child: storeData.showUiWhenData(context, (data) {
-                  final stores = data?.stores ?? const <ExtensionStore>[];
-                  if (stores.isEmpty) {
-                    return EmptyUnlessFilling.extensions(
-                      child: Emoticons(
-                        title: context.l10n.extensionStoresEmpty,
-                        button: TextButton.icon(
-                          onPressed: () => launchUrlInWeb(
-                            context,
-                            kStoreHelpUrl,
-                            ref.read(toastProvider),
-                          ),
-                          icon: const Icon(
-                            FluentIcons.question_circle_24_regular,
-                          ),
-                          label: Text(context.l10n.help),
+          child: storeData.showUiWhenData(context, (data) {
+            final stores = data?.stores ?? const <ExtensionStore>[];
+            if (stores.isEmpty) {
+              return EmptyUnlessFilling.extensions(
+                child: Emoticons(
+                  title: context.l10n.extensionStoresEmpty,
+                  subTitle: canManage
+                      ? null
+                      : context.l10n.accountPermissionDenied,
+                  button: TextButton.icon(
+                    onPressed: () => launchUrlInWeb(
+                      context,
+                      kStoreHelpUrl,
+                      ref.read(toastProvider),
+                    ),
+                    icon: const Icon(FluentIcons.question_circle_24_regular),
+                    label: Text(context.l10n.help),
+                  ),
+                ),
+              );
+            }
+            if (ios) {
+              return SettingsListView(
+                padding: settingsPagePadding(context),
+                children: [
+                  if (!canManage)
+                    SettingsGroupFooter(context.l10n.accountPermissionDenied),
+                  ...iosStores(stores),
+                  const SizedBox(height: 24),
+                ],
+              );
+            }
+            return SettingsListView(
+              padding: settingsPagePadding(
+                context,
+                KEdgeInsets.a8.size.copyWith(
+                  top:
+                      8 +
+                      (topBar ? 0 : ScrollUnderScaffold.barBottomOf(context)),
+                ),
+              ),
+              children: [
+                if (!canManage)
+                  ListTile(
+                    subtitle: Text(context.l10n.accountPermissionDenied),
+                  ),
+                SettingsGroupCard(
+                  children: [
+                    for (final store in stores)
+                      ListTile(
+                        leading: const Icon(
+                          FluentIcons.puzzle_piece_24_regular,
+                          size: 48,
+                        ),
+                        title: Text(store.name),
+                        subtitle: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (store.contactWebsite.isNotBlank)
+                              IconButton(
+                                tooltip: l10n.openInBrowser,
+                                icon: const Icon(FluentIcons.globe_24_regular),
+                                onPressed: () => launchUrlInWeb(
+                                  context,
+                                  store.contactWebsite,
+                                  ref.read(toastProvider),
+                                ),
+                              ),
+                            if (store.contactDiscord != null)
+                              IconButton(
+                                tooltip: l10n.discord,
+                                icon: const Icon(BrandIcons.discord),
+                                onPressed: () => launchUrlInWeb(
+                                  context,
+                                  store.contactDiscord!,
+                                  ref.read(toastProvider),
+                                ),
+                              ),
+                            IconButton(
+                              tooltip: MaterialLocalizations.of(
+                                context,
+                              ).copyButtonLabel,
+                              icon: const Icon(FluentIcons.copy_24_regular),
+                              onPressed: () => copyAddress(store),
+                            ),
+                            IconButton(
+                              tooltip: l10n.removeExtensionStore,
+                              icon: const Icon(FluentIcons.delete_24_regular),
+                              onPressed: !canManage
+                                  ? null
+                                  : () => askRemove(store),
+                            ),
+                          ],
                         ),
                       ),
-                    );
-                  }
-                  if (ios) {
-                    return SettingsListView(
-                      padding: settingsPagePadding(context),
-                      children: [
-                        ...iosStores(stores),
-                        const SizedBox(height: 24),
-                      ],
-                    );
-                  }
-                  return SettingsListView(
-                    padding: settingsPagePadding(context, KEdgeInsets.a8.size),
-                    children: [
-                      SettingsGroupCard(
-                        children: [
-                          for (final store in stores)
-                            ListTile(
-                              leading: const Icon(
-                                FluentIcons.puzzle_piece_24_regular,
-                                size: 48,
-                              ),
-                              title: Text(store.name),
-                              subtitle: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (store.contactWebsite.isNotBlank)
-                                    IconButton(
-                                      tooltip: l10n.openInBrowser,
-                                      icon: const Icon(
-                                        FluentIcons.globe_24_regular,
-                                      ),
-                                      onPressed: () => launchUrlInWeb(
-                                        context,
-                                        store.contactWebsite,
-                                        ref.read(toastProvider),
-                                      ),
-                                    ),
-                                  if (store.contactDiscord != null)
-                                    IconButton(
-                                      tooltip: l10n.discord,
-                                      icon: const Icon(BrandIcons.discord),
-                                      onPressed: () => launchUrlInWeb(
-                                        context,
-                                        store.contactDiscord!,
-                                        ref.read(toastProvider),
-                                      ),
-                                    ),
-                                  IconButton(
-                                    tooltip: MaterialLocalizations.of(
-                                      context,
-                                    ).copyButtonLabel,
-                                    icon: const Icon(
-                                      FluentIcons.copy_24_regular,
-                                    ),
-                                    onPressed: () => copyAddress(store),
-                                  ),
-                                  IconButton(
-                                    tooltip: l10n.removeExtensionStore,
-                                    icon: const Icon(
-                                      FluentIcons.delete_24_regular,
-                                    ),
-                                    onPressed: !canManage
-                                        ? null
-                                        : () => askRemove(store),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  );
-                }, refresh: refresh),
-              ),
-            ],
-          ),
+                  ],
+                ),
+              ],
+            );
+          }, refresh: refresh),
         ),
       ),
     );
-    final aside = SideControls.aside(context);
-    final scaffold = Scaffold(
-      appBar: topBar || glass
+    final scaffold = ScrollUnderScaffold(
+      appBar: topBar
           ? null
-          : SideAppBar(
-              AppBar(leading: backButton, title: title, actions: actions),
+          : detailNavigationAppBar(
+              context,
+              title: title,
+              actions: glass
+                  ? [
+                      AppleGlassToolbar(
+                        joined: true,
+                        actions: [
+                          refreshAction,
+                          if (canManage)
+                            AppleGlassToolbarAction(
+                              id: 'add-extension-store',
+                              symbol: 'plus',
+                              label: l10n.addExtensionStore,
+                              fallbackIcon: FluentIcons.add_24_regular,
+                              onPressed: addStore,
+                            ),
+                        ],
+                      ),
+                    ]
+                  : actions,
             ),
       floatingActionButton: canManage && !glass
           ? FloatingActionButton(
@@ -350,81 +363,11 @@ class ExtensionStoreScreen extends ConsumerWidget {
               child: const Icon(FluentIcons.add_24_regular),
             )
           : null,
-      body: glass
-          ? SafeArea(
-              bottom: false,
-              child: Stack(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: EdgeInsetsDirectional.fromSTEB(
-                          // Where an AppBar puts its title after the glass
-                          // leading slot.
-                          backButton == null ? 16 : 80,
-                          4,
-                          canManage ? 116 : 68,
-                          4,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: Semantics(
-                              header: true,
-                              namesRoute: true,
-                              child: Text(
-                                l10n.extensionStores,
-                                style:
-                                    AppBarTheme.of(context).titleTextStyle ??
-                                    context.textTheme.titleLarge,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(child: body),
-                    ],
-                  ),
-                  // Paint native controls after the Flutter content so it stays
-                  // in the base layer rather than the platform-view overlay.
-                  if (backButton != null && !aside)
-                    // The button carries the bar inset itself, like an
-                    // AppBar's leading slot on every other detail page.
-                    PositionedDirectional(start: 0, top: 4, child: backButton),
-                  PositionedDirectional(
-                    end: 12,
-                    top: 4,
-                    child: SideControls(
-                      leading: aside ? backButton : null,
-                      actions: [
-                        AppleGlassToolbar(
-                          joined: true,
-                          actions: [
-                            refreshAction,
-                            if (canManage)
-                              AppleGlassToolbarAction(
-                                id: 'add-extension-store',
-                                symbol: 'plus',
-                                label: l10n.addExtensionStore,
-                                fallbackIcon: FluentIcons.add_24_regular,
-                                onPressed: addStore,
-                              ),
-                          ],
-                        ),
-                      ],
-                      builder: (context, _, actions) => Row(children: actions),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : body,
+      body: body,
     );
     return titleTopBarSlot(
       topBar: topBar,
-      leading: backButton,
+      leading: detailNavigationBackButton(context),
       title: title,
       actions: actions,
       child: scaffold,

@@ -54,7 +54,8 @@ class ScrollUnderScaffold extends StatefulWidget {
       MediaQuery.paddingOf(context).top +
       (AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight);
 
-  /// Without glass, how tall the solid fill's thinning edge is.
+  /// How tall the thinning edge of a solid fill is: the bar's without glass,
+  /// and [ListTopFade]'s.
   static const edgeFade = 24.0;
 
   /// The glass blur: even down to [end] (just below the title's buttons,
@@ -221,6 +222,76 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
               Positioned(top: barBottom, left: 0, right: 0, child: header),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A list under controls that stay put, such as a search field or the
+/// download queue's buttons: rows fade out at its top edge instead of being
+/// cut off there. Draws nothing while the list is at its start.
+class ListTopFade extends StatefulWidget {
+  const ListTopFade({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ListTopFade> createState() => _ListTopFadeState();
+}
+
+class _ListTopFadeState extends State<ListTopFade> {
+  final _covered = ValueNotifier<double>(0);
+
+  @override
+  void dispose() {
+    _covered.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    final metrics = notification.metrics;
+    if (metrics.axis == Axis.vertical) {
+      _covered.value = (metrics.extentBefore / ScrollUnderScaffold.edgeFade)
+          .clamp(0.0, 1.0);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).scaffoldBackgroundColor;
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: ScrollUnderScaffold.edgeFade,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<double>(
+                valueListenable: _covered,
+                builder: (context, covered, _) => covered < .02
+                    ? const SizedBox.shrink()
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              surface.withValues(alpha: covered),
+                              surface.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

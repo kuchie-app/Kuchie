@@ -595,37 +595,39 @@ class _LocalDownloadsScreenState extends ConsumerState<LocalDownloadsScreen> {
         const ServerDownloadsSection(),
         if (!iosHeader) queueActions,
         Expanded(
-          child: ValueListenableBuilder(
-            valueListenable: queue,
-            builder: (context, jobs, _) => FutureBuilder<List<LocalSeries>>(
-              future: _library,
-              builder: (context, snapshot) {
-                if (jobs.isEmpty) {
-                  return Emoticons(title: context.l10n.noDownloads);
-                }
-                final byId = {
-                  for (final book in snapshot.data ?? const <LocalSeries>[])
-                    book.id: book,
-                };
-                return ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    8,
-                    12,
-                    scrollBottomInset(context),
-                  ),
-                  itemCount: jobs.length,
-                  itemBuilder: (context, index) {
-                    final job = jobs[index];
-                    return _QueueRow(
-                      services: services,
-                      queue: queue,
-                      job: job,
-                      book: byId[job.request.seriesId],
-                    );
-                  },
-                );
-              },
+          child: ListTopFade(
+            child: ValueListenableBuilder(
+              valueListenable: queue,
+              builder: (context, jobs, _) => FutureBuilder<List<LocalSeries>>(
+                future: _library,
+                builder: (context, snapshot) {
+                  if (jobs.isEmpty) {
+                    return Emoticons(title: context.l10n.noDownloads);
+                  }
+                  final byId = {
+                    for (final book in snapshot.data ?? const <LocalSeries>[])
+                      book.id: book,
+                  };
+                  return ListView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      8,
+                      12,
+                      scrollBottomInset(context),
+                    ),
+                    itemCount: jobs.length,
+                    itemBuilder: (context, index) {
+                      final job = jobs[index];
+                      return _QueueRow(
+                        services: services,
+                        queue: queue,
+                        job: job,
+                        book: byId[job.request.seriesId],
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
         ),

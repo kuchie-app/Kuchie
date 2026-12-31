@@ -995,7 +995,7 @@ class _ReadingInsights extends StatelessWidget {
     if (settingsUseIOSGroups(context)) {
       return _ReadingInsightsIOS(keptCover: keptCover);
     }
-    return Scaffold(
+    return ScrollUnderScaffold(
       appBar: detailNavigationAppBar(
         context,
         title: Text(localText(context, 'Reading Insights', 'Statistik Baca')),
@@ -1019,7 +1019,7 @@ class _ReadingInsights extends StatelessWidget {
               return ListView.builder(
                 padding: EdgeInsets.fromLTRB(
                   16,
-                  8,
+                  MediaQuery.paddingOf(context).top + 8,
                   16,
                   24 + MediaQuery.paddingOf(context).bottom,
                 ),

@@ -15,6 +15,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
@@ -223,14 +224,18 @@ class _CleanModelScreenState extends ConsumerState<CleanModelScreen> {
       localText(context, 'Text over art', 'Teks di atas gambar'),
     );
     final topBar = pageShowsMergedTopBar(context);
-    final scaffold = Scaffold(
+    final scaffold = ScrollUnderScaffold(
       appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: Center(
         child: ConstrainedBox(
           constraints: settingsPageConstraints(context),
           // Short: built whole, so every row is there at once.
           child: SingleChildScrollView(
-            padding: settingsPagePadding(context) ?? EdgeInsets.zero,
+            padding:
+                settingsPagePadding(context) ??
+                EdgeInsets.only(
+                  top: topBar ? 0 : ScrollUnderScaffold.barBottomOf(context),
+                ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

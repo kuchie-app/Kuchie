@@ -6,6 +6,7 @@ import '../../../utils/extensions/custom_extensions.dart';
 import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/kuchie_face.dart';
 import '../../../widgets/search_field.dart';
 import '../../../widgets/selection_action_bar.dart';
@@ -202,7 +203,10 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
       for (final entry in entries ?? const <StorageEntry>[])
         if (_selected.contains(entry.id)) entry,
     ];
-    return Scaffold(
+    // A search field over the list stays put, below the bar.
+    final searches = (entries?.length ?? 0) >= _searchFrom;
+    return ScrollUnderScaffold(
+      scrollUnder: !searches,
       appBar: detailNavigationAppBar(
         context,
         title: Text(widget.title),
@@ -229,7 +233,7 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
           ),
           _ => Column(
             children: [
-              if (entries.length >= _searchFrom)
+              if (searches)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
                     kAppleGlassSearchBarSpacing,
@@ -248,16 +252,18 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
                         face: KuchieFace.noResults,
                         title: context.l10n.noResultFound,
                       )
-                    : ListView.builder(
-                        itemCount: shown.length,
-                        itemBuilder: (context, index) {
-                          final entry = shown[index];
-                          return _EntryRow(
-                            entry: entry,
-                            selected: _selected.contains(entry.id),
-                            onTap: _removing ? null : () => _toggle(entry),
-                          );
-                        },
+                    : ListTopFade(
+                        child: ListView.builder(
+                          itemCount: shown.length,
+                          itemBuilder: (context, index) {
+                            final entry = shown[index];
+                            return _EntryRow(
+                              entry: entry,
+                              selected: _selected.contains(entry.id),
+                              onTap: _removing ? null : () => _toggle(entry),
+                            );
+                          },
+                        ),
                       ),
               ),
             ],

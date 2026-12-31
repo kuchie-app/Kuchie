@@ -12,6 +12,7 @@ import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/emoticons.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../widgets/ios/ios_settings_group_scope.dart';
+import '../../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
@@ -411,7 +412,7 @@ class _RecentlyDownloadedPageState extends State<RecentlyDownloadedPage> {
       topBar: topBar,
       leading: back,
       title: title,
-      child: Scaffold(
+      child: ScrollUnderScaffold(
         appBar: topBar
             ? null
             : PreferredSize(
@@ -425,6 +426,7 @@ class _RecentlyDownloadedPageState extends State<RecentlyDownloadedPage> {
         body: FutureBuilder<List<DownloadedItem>>(
           future: _items,
           builder: (context, snapshot) {
+            final underBar = topBar ? 0.0 : MediaQuery.paddingOf(context).top;
             if (snapshot.hasError) {
               return Emoticons(
                 title: localText(
@@ -444,6 +446,7 @@ class _RecentlyDownloadedPageState extends State<RecentlyDownloadedPage> {
             }
             if (items.isEmpty) {
               return RefreshIndicator(
+                edgeOffset: underBar,
                 onRefresh: _refresh,
                 child: LayoutBuilder(
                   builder: (context, constraints) => SingleChildScrollView(
@@ -467,9 +470,13 @@ class _RecentlyDownloadedPageState extends State<RecentlyDownloadedPage> {
               rows.add(_DownloadedRow(item: item, onRemoved: _refresh));
             }
             return RefreshIndicator(
+              edgeOffset: underBar,
               onRefresh: _refresh,
               child: ListView(
-                padding: EdgeInsets.only(bottom: scrollBottomInset(context)),
+                padding: EdgeInsets.only(
+                  top: underBar,
+                  bottom: scrollBottomInset(context),
+                ),
                 children: rows,
               ),
             );

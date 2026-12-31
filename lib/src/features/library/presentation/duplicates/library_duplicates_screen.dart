@@ -22,6 +22,7 @@ import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/cover_row_section.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
@@ -166,18 +167,20 @@ class LibraryDuplicatesScreen extends HookConsumerWidget {
             onTap: () => unawaited(autoCombine(context, combinable)),
           ),
         Expanded(
-          child: scan.when(
-            data: (groups) => _GroupList(
-              groups: visibleDuplicateGroups(groups, hidden),
-              library: libraryAsync.asData?.value ?? const [],
-              trackerNameOf: (id) => trackerNames[id],
-              selectedIds: selection.value,
-              selecting: selecting,
-              onToggleSelection: toggleSelection,
+          child: ListTopFade(
+            child: scan.when(
+              data: (groups) => _GroupList(
+                groups: visibleDuplicateGroups(groups, hidden),
+                library: libraryAsync.asData?.value ?? const [],
+                trackerNameOf: (id) => trackerNames[id],
+                selectedIds: selection.value,
+                selecting: selecting,
+                onToggleSelection: toggleSelection,
+              ),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) =>
+                  Center(child: Text(readableError(context, error))),
             ),
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) =>
-                Center(child: Text(readableError(context, error))),
           ),
         ),
       ],

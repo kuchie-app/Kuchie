@@ -16,6 +16,7 @@ import '../../../utils/motion/motion_tier.dart';
 import '../../../widgets/compact_switch.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../local_collection/presentation/local_ui.dart';
@@ -41,9 +42,7 @@ import 'sync_step_list.dart';
 /// Opens the Suwayomi connect flow; it returns the saved choice.
 Future<ConnectChoice?> openSuwayomiConnect(BuildContext context) =>
     Navigator.of(context).push(
-      AppPageRoute<ConnectChoice>(
-        builder: (_) => const SuwayomiConnectFlow(),
-      ),
+      AppPageRoute<ConnectChoice>(builder: (_) => const SuwayomiConnectFlow()),
     );
 
 const _prefix = 'sync.connect';
@@ -215,27 +214,30 @@ class _SuwayomiConnectFlowState extends ConsumerState<SuwayomiConnectFlow> {
               ),
             ),
             Expanded(
-              child: switch (_step) {
-                _Step.server => _serverStep(context),
-                _Step.analysis => _AnalysisStep(
-                  choice: _choice,
-                  progress: _progress,
-                  onProgress: (choice) => setState(() => _progress = choice),
-                  keep: _keep,
-                  onKeep: (kind, keep) => setState(
-                    () => keep ? _keep.add(kind) : _keep.remove(kind),
+              child: ListTopFade(
+                child: switch (_step) {
+                  _Step.server => _serverStep(context),
+                  _Step.analysis => _AnalysisStep(
+                    choice: _choice,
+                    progress: _progress,
+                    onProgress: (choice) => setState(() => _progress = choice),
+                    keep: _keep,
+                    onKeep: (kind, keep) => setState(
+                      () => keep ? _keep.add(kind) : _keep.remove(kind),
+                    ),
+                    downloads: _downloads,
+                    onDownloads: (target) =>
+                        setState(() => _downloads = target),
+                    onChoice: (choice) => setState(() => _choice = choice),
+                    onSave: _save,
+                    onSignInAgain: () => setState(() => _step = _Step.server),
                   ),
-                  downloads: _downloads,
-                  onDownloads: (target) => setState(() => _downloads = target),
-                  onChoice: (choice) => setState(() => _choice = choice),
-                  onSave: _save,
-                  onSignInAgain: () => setState(() => _step = _Step.server),
-                ),
-                _Step.progress => ConnectProgress(
-                  analysis: _analysis!,
-                  onOpen: () => unawaited(_openServer()),
-                ),
-              },
+                  _Step.progress => ConnectProgress(
+                    analysis: _analysis!,
+                    onOpen: () => unawaited(_openServer()),
+                  ),
+                },
+              ),
             ),
           ],
         ),

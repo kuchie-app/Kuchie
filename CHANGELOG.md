@@ -40,6 +40,7 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 - Keep screen on, rotation and brightness stay as set in the next chapter.
 - With Sharpen pages on, opening the reader's toolbar says above it whether the page is sharpened and at which level.
 - Settings › Reader › Sharpen pages shows each level beside Off on one manga face, sharpened the way the reader does it, and says what the setting does.
+- Every page under More lets its rows fade out behind the title, as Settings does: Extension stores, categories, tab order, server pages and others stopped at a hard edge. Lists under fixed buttons, such as Downloads, fade out below them.
 
 ### Sync
 - While a sync runs, pages show that they are loading instead of an error. A sync that breaks off keeps what came in and goes on from there.

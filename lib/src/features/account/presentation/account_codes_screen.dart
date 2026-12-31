@@ -12,6 +12,7 @@ import '../../../utils/misc/readable_error.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/motion/reduce_motion.dart';
 import '../../../widgets/desktop/desktop_top_bar.dart';
+import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../widgets/settings_list_view.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -214,141 +215,144 @@ class AccountCodesScreen extends HookConsumerWidget {
                     const SizedBox(height: 16),
                     if (busy.value) const LinearProgressIndicator(),
                     Expanded(
-                      child: codes!.showUiWhenData(
-                        context,
-                        (data) => SettingsListView(
-                          padding: settingsPagePadding(context),
-                          children: [
-                            SettingsGroupCard(
-                              children: [
-                                if (data.isEmpty)
-                                  ListTile(
-                                    title: Text(context.l10n.accountNoCodes),
-                                  )
-                                else
-                                  for (final code in data)
+                      child: ListTopFade(
+                        child: codes!.showUiWhenData(
+                          context,
+                          (data) => SettingsListView(
+                            padding: settingsPagePadding(context),
+                            children: [
+                              SettingsGroupCard(
+                                children: [
+                                  if (data.isEmpty)
                                     ListTile(
-                                      title: Text(
-                                        code.purpose ==
-                                                Enum$UserCodePurpose.RECOVERY
-                                            ? context.l10n.accountRecoveryCode
-                                            : context
-                                                  .l10n
-                                                  .accountRegistrationCode,
-                                      ),
-                                      subtitle: Text(
-                                        [
-                                          if (code.user != null)
-                                            code.user!.username,
-                                          accountCodeExpiry(
-                                            context,
-                                            code.expiresAt,
-                                          ),
-                                          if (codePermissions?[code.id]
-                                              case final permissions?)
-                                            permissions.isEmpty
-                                                ? context.l10n.none
-                                                : accountPermissionLabels(
-                                                        context,
-                                                      ).entries
-                                                      .where(
-                                                        (entry) => permissions
-                                                            .contains(
-                                                              entry.key,
-                                                            ),
-                                                      )
-                                                      .map(
-                                                        (entry) => entry.value,
-                                                      )
-                                                      .join(', '),
-                                        ].join('\n'),
-                                      ),
-                                      trailing: TextButton(
-                                        onPressed: busy.value
-                                            ? null
-                                            : () async {
-                                                final confirmed = await showDialog<bool>(
-                                                  context: context,
-                                                  builder: (context) => AdaptiveAppAlert(
-                                                    title: Text(
-                                                      context
-                                                          .l10n
-                                                          .accountRevokeCode,
-                                                    ),
-                                                    content: Text(
-                                                      context
-                                                          .l10n
-                                                          .accountRevokeCodeConfirmation,
-                                                    ),
-                                                    actions: [
-                                                      TextButton(
-                                                        onPressed: () =>
-                                                            Navigator.pop(
-                                                              context,
-                                                            ),
-                                                        child: Text(
-                                                          context.l10n.cancel,
-                                                        ),
-                                                      ),
-                                                      TextButton(
-                                                        onPressed: () =>
-                                                            Navigator.pop(
-                                                              context,
-                                                              true,
-                                                            ),
-                                                        child: Text(
-                                                          context
-                                                              .l10n
-                                                              .accountRevokeCode,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                  animationStyle:
-                                                      context.motionStyle,
-                                                );
-                                                if (confirmed != true ||
-                                                    !context.mounted) {
-                                                  return;
-                                                }
-                                                busy.value = true;
-                                                try {
-                                                  await AppUtils.guard(
-                                                    () => ref
-                                                        .read(
-                                                          accountRepositoryProvider,
+                                      title: Text(context.l10n.accountNoCodes),
+                                    )
+                                  else
+                                    for (final code in data)
+                                      ListTile(
+                                        title: Text(
+                                          code.purpose ==
+                                                  Enum$UserCodePurpose.RECOVERY
+                                              ? context.l10n.accountRecoveryCode
+                                              : context
+                                                    .l10n
+                                                    .accountRegistrationCode,
+                                        ),
+                                        subtitle: Text(
+                                          [
+                                            if (code.user != null)
+                                              code.user!.username,
+                                            accountCodeExpiry(
+                                              context,
+                                              code.expiresAt,
+                                            ),
+                                            if (codePermissions?[code.id]
+                                                case final permissions?)
+                                              permissions.isEmpty
+                                                  ? context.l10n.none
+                                                  : accountPermissionLabels(
+                                                          context,
+                                                        ).entries
+                                                        .where(
+                                                          (entry) => permissions
+                                                              .contains(
+                                                                entry.key,
+                                                              ),
                                                         )
-                                                        .revokeCode(
-                                                          Input$RevokeUserCodeInput(
-                                                            id: code.id,
+                                                        .map(
+                                                          (entry) =>
+                                                              entry.value,
+                                                        )
+                                                        .join(', '),
+                                          ].join('\n'),
+                                        ),
+                                        trailing: TextButton(
+                                          onPressed: busy.value
+                                              ? null
+                                              : () async {
+                                                  final confirmed = await showDialog<bool>(
+                                                    context: context,
+                                                    builder: (context) => AdaptiveAppAlert(
+                                                      title: Text(
+                                                        context
+                                                            .l10n
+                                                            .accountRevokeCode,
+                                                      ),
+                                                      content: Text(
+                                                        context
+                                                            .l10n
+                                                            .accountRevokeCodeConfirmation,
+                                                      ),
+                                                      actions: [
+                                                        TextButton(
+                                                          onPressed: () =>
+                                                              Navigator.pop(
+                                                                context,
+                                                              ),
+                                                          child: Text(
+                                                            context.l10n.cancel,
                                                           ),
                                                         ),
-                                                    ref.read(toastProvider),
+                                                        TextButton(
+                                                          onPressed: () =>
+                                                              Navigator.pop(
+                                                                context,
+                                                                true,
+                                                              ),
+                                                          child: Text(
+                                                            context
+                                                                .l10n
+                                                                .accountRevokeCode,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    animationStyle:
+                                                        context.motionStyle,
                                                   );
-                                                  if (context.mounted) {
-                                                    ref.invalidate(
-                                                      accountCodesProvider,
-                                                    );
-                                                    ref.invalidate(
-                                                      accountCodePermissionsProvider,
-                                                    );
+                                                  if (confirmed != true ||
+                                                      !context.mounted) {
+                                                    return;
                                                   }
-                                                } finally {
-                                                  if (context.mounted) {
-                                                    busy.value = false;
+                                                  busy.value = true;
+                                                  try {
+                                                    await AppUtils.guard(
+                                                      () => ref
+                                                          .read(
+                                                            accountRepositoryProvider,
+                                                          )
+                                                          .revokeCode(
+                                                            Input$RevokeUserCodeInput(
+                                                              id: code.id,
+                                                            ),
+                                                          ),
+                                                      ref.read(toastProvider),
+                                                    );
+                                                    if (context.mounted) {
+                                                      ref.invalidate(
+                                                        accountCodesProvider,
+                                                      );
+                                                      ref.invalidate(
+                                                        accountCodePermissionsProvider,
+                                                      );
+                                                    }
+                                                  } finally {
+                                                    if (context.mounted) {
+                                                      busy.value = false;
+                                                    }
                                                   }
-                                                }
-                                              },
-                                        child: Text(
-                                          context.l10n.accountRevokeCode,
+                                                },
+                                          child: Text(
+                                            context.l10n.accountRevokeCode,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                              ],
-                            ),
-                          ],
+                                ],
+                              ),
+                            ],
+                          ),
+                          refresh: () => ref.invalidate(accountCodesProvider),
                         ),
-                        refresh: () => ref.invalidate(accountCodesProvider),
                       ),
                     ),
                   ],
