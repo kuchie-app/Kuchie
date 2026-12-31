@@ -43,6 +43,32 @@ class SyncJournal {
     ),
   );
 
+  /// Those of [seriesIds] that only live on this device: imported files, also
+  /// after they were deleted. A cycle passes over their entries.
+  Future<Set<String>> onlyHere(Set<String> seriesIds) => _run((db) async {
+    final ids = seriesIds.toList();
+    final known = <String>{};
+    for (var start = 0; start < ids.length; start += 400) {
+      final chunk = ids.sublist(start, math.min(start + 400, ids.length));
+      final list = List.filled(chunk.length, '?').join(', ');
+      final rows = await db
+          .customSelect(
+            'SELECT id FROM series WHERE source IS NOT NULL AND id IN ($list) '
+            'UNION SELECT local_key FROM sync_links '
+            "WHERE kind = 'series' AND local_key IN ($list) "
+            'UNION SELECT series_id FROM remote_history '
+            'WHERE source IS NOT NULL AND series_id IN ($list)',
+            variables: [
+              for (var i = 0; i < 3; i++)
+                for (final id in chunk) Variable.withString(id),
+            ],
+          )
+          .get();
+      known.addAll(rows.map((row) => row.read<String>('id')));
+    }
+    return seriesIds.difference(known);
+  });
+
   /// Drops entries up to and including [seq], once they are pushed. Entries
   /// whose seq is in [keep], newest of their key as [coalesced] gives them,
   /// stay for a later cycle; older entries of the same key go all the same.

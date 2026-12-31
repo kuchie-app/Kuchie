@@ -355,10 +355,15 @@ class SyncEngine {
       for (final MapEntry(:key, :value) in _store.seriesErrors.entries)
         if (value != SyncSeriesError.interrupted.name) key,
     };
-    return [
-      for (final change in await SyncJournal(catalog).coalesced())
-        if (!held.contains(syncChangeSeries(change))) change,
-    ].length;
+    final journal = SyncJournal(catalog);
+    final changes = await journal.coalesced();
+    // Imported files stay on this device: nothing of theirs waits.
+    held.addAll(
+      await journal.onlyHere({...changes.map(syncChangeSeries).nonNulls}),
+    );
+    return changes
+        .where((change) => !held.contains(syncChangeSeries(change)))
+        .length;
   }
 
   Future<SyncStatus> _waitingStatus() async => SyncWaitingForServer(
