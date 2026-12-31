@@ -13,7 +13,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../utils/discard_folder.dart';
 import '../../../utils/versioned_file_image.dart';
-import '../../manga_book/domain/manga/manga_edits.dart' show MangaEditKey;
+import '../../manga_book/domain/manga/manga_edits.dart' show MangaEditKey, rightToLeftMetaKey;
 import '../../sync/domain/sync_change.dart';
 import '../../sync/domain/sync_records.dart'
     show ChapterState, SeriesMeta, categoryKey;
@@ -145,6 +145,9 @@ class LocalSeries {
   final List<String> categories;
   final bool inLibrary;
   final LocalSeriesSource? source;
+
+  /// Whether it was imported from the reader's own files; no source has it.
+  bool get isFile => source == null;
 
   /// A cover the user picked; shown before the source cover and pages.
   final File? customCover;
@@ -789,6 +792,21 @@ class LocalCatalog {
     return row.read<int>('n');
   });
 
+  /// Whether the library holds any imported file.
+  Future<bool> hasFiles() => _metadata.run(
+    () async =>
+        await (await _database)
+            .customSelect(
+              // Imported titles are in the library without being marked so.
+              'SELECT 1 FROM series WHERE source IS NULL '
+              'AND COALESCE(in_library, 1) = 1 '
+              'AND EXISTS (SELECT 1 FROM chapters '
+              'WHERE series_id = series.id AND ready = 1) LIMIT 1',
+            )
+            .getSingleOrNull() !=
+        null,
+  );
+
   Future<LocalSeries?> find(String id) => _metadata.run<LocalSeries?>(
     () async => (await _list(await _database, seriesId: id)).singleOrNull,
   );
@@ -912,7 +930,6 @@ class LocalCatalog {
   }) async {
     final (:items, :failed) = await _planImport(paths);
     final imported = <({String seriesId, String chapterId})>[];
-    final rightToLeft = <String, bool>{};
     // The title each picked folder became.
     final folders = <String, String>{};
     for (final (index, item) in items.indexed) {
@@ -929,9 +946,6 @@ class LocalCatalog {
         if (item.group case final group?) {
           folders.putIfAbsent(group, () => added.seriesId);
         }
-        if (added.rightToLeft case final direction?) {
-          rightToLeft[added.seriesId] = direction;
-        }
       } on ImportException catch (error) {
         failed.add((name: item.name, problem: error.problem));
       } on FileSystemException catch (error) {
@@ -944,10 +958,10 @@ class LocalCatalog {
       }
     }
     onProgress?.call(items.length, items.length);
-    return (imported: imported, failed: failed, rightToLeft: rightToLeft);
+    return (imported: imported, failed: failed);
   }
 
-  Future<({String seriesId, String chapterId, bool? rightToLeft})> _importItem(
+  Future<({String seriesId, String chapterId})> _importItem(
     ImportItem item, {
     required String? seriesId,
     required bool ownsFiles,
@@ -1024,6 +1038,7 @@ class LocalCatalog {
           MangaEditKey.author.key: ?details?.author,
           MangaEditKey.artist.key: ?details?.artist,
           MangaEditKey.description.key: ?details?.description,
+          rightToLeftMetaKey: ?details?.rightToLeft?.toString(),
         };
         if (edits.isNotEmpty) await setEdits(added.seriesId, edits);
         if (item.cover case final cover?) {
@@ -1033,12 +1048,17 @@ class LocalCatalog {
             // Too large for a cover; the first page stands in.
           }
         }
+      } else if (details?.rightToLeft case final direction?) {
+        // A later volume may be the first to say.
+        final edits = (await seriesMeta(added.seriesId)).edits;
+        if (!edits.containsKey(rightToLeftMetaKey)) {
+          await setEdits(added.seriesId, {
+            ...edits,
+            rightToLeftMetaKey: '$direction',
+          });
+        }
       }
-      return (
-        seriesId: added.seriesId,
-        chapterId: added.chapterId,
-        rightToLeft: details?.rightToLeft,
-      );
+      return (seriesId: added.seriesId, chapterId: added.chapterId);
     } finally {
       if (await staging.exists()) await staging.delete(recursive: true);
     }

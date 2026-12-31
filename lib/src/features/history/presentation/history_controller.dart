@@ -42,22 +42,51 @@ class ReadingHistory extends _$ReadingHistory {
     });
     // What was read on this iPhone reached the server.
     reloadOnServerLibraryChange(ref);
-    final items = await ref
-        .watch(historyRepositoryProvider)
-        .getReadingHistory();
-    // The provider may be disposed during fetch; keepAlive requires a mounted ref.
-    if (ref.mounted) ref.keepAlive();
-    return items;
+    final repository = ref.watch(historyRepositoryProvider);
+    // Reading a file must not ask the server again: its rows join the ones
+    // at hand.
+    ref.listen(fileHistoryProvider, (_, files) {
+      if (_fromServer != null && files.hasValue) state = AsyncData(_merged());
+    });
+    try {
+      _fromServer = await repository.getReadingHistory();
+      // The provider may be disposed during fetch; keepAlive requires a mounted ref.
+      if (ref.mounted) ref.keepAlive();
+      return _merged();
+    } catch (_) {
+      // Files read on this device show without the server.
+      if (ref.mounted && state.value == null) {
+        final files = await ref.read(fileHistoryProvider.future);
+        if (ref.mounted && files.isNotEmpty) state = AsyncData(files);
+      }
+      rethrow;
+    }
   }
+
+  List<HistoryItemDto>? _fromServer;
+
+  /// The server's rows and the imported files', newest first.
+  List<HistoryItemDto> _merged() {
+    final items = _fromServer ?? const <HistoryItemDto>[];
+    final files = ref.mounted ? ref.read(fileHistoryProvider).value : null;
+    if (files == null || files.isEmpty) return items;
+    return [...items, ...files]
+      ..sort((a, b) => _readTime(b).compareTo(_readTime(a)));
+  }
+
+  static int _readTime(HistoryItemDto item) =>
+      item.readAt?.millisecondsSinceEpoch ?? 0;
 
   /// Off the screen at once; the store follows.
   void hide(Set<int> mangaIds) {
     final items = state.value;
     if (items == null) return;
-    state = AsyncData([
-      for (final item in items)
+    List<HistoryItemDto> without(List<HistoryItemDto> rows) => [
+      for (final item in rows)
         if (!mangaIds.contains(item.mangaId)) item,
-    ]);
+    ];
+    if (_fromServer case final rows?) _fromServer = without(rows);
+    state = AsyncData(without(items));
   }
 
   Future<void> refresh() async {
@@ -75,7 +104,9 @@ class ReadingHistory extends _$ReadingHistory {
     );
     if (!ref.mounted) return;
     final items = result.asData?.value;
-    if (items != null) state = AsyncData(items);
+    if (items == null) return;
+    _fromServer = items;
+    state = AsyncData(_merged());
   }
 }
 

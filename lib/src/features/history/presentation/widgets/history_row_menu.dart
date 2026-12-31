@@ -15,6 +15,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
+import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
 import '../../../local_collection/data/local_history_bridge.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
@@ -87,6 +88,7 @@ Future<void> forgetHistory(WidgetRef ref, {DateTime? since}) async {
         .clearHistory
         ?.call(since: since);
   } else {
+    await _forgetFiles(ref, since: since);
     await ref.read(historyRepositoryProvider).forget(since: since);
   }
   await notifier.refresh();
@@ -115,9 +117,37 @@ Future<void> forgetHistoryItems(
       }
     }
   } else {
-    await ref.read(historyRepositoryProvider).forget(mangaIds: ids);
+    await _forgetFiles(ref, mangaIds: ids);
+    final there = ids.where(canBeServerId).toSet();
+    if (there.isNotEmpty) {
+      await ref.read(historyRepositoryProvider).forget(mangaIds: there);
+    }
   }
   await notifier.refresh();
+}
+
+/// Takes imported files off Server mode's History, all or [mangaIds].
+Future<void> _forgetFiles(
+  WidgetRef ref, {
+  DateTime? since,
+  Set<int>? mangaIds,
+}) async {
+  final read = await ref.read(fileHistoryProvider.future);
+  final gone = [
+    for (final item in read)
+      if (mangaIds?.contains(item.mangaId) ?? true) item.mangaId,
+  ];
+  if (gone.isEmpty) return;
+  final index = await ref.read(localHistoryIndexProvider.future);
+  final services = await ref.read(localCollectionServicesProvider.future);
+  for (final id in gone) {
+    // Without a series it would clear everyone's.
+    if (index.series[id]?.id case final seriesId?) {
+      await services.catalog.clearHistory(seriesId: seriesId, since: since);
+    }
+  }
+  ref.invalidate(localHistoryIndexProvider);
+  await ref.read(fileHistoryProvider.future);
 }
 
 Future<void> showHistoryChapterMenu({
@@ -155,8 +185,8 @@ Future<void> showHistoryActionsSheet({
   required WidgetRef ref,
   required HistoryItemDto item,
 }) {
-  // Local mode: this iPhone's history and pages.
-  if (ref.read(localLibraryActiveProvider)) {
+  // Local mode: this iPhone's history and pages. So are imported files.
+  if (answeredHere(ref.read, item.mangaId)) {
     return _showLocalHistorySheet(context: context, ref: ref, item: item);
   }
   final read = item.user.isRead;

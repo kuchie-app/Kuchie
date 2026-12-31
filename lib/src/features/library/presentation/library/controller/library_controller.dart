@@ -20,6 +20,7 @@ import '../../../../../utils/mixin/state_provider_mixin.dart';
 import '../../../../../utils/webui_meta/webui_settings.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../browse_center/domain/content_rating.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../../offline/data/offline_download_providers.dart';
@@ -303,13 +304,16 @@ bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
 
 @riverpod
 FutureOr<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) {
+  final files = ref.watch(importedFilesProvider);
+  if (categoryId == filesTabId) return files;
   final entries = ref.watch(libraryEntriesProvider);
+  final fileIds = {for (final file in files) file.id};
   List<MangaDto>? listed(int? defaultId, List<MangaDto>? all) {
     if (all == null) return null;
     return entries(all).where((m) {
       final ids = m.categories.nodes.map((c) => c.id).toList();
       return ids.contains(categoryId) ||
-          (categoryId == defaultId && ids.isEmpty);
+          (categoryId == defaultId && ids.isEmpty && !fileIds.contains(m.id));
     }).toList();
   }
 
@@ -824,7 +828,7 @@ class GroupedMangaListWithQueryAndFilter
         }
       }
     }
-    final allAsync = ref.watch(libraryMangaListProvider);
+    final allAsync = ref.watch(libraryWithFilesProvider);
     final entries = ref.watch(libraryEntriesProvider);
     final query = ref.watch(libraryQueryDebouncedProvider);
     final mangaFilterUnread = ref.watch(libraryMangaFilterUnreadProvider);

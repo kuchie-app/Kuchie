@@ -24,6 +24,7 @@ import '../../sync/controller/server_only_series.dart';
 import '../../sync/data/suwayomi/suwayomi_identity.dart';
 import 'chapter_page_resolver.dart';
 import 'files/drawn_pages.dart';
+import 'files/files_beside_server.dart';
 import 'files/local_document.dart';
 import 'files/native_import_support.dart';
 import 'local_catalog.dart';
@@ -256,6 +257,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
     return reference.sourceName;
   }
+
+  /// Whether [mangaId] was imported from the reader's own files.
+  Future<bool> isFile(int mangaId) async =>
+      (await _series(mangaId))?.isFile ?? false;
 
   /// How many chapters of [mangaId] are marked read, so a page whose
   /// extension is missing can say that progress is kept.
@@ -510,12 +515,11 @@ class LocalMangaBookRepository extends MangaBookRepository {
           'url': chapterId,
           // Its place in the list stands in for the number it lacks.
           'meta': [
-            if (number == null)
-              {
-                '__typename': 'ChapterMetaType',
-                'key': unnumberedChapterMetaKey,
-                'value': 'true',
-              },
+            for (final key in [
+              if (number == null) unnumberedChapterMetaKey,
+              if (kept?.isBook ?? false) bookChapterMetaKey,
+            ])
+              {'__typename': 'ChapterMetaType', 'key': key, 'value': 'true'},
           ],
         }),
       );
@@ -1092,10 +1096,10 @@ final missingExtensionProvider = FutureProvider.autoDispose
     .family<String?, int>((ref, mangaId) async {
       // Asked again once an extension is installed.
       ref.watch(localLibraryIndexProvider);
-      final repository = ref.watch(mangaBookRepositoryProvider);
-      return repository is LocalMangaBookRepository
-          ? repository.missingExtension(mangaId)
-          : null;
+      return ref
+          .watch(mangaBookRepositoryProvider)
+          .onDevice(mangaId)
+          ?.missingExtension(mangaId);
     });
 
 /// See [LocalMangaBookRepository.keptReads]; 0 in Server mode.
@@ -1103,10 +1107,8 @@ final keptReadsProvider = FutureProvider.autoDispose.family<int, int>((
   ref,
   mangaId,
 ) async {
-  final repository = ref.watch(mangaBookRepositoryProvider);
-  return repository is LocalMangaBookRepository
-      ? repository.keptReads(mangaId)
-      : 0;
+  final repository = ref.watch(mangaBookRepositoryProvider).onDevice(mangaId);
+  return repository == null ? 0 : repository.keptReads(mangaId);
 });
 
 /// A series only the sync server reads, while that server doesn't answer:

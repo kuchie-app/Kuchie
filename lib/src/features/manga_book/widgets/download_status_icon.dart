@@ -17,6 +17,7 @@ import '../../../widgets/custom_circular_progress_indicator.dart';
 import '../../../widgets/popup_widgets/confirm_action.dart';
 import '../../account/data/account_providers.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../local_collection/data/files/files_beside_server.dart';
 import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_download_queue.dart';
 import '../../local_collection/data/local_library_bridge.dart';
@@ -144,7 +145,7 @@ class DownloadStatusIcon extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Local mode: this iPhone's queue, then saved or not.
-    if (ref.watch(localLibraryActiveProvider)) {
+    if (answeredHere(ref.watch, chapter.id)) {
       final local = ref.read(localChapterRegistryProvider)[chapter.id];
       final queued = local == null
           ? null

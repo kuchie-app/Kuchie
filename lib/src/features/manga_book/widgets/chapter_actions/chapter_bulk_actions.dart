@@ -18,9 +18,9 @@ import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
+import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
-import '../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_repository.dart';
@@ -54,7 +54,7 @@ Future<void> markChaptersRead({
   // Read in any source counts as read, so unread has to be so in all.
   if (!isRead) chapters = chapterVersions(ref, chapters);
   // Local mode: this iPhone's marks.
-  if (ref.read(localLibraryActiveProvider)) {
+  if (answeredHere(ref.read, chapters.first.id)) {
     final registry = ref.read(localChapterRegistryProvider);
     final actions = ref.read(localLibraryActionsProvider);
     final toast = ref.read(toastProvider);
@@ -198,8 +198,10 @@ Future<void> resetReadingProgress(
   if (!agreed || !context.mounted) return;
   final toast = ref.read(toastProvider);
   final done = await AsyncValue.guard(() async {
-    final repository = ref.read(mangaBookRepositoryProvider);
-    if (repository is LocalMangaBookRepository) {
+    final repository = ref
+        .read(mangaBookRepositoryProvider)
+        .onDevice(mangaIds.first);
+    if (repository != null) {
       for (final id in mangaIds) {
         await repository.resetReading(id);
       }
@@ -347,7 +349,7 @@ Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) async {
   final bookmark = !chapter.user.isBookmarked;
   final chapters = bookmark ? [chapter] : chapterVersions(ref, [chapter]);
   // Local mode: this iPhone's marks.
-  if (ref.read(localLibraryActiveProvider)) {
+  if (answeredHere(ref.read, chapter.id)) {
     final registry = ref.read(localChapterRegistryProvider);
     final actions = ref.read(localLibraryActionsProvider);
     final services = await ref.read(localCollectionServicesProvider.future);

@@ -8,6 +8,8 @@ import 'dart:async';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../../local_collection/data/files/files_beside_server.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../offline/data/background/background_download_controller_shim.dart';
 import '../../../../offline/data/offline_download_providers.dart';
 import '../../../../offline/data/offline_read_fallback.dart';
@@ -35,6 +37,11 @@ class Chapter extends _$Chapter {
     // Watch before await so endpoint/header changes rebuild with the new repository.
     final repository = ref.watch(mangaBookRepositoryProvider);
     final queue = ref.read(readerProgressQueuesProvider)[chapterId];
+    // An imported file is on this device; no server is asked about it.
+    if (repository.onDevice(chapterId) != null) {
+      await queue?.idle;
+      return repository.getChapter(chapterId: chapterId);
+    }
     // Downloaded chapters must open from the catalog when the server is unreachable.
     return chapterMetaWithOfflineFallback(
       fetch: () async {
@@ -64,7 +71,9 @@ class Chapter extends _$Chapter {
 @riverpod
 Future<ChapterPagesDto?> chapterPages(Ref ref, {required int chapterId}) async {
   // Complete on-device downloads use file:// pages; otherwise fall back to the server.
-  final offlineDb = ref.watch(offlineReadDatabaseProvider);
+  final offlineDb = canBeServerId(chapterId)
+      ? ref.watch(offlineReadDatabaseProvider)
+      : null;
   if (offlineDb != null) {
     var local = await ref
         .watch(offlineRepositoryProvider)

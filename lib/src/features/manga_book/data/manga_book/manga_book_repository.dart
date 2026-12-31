@@ -16,6 +16,7 @@ import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../../utils/webui_meta/webui_meta_repository.dart';
 import '../../../library/domain/category/category_model.dart';
+import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../offline/data/offline_database.dart';
@@ -503,7 +504,8 @@ MangaBookRepository mangaBookRepository(Ref ref) =>
     // Local mode: the same calls, answered on this iPhone.
     ref.watch(localLibraryActiveProvider)
     ? LocalMangaBookRepository(ref, ref.watch(graphQlClientProvider))
-    : MangaBookRepository(
+    : FilesBesideServerRepository(
         ref.watch(graphQlClientProvider),
         readOfflineDb: () => ref.read(offlineReadDatabaseProvider),
+        files: LocalMangaBookRepository(ref, ref.watch(graphQlClientProvider)),
       );

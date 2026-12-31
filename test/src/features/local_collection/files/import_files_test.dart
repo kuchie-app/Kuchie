@@ -152,9 +152,13 @@ void main() {
       final series = (await catalog.list()).single;
       expect(series.title, 'Hero');
       expect(series.chapters.map((c) => c.title), ['Hero 1', 'Hero 2']);
-      expect(result.rightToLeft, {series.id: true});
+      expect(result.failed, isEmpty);
       final meta = await catalog.seriesMeta(series.id);
-      expect(meta.edits, {'kuchie_author': 'W', 'kuchie_description': 'S'});
+      expect(meta.edits, {
+        'kuchie_author': 'W',
+        'kuchie_description': 'S',
+        'kuchie_rightToLeft': 'true',
+      });
       expect(canBeServerId(localLibraryId(series.id)), isFalse);
     });
 

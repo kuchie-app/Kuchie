@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide LocalHistoryEntry;
 
 import '../../history/domain/history_item.dart';
+import '../../manga_book/domain/chapter/chapter_model.dart';
 import 'local_catalog.dart';
 import 'local_collection_providers.dart';
 import 'local_collection_services.dart';
@@ -46,6 +47,23 @@ final localHistoryIndexProvider = FutureProvider<LocalHistoryIndex>((
     services,
     ref.read(localChapterRegistryProvider),
   );
+});
+
+/// What was read of the imported files, which Server mode shows among the
+/// server's History.
+final fileHistoryProvider = FutureProvider<List<HistoryItemDto>>((ref) async {
+  final LocalHistoryIndex index;
+  try {
+    if (!await ref.watch(hasImportedFilesProvider.future)) return const [];
+    index = await ref.watch(localHistoryIndexProvider.future);
+  } catch (_) {
+    // The server's History shows all the same.
+    return const [];
+  }
+  return [
+    for (final item in index.items)
+      if (index.series[item.mangaId]?.isFile ?? false) item,
+  ];
 });
 
 /// History's covers, looked up as its rows draw: one that sync keeps after
@@ -150,7 +168,14 @@ LocalHistoryIndex buildLocalHistoryIndex(
         'sourceOrder': 0,
         'uploadDate': '0',
         'url': entry.chapter.id,
-        'meta': const <Object>[],
+        'meta': [
+          if (entry.chapter.isBook)
+            {
+              '__typename': 'ChapterMetaType',
+              'key': bookChapterMetaKey,
+              'value': 'true',
+            },
+        ],
         'manga': {
           '__typename': 'MangaType',
           'id': mangaId,

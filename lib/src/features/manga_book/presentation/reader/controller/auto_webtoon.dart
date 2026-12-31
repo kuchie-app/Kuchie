@@ -24,16 +24,32 @@ ReaderMode? autoReaderModeFor({
 }
 
 /// Returns null when detection is off, the series has its own mode, or its type has no preference.
+/// [rightToLeft] is what an imported comic says of itself; it turns the
+/// pages of [appMode] around when that reads the other way.
 ReaderMode? sessionAutoReaderMode({
   required bool enabled,
   required ReaderMode? seriesMode,
   required List<String>? genres,
   String? sourceName,
+  ReaderMode? appMode,
+  bool? rightToLeft,
 }) =>
     enabled &&
         (seriesMode ?? ReaderMode.defaultReader) == ReaderMode.defaultReader
-    ? autoReaderModeFor(genres: genres, sourceName: sourceName)
+    ? autoReaderModeFor(genres: genres, sourceName: sourceName) ??
+          _turnedAround(appMode, rightToLeft)
     : null;
+
+ReaderMode? _turnedAround(ReaderMode? mode, bool? rightToLeft) =>
+    switch ((mode, rightToLeft)) {
+      (ReaderMode.singleHorizontalLTR, true) => ReaderMode.singleHorizontalRTL,
+      (ReaderMode.singleHorizontalRTL, false) => ReaderMode.singleHorizontalLTR,
+      (ReaderMode.continuousHorizontalLTR, true) =>
+        ReaderMode.continuousHorizontalRTL,
+      (ReaderMode.continuousHorizontalRTL, false) =>
+        ReaderMode.continuousHorizontalLTR,
+      _ => null,
+    };
 
 // Precedence: manga tag wins outright; then webtoon, comic, manhua, manhwa
 // (tag or source name); fallback manga.

@@ -42,7 +42,4 @@ typedef ImportResult = ({
   /// chapter to open.
   List<({String seriesId, String chapterId})> imported,
   List<ImportFailure> failed,
-
-  /// Titles whose ComicInfo says which way pages turn.
-  Map<String, bool> rightToLeft,
 });

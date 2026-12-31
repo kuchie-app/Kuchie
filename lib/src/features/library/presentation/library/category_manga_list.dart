@@ -102,7 +102,10 @@ class CategoryMangaList extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Local mode: the same screen on this iPhone's catalog.
-    final local = ref.watch(localLibraryActiveProvider);
+    final localMode = ref.watch(localLibraryActiveProvider);
+    // The File tab is this iPhone's in Server mode too.
+    final files = categoryId == filesTabId;
+    final local = localMode || files;
     final canDownload =
         local ||
         ref
@@ -339,7 +342,8 @@ class CategoryMangaList extends HookConsumerWidget {
                   onClear: clear,
                   onMarkRead: () => markSelection(true),
                   onMarkUnread: () => markSelection(false),
-                  onDownloadHere: !local
+                  // Files are here already.
+                  onDownloadHere: !local || files
                       ? null
                       : (preset) async {
                           final ids = selection.value.toList();
@@ -574,7 +578,10 @@ class CategoryMangaList extends HookConsumerWidget {
                                 : context.l10n.nothingToDownload,
                           );
                         },
-                  onEditCategories: () async {
+                  // Server mode's categories are the server's.
+                  onEditCategories: files && !localMode
+                      ? null
+                      : () async {
                     final selected = items
                         .where((m) => selection.value.contains(m.id))
                         .toList();
@@ -598,7 +605,8 @@ class CategoryMangaList extends HookConsumerWidget {
                     refresh();
                   },
                   onCombine:
-                      selection.value.length < 2 &&
+                      files && !localMode ||
+                          selection.value.length < 2 &&
                           !selection.value.any(
                             ref.watch(sourceGroupsProvider).containsKey,
                           )
@@ -623,7 +631,9 @@ class CategoryMangaList extends HookConsumerWidget {
                           'Combine sources',
                           'Gabungkan source',
                         ),
-                  onMigrate: () {
+                  onMigrate: files && !localMode
+                      ? null
+                      : () {
                     final ids = selection.value.toList();
                     if (ids.isEmpty) return;
                     clear();
@@ -662,7 +672,7 @@ class _SelectionBar extends StatelessWidget {
   final ValueChanged<DownloadPreset>? onDownloadHere;
   final VoidCallback? onKeepOffline;
   final ValueChanged<DownloadPreset>? onDownloadToServer;
-  final VoidCallback onEditCategories;
+  final VoidCallback? onEditCategories;
   final VoidCallback? onCombine;
   final String combineLabel;
   final VoidCallback? onMigrate;
@@ -674,13 +684,14 @@ class _SelectionBar extends StatelessWidget {
       count: count,
       onClear: onClear,
       actions: [
-        AppleGlassToolbarAction(
-          id: 'selection-categories',
-          symbol: 'tag',
-          label: context.l10n.setCategories,
-          fallbackIcon: FluentIcons.tag_24_regular,
-          onPressed: none ? null : onEditCategories,
-        ),
+        if (onEditCategories != null)
+          AppleGlassToolbarAction(
+            id: 'selection-categories',
+            symbol: 'tag',
+            label: context.l10n.setCategories,
+            fallbackIcon: FluentIcons.tag_24_regular,
+            onPressed: none ? null : onEditCategories,
+          ),
         AppleGlassToolbarAction(
           id: 'selection-read',
           symbol: 'checkmark.circle',

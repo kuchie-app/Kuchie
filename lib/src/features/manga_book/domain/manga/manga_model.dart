@@ -85,6 +85,13 @@ extension MangaExtensions on MangaDto {
   /// The reader's alternative titles, for search.
   List<String> get altTitles => edits.altTitles ?? const [];
 
+  /// Which way an imported comic says its pages turn; null when it doesn't.
+  bool? get readsRightToLeft => switch (metaMap[rightToLeftMetaKey]) {
+    'true' => true,
+    'false' => false,
+    _ => null,
+  };
+
   MangaMeta get metaData => MangaMeta.fromJson({
     for (final metaItem in meta) metaItem.key: metaItem.value,
   });

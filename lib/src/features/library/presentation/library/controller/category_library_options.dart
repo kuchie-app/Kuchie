@@ -9,6 +9,7 @@ import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/webui_meta/webui_meta_codec.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../offline/data/offline_database.dart';
 import '../../../../offline/data/offline_repository.dart';
 import '../../../../offline/data/offline_runtime_storage.dart';
@@ -229,7 +230,9 @@ int? libraryOptionsCategoryId(Ref ref) {
   final active = sections
       ? ref.watch(libraryVisibleSectionProvider)
       : ref.watch(libraryActiveCategoryProvider);
-  return ids.contains(active) ? active : ids.firstOrNull;
+  final shown = ids.contains(active) ? active : ids.firstOrNull;
+  // The File tab is no category to keep options with: it follows the app's.
+  return shown == filesTabId ? null : shown;
 }
 
 @Riverpod(keepAlive: true)
@@ -476,7 +479,9 @@ CategoryLibraryOptions effectiveCategoryLibraryOptions(
     trackers: ref.watch(libraryTrackerFiltersProvider),
     trackerMode: 'AND',
   );
-  if (categoryId == null || !ref.watch(useCategoryLibraryOptionsProvider)) {
+  if (categoryId == null ||
+      categoryId == filesTabId ||
+      !ref.watch(useCategoryLibraryOptionsProvider)) {
     return global;
   }
   return CategoryLibraryOptions.fromMeta(

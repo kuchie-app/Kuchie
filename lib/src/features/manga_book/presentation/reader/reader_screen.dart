@@ -123,6 +123,8 @@ class ReaderScreen extends HookConsumerWidget {
             seriesMode: null,
             genres: autoSource.genre,
             sourceName: autoSource.source?.name,
+            appMode: defaultReaderMode,
+            rightToLeft: autoSource.readsRightToLeft,
           );
     // No toast for automatic webtoon detection: the reader stays free of
     // pop-ups, and the mode setting shows what was chosen.

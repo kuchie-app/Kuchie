@@ -21,6 +21,7 @@ class TextFieldDialog extends HookWidget {
     this.onChanged,
     this.description,
     this.canObscure = false,
+    this.saveLabel,
   }) : assert(titleWidget != null || title != null);
 
   final String? title;
@@ -30,6 +31,9 @@ class TextFieldDialog extends HookWidget {
   final String? description;
   final AsyncValueSetter<String>? onChanged;
   final bool canObscure;
+
+  /// Save, unless the text does something else.
+  final String? saveLabel;
   @override
   Widget build(BuildContext context) {
     final controller = useTextEditingController(text: value.ifBlank());
@@ -75,7 +79,7 @@ class TextFieldDialog extends HookWidget {
             await onChanged?.call(controller.text);
             if (context.mounted) Navigator.pop(context, controller.text);
           },
-          child: Text(context.l10n.save),
+          child: Text(saveLabel ?? context.l10n.save),
         ),
       ],
     );
