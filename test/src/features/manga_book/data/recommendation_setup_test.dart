@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/data/recommendations/recommendation_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
+import 'package:kuchie/src/features/manga_book/domain/manga/manga_edits.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:kuchie/src/features/settings/presentation/appearance/widgets/show_recommendations/show_recommendations_tile.dart';
 import 'package:kuchie/src/features/tracking/controller/manga_track_records_controller.dart';
@@ -82,6 +83,23 @@ void main() {
         .setEnabled('AniList|Community recommendations', true);
     await container.pump();
     expect(await asked(), all);
+  });
+
+  test('no site is asked about the reader\'s own documents', () async {
+    final document = testManga().copyWith(
+      meta: [Fragment$MangaDto$meta(key: documentMetaKey, value: 'true')],
+    );
+    final container = ProviderContainer(
+      retry: (_, _) => null,
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        mangaWithIdProvider(mangaId: 1).overrideWith(() => _Manga(document)),
+        trackersProvider.overrideWith((ref) async => const []),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(recommendationSetupProvider(1), (_, _) {});
+    expect(await container.read(recommendationSetupProvider(1).future), isNull);
   });
 
   test(

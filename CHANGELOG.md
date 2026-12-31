@@ -12,6 +12,13 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 - Settings › Appearance › Highest refresh rate keeps the screen at its fastest, such as 90 or 120 Hz, on phones that hold apps at 60. It is off at first and only there when the screen can do more than 60.
 - Page translation on the device reads Latin, Japanese, Korean and Chinese; Google Cloud and AI Translate work too. Clean translation redraws art behind text with the same models as on iPhone.
 
+### Your own files
+- Import files reads far more than CBZ and ZIP: CBR, CB7, CBT, PDF (also with a password), EPUB, MOBI, AZW3, FB2, DOCX, ODT, RTF, HTML, Markdown and TXT, in Local and Server mode. Pick several at once; one that fails says why and leaves the others alone.
+- Share a file to Kuchie, or open it with Kuchie, and it opens at once.
+- Imported files have their own Files tab in the Library. Comics whose ComicInfo names the same series become one series.
+- Books and documents open in a new text reader with text size, letters, spacing, four papers, pages or scrolling, contents, search and bookmarks. It goes on where you left off.
+- Books can't run scripts or reach the internet. Files protected by their store (DRM) can't be opened. Formats are listed in docs/files.md.
+
 ### iPhone Duo and folding screens
 - On iPhone Duo, buttons and tabs stand beside the page, in line with the camera, when it is closed or open in landscape. Other iPhones and iPads look the same as before.
 - Settings › Reader › Bottom toolbar shows the buttons there as the reader does: in one column to drag up and down, with a line above those that go in the “…” menu.

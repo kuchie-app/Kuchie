@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +10,7 @@ import 'package:kuchie/src/features/local_collection/data/files/local_document.d
 import 'package:kuchie/src/features/local_collection/data/files/zip_book.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
+import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:path/path.dart' as p;
 
 import 'sample_files.dart';
@@ -535,6 +535,19 @@ void main() {
       expect(book.readText('book/contents.xhtml'), contains('Bab 3</a>'));
       expect(book.contains('book/part3.html'), isTrue);
     });
+  });
+
+  test('no site is asked about documents, only about comics', () async {
+    Future<bool> isDocument(File file) async => MangaDto.fromJson(
+      localMangaJson(await import(file), id: 1, categoryIds: const []),
+    ).isDocument;
+
+    expect(await isDocument(zip(at('a.cbz'), {'1.png': picture(1)})), isFalse);
+    expect(
+      await isDocument(write('b.pdf', latin1.encode('%PDF-1.7 /Count 1 '))),
+      isTrue,
+    );
+    expect(await isDocument(write('c.txt', utf8.encode('Dear you'))), isTrue);
   });
 
   test('formats Kuchie does not read say so', () async {

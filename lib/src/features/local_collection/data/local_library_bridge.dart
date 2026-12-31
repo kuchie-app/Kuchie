@@ -13,6 +13,7 @@ import 'package:pointycastle/digests/sha256.dart';
 import '../../../utils/device_name.dart';
 import '../../../utils/versioned_file_image.dart';
 import '../../library/domain/category/category_model.dart';
+import '../../manga_book/domain/manga/manga_edits.dart' show documentMetaKey;
 import '../../manga_book/domain/manga/manga_model.dart';
 import '../../tracking/data/local/local_track_store.dart';
 import 'files/files_beside_server.dart';
@@ -557,6 +558,12 @@ Map<String, dynamic> localMangaJson(
       for (final MapEntry(:key, :value)
           in (details?.edits ?? const <String, String>{}).entries)
         {'__typename': 'MangaMetaType', 'key': key, 'value': value},
+      if (book.chapters.any((chapter) => chapter.document != null))
+        {
+          '__typename': 'MangaMetaType',
+          'key': documentMetaKey,
+          'value': 'true',
+        },
       // Tells the cover editor a picked cover is in place.
       if (book.customCover case final custom?)
         {

@@ -533,7 +533,8 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.server_24_regular,
                 onSelected: openOnServer,
               ),
-            if (ref.watch(showRecommendationsProvider).ifNull(true) &&
+            if (data?.isDocument != true &&
+                ref.watch(showRecommendationsProvider).ifNull(true) &&
                 ref.watch(recommendsInOverflowProvider).ifNull(false))
               AppleGlassToolbarMenuItem(
                 id: 'recommendations',

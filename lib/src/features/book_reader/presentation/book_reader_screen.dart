@@ -610,7 +610,11 @@ class _BookReaderState extends ConsumerState<_BookReader> {
                       bottom: room.bottom - 18,
                       child: _Percent(spot: _spot, color: paper.text),
                     ),
-                  if (!_opened) const _Opening(),
+                  if (!_opened)
+                    _Opening(
+                      onTap: () => _visible.value = !_visible.value,
+                      onSlow: () => _visible.value = true,
+                    ),
                   Positioned.fill(child: _chrome()),
                 ],
               ),
@@ -769,21 +773,32 @@ class _Percent extends StatelessWidget {
 }
 
 /// A large book takes a moment to open; most are there before this shows.
+/// The page can't answer taps yet, and one that never does still needs a way
+/// out.
 class _Opening extends HookWidget {
-  const _Opening();
+  const _Opening({required this.onTap, required this.onSlow});
+
+  final VoidCallback onTap;
+  final VoidCallback onSlow;
 
   @override
   Widget build(BuildContext context) {
     final late = useState(false);
     useEffect(() {
-      final timer = Timer(
+      final shown = Timer(
         const Duration(milliseconds: 400),
         () => late.value = true,
       );
-      return timer.cancel;
+      final slow = Timer(const Duration(seconds: 8), onSlow);
+      return () {
+        shown.cancel();
+        slow.cancel();
+      };
     }, const []);
     return Positioned.fill(
-      child: IgnorePointer(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
         child: Center(
           child: late.value
               ? const ReaderPageLoader(size: 56)

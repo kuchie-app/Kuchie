@@ -85,6 +85,10 @@ extension MangaExtensions on MangaDto {
   /// The reader's alternative titles, for search.
   List<String> get altTitles => edits.altTitles ?? const [];
 
+  /// PDFs, books and documents of the reader's own. Their titles can be
+  /// private, so no site is asked about them.
+  bool get isDocument => meta.any((entry) => entry.key == documentMetaKey);
+
   /// Which way an imported comic says its pages turn; null when it doesn't.
   bool? get readsRightToLeft => switch (metaMap[rightToLeftMetaKey]) {
     'true' => true,

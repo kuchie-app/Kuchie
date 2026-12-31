@@ -21,6 +21,7 @@ import 'package:workmanager/workmanager.dart';
 import 'src/constants/brand_icons.dart';
 import 'src/constants/clean_translation_licenses.dart';
 import 'src/constants/enum.dart';
+import 'src/constants/imported_files_licenses.dart';
 import 'src/constants/inter_license.dart';
 import 'src/features/account/data/account_bootstrap.dart';
 import 'src/features/account/data/account_session_startup.dart';
@@ -114,9 +115,7 @@ void main() {
 
 Future<void> _startApp() async {
   final binding = _KuchieWidgetsBinding.ensureInitialized();
-  final startupChild = isMobileRuntime
-      ? ValueNotifier<Widget?>(null)
-      : null;
+  final startupChild = isMobileRuntime ? ValueNotifier<Widget?>(null) : null;
   if (startupChild != null) {
     prepareKuchieStartupFrame(binding);
     final loadingLabel = binding.platformDispatcher.locale.languageCode == 'id'
@@ -143,6 +142,7 @@ Future<void> _startApp() async {
   registerBrandIconsLicense();
   registerInterLicense();
   registerCleanTranslationLicenses();
+  registerImportedFilesLicenses();
   await _setUpCrashReporting();
   // Initialize after the binding and before starting any download service.
   initForegroundTaskService();

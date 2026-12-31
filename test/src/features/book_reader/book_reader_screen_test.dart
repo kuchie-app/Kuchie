@@ -19,6 +19,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/contro
 import 'package:kuchie/src/features/manga_book/presentation/reader/controller/reader_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/reader_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/brand_page_seekbar.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
@@ -381,6 +382,33 @@ void main() {
     }
     expect(find.text('This book could not be opened'), findsOneWidget);
     await _close(tester);
+  });
+
+  testWidgets('a book that takes long still has a way out', (tester) async {
+    final page = _Page();
+    await _open(
+      tester,
+      books: _Books(),
+      page: page,
+      settings: {DBKeys.readerOverlay.name: false},
+    );
+    bool shown() => tester
+        .widget<ReaderChromeLayout>(find.byType(ReaderChromeLayout))
+        .visibility
+        .value;
+
+    // The page can't hear taps yet.
+    expect(shown(), isFalse);
+    await tester.tapAt(const Offset(195, 420));
+    expect(shown(), isTrue);
+    await tester.tapAt(const Offset(195, 420));
+    expect(shown(), isFalse);
+
+    await tester.pump(const Duration(seconds: 9));
+    expect(shown(), isTrue);
+    page.open();
+    await tester.pump();
+    expect(find.text('Taking longer than usual'), findsNothing);
   });
 
   testWidgets('a damaged book says so, and closes', (tester) async {

@@ -484,7 +484,7 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
       // As ServerImage shows a cover that fails to load.
       final fallback = Center(
         child: Icon(
-          FluentIcons.image_off_24_regular,
+          noCoverIcon(isDocument: widget.manga?.isDocument ?? false),
           color: context.colorScheme.onSurfaceVariant,
         ),
       );

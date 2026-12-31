@@ -146,12 +146,14 @@ class _BookWebViewState extends State<BookWebView> implements BookPage {
       contentBlockers: isAndroidRuntime
           ? const []
           : [
-              ContentBlocker(
-                trigger: ContentBlockerTrigger(urlFilter: '^(https?|wss?):'),
-                action: ContentBlockerAction(
-                  type: ContentBlockerActionType.BLOCK,
+              // WebKit knows no "or" here, and shows nothing if a rule is bad.
+              for (final address in const ['^https?:', '^wss?:'])
+                ContentBlocker(
+                  trigger: ContentBlockerTrigger(urlFilter: address),
+                  action: ContentBlockerAction(
+                    type: ContentBlockerActionType.BLOCK,
+                  ),
                 ),
-              ),
             ],
       javaScriptBridgeForMainFrameOnly: true,
       javaScriptHandlersForMainFrameOnly: true,

@@ -35,6 +35,9 @@ const userTagsMetaKey = 'flutter_tags';
 /// left. Kept with the edits, which every list of the library carries.
 const rightToLeftMetaKey = 'kuchie_rightToLeft';
 
+/// Marks a series of imported PDFs, books or documents. Never stored.
+const documentMetaKey = 'kuchie_document';
+
 /// A cover picked from Photos or Files: a file name kept on this device only.
 const photoCoverMetaKey = 'kuchie_photoCover';
 

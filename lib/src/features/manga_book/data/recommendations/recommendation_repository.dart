@@ -20,6 +20,7 @@ import '../../../settings/presentation/appearance/widgets/show_recommendations/s
 import '../../../tracking/controller/manga_track_records_controller.dart';
 import '../../../tracking/data/graphql/__generated__/query.graphql.dart';
 import '../../../tracking/data/tracker_repository.dart';
+import '../../domain/manga/manga_model.dart';
 import '../../presentation/manga_details/controller/manga_details_controller.dart';
 import 'providers/anilist_provider.dart';
 import 'providers/comick_provider.dart';
@@ -53,7 +54,9 @@ Future<({RecommendationContext ctx, List<RecommendationProvider> providers})?>
 recommendationSetup(Ref ref, int mangaId) async {
   final manga = await ref.watch(mangaWithIdProvider(mangaId: mangaId).future);
   final title = manga?.title;
-  if (manga == null || title == null || title.isEmpty) return null;
+  if (manga == null || manga.isDocument || title == null || title.isEmpty) {
+    return null;
+  }
 
   final trackers = await ref.watch(trackersProvider.future);
   // Without trackers (always so in Local mode) there are no records to read.

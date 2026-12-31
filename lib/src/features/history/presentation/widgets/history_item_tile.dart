@@ -472,6 +472,7 @@ class HistoryCover extends ConsumerWidget {
         fallbackImageUrl: item.manga.thumbnailUrl,
         coverVersion: item.manga.coverVersion,
         fallbackCoverVersion: item.manga.thumbnailUrlLastFetched,
+        noImageIcon: noCoverIcon(isDocument: item.isBook),
         size: size,
       );
     }
