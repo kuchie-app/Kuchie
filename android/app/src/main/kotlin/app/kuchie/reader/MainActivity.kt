@@ -4,6 +4,7 @@ import android.content.ComponentCallbacks2
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.KeyEvent
 import dev.darttools.flutter_android_volume_keydown.FlutterAndroidVolumeKeydownPlugin
@@ -62,6 +63,11 @@ class MainActivity : FlutterFragmentActivity() {
     private companion object {
         // ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW, deprecated without a replacement.
         const val RUNNING_LOW = 10
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        device.applyRefreshRate()
     }
 
     override fun onResume() {

@@ -77,6 +77,7 @@ import 'src/utils/platform/device_channel.dart';
 import 'src/utils/platform/image_memory.dart';
 import 'src/utils/platform/is_flatpak.dart';
 import 'src/utils/platform/platform_runtime.dart';
+import 'src/utils/platform/refresh_rate.dart';
 import 'src/utils/soft_clear_image_cache.dart';
 import 'src/utils/theme/material_you.dart';
 import 'src/widgets/app_error_app.dart';
@@ -154,11 +155,12 @@ Future<void> _startApp() async {
     ConnectivityPlusLinuxPortalPlugin.registerWith();
   }
   // Independent platform reads; load them together.
-  final (packageInfo, sharedPreferences, _, _) = await (
+  final (packageInfo, sharedPreferences, _, _, _) = await (
     PackageInfo.fromPlatform(),
     SharedPreferences.getInstance(),
     readWallpaperPalettes(),
     readAndroidApiLevel(),
+    readAndroidRefreshRate(),
   ).wait;
   _logBoot(
     'start v${packageInfo.version}+${packageInfo.buildNumber} '

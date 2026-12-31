@@ -180,6 +180,8 @@ enum DBKeys<T> {
   localDownloadProtectionWindow(false),
   // Applies only to phones.
   forcePortrait(false),
+  // Android only: asks for the screen's fastest rate.
+  highestRefreshRate(false),
   // '' follows the app language's own date; else an intl pattern.
   dateFormat(''),
   // Today / Yesterday / N days ago before switching to the date.

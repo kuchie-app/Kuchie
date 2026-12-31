@@ -9,6 +9,7 @@ Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions 
 ### Android
 - Kuchie runs on Android 7 and later, from the same code as the iPhone app: Local and Server mode, extensions, downloads, tracking, backups and the Continue reading widget, with Material 3 controls. Material You in Settings › Appearance takes the colours from the wallpaper.
 - Extension APKs run inside Kuchie and are not installed as apps. Downloads go on after leaving the app, with one progress notification.
+- Settings › Appearance › Highest refresh rate keeps the screen at its fastest, such as 90 or 120 Hz, on phones that hold apps at 60. It is off at first and only there when the screen can do more than 60.
 - Page translation on the device reads Latin, Japanese, Korean and Chinese; Google Cloud and AI Translate work too. Clean translation redraws art behind text with the same models as on iPhone.
 
 ### iPhone Duo and folding screens

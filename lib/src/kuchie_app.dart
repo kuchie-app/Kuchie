@@ -30,6 +30,7 @@ import 'features/security/app_security.dart';
 import 'features/settings/presentation/appearance/widgets/app_theme_selector/app_theme_providers.dart';
 import 'features/settings/presentation/appearance/widgets/is_true_black/is_true_black_tile.dart';
 import 'features/settings/presentation/appearance/widgets/liquid_glass/liquid_glass_tile.dart';
+import 'features/settings/presentation/appearance/widgets/refresh_rate/highest_refresh_rate_tile.dart';
 import 'features/settings/presentation/general/widgets/force_portrait_tile.dart';
 import 'features/settings/presentation/incognito/incognito_mode.dart';
 import 'features/settings/widgets/app_theme_mode_tile/app_theme_mode_tile.dart';
@@ -45,6 +46,7 @@ import 'utils/launch_url_in_web.dart';
 import 'utils/misc/toast/toast.dart';
 import 'utils/motion/reduce_motion.dart';
 import 'utils/network/timeout_http_client.dart';
+import 'utils/platform/refresh_rate.dart';
 import 'utils/theme/app_theme_builder.dart';
 import 'utils/theme/material_you.dart';
 import 'widgets/desktop/desktop_page_frame.dart';
@@ -171,6 +173,7 @@ class KuchieApp extends HookConsumerWidget {
     useOnAppLifecycleStateChange((_, state) {
       if (state == AppLifecycleState.resumed) {
         unawaited(readWallpaperPalettes());
+        unawaited(readAndroidRefreshRate());
       }
     });
     final isTrueBlack = effectiveTrueBlack(
@@ -179,6 +182,9 @@ class KuchieApp extends HookConsumerWidget {
       appleGlass: appleGlass,
     );
     applyForcePortrait(ref.watch(forcePortraitProvider).ifNull());
+    unawaited(
+      useHighestRefreshRate(ref.watch(highestRefreshRateProvider).ifNull()),
+    );
     return MaterialApp.router(
       builder: (context, child) {
         final toastWrapped = FToastBuilder()(context, child);

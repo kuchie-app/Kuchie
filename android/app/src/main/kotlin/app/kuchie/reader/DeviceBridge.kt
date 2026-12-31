@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import android.os.StatFs
+import android.view.Display
 import android.view.WindowManager
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -17,6 +18,7 @@ import io.flutter.plugin.common.MethodChannel
 class DeviceBridge(private val activity: Activity) {
 
     private var saver: BroadcastReceiver? = null
+    private var topRate = false
     private val powerManager get() = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
 
     fun register(messenger: BinaryMessenger) {
@@ -40,6 +42,12 @@ class DeviceBridge(private val activity: Activity) {
                 "physicalMemory" -> result.success(physicalMemory(activity))
                 "lowPowerMode" -> result.success(powerManager.isPowerSaveMode)
                 "apiLevel" -> result.success(Build.VERSION.SDK_INT)
+                "topRefreshRate" -> result.success(rates().maxOfOrNull { it.refreshRate }?.toDouble())
+                "useTopRefreshRate" -> {
+                    topRate = call.arguments == true
+                    applyRefreshRate()
+                    result.success(null)
+                }
                 "wallpaperPalettes" -> result.success(wallpaperPalettes())
                 "hideInRecents" -> {
                     hideInRecents(call.arguments == true)
@@ -73,6 +81,33 @@ class DeviceBridge(private val activity: Activity) {
     fun dispose() {
         saver?.let(activity::unregisterReceiver)
         saver = null
+    }
+
+    /** What the screen in use can do at the resolution it is set to. */
+    @Suppress("DEPRECATION")
+    private fun rates(): List<Display.Mode> {
+        val screen: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            activity.display
+        } else {
+            activity.windowManager.defaultDisplay
+        }
+        if (screen == null) return emptyList()
+        val now = screen.mode
+        return screen.supportedModes.filter {
+            it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight
+        }
+    }
+
+    /**
+     * Android picks an app's refresh rate, and some makers keep it at 60 Hz until the app asks. Called
+     * again when the screen changes: a folding phone's screens have modes of their own.
+     */
+    fun applyRefreshRate() {
+        // 0 leaves the choice to Android.
+        val mode = if (topRate) rates().maxByOrNull { it.refreshRate }?.modeId ?: 0 else 0
+        val window = activity.window
+        if (window.attributes.preferredDisplayModeId == mode) return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = mode }
     }
 
     /** Material You: five palettes of thirteen shades, for lib/.../material_you.dart. */

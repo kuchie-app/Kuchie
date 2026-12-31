@@ -20,6 +20,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/platform/is_android_native.dart';
 import '../../../utils/platform/platform_runtime.dart';
+import '../../../utils/platform/refresh_rate.dart';
 import '../../../widgets/ios/apple_glass_capability.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/domain/account_access.dart';
@@ -182,6 +183,18 @@ List<SettingsSearchEntry> get appearanceSettingsSearchEntries => [
     open: (c) =>
         const AppearanceSettingsRoute(highlight: 'lockToPortrait').push(c),
     visible: (_, c) => canForcePortrait(MediaQuery.sizeOf(c).shortestSide),
+  ),
+  SettingsSearchEntry(
+    id: 'highestRefreshRate',
+    title: (l) => localTextIn(
+      l.localeName,
+      'Highest refresh rate',
+      'Laju layar tertinggi',
+    ),
+    breadcrumb: (l) => '${l.appearance} › ${l.display}',
+    open: (c) =>
+        const AppearanceSettingsRoute(highlight: 'highestRefreshRate').push(c),
+    visible: (_, _) => canRaiseRefreshRate,
   ),
   SettingsSearchEntry(
     id: 'mangaGridSize',

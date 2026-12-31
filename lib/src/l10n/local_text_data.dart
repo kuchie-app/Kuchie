@@ -824,6 +824,8 @@ const _sources = <String>[
   'Too large to sharpen',
   'Small page',
   'Clear page',
+  'Highest refresh rate',
+  'Up to {rate} Hz. Uses more battery.',
 ];
 
 /// The Indonesian of each text with values, to confirm a match by its shape;
@@ -1647,6 +1649,8 @@ const _indonesian = <String>[
   'Terlalu besar untuk dipertajam',
   'Halaman kecil',
   'Halaman jernih',
+  'Laju layar tertinggi',
+  'Hingga {rate} Hz. Lebih boros baterai.',
 ];
 
 const _translations = <String, List<String>>{
@@ -2469,6 +2473,8 @@ const _translations = <String, List<String>>{
     'أكبر من أن تُزاد حدتها',
     'صفحة صغيرة',
     'صفحة واضحة',
+    'أعلى معدل تحديث',
+    'حتى {rate} Hz. يستهلك المزيد من البطارية.',
   ],
   'bg': [
     'Брой източници',
@@ -3289,6 +3295,8 @@ const _translations = <String, List<String>>{
     'Твърде голяма за изостряне',
     'Малка страница',
     'Ясна страница',
+    'Най-висока честота на опресняване',
+    'До {rate} Hz. Изразходва повече батерия.',
   ],
   'bn': [
     'সূত্রের সংখ্যা',
@@ -4109,6 +4117,8 @@ const _translations = <String, List<String>>{
     'তীক্ষ্ণ করার জন্য খুব বড়',
     'ছোট পৃষ্ঠা',
     'স্পষ্ট পৃষ্ঠা',
+    'সর্বোচ্চ রিফ্রেশ রেট',
+    '{rate} Hz পর্যন্ত। বেশি ব্যাটারি খরচ হয়।',
   ],
   'ca': [
     'Nombre de fonts',
@@ -4929,6 +4939,8 @@ const _translations = <String, List<String>>{
     'Massa gran per enfocar-la',
     'Pàgina petita',
     'Pàgina nítida',
+    'Freqüència d’actualització màxima',
+    'Fins a {rate} Hz. Gasta més bateria.',
   ],
   'cs': [
     'Počet zdrojů',
@@ -5749,6 +5761,8 @@ const _translations = <String, List<String>>{
     'Příliš velká na doostření',
     'Malá stránka',
     'Ostrá stránka',
+    'Nejvyšší obnovovací frekvence',
+    'Až {rate} Hz. Spotřebuje více baterie.',
   ],
   'da': [
     'Antal kilder',
@@ -6569,6 +6583,8 @@ const _translations = <String, List<String>>{
     'For stor til at gøre skarpere',
     'Lille side',
     'Tydelig side',
+    'Højeste opdateringshastighed',
+    'Op til {rate} Hz. Bruger mere batteri.',
   ],
   'de': [
     'Anzahl der Quellen',
@@ -7389,6 +7405,8 @@ const _translations = <String, List<String>>{
     'Zu groß zum Schärfen',
     'Kleine Seite',
     'Klare Seite',
+    'Höchste Bildwiederholrate',
+    'Bis zu {rate} Hz. Verbraucht mehr Akku.',
   ],
   'el': [
     'Αριθμός πηγών',
@@ -8209,6 +8227,8 @@ const _translations = <String, List<String>>{
     'Πολύ μεγάλη για όξυνση',
     'Μικρή σελίδα',
     'Καθαρή σελίδα',
+    'Μέγιστος ρυθμός ανανέωσης',
+    'Έως {rate} Hz. Καταναλώνει περισσότερη μπαταρία.',
   ],
   'es': [
     'Número de fuentes',
@@ -9029,6 +9049,8 @@ const _translations = <String, List<String>>{
     'Demasiado grande para enfocar',
     'Página pequeña',
     'Página nítida',
+    'Frecuencia de actualización máxima',
+    'Hasta {rate} Hz. Gasta más batería.',
   ],
   'fa': [
     'تعداد منابع',
@@ -9849,6 +9871,8 @@ const _translations = <String, List<String>>{
     'برای واضح‌سازی خیلی بزرگ است',
     'صفحهٔ کوچک',
     'صفحهٔ واضح',
+    'بالاترین نرخ نوسازی',
+    'تا {rate} Hz. باتری بیشتری مصرف می‌کند.',
   ],
   'fi': [
     'Lähteiden määrä',
@@ -10669,6 +10693,8 @@ const _translations = <String, List<String>>{
     'Liian suuri terävöitettäväksi',
     'Pieni sivu',
     'Selkeä sivu',
+    'Suurin virkistystaajuus',
+    'Enintään {rate} Hz. Kuluttaa enemmän akkua.',
   ],
   'fil': [
     'Bilang ng mga mapagkukunan',
@@ -11489,6 +11515,8 @@ const _translations = <String, List<String>>{
     'Masyadong malaki para patalasin',
     'Maliit na pahina',
     'Malinaw na pahina',
+    'Pinakamataas na refresh rate',
+    'Hanggang {rate} Hz. Mas malakas sa baterya.',
   ],
   'fr': [
     'Nombre de sources',
@@ -12309,6 +12337,8 @@ const _translations = <String, List<String>>{
     'Trop grande pour être améliorée',
     'Petite page',
     'Page nette',
+    'Fréquence d’affichage maximale',
+    'Jusqu’à {rate} Hz. Consomme plus de batterie.',
   ],
   'he': [
     'מספר מקורות',
@@ -13129,6 +13159,8 @@ const _translations = <String, List<String>>{
     'גדול מדי לחידוד',
     'עמוד קטן',
     'עמוד ברור',
+    'קצב הרענון הגבוה ביותר',
+    'עד {rate} Hz. צורך יותר סוללה.',
   ],
   'hi': [
     'स्रोतों की संख्या',
@@ -13949,6 +13981,8 @@ const _translations = <String, List<String>>{
     'शार्प करने के लिए बहुत बड़ा',
     'छोटा पेज',
     'साफ़ पेज',
+    'सबसे ज़्यादा रिफ़्रेश रेट',
+    '{rate} Hz तक। ज़्यादा बैटरी खर्च होती है।',
   ],
   'hr': [
     'Broj izvora',
@@ -14769,6 +14803,8 @@ const _translations = <String, List<String>>{
     'Prevelika za izoštravanje',
     'Mala stranica',
     'Jasna stranica',
+    'Najviša brzina osvježavanja',
+    'Do {rate} Hz. Troši više baterije.',
   ],
   'hu': [
     'Források száma',
@@ -15589,6 +15625,8 @@ const _translations = <String, List<String>>{
     'Túl nagy az élesítéshez',
     'Kis oldal',
     'Tiszta oldal',
+    'Legmagasabb képfrissítés',
+    'Legfeljebb {rate} Hz. Jobban meríti az akkut.',
   ],
   'it': [
     'Numero di fonti',
@@ -16409,6 +16447,8 @@ const _translations = <String, List<String>>{
     'Troppo grande per aumentarne la nitidezza',
     'Pagina piccola',
     'Pagina nitida',
+    'Frequenza di aggiornamento massima',
+    'Fino a {rate} Hz. Consuma più batteria.',
   ],
   'ja': [
     'ソース数',
@@ -17229,6 +17269,8 @@ const _translations = <String, List<String>>{
     '大きすぎてシャープにできません',
     '小さいページ',
     '鮮明なページ',
+    '最高リフレッシュレート',
+    '最大 {rate} Hz。バッテリーの消費が増えます。',
   ],
   'ko': [
     '소스 수',
@@ -18049,6 +18091,8 @@ const _translations = <String, List<String>>{
     '너무 커서 선명하게 할 수 없음',
     '작은 페이지',
     '선명한 페이지',
+    '최고 주사율',
+    '최대 {rate} Hz. 배터리를 더 사용합니다.',
   ],
   'ms': [
     'Bilangan sumber',
@@ -18869,6 +18913,8 @@ const _translations = <String, List<String>>{
     'Terlalu besar untuk ditajamkan',
     'Halaman kecil',
     'Halaman jelas',
+    'Kadar segar semula tertinggi',
+    'Hingga {rate} Hz. Menggunakan lebih banyak bateri.',
   ],
   'nb': [
     'Antall kilder',
@@ -19689,6 +19735,8 @@ const _translations = <String, List<String>>{
     'For stor til å gjøres skarpere',
     'Liten side',
     'Tydelig side',
+    'Høyeste oppdateringsfrekvens',
+    'Opptil {rate} Hz. Bruker mer batteri.',
   ],
   'nl': [
     'Aantal bronnen',
@@ -20509,6 +20557,8 @@ const _translations = <String, List<String>>{
     'Te groot om te verscherpen',
     'Kleine pagina',
     'Heldere pagina',
+    'Hoogste verversingssnelheid',
+    'Tot {rate} Hz. Verbruikt meer batterij.',
   ],
   'pl': [
     'Liczba źródeł',
@@ -21329,6 +21379,8 @@ const _translations = <String, List<String>>{
     'Za duża, by ją wyostrzyć',
     'Mała strona',
     'Wyraźna strona',
+    'Najwyższa częstotliwość odświeżania',
+    'Do {rate} Hz. Zużywa więcej baterii.',
   ],
   'pt': [
     'Número de fontes',
@@ -22149,6 +22201,8 @@ const _translations = <String, List<String>>{
     'Demasiado grande para aumentar a nitidez',
     'Página pequena',
     'Página nítida',
+    'Taxa de atualização máxima',
+    'Até {rate} Hz. Gasta mais bateria.',
   ],
   'pt_BR': [
     'Número de fontes',
@@ -22969,6 +23023,8 @@ const _translations = <String, List<String>>{
     'Grande demais para aumentar a nitidez',
     'Página pequena',
     'Página nítida',
+    'Taxa de atualização máxima',
+    'Até {rate} Hz. Gasta mais bateria.',
   ],
   'pt_PT': [
     'Número de fontes',
@@ -23789,6 +23845,8 @@ const _translations = <String, List<String>>{
     'Demasiado grande para aumentar a nitidez',
     'Página pequena',
     'Página nítida',
+    'Taxa de atualização máxima',
+    'Até {rate} Hz. Gasta mais bateria.',
   ],
   'ro': [
     'Numărul de surse',
@@ -24609,6 +24667,8 @@ const _translations = <String, List<String>>{
     'Prea mare pentru a fi clarificată',
     'Pagină mică',
     'Pagină clară',
+    'Rata maximă de reîmprospătare',
+    'Până la {rate} Hz. Consumă mai multă baterie.',
   ],
   'ru': [
     'Количество источников',
@@ -25429,6 +25489,8 @@ const _translations = <String, List<String>>{
     'Слишком большая для повышения резкости',
     'Маленькая страница',
     'Чёткая страница',
+    'Наибольшая частота обновления',
+    'До {rate} Hz. Расходует больше заряда.',
   ],
   'sk': [
     'Počet zdrojov',
@@ -26249,6 +26311,8 @@ const _translations = <String, List<String>>{
     'Príliš veľká na doostrenie',
     'Malá stránka',
     'Ostrá stránka',
+    'Najvyššia obnovovacia frekvencia',
+    'Až {rate} Hz. Spotrebuje viac batérie.',
   ],
   'sr': [
     'Број извора',
@@ -27069,6 +27133,8 @@ const _translations = <String, List<String>>{
     'Превелика за изоштравање',
     'Мала страница',
     'Јасна страница',
+    'Највиша учесталост освежавања',
+    'До {rate} Hz. Троши више батерије.',
   ],
   'sv': [
     'Antal källor',
@@ -27889,6 +27955,8 @@ const _translations = <String, List<String>>{
     'För stor för att skärpas',
     'Liten sida',
     'Tydlig sida',
+    'Högsta uppdateringsfrekvens',
+    'Upp till {rate} Hz. Drar mer batteri.',
   ],
   'ta': [
     'ஆதாரங்களின் எண்ணிக்கை',
@@ -28709,6 +28777,8 @@ const _translations = <String, List<String>>{
     'கூர்மையாக்க மிகப் பெரியது',
     'சிறிய பக்கம்',
     'தெளிவான பக்கம்',
+    'அதிகபட்ச புதுப்பிப்பு வீதம்',
+    '{rate} Hz வரை. அதிக பேட்டரி பயன்படும்.',
   ],
   'th': [
     'จำนวนแหล่งที่มา',
@@ -29529,6 +29599,8 @@ const _translations = <String, List<String>>{
     'ใหญ่เกินกว่าจะเพิ่มความคมชัด',
     'หน้าขนาดเล็ก',
     'หน้าที่ชัด',
+    'อัตรารีเฟรชสูงสุด',
+    'สูงสุด {rate} Hz ใช้แบตเตอรี่มากขึ้น',
   ],
   'tr': [
     'Kaynak sayısı',
@@ -30349,6 +30421,8 @@ const _translations = <String, List<String>>{
     'Keskinleştirmek için çok büyük',
     'Küçük sayfa',
     'Net sayfa',
+    'En yüksek yenileme hızı',
+    'En fazla {rate} Hz. Daha çok pil harcar.',
   ],
   'uk': [
     'Кількість джерел',
@@ -31169,6 +31243,8 @@ const _translations = <String, List<String>>{
     'Завелика для підвищення різкості',
     'Мала сторінка',
     'Чітка сторінка',
+    'Найвища частота оновлення',
+    'До {rate} Hz. Витрачає більше заряду.',
   ],
   'ur': [
     'ذرائع کی تعداد',
@@ -31989,6 +32065,8 @@ const _translations = <String, List<String>>{
     'واضح کرنے کے لیے بہت بڑا',
     'چھوٹا صفحہ',
     'صاف صفحہ',
+    'سب سے زیادہ ریفریش ریٹ',
+    '{rate} Hz تک۔ زیادہ بیٹری خرچ ہوتی ہے۔',
   ],
   'vi': [
     'Số lượng nguồn',
@@ -32809,6 +32887,8 @@ const _translations = <String, List<String>>{
     'Quá lớn để làm nét',
     'Trang nhỏ',
     'Trang rõ nét',
+    'Tần số quét cao nhất',
+    'Tối đa {rate} Hz. Tốn pin hơn.',
   ],
   'zh': [
     '图源数量',
@@ -33629,6 +33709,8 @@ const _translations = <String, List<String>>{
     '页面过大，无法锐化',
     '小页面',
     '清晰页面',
+    '最高刷新率',
+    '最高 {rate} Hz，耗电更多。',
   ],
   'zh_Hant': [
     '漫畫來源數量',
@@ -34449,5 +34531,7 @@ const _translations = <String, List<String>>{
     '頁面過大，無法銳化',
     '小頁面',
     '清晰頁面',
+    '最高更新率',
+    '最高 {rate} Hz，較耗電。',
   ],
 };
