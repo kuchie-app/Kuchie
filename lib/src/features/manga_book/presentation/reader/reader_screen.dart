@@ -5,34 +5,20 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
-import '../../../../constants/db_keys.dart';
 import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
-import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
-import '../../../history/presentation/history_controller.dart';
-import '../../../library/presentation/library/controller/library_controller.dart';
-import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
-import '../../../local_collection/data/local_library_bridge.dart';
-import '../../../local_collection/data/local_reading_stats.dart';
 import '../../../offline/data/offline_download_providers.dart';
-import '../../../settings/presentation/general/widgets/force_portrait_tile.dart';
-import '../../../settings/presentation/incognito/incognito_mode.dart';
 import '../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
-import '../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../settings/presentation/reader/widgets/reader_ignore_safe_area_tile/reader_ignore_safe_area_tile.dart';
-import '../../../settings/presentation/reader/widgets/reader_keep_screen_on_tile/reader_keep_screen_on_tile.dart';
 import '../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
-import '../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter/chapter_resume.dart';
 import '../../domain/chapter_page/chapter_page_model.dart';
@@ -41,28 +27,15 @@ import '../../domain/manga/manga_model.dart';
 import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/controller/scanlator_dedup.dart';
 import 'controller/auto_webtoon.dart';
-import 'controller/display_cutout.dart';
 import 'controller/reader_controller.dart';
 import 'translation/page_translation_overlay.dart';
 import 'utils/download_ahead.dart';
-import 'utils/reader_hold.dart';
+import 'utils/reader_window.dart';
 import 'widgets/chrome/reader_chrome.dart';
 import 'widgets/reader_mode/infinity_continuous/infinity_continuous_feedback.dart';
 import 'widgets/reader_mode/infinity_continuous/multichapter_continuous_reader_mode.dart';
 import 'widgets/reader_mode/multichapter_paged_reader_mode.dart';
 import 'widgets/reader_page_loader.dart';
-
-final _hiddenBars = ReaderHold();
-final _cutout = ReaderHold();
-final _rotation = ReaderHold();
-final _awake = ReaderHold();
-
-void _showSystemBars() => unawaited(
-  SystemChrome.setEnabledSystemUIMode(
-    SystemUiMode.manual,
-    overlays: SystemUiOverlay.values,
-  ),
-);
 
 class ReaderScreen extends HookConsumerWidget {
   const ReaderScreen({
@@ -106,7 +79,6 @@ class ReaderScreen extends HookConsumerWidget {
     final defaultReaderMode = ref.watch(readerModeKeyProvider)?.appWide;
     final ignoreSafeArea = ref.watch(readerIgnoreSafeAreaProvider).ifNull();
     final providerContainer = ProviderScope.containerOf(context, listen: false);
-    final incognitoMode = ref.watch(incognitoModeProvider);
 
     // Pin opening data for this screen lifetime; dependency reloads must not remount the reader.
     final pinnedChapter = _usePinned(chapter.value, chapterId);
@@ -129,79 +101,18 @@ class ReaderScreen extends HookConsumerWidget {
     // No toast for automatic webtoon detection: the reader stays free of
     // pop-ups, and the mode setting shows what was chosen.
 
-    // Reading time for Reading Insights, shared with the Local collection.
-    final readingTitle = useRef<(String, String?)?>(null);
-    if (mangaData != null) {
-      readingTitle.value = (mangaData.title, (main ?? mangaData).thumbnailUrl);
-    }
-    final reading = useMemoized(() => Stopwatch()..start());
-    void recordReading() {
-      final elapsed = reading.elapsed;
-      reading.reset();
-      final titled = readingTitle.value;
-      if (incognitoMode || titled == null) return;
-      unawaited(
-        LocalReadingStats.instance.add(
-          // Local mode keeps time by the series' own id, as before.
-          localReadingKey(providerContainer, pageId) ??
-              serverReadingKey(pageId),
-          titled.$1,
-          elapsed,
-          cover: titled.$2,
-        ),
-      );
-    }
-
-    useOnAppLifecycleStateChange((_, state) {
-      if (state == AppLifecycleState.resumed) {
-        reading.start();
-      } else if (state == AppLifecycleState.hidden) {
-        recordReading();
-        reading.stop();
-      }
-    });
-    useEffect(() => recordReading, const []);
+    useReadingTime(
+      context,
+      ref,
+      mangaId: pageId,
+      title: mangaData?.title,
+      cover: (main ?? mangaData)?.thumbnailUrl,
+    );
 
     // The reading mode's own save; it knows the page being read.
     final saveOnExit = useRef<Future<void> Function()?>(null);
 
-    useEffect(() {
-      final fullscreen =
-          ref.read(readerFullscreenProvider) ?? DBKeys.readerFullscreen.initial;
-      SystemChrome.setEnabledSystemUIMode(
-        hiddenChromeUiMode(fullscreen: fullscreen),
-      );
-      // Not every way out is a pop: a tapped notification replaces the page.
-      return _hiddenBars.take(_showSystemBars);
-    }, []);
-
-    final underCutout =
-        ref.watch(drawUnderCutoutProvider) ?? DBKeys.drawUnderCutout.initial;
-    useEffect(() {
-      setDrawUnderCutout(underCutout);
-      return _cutout.take(() => setDrawUnderCutout(false));
-    }, [underCutout]);
-
-    // Apply the app-wide rotation once the series loads; Default leaves the platform unchanged.
-    final readerOrientation = mangaData == null
-        ? null
-        : ref.watch(readerOrientationKeyProvider) ??
-              ReaderOrientation.defaultRotation;
-    useEffect(() {
-      final lock = readerOrientation?.deviceOrientations;
-      if (lock == null) return null;
-      SystemChrome.setPreferredOrientations(lock);
-      final forcePortrait = ref.read(forcePortraitProvider).ifNull();
-      return _rotation.take(() => applyForcePortrait(forcePortrait));
-    }, [readerOrientation]);
-
-    // Release only a wakelock acquired by this reader; ignore platform transition errors.
-    final keepScreenOn = ref.watch(keepScreenOnProvider).ifNull(false);
-    useEffect(() {
-      if (!keepScreenOn) return null;
-      WakelockPlus.enable().ignore();
-      return _awake.take(() => WakelockPlus.disable().ignore());
-    }, [keepScreenOn]);
+    useReaderWindow(ref, loaded: mangaData != null);
 
     final chapterView = pinnedChapter == null
         ? chapter
@@ -281,7 +192,7 @@ class ReaderScreen extends HookConsumerWidget {
     return PopScope(
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) {
-          _showSystemBars();
+          showSystemBars();
           // Save the page before invalidating lists so they refetch the saved read state.
           try {
             await saveOnExit.value?.call();
@@ -295,19 +206,11 @@ class ReaderScreen extends HookConsumerWidget {
             for (final id in sources) {
               unawaited(reconcileMangaContainer(providerContainer, id));
             }
-            // Refetch once the pop has finished: invalidating in the next
-            // frame rebuilt the series page while it slid back in.
-            runAfterAnimations(() {
-              providerContainer.invalidate(chapterProviderWithIndex);
-              for (final id in sources) {
-                providerContainer.invalidate(
-                  mangaChapterListProvider(mangaId: id),
-                );
-              }
-              providerContainer.invalidate(readingHistoryProvider);
-              providerContainer.invalidate(libraryMangaListProvider);
-              providerContainer.invalidate(categoryMangaListProvider);
-            });
+            refreshAfterReading(
+              providerContainer,
+              chapterId: chapterId,
+              mangaIds: sources,
+            );
           }
         }
       },
