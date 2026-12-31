@@ -11,6 +11,7 @@ import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
 import '../../../../../../routes/navigation.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../../utils/theme/brand.dart';
 import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../manga_book/presentation/reader/sharpen/sharpened_image_provider.dart';
@@ -181,7 +182,7 @@ class _Piece extends StatelessWidget {
           alignment: AlignmentDirectional.bottomStart,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.65),
+              color: OnImage.scrim,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Padding(
@@ -190,7 +191,7 @@ class _Piece extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
+                style: const TextStyle(color: OnImage.text, fontSize: 12),
               ),
             ),
           ),
