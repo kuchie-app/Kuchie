@@ -279,7 +279,19 @@ const contentsOf = items => (items ?? []).map(({ label, href, subitems }) => ({
 let lastTouch = 0, lastTap = 0, lastClick = 0
 // When a touch last ended that had text selected.
 let lastSelecting = 0
-let lastScroll = 0
+
+// Where the text was while it last scrolled.
+const trail = []
+const onScroll = () => {
+    trail.push({ time: Date.now(), at: view.renderer.start })
+    if (trail.length > 32) trail.shift()
+}
+// Whether the text ran at [time]. A scroll creeps on for a second or two
+// after it looks still.
+const wasScrolling = time => {
+    const lately = trail.filter(spot => spot.time <= time && spot.time > time - 150)
+    return lately.length > 1 && Math.abs(lately.at(-1).at - lately[0].at) > 6
+}
 
 const isControl = element => !!element?.closest?.(
     'a[href], button, input, select, textarea, summary, audio, video')
@@ -401,7 +413,7 @@ globalThis.kuchie = {
             view.history.addEventListener('index-change',
                 () => tell('history', view.history.canGoBack))
             watchTouches(document.documentElement)
-            view.renderer.addEventListener('scroll', () => lastScroll = Date.now())
+            view.renderer.addEventListener('scroll', onScroll)
             await this.start(place, percent)
             globalThis.bookState = 'open'
             tell('opened', {
@@ -445,7 +457,7 @@ globalThis.kuchie = {
         if (!view || Date.now() - lastClick < 300) return
         lastTap = Date.now()
         // It only stopped the scroll.
-        if (view.renderer.scrolled && lastScroll > down - 60) return
+        if (view.renderer.scrolled && wasScrolling(down)) return
         const { offsetLeft, offsetTop, width, height } = visualViewport
         const element = elementAt(offsetLeft + x * width, offsetTop + y * height)
         if (isControl(element) || lastTap - lastSelecting < 300
