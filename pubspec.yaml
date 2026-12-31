@@ -51,6 +51,9 @@ dependencies:
   infinite_scroll_pagination: ^5.1.1
   intl: ^0.20.2
   json_annotation: ^4.9.0
+  # Reads CBR, CB7 and CBT, and every CBZ, through libarchive.
+  kuchie_archive:
+    path: third_party/kuchie_archive
   logger: ^2.5.0
   material_color_utilities: ^0.13.0
   material_hooks: ^0.1.0
@@ -73,6 +76,9 @@ dependencies:
   share_plus: ^13.3.0
   gal: ^2.3.2
   image: ^4.8.0
+  # Turns imported Markdown, Word, OpenDocument and FB2 files into books.
+  markdown: ^7.3.1
+  xml: ^7.0.1
   window_manager: ^0.5.2
   flutter_local_notifications: ^22.1.0
   workmanager: ^0.10.9
