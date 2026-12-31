@@ -51,6 +51,7 @@ import '../../../manga_details/controller/scanlator_dedup.dart';
 import '../../../manga_details/widgets/source_menu.dart';
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/reader_settings_model.dart';
+import '../../sharpen/page_sharpness_line.dart';
 import '../../translation/page_translation_options.dart';
 import '../../translation/page_translation_settings.dart';
 import '../../utils/reader_mode_kind.dart';
@@ -156,10 +157,12 @@ class ReaderBottomControls extends ConsumerWidget {
       required T value,
       required String Function(T) label,
       required ValueChanged<T> onPicked,
+      Widget? header,
     }) => showAppDialog<void>(
       context: context,
       builder: (dialog) => RadioListPopup<T>(
         title: button.toLocale(context),
+        header: header,
         optionList: options,
         value: value,
         getOptionTitle: label,
@@ -306,6 +309,9 @@ class ReaderBottomControls extends ConsumerWidget {
                 ? null
                 : () => pick<PageSharpen>(
                     button,
+                    header: PageSharpnessLine(
+                      page: chapterPages.pages.elementAtOrNull(currentIndex),
+                    ),
                     options: PageSharpen.choices,
                     value: level,
                     label: (value) => value.toLocale(context),

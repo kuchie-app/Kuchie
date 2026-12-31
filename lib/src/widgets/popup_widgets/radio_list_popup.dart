@@ -19,6 +19,7 @@ class RadioListPopup<T> extends StatelessWidget {
     required this.optionList,
     required this.value,
     required this.onChange,
+    this.header,
     this.getOptionTitle,
     this.getOptionSubtitle,
     this.isOptionEnabled,
@@ -29,6 +30,11 @@ class RadioListPopup<T> extends StatelessWidget {
   final List<T> optionList;
   final T value;
   final ValueChanged<T> onChange;
+
+  /// A line above the options. In a short window, such as an iPhone on its
+  /// side, it stands beside Cancel and the rows are lower, so that five
+  /// options fit.
+  final Widget? header;
   final String Function(T)? getOptionTitle;
   final String Function(T)? getOptionSubtitle;
   final bool Function(T)? isOptionEnabled;
@@ -37,10 +43,24 @@ class RadioListPopup<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = appleGlassEnabled(context);
+    final short = context.height < 500;
+    final low = short && header != null;
+    final actions = [if (short) ?header, const PopButton()];
     final options = RadioList(
       optionList: optionList,
       value: value,
       onChange: onChange,
+      header: switch (header) {
+        final header? when !short => Padding(
+          padding: EdgeInsets.symmetric(horizontal: glass ? 12 : 24),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: header,
+          ),
+        ),
+        _ => null,
+      },
+      lowRows: low,
       getTitle: getOptionTitle,
       getSubtitle: getOptionSubtitle,
       isOptionEnabled: isOptionEnabled,
@@ -51,15 +71,22 @@ class RadioListPopup<T> extends StatelessWidget {
       return AppDialogPanel(
         title: title,
         content: options,
+        // Room for the header and Cancel in one line.
+        constraints: low
+            ? const BoxConstraints(minWidth: 280, maxWidth: 440)
+            : null,
         scrollContent: false,
-        actions: const [PopButton()],
+        actions: actions,
       );
     }
     return AlertDialog(
+      insetPadding: low
+          ? const EdgeInsets.symmetric(horizontal: 40, vertical: 12)
+          : null,
       contentPadding: KEdgeInsets.v8.size,
       title: Text(title),
       content: options,
-      actions: const [PopButton()],
+      actions: actions,
     );
   }
 }
@@ -70,6 +97,8 @@ class RadioList<T> extends StatelessWidget {
     required this.optionList,
     required this.value,
     required this.onChange,
+    this.header,
+    this.lowRows = false,
     this.getTitle,
     this.getSubtitle,
     this.isOptionEnabled,
@@ -80,11 +109,15 @@ class RadioList<T> extends StatelessWidget {
   final List<T> optionList;
   final T value;
   final ValueChanged<T> onChange;
+  final Widget? header;
+  final bool lowRows;
   final String Function(T)? getTitle;
   final String Function(T)? getSubtitle;
   final bool Function(T)? isOptionEnabled;
   final bool useCheckmarks;
   final T? separatorBefore;
+
+  static const _lowRow = 37.0;
 
   Widget getRadioListTile(BuildContext context, T option) {
     final label = getTitle?.call(option) ?? option.toString();
@@ -104,7 +137,8 @@ class RadioList<T> extends StatelessWidget {
         subtitle: subtitle == null ? null : Text(subtitle),
         controlAffinity: ListTileControlAffinity.trailing,
         useCupertinoCheckmarkStyle: true,
-        minTileHeight: 48,
+        minTileHeight: lowRows ? _lowRow : 48,
+        minVerticalPadding: lowRows ? 6 : null,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         visualDensity: VisualDensity.standard,
         selected: selected,
@@ -120,6 +154,8 @@ class RadioList<T> extends StatelessWidget {
       subtitle: subtitle == null ? null : Text(subtitle),
       value: option,
       enabled: enabled,
+      minTileHeight: lowRows ? _lowRow : null,
+      minVerticalPadding: lowRows ? 6 : null,
     );
   }
 
@@ -138,6 +174,7 @@ class RadioList<T> extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ?header,
               for (final option in optionList) ...[
                 if (separatorBefore != null && option == separatorBefore)
                   const Divider(height: 12, indent: 12, endIndent: 12),

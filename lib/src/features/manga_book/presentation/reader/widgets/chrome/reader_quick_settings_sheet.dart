@@ -21,6 +21,7 @@ import '../../../../../settings/widgets/settings_group_card/settings_group_card.
 import '../../controller/auto_scroll_controller.dart';
 import '../../controller/auto_webtoon.dart';
 import '../../controller/reader_settings_model.dart';
+import '../../sharpen/page_sharpness_line.dart';
 import '../../utils/reader_mode_kind.dart';
 import 'reader_settings_dialog.dart';
 import 'tabs/reading_mode_tab.dart';
@@ -29,6 +30,7 @@ import 'tabs/reading_mode_tab.dart';
 /// rotation, tap zones, background, side padding, crop borders, sharpen and
 /// auto scroll, with every other option one tap away under Advanced. Server and
 /// on-device series open the same sheet; [localSeriesId] picks the storage.
+/// [page] is the address of the page on screen.
 Future<void> showReaderQuickSettings({
   required BuildContext context,
   required WidgetRef ref,
@@ -36,6 +38,7 @@ Future<void> showReaderQuickSettings({
   String? localSeriesId,
   ReaderFormatMetadata? localFormat,
   required ValueNotifier<bool> visibility,
+  String? page,
   ValueChanged<bool>? onKoReaderSync,
 }) => showAppBottomSheet<void>(
   context: context,
@@ -43,6 +46,7 @@ Future<void> showReaderQuickSettings({
     mangaId: mangaId,
     localSeriesId: localSeriesId,
     localFormat: localFormat,
+    page: page,
     onAdvanced: () {
       Navigator.pop(sheet);
       unawaited(
@@ -65,12 +69,14 @@ class _ReaderQuickSettings extends ConsumerWidget {
     required this.mangaId,
     required this.localSeriesId,
     required this.localFormat,
+    required this.page,
     required this.onAdvanced,
   });
 
   final int mangaId;
   final String? localSeriesId;
   final ReaderFormatMetadata? localFormat;
+  final String? page;
   final VoidCallback onAdvanced;
 
   @override
@@ -137,10 +143,12 @@ class _ReaderQuickSettings extends ConsumerWidget {
       required T value,
       required String Function(T) label,
       required ValueChanged<T> onChanged,
+      Widget? header,
     }) => showAppDialog<void>(
       context: context,
       builder: (dialog) => RadioListPopup<T>(
         title: title,
+        header: header,
         optionList: options,
         value: value,
         getOptionTitle: label,
@@ -224,6 +232,7 @@ class _ReaderQuickSettings extends ConsumerWidget {
                 subtitle: Text(sharpen.toLocale(context)),
                 onTap: () => pick<PageSharpen>(
                   title: l10n.pageSharpen,
+                  header: PageSharpnessLine(page: page),
                   options: PageSharpen.choices,
                   value: sharpen,
                   label: (level) => level.toLocale(context),

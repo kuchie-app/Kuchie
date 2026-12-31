@@ -29,7 +29,7 @@ enum SharpenStage {
 typedef PageSharpness = ({SharpenStage stage, PageSharpen level});
 
 /// The sharpness of pages shown lately by their address, for the reader's
-/// sign beside the page number. Pages report while they build; those who
+/// Sharpen pages choices. Pages report while they build; those who
 /// listen are told once per frame, and only when something changed.
 class PageSharpnessLog extends ChangeNotifier {
   final _pages = <String, PageSharpness>{};
