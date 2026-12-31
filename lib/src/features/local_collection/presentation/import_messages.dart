@@ -66,6 +66,11 @@ String importProblemText(BuildContext context, ImportProblem problem) =>
         'Not enough free space.',
         'Ruang penyimpanan tidak cukup.',
       ),
+      ImportProblem.failed => localText(
+        context,
+        'Could not complete the action. Try again.',
+        'Tindakan gagal. Silakan coba lagi.',
+      ),
     };
 
 /// Says how the import went: a passing notice when all is well, a dialog

@@ -90,10 +90,27 @@ class NativeImportSupport extends ImportSupport {
     }
   }
 
-  @override
-  Future<void> rememberPassword(String chapterId, String password) =>
-      kSecureStorage.write(key: _passwordKey(chapterId), value: password);
+  /// Passwords the keychain refused to keep, for as long as Kuchie runs.
+  static final _refused = <String, String>{};
 
-  static Future<String?> passwordOf(String chapterId) =>
-      kSecureStorage.read(key: _passwordKey(chapterId));
+  @override
+  Future<void> rememberPassword(String chapterId, String password) async {
+    final key = _passwordKey(chapterId);
+    if (await writeSecure(kSecureStorage, key, password)) {
+      _refused.remove(key);
+    } else {
+      _refused[key] = password;
+    }
+  }
+
+  static Future<String?> passwordOf(String chapterId) async {
+    final key = _passwordKey(chapterId);
+    return _refused[key] ?? await readSecureOrAbsent(kSecureStorage, key);
+  }
+
+  static Future<void> forgetPassword(String chapterId) async {
+    final key = _passwordKey(chapterId);
+    _refused.remove(key);
+    await deleteSecure(kSecureStorage, key);
+  }
 }

@@ -60,6 +60,9 @@ enum ImportProblem {
   noPages,
   tooLarge,
   storageFull,
+
+  /// Anything else that went wrong on the way.
+  failed,
 }
 
 class ImportException implements Exception {

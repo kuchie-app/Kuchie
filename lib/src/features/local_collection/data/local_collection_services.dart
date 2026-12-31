@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'files/native_import_support.dart';
 import 'local_catalog.dart';
 import 'local_download_queue.dart';
 import 'local_sources.dart';
@@ -14,7 +15,8 @@ class LocalCollectionServices {
     Directory directory, {
     bool allowInsecureLoopback = false,
   }) {
-    final catalog = LocalCatalog(Directory('${directory.path}/catalog'));
+    final catalog = LocalCatalog(Directory('${directory.path}/catalog'))
+      ..onPdfRemoved = NativeImportSupport.forgetPassword;
     final sources = LocalSources(
       directory,
       allowInsecureLoopback: allowInsecureLoopback,

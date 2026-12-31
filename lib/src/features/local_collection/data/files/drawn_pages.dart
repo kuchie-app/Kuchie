@@ -43,7 +43,7 @@ class DrawnPages {
   late final _places = {
     for (final (index, page) in pages.indexed) page.uri.toString(): index,
   };
-  late final Future<String?> _password = password();
+  String? _password;
   final _drawing = <int, Future<File>>{};
   final _drawn = <int>{};
   bool _swept = false;
@@ -91,7 +91,8 @@ class DrawnPages {
     index,
     page,
     maxWidth: width,
-    password: await _password,
+    // Asked again while missing: importing the file once more brings it back.
+    password: _password ??= await password(),
   );
 
   /// Pages of an earlier visit, and of every other PDF.

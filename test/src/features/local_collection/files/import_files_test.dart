@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:kuchie/src/features/local_collection/data/files/file_kind.dart';
+import 'package:kuchie/src/features/local_collection/data/files/import_support.dart';
 import 'package:kuchie/src/features/local_collection/data/files/local_document.dart';
 import 'package:kuchie/src/features/local_collection/data/files/zip_book.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
@@ -12,6 +14,12 @@ import 'package:kuchie/src/features/local_collection/data/local_library_bridge.d
 import 'package:path/path.dart' as p;
 
 import 'sample_files.dart';
+
+class _RefusingSupport extends FakeSupport {
+  @override
+  Future<void> rememberPassword(String chapterId, String password) =>
+      throw PlatformException(code: 'refused');
+}
 
 void main() {
   late Directory workspace;
@@ -250,6 +258,39 @@ void main() {
         await problemOf(write('b.pdf', pdf('broken'))),
         ImportProblem.damaged,
       );
+    });
+
+    test('imported again brings its password back, deleted drops it', () async {
+      Future<ImportResult> locked() => catalog.importFiles(
+        [write('Locked.pdf', pdf('/Encrypt')).path],
+        support: support,
+        askPassword: (_, _) async => 'open',
+      );
+      final first = (await locked()).imported.single;
+      support.passwords.clear();
+      expect((await locked()).imported.single, first);
+      expect(support.passwords, {first.chapterId: 'open'});
+
+      final forgotten = <String>[];
+      catalog.onPdfRemoved = (id) async => forgotten.add(id);
+      final book = await import(epub(at('x.epub')));
+      await catalog.removeChapter(book.id, book.chapters.single.id);
+      expect(forgotten, isEmpty);
+      await catalog.removeChapter(first.seriesId, first.chapterId);
+      expect(forgotten, [first.chapterId]);
+    });
+
+    test('one the device refuses leaves the others alone', () async {
+      final result = await catalog.importFiles(
+        [write('Locked.pdf', pdf('/Encrypt')).path, epub(at('x.epub')).path],
+        support: _RefusingSupport(),
+        askPassword: (_, _) async => 'open',
+      );
+      expect(result.failed.single, (
+        name: 'Locked.pdf',
+        problem: ImportProblem.failed,
+      ));
+      expect(result.imported, hasLength(1));
     });
   });
 

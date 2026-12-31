@@ -13,7 +13,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../../utils/discard_folder.dart';
 import '../../../utils/versioned_file_image.dart';
-import '../../manga_book/domain/manga/manga_edits.dart' show MangaEditKey, rightToLeftMetaKey;
+import '../../manga_book/domain/manga/manga_edits.dart'
+    show MangaEditKey, rightToLeftMetaKey;
 import '../../sync/domain/sync_change.dart';
 import '../../sync/domain/sync_records.dart'
     show ChapterState, SeriesMeta, categoryKey;
@@ -451,6 +452,9 @@ class LocalCatalog {
   /// The reader already skips progress then; marks the reader sets by hand
   /// still sync.
   bool incognito = false;
+
+  /// Drops what is kept elsewhere for a PDF that was deleted: its password.
+  Future<void> Function(String chapterId)? onPdfRemoved;
 
   final _metadata = _SerialOperations();
   final _transfers = <String, _SerialOperations>{};
@@ -955,6 +959,9 @@ class LocalCatalog {
               ? ImportProblem.storageFull
               : ImportProblem.damaged,
         ));
+      } on Exception catch (_) {
+        // Such as the device refusing; the other files still go on.
+        failed.add((name: item.filename, problem: ImportProblem.failed));
       }
     }
     onProgress?.call(items.length, items.length);
@@ -981,9 +988,6 @@ class LocalCatalog {
       final details = staged.details;
       final isBook = staged.document?.kind.isBook ?? false;
       final chapterId = const Uuid().v4();
-      if (staged.password case final password?) {
-        await support!.rememberPassword(chapterId, password);
-      }
       final added = await _metadata.run(() async {
         if (seriesId != null && (await _list(db, seriesId: seriesId)).isEmpty) {
           throw StateError('The selected series no longer exists.');
@@ -1033,6 +1037,10 @@ class LocalCatalog {
         if (target != null && named != null) await _orderChapters(db, id);
         return (seriesId: id, chapterId: chapterId, isNew: target == null);
       });
+      // Also for one already here, whose password may have been lost.
+      if (staged.password case final password?) {
+        await support!.rememberPassword(added.chapterId, password);
+      }
       if (added.isNew) {
         final edits = {
           MangaEditKey.author.key: ?details?.author,
@@ -3102,7 +3110,8 @@ class LocalCatalog {
         final db = await _database;
         final row = await db
             .customSelect(
-              'SELECT storage FROM chapters WHERE series_id = ? AND id = ?',
+              'SELECT storage, document FROM chapters '
+              'WHERE series_id = ? AND id = ?',
               variables: [
                 Variable.withString(seriesId),
                 Variable.withString(chapterId),
@@ -3122,6 +3131,13 @@ class LocalCatalog {
             p.join(_pages.path, row.read<String>('storage')),
           );
           await discardFolder(stored);
+          final document = LocalDocument.decode(
+            row.readNullable<String>('document'),
+            stored.path,
+          );
+          if (document?.kind == DocumentKind.pdf) {
+            await onPdfRemoved?.call(chapterId);
+          }
         }
         await discardFolder(Directory(p.join(_downloads.path, id)));
       }),
