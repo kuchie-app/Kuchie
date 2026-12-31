@@ -4,7 +4,6 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -94,7 +93,7 @@ class PageSharpenScreen extends ConsumerWidget {
   }
 }
 
-/// What Sharpen pages does, and what its sign in the reader means.
+/// What Sharpen pages does, and where the reader says it did.
 class _About extends StatelessWidget {
   const _About();
 
@@ -115,10 +114,11 @@ class _About extends StatelessWidget {
       SettingsGroupFooter(
         localText(
           context,
-          'Beside the page number: this page is sharpened.',
-          'Di samping nomor halaman: halaman ini sudah dipertajam.',
+          'Tap the middle of a page while reading to see whether it is '
+              'sharpened.',
+          'Ketuk bagian tengah halaman saat membaca untuk melihat apakah '
+              'sudah dipertajam.',
         ),
-        icon: FluentIcons.image_sparkle_16_filled,
       ),
     ],
   );

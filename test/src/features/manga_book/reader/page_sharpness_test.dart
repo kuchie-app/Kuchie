@@ -10,6 +10,7 @@ import 'package:kuchie/src/constants/enum.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/sharpen/page_sharpness.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/sharpen/page_sharpness_sign.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/sharpen/sharpened_image_provider.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/page_sharpen/page_sharpen_tile.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
@@ -63,109 +64,76 @@ void main() {
     await tester.pump();
   }
 
-  final ring = find.byType(CircularProgressIndicator);
-  final sign = find.byWidgetPredicate(
-    (widget) => widget is Icon && widget.semanticLabel == 'Sharpened',
-  );
-
-  group('beside the page number', () {
-    testWidgets('a ring only for a wait that is felt, then the sign', (
-      tester,
-    ) async {
-      choose(PageSharpen.medium);
-      await show(tester, const PageSharpnessIcon(page: 'a'));
-      await report(tester, SharpenStage.working, PageSharpen.medium);
-      expect(ring, findsNothing);
-      await tester.pump(const Duration(milliseconds: 260));
-      expect(ring, findsOneWidget);
-      await report(tester, SharpenStage.sharpened, PageSharpen.medium);
-      expect(ring, findsNothing);
-      expect(sign, findsOneWidget);
-    });
-
-    testWidgets('nothing for a page Auto leaves alone, nor with it off', (
-      tester,
-    ) async {
-      choose(PageSharpen.auto);
-      await show(tester, const PageSharpnessIcon(page: 'a'));
-      await report(tester, SharpenStage.asIs, PageSharpen.off);
-      await tester.pump(const Duration(seconds: 1));
-      expect(ring, findsNothing);
-      expect(sign, findsNothing);
-
-      await report(tester, SharpenStage.sharpened, PageSharpen.low);
-      expect(sign, findsOneWidget);
-      choose(PageSharpen.off);
-      await tester.pump();
-      expect(sign, findsNothing);
-      await tester.pump(const Duration(seconds: 1));
-      expect(ring, findsNothing);
-    });
-
-    testWidgets('no ring turns for a page that is not on screen', (
-      tester,
-    ) async {
-      choose(PageSharpen.high);
-      await show(tester, const PageSharpnessIcon(page: 'a'));
-      await tester.pump(const Duration(seconds: 1));
-      expect(ring, findsNothing);
-      await report(tester, SharpenStage.loading, PageSharpen.high);
-      choose(PageSharpen.low);
-      await tester.pump(const Duration(seconds: 1));
-      expect(ring, findsNothing);
-      await end(tester);
-    });
-
-    testWidgets('a page sharpened at the level before is not done yet', (
-      tester,
-    ) async {
-      choose(PageSharpen.low);
-      await show(tester, const PageSharpnessIcon(page: 'a'));
-      await report(tester, SharpenStage.sharpened, PageSharpen.low);
-      expect(sign, findsOneWidget);
-      choose(PageSharpen.high);
-      await tester.pump();
-      expect(sign, findsNothing);
-      await report(tester, SharpenStage.sharpened, PageSharpen.high);
-      expect(sign, findsOneWidget);
-      await end(tester);
-    });
-  });
-
-  testWidgets('a level picked in the reader says how the page came out', (
-    tester,
-  ) async {
+  testWidgets('the label says how the page on screen came out', (tester) async {
     choose(PageSharpen.auto);
     await show(tester, const PageSharpnessLabel(page: 'a', dark: true));
-    await report(tester, SharpenStage.asIs, PageSharpen.off);
-    // Not while reading on: only after a pick.
+    Future<void> settle() => tester.pump(const Duration(milliseconds: 250));
+    // Not read yet.
     expect(find.byType(Text), findsNothing);
+    await report(tester, SharpenStage.asIs, PageSharpen.off);
+    await settle();
+    expect(find.text('Already sharp'), findsOneWidget);
 
     choose(PageSharpen.high);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('Sharpening…'), findsOneWidget);
     await report(tester, SharpenStage.sharpened, PageSharpen.high);
-    await tester.pump(const Duration(milliseconds: 250));
+    await settle();
     expect(find.text('Sharpened · High'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 2));
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(find.byType(Text), findsNothing);
+    // It stays as long as the bars do.
+    await tester.pump(const Duration(seconds: 20));
+    expect(find.text('Sharpened · High'), findsOneWidget);
 
-    choose(PageSharpen.auto);
-    await tester.pump();
-    await report(tester, SharpenStage.asIs, PageSharpen.off);
-    await tester.pump(const Duration(milliseconds: 250));
-    expect(find.text('Already sharp'), findsOneWidget);
     choose(PageSharpen.medium);
     await tester.pump();
     await report(tester, SharpenStage.notPossible, PageSharpen.medium);
-    await tester.pump(const Duration(milliseconds: 250));
+    await settle();
     expect(find.text('Too large to sharpen'), findsOneWidget);
     choose(PageSharpen.off);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
+    await settle();
+    await settle();
     expect(find.byType(Text), findsNothing);
+  });
+
+  testWidgets('the label comes with the bars; the page number stays plain', (
+    tester,
+  ) async {
+    choose(PageSharpen.high);
+    final bars = ValueNotifier(false);
+    addTearDown(bars.dispose);
+    await show(
+      tester,
+      ReaderChromeLayout(
+        currentIndex: 0,
+        page: 'a',
+        pageCount: 18,
+        visibility: bars,
+        showSideSeekBar: false,
+        onChanged: (_) {},
+        onPreviousChapter: null,
+        onNextChapter: null,
+        topBar: (_) => const SizedBox(height: 50),
+        bottomBar: (_) => const SizedBox(height: 90),
+      ),
+    );
+    await report(tester, SharpenStage.sharpened, PageSharpen.high);
+    await tester.pumpAndSettle();
+    final label = find.text('Sharpened · High');
+    expect(find.text('1 / 18'), findsOneWidget);
+    expect(find.byType(Icon), findsNothing);
+    expect(label, findsNothing);
+
+    bars.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 18'), findsNothing);
+    expect(label, findsOneWidget);
+
+    bars.value = false;
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 18'), findsOneWidget);
+    expect(label, findsNothing);
+    await end(tester);
   });
 
   group('the setting', () {
@@ -204,7 +172,7 @@ void main() {
     void expectExplained() {
       for (final text in [
         'Makes blurry pages crisper',
-        'Beside the page number',
+        'Tap the middle of a page',
       ]) {
         // It may be under the edge of a low screen.
         expect(find.textContaining(text, skipOffstage: false), findsOneWidget);

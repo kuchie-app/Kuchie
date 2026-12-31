@@ -827,7 +827,7 @@ const _sources = <String>[
   'Highest refresh rate',
   'Up to {rate} Hz. Uses more battery.',
   'Makes blurry pages crisper, so thin lines and small text are easier to read. Auto picks the level each page needs.',
-  'Beside the page number: this page is sharpened.',
+  'Tap the middle of a page while reading to see whether it is sharpened.',
 ];
 
 /// The Indonesian of each text with values, to confirm a match by its shape;
@@ -1654,7 +1654,7 @@ const _indonesian = <String>[
   'Laju layar tertinggi',
   'Hingga {rate} Hz. Lebih boros baterai.',
   'Membuat halaman yang buram lebih tajam, jadi garis tipis dan teks kecil lebih mudah dibaca. Otomatis memilih level yang pas untuk tiap halaman.',
-  'Di samping nomor halaman: halaman ini sudah dipertajam.',
+  'Ketuk bagian tengah halaman saat membaca untuk melihat apakah sudah dipertajam.',
 ];
 
 const _translations = <String, List<String>>{
@@ -2480,7 +2480,7 @@ const _translations = <String, List<String>>{
     'أعلى معدل تحديث',
     'حتى {rate} Hz. يستهلك المزيد من البطارية.',
     'يجعل الصفحات الضبابية أوضح، فتسهل قراءة الخطوط الرفيعة والنص الصغير. يختار «تلقائي» المستوى المناسب لكل صفحة.',
-    'بجانب رقم الصفحة: تمت زيادة حدة هذه الصفحة.',
+    'انقر وسط الصفحة أثناء القراءة لمعرفة ما إذا زيدت حدتها.',
   ],
   'bg': [
     'Брой източници',
@@ -3304,7 +3304,7 @@ const _translations = <String, List<String>>{
     'Най-висока честота на опресняване',
     'До {rate} Hz. Изразходва повече батерия.',
     'Прави размитите страници по-ясни, така че тънките линии и дребният текст се четат по-лесно. „Авто“ избира нужното ниво за всяка страница.',
-    'До номера на страницата: тази страница е изострена.',
+    'Докоснете средата на страницата, докато четете, за да видите дали е изострена.',
   ],
   'bn': [
     'সূত্রের সংখ্যা',
@@ -4128,7 +4128,7 @@ const _translations = <String, List<String>>{
     'সর্বোচ্চ রিফ্রেশ রেট',
     '{rate} Hz পর্যন্ত। বেশি ব্যাটারি খরচ হয়।',
     'ঝাপসা পৃষ্ঠা আরও স্পষ্ট করে, তাই সরু রেখা ও ছোট লেখা পড়া সহজ হয়। অটো প্রতিটি পৃষ্ঠার জন্য সঠিক মাত্রা বেছে নেয়।',
-    'পৃষ্ঠা নম্বরের পাশে: এই পৃষ্ঠাটি তীক্ষ্ণ করা হয়েছে।',
+    'পড়ার সময় পৃষ্ঠার মাঝখানে ট্যাপ করলে দেখা যাবে সেটি তীক্ষ্ণ করা হয়েছে কি না।',
   ],
   'ca': [
     'Nombre de fonts',
@@ -4952,7 +4952,7 @@ const _translations = <String, List<String>>{
     'Freqüència d’actualització màxima',
     'Fins a {rate} Hz. Gasta més bateria.',
     'Fa més nítides les pàgines borroses, i així les línies fines i el text petit es llegeixen millor. Automàtic tria el nivell que necessita cada pàgina.',
-    'Al costat del número de pàgina: aquesta pàgina està enfocada.',
+    'Toca el centre d’una pàgina mentre llegeixes per veure si està enfocada.',
   ],
   'cs': [
     'Počet zdrojů',
@@ -5776,7 +5776,7 @@ const _translations = <String, List<String>>{
     'Nejvyšší obnovovací frekvence',
     'Až {rate} Hz. Spotřebuje více baterie.',
     'Zaostří rozmazané stránky, takže se tenké linky a malý text lépe čtou. Auto vybere úroveň, kterou stránka potřebuje.',
-    'Vedle čísla stránky: tato stránka je doostřená.',
+    'Klepnutím doprostřed stránky při čtení zjistíte, zda je doostřená.',
   ],
   'da': [
     'Antal kilder',
@@ -6600,7 +6600,7 @@ const _translations = <String, List<String>>{
     'Højeste opdateringshastighed',
     'Op til {rate} Hz. Bruger mere batteri.',
     'Gør slørede sider skarpere, så tynde streger og lille tekst er lettere at læse. Auto vælger det niveau, hver side har brug for.',
-    'Ved siden af sidetallet: denne side er gjort skarpere.',
+    'Tryk midt på en side, mens du læser, for at se, om den er gjort skarpere.',
   ],
   'de': [
     'Anzahl der Quellen',
@@ -7424,7 +7424,7 @@ const _translations = <String, List<String>>{
     'Höchste Bildwiederholrate',
     'Bis zu {rate} Hz. Verbraucht mehr Akku.',
     'Macht unscharfe Seiten klarer, damit dünne Linien und kleiner Text besser lesbar sind. Automatisch wählt für jede Seite die passende Stufe.',
-    'Neben der Seitenzahl: Diese Seite ist geschärft.',
+    'Tippe beim Lesen in die Mitte einer Seite, um zu sehen, ob sie geschärft ist.',
   ],
   'el': [
     'Αριθμός πηγών',
@@ -8248,7 +8248,7 @@ const _translations = <String, List<String>>{
     'Μέγιστος ρυθμός ανανέωσης',
     'Έως {rate} Hz. Καταναλώνει περισσότερη μπαταρία.',
     'Κάνει τις θολές σελίδες πιο καθαρές, ώστε οι λεπτές γραμμές και το μικρό κείμενο να διαβάζονται πιο εύκολα. Το «Αυτόματο» επιλέγει το επίπεδο που χρειάζεται κάθε σελίδα.',
-    'Δίπλα στον αριθμό σελίδας: έγινε όξυνση σε αυτή τη σελίδα.',
+    'Πατήστε στο κέντρο της σελίδας όσο διαβάζετε για να δείτε αν έγινε όξυνση.',
   ],
   'es': [
     'Número de fuentes',
@@ -9072,7 +9072,7 @@ const _translations = <String, List<String>>{
     'Frecuencia de actualización máxima',
     'Hasta {rate} Hz. Gasta más batería.',
     'Hace más nítidas las páginas borrosas, para leer mejor las líneas finas y el texto pequeño. Automático elige el nivel que necesita cada página.',
-    'Junto al número de página: esta página está enfocada.',
+    'Toca el centro de una página mientras lees para ver si está enfocada.',
   ],
   'fa': [
     'تعداد منابع',
@@ -9896,7 +9896,7 @@ const _translations = <String, List<String>>{
     'بالاترین نرخ نوسازی',
     'تا {rate} Hz. باتری بیشتری مصرف می‌کند.',
     'صفحه‌های تار را واضح‌تر می‌کند تا خط‌های نازک و متن ریز راحت‌تر خوانده شوند. «خودکار» سطح مناسب هر صفحه را انتخاب می‌کند.',
-    'کنار شماره صفحه: این صفحه واضح‌تر شده است.',
+    'هنگام خواندن روی وسط صفحه بزنید تا ببینید واضح‌تر شده است یا نه.',
   ],
   'fi': [
     'Lähteiden määrä',
@@ -10720,7 +10720,7 @@ const _translations = <String, List<String>>{
     'Suurin virkistystaajuus',
     'Enintään {rate} Hz. Kuluttaa enemmän akkua.',
     'Tekee epätarkoista sivuista selkeämpiä, jotta ohuet viivat ja pieni teksti on helpompi lukea. Auto valitsee kullekin sivulle sopivan tason.',
-    'Sivunumeron vieressä: tämä sivu on terävöitetty.',
+    'Napauta sivun keskeltä lukiessasi, niin näet, onko se terävöitetty.',
   ],
   'fil': [
     'Bilang ng mga mapagkukunan',
@@ -11544,7 +11544,7 @@ const _translations = <String, List<String>>{
     'Pinakamataas na refresh rate',
     'Hanggang {rate} Hz. Mas malakas sa baterya.',
     'Ginagawang mas malinaw ang malalabong pahina, kaya mas madaling basahin ang maninipis na linya at maliliit na teksto. Pinipili ng Awto ang antas na kailangan ng bawat pahina.',
-    'Sa tabi ng numero ng pahina: pinatalas na ang pahinang ito.',
+    'I-tap ang gitna ng pahina habang nagbabasa para makita kung pinatalas na ito.',
   ],
   'fr': [
     'Nombre de sources',
@@ -12368,7 +12368,7 @@ const _translations = <String, List<String>>{
     'Fréquence d’affichage maximale',
     'Jusqu’à {rate} Hz. Consomme plus de batterie.',
     'Rend les pages floues plus nettes : les traits fins et les petits textes se lisent mieux. Automatique choisit le niveau adapté à chaque page.',
-    'À côté du numéro de page : la netteté de cette page est renforcée.',
+    'Touchez le milieu d’une page pendant la lecture pour voir si sa netteté est renforcée.',
   ],
   'he': [
     'מספר מקורות',
@@ -13192,7 +13192,7 @@ const _translations = <String, List<String>>{
     'קצב הרענון הגבוה ביותר',
     'עד {rate} Hz. צורך יותר סוללה.',
     'הופך עמודים מטושטשים לחדים יותר, כך שקל יותר לקרוא קווים דקים וטקסט קטן. ״אוטומטי״ בוחר את הרמה הדרושה לכל עמוד.',
-    'ליד מספר העמוד: העמוד הזה חודד.',
+    'הקישו על מרכז העמוד בזמן הקריאה כדי לראות אם הוא חודד.',
   ],
   'hi': [
     'स्रोतों की संख्या',
@@ -14016,7 +14016,7 @@ const _translations = <String, List<String>>{
     'सबसे ज़्यादा रिफ़्रेश रेट',
     '{rate} Hz तक। ज़्यादा बैटरी खर्च होती है।',
     'धुंधले पेज को ज़्यादा साफ़ बनाता है, ताकि पतली रेखाएँ और छोटा टेक्स्ट पढ़ना आसान हो। ऑटो हर पेज के लिए सही स्तर चुनता है।',
-    'पेज नंबर के पास: यह पेज शार्प किया गया है।',
+    'पढ़ते समय पेज के बीच में टैप करके देखें कि वह शार्प किया गया है या नहीं।',
   ],
   'hr': [
     'Broj izvora',
@@ -14840,7 +14840,7 @@ const _translations = <String, List<String>>{
     'Najviša brzina osvježavanja',
     'Do {rate} Hz. Troši više baterije.',
     'Mutne stranice čini jasnijima, pa se tanke linije i sitan tekst lakše čitaju. Automatski bira razinu koju stranica treba.',
-    'Uz broj stranice: ova je stranica izoštrena.',
+    'Dodirnite sredinu stranice tijekom čitanja da vidite je li izoštrena.',
   ],
   'hu': [
     'Források száma',
@@ -15664,7 +15664,7 @@ const _translations = <String, List<String>>{
     'Legmagasabb képfrissítés',
     'Legfeljebb {rate} Hz. Jobban meríti az akkut.',
     'Élesebbé teszi az elmosódott oldalakat, így a vékony vonalak és az apró szöveg könnyebben olvasható. Az Auto minden oldalhoz a szükséges szintet választja.',
-    'Az oldalszám mellett: ez az oldal élesítve van.',
+    'Olvasás közben koppints az oldal közepére, hogy lásd, élesítve van-e.',
   ],
   'it': [
     'Numero di fonti',
@@ -16488,7 +16488,7 @@ const _translations = <String, List<String>>{
     'Frequenza di aggiornamento massima',
     'Fino a {rate} Hz. Consuma più batteria.',
     'Rende più nitide le pagine sfocate, così linee sottili e testo piccolo si leggono meglio. Automatica sceglie il livello adatto a ogni pagina.',
-    'Accanto al numero di pagina: questa pagina è stata resa più nitida.',
+    'Tocca il centro di una pagina durante la lettura per vedere se è stata resa più nitida.',
   ],
   'ja': [
     'ソース数',
@@ -17312,7 +17312,7 @@ const _translations = <String, List<String>>{
     '最高リフレッシュレート',
     '最大 {rate} Hz。バッテリーの消費が増えます。',
     'ぼやけたページをくっきりさせ、細い線や小さな文字を読みやすくします。「自動」はページごとに合ったレベルを選びます。',
-    'ページ番号の横にあるとき：このページはシャープになっています。',
+    '読書中にページの中央をタップすると、シャープになっているか確認できます。',
   ],
   'ko': [
     '소스 수',
@@ -18136,7 +18136,7 @@ const _translations = <String, List<String>>{
     '최고 주사율',
     '최대 {rate} Hz. 배터리를 더 사용합니다.',
     '흐릿한 페이지를 또렷하게 만들어 가는 선과 작은 글자를 읽기 쉽게 합니다. 자동은 페이지마다 알맞은 단계를 고릅니다.',
-    '페이지 번호 옆에 있으면: 이 페이지는 선명하게 처리되었습니다.',
+    '읽는 중에 페이지 가운데를 탭하면 선명하게 처리되었는지 볼 수 있습니다.',
   ],
   'ms': [
     'Bilangan sumber',
@@ -18960,7 +18960,7 @@ const _translations = <String, List<String>>{
     'Kadar segar semula tertinggi',
     'Hingga {rate} Hz. Menggunakan lebih banyak bateri.',
     'Menjadikan halaman kabur lebih tajam, jadi garis halus dan teks kecil lebih mudah dibaca. Auto memilih tahap yang sesuai untuk setiap halaman.',
-    'Di sebelah nombor halaman: halaman ini telah ditajamkan.',
+    'Ketik bahagian tengah halaman semasa membaca untuk melihat sama ada ia telah ditajamkan.',
   ],
   'nb': [
     'Antall kilder',
@@ -19784,7 +19784,7 @@ const _translations = <String, List<String>>{
     'Høyeste oppdateringsfrekvens',
     'Opptil {rate} Hz. Bruker mer batteri.',
     'Gjør uskarpe sider klarere, så tynne streker og liten tekst er lettere å lese. Automatisk velger nivået hver side trenger.',
-    'Ved siden av sidetallet: denne siden er gjort skarpere.',
+    'Trykk midt på en side mens du leser, for å se om den er gjort skarpere.',
   ],
   'nl': [
     'Aantal bronnen',
@@ -20608,7 +20608,7 @@ const _translations = <String, List<String>>{
     'Hoogste verversingssnelheid',
     'Tot {rate} Hz. Verbruikt meer batterij.',
     'Maakt wazige pagina’s scherper, zodat dunne lijnen en kleine tekst beter leesbaar zijn. Automatisch kiest het niveau dat elke pagina nodig heeft.',
-    'Naast het paginanummer: deze pagina is verscherpt.',
+    'Tik tijdens het lezen op het midden van een pagina om te zien of die is verscherpt.',
   ],
   'pl': [
     'Liczba źródeł',
@@ -21432,7 +21432,7 @@ const _translations = <String, List<String>>{
     'Najwyższa częstotliwość odświeżania',
     'Do {rate} Hz. Zużywa więcej baterii.',
     'Wyostrza rozmyte strony, dzięki czemu cienkie linie i mały tekst czyta się łatwiej. Automatyczne dobiera poziom do każdej strony.',
-    'Obok numeru strony: ta strona jest wyostrzona.',
+    'Podczas czytania stuknij środek strony, aby sprawdzić, czy jest wyostrzona.',
   ],
   'pt': [
     'Número de fontes',
@@ -22256,7 +22256,7 @@ const _translations = <String, List<String>>{
     'Taxa de atualização máxima',
     'Até {rate} Hz. Gasta mais bateria.',
     'Deixa as páginas desfocadas mais nítidas, para ler melhor linhas finas e texto pequeno. Automática escolhe o nível de que cada página precisa.',
-    'Ao lado do número da página: esta página está mais nítida.',
+    'Toque no meio da página durante a leitura para ver se está mais nítida.',
   ],
   'pt_BR': [
     'Número de fontes',
@@ -23080,7 +23080,7 @@ const _translations = <String, List<String>>{
     'Taxa de atualização máxima',
     'Até {rate} Hz. Gasta mais bateria.',
     'Deixa as páginas borradas mais nítidas, para ler melhor linhas finas e texto pequeno. Automática escolhe o nível de que cada página precisa.',
-    'Ao lado do número da página: esta página está mais nítida.',
+    'Toque no meio da página durante a leitura para ver se ela está mais nítida.',
   ],
   'pt_PT': [
     'Número de fontes',
@@ -23904,7 +23904,7 @@ const _translations = <String, List<String>>{
     'Taxa de atualização máxima',
     'Até {rate} Hz. Gasta mais bateria.',
     'Torna as páginas desfocadas mais nítidas, para ler melhor linhas finas e texto pequeno. Automática escolhe o nível de que cada página precisa.',
-    'Ao lado do número da página: esta página está mais nítida.',
+    'Toque no meio da página durante a leitura para ver se está mais nítida.',
   ],
   'ro': [
     'Numărul de surse',
@@ -24728,7 +24728,7 @@ const _translations = <String, List<String>>{
     'Rata maximă de reîmprospătare',
     'Până la {rate} Hz. Consumă mai multă baterie.',
     'Face mai clare paginile neclare, ca liniile subțiri și textul mic să se citească mai ușor. Auto alege nivelul potrivit pentru fiecare pagină.',
-    'Lângă numărul paginii: această pagină a fost clarificată.',
+    'Atinge mijlocul paginii în timp ce citești, ca să vezi dacă a fost clarificată.',
   ],
   'ru': [
     'Количество источников',
@@ -25552,7 +25552,7 @@ const _translations = <String, List<String>>{
     'Наибольшая частота обновления',
     'До {rate} Hz. Расходует больше заряда.',
     'Делает размытые страницы чётче, чтобы тонкие линии и мелкий текст читались легче. «Авто» выбирает нужный уровень для каждой страницы.',
-    'Рядом с номером страницы: резкость этой страницы повышена.',
+    'Коснитесь середины страницы во время чтения, чтобы узнать, повышена ли её резкость.',
   ],
   'sk': [
     'Počet zdrojov',
@@ -26376,7 +26376,7 @@ const _translations = <String, List<String>>{
     'Najvyššia obnovovacia frekvencia',
     'Až {rate} Hz. Spotrebuje viac batérie.',
     'Zaostrí rozmazané stránky, takže tenké čiary a malý text sa čítajú ľahšie. Auto vyberie úroveň, ktorú stránka potrebuje.',
-    'Vedľa čísla stránky: táto stránka je doostrená.',
+    'Klepnutím do stredu stránky pri čítaní zistíte, či je doostrená.',
   ],
   'sr': [
     'Број извора',
@@ -27200,7 +27200,7 @@ const _translations = <String, List<String>>{
     'Највиша учесталост освежавања',
     'До {rate} Hz. Троши више батерије.',
     'Мутне странице чини јаснијим, па се танке линије и ситан текст лакше читају. Ауто бира ниво који је страници потребан.',
-    'Поред броја странице: ова страница је изоштрена.',
+    'Додирните средину странице током читања да видите да ли је изоштрена.',
   ],
   'sv': [
     'Antal källor',
@@ -28024,7 +28024,7 @@ const _translations = <String, List<String>>{
     'Högsta uppdateringsfrekvens',
     'Upp till {rate} Hz. Drar mer batteri.',
     'Gör suddiga sidor skarpare, så att tunna linjer och liten text blir lättare att läsa. Auto väljer den nivå varje sida behöver.',
-    'Bredvid sidnumret: den här sidan är skärpt.',
+    'Tryck mitt på en sida medan du läser för att se om den är skärpt.',
   ],
   'ta': [
     'ஆதாரங்களின் எண்ணிக்கை',
@@ -28848,7 +28848,7 @@ const _translations = <String, List<String>>{
     'அதிகபட்ச புதுப்பிப்பு வீதம்',
     '{rate} Hz வரை. அதிக பேட்டரி பயன்படும்.',
     'மங்கலான பக்கங்களைத் தெளிவாக்குகிறது; மெல்லிய கோடுகளும் சிறிய எழுத்துகளும் படிக்க எளிதாகும். தானி ஒவ்வொரு பக்கத்துக்கும் ஏற்ற அளவைத் தேர்ந்தெடுக்கும்.',
-    'பக்க எண்ணின் அருகில்: இந்தப் பக்கம் கூர்மையாக்கப்பட்டது.',
+    'படிக்கும்போது பக்கத்தின் நடுவில் தட்டினால், அது கூர்மையாக்கப்பட்டதா என்று தெரியும்.',
   ],
   'th': [
     'จำนวนแหล่งที่มา',
@@ -29672,7 +29672,7 @@ const _translations = <String, List<String>>{
     'อัตรารีเฟรชสูงสุด',
     'สูงสุด {rate} Hz ใช้แบตเตอรี่มากขึ้น',
     'ทำให้หน้าที่เบลอคมชัดขึ้น จึงอ่านเส้นบางและตัวหนังสือเล็กได้ง่ายขึ้น อัตโนมัติจะเลือกระดับที่เหมาะกับแต่ละหน้า',
-    'ข้างเลขหน้า: หน้านี้เพิ่มความคมชัดแล้ว',
+    'แตะกลางหน้าขณะอ่านเพื่อดูว่าหน้านั้นเพิ่มความคมชัดแล้วหรือไม่',
   ],
   'tr': [
     'Kaynak sayısı',
@@ -30496,7 +30496,7 @@ const _translations = <String, List<String>>{
     'En yüksek yenileme hızı',
     'En fazla {rate} Hz. Daha çok pil harcar.',
     'Bulanık sayfaları netleştirir; ince çizgiler ve küçük yazılar daha kolay okunur. Otomatik, her sayfa için gereken düzeyi seçer.',
-    'Sayfa numarasının yanında: bu sayfa keskinleştirildi.',
+    'Okurken sayfanın ortasına dokunarak keskinleştirilip keskinleştirilmediğini görün.',
   ],
   'uk': [
     'Кількість джерел',
@@ -31320,7 +31320,7 @@ const _translations = <String, List<String>>{
     'Найвища частота оновлення',
     'До {rate} Hz. Витрачає більше заряду.',
     'Робить розмиті сторінки чіткішими, щоб тонкі лінії та дрібний текст читалися легше. «Авто» вибирає потрібний рівень для кожної сторінки.',
-    'Поруч із номером сторінки: різкість цієї сторінки підвищено.',
+    'Торкніться середини сторінки під час читання, щоб побачити, чи підвищено її різкість.',
   ],
   'ur': [
     'ذرائع کی تعداد',
@@ -32144,7 +32144,7 @@ const _translations = <String, List<String>>{
     'سب سے زیادہ ریفریش ریٹ',
     '{rate} Hz تک۔ زیادہ بیٹری خرچ ہوتی ہے۔',
     'دھندلے صفحات کو زیادہ واضح کرتا ہے تاکہ باریک لکیریں اور چھوٹا متن پڑھنا آسان ہو۔ آٹو ہر صفحے کے لیے مناسب سطح چنتا ہے۔',
-    'صفحہ نمبر کے ساتھ: یہ صفحہ واضح کیا گیا ہے۔',
+    'پڑھتے وقت صفحے کے درمیان میں ٹیپ کریں تاکہ معلوم ہو کہ اسے واضح کیا گیا ہے یا نہیں۔',
   ],
   'vi': [
     'Số lượng nguồn',
@@ -32968,7 +32968,7 @@ const _translations = <String, List<String>>{
     'Tần số quét cao nhất',
     'Tối đa {rate} Hz. Tốn pin hơn.',
     'Làm các trang bị mờ rõ hơn, để nét mảnh và chữ nhỏ dễ đọc hơn. Tự động chọn mức phù hợp cho từng trang.',
-    'Bên cạnh số trang: trang này đã được làm nét.',
+    'Chạm vào giữa trang khi đang đọc để xem trang đã được làm nét chưa.',
   ],
   'zh': [
     '图源数量',
@@ -33792,7 +33792,7 @@ const _translations = <String, List<String>>{
     '最高刷新率',
     '最高 {rate} Hz，耗电更多。',
     '让模糊的页面更清晰，细线和小字更容易看清。“自动”会为每一页选择合适的级别。',
-    '出现在页码旁边时：此页已锐化。',
+    '阅读时点按页面中间，即可查看此页是否已锐化。',
   ],
   'zh_Hant': [
     '漫畫來源數量',
@@ -34616,6 +34616,6 @@ const _translations = <String, List<String>>{
     '最高更新率',
     '最高 {rate} Hz，較耗電。',
     '讓模糊的頁面更清晰，細線和小字更容易看清。「自動」會為每一頁選擇合適的級別。',
-    '出現在頁碼旁邊時：此頁已銳化。',
+    '閱讀時點一下頁面中間，即可查看此頁是否已銳化。',
   ],
 };

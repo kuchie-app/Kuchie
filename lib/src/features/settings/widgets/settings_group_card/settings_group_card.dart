@@ -514,43 +514,25 @@ class SettingsCheckRow extends StatelessWidget {
 
 /// Grey text under a group, where iOS Settings explains a switch.
 class SettingsGroupFooter extends StatelessWidget {
-  const SettingsGroupFooter(this.text, {super.key, this.color, this.icon});
+  const SettingsGroupFooter(this.text, {super.key, this.color});
 
   final String text;
-
-  /// A sign the text explains, in front of it.
-  final IconData? icon;
 
   /// Grey unless given, such as for a test's result.
   final Color? color;
 
   @override
-  Widget build(BuildContext context) {
-    final ink = color ?? context.theme.colorScheme.onSurfaceVariant;
-    final style = TextStyle(fontSize: 13, height: 1.35, color: ink);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        32,
-        7,
-        32,
-        0,
-      ).onDesktopPageLine(context),
-      child: icon == null
-          ? Text(text, style: style)
-          : Text.rich(
-              TextSpan(
-                children: [
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: Icon(icon, size: 15, color: ink),
-                  ),
-                  TextSpan(text: '  $text'),
-                ],
-              ),
-              style: style,
-            ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(32, 7, 32, 0).onDesktopPageLine(context),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 13,
+        height: 1.35,
+        color: color ?? context.theme.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
 }
 
 /// A row widget that may draw iOS Settings' coloured tile, so the line under

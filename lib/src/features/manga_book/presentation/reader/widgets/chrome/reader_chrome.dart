@@ -443,8 +443,6 @@ class ReaderChromeLayout extends HookConsumerWidget {
                               ReaderOverlayBadge(
                                 text: '${currentIndex + 1} / $pageCount',
                                 dark: floating,
-                                leading: (color) =>
-                                    PageSharpnessIcon(page: page, color: color),
                               ),
                           ],
                         ),
@@ -453,19 +451,23 @@ class ReaderChromeLayout extends HookConsumerWidget {
                   ),
                 ),
 
-              // Above the page number, or above the toolbar it was picked in.
+              // Above the bottom bar, and only with it: nothing while reading.
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: visible
-                    ? extents.bottomInset + 12
-                    : safe.bottom +
-                          MediaQuery.textScalerOf(context).scale(16) +
-                          30,
+                bottom: extents.bottomInset + 12,
                 child: IgnorePointer(
-                  child: Center(
-                    heightFactor: 1,
-                    child: PageSharpnessLabel(page: page, dark: floating),
+                  child: AnimatedBuilder(
+                    animation: controller,
+                    builder: (context, label) =>
+                        controller.isDismissed ? const SizedBox() : label!,
+                    child: FadeTransition(
+                      opacity: fade,
+                      child: Center(
+                        heightFactor: 1,
+                        child: PageSharpnessLabel(page: page, dark: floating),
+                      ),
+                    ),
                   ),
                 ),
               ),
