@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -409,6 +410,73 @@ void main() {
     page.open();
     await tester.pump();
     expect(find.text('Taking longer than usual'), findsNothing);
+  });
+
+  testWidgets('scrolling on puts the bars away', (tester) async {
+    final page = _Page();
+    await _open(tester, books: _Books(), page: page);
+    page.open(percent: 30);
+    await _settle(tester);
+    // The slider says it while it shows.
+    final below = find.text('30%');
+    expect(below, findsOneWidget);
+
+    page.say('scrolled');
+    await _settle(tester);
+    expect(
+      tester
+          .widget<ReaderChromeLayout>(find.byType(ReaderChromeLayout))
+          .visibility
+          .value,
+      isFalse,
+    );
+    expect(below.hitTestable(), findsNothing);
+    expect(below, findsWidgets);
+    await _close(tester);
+  });
+
+  testWidgets('the status bar hides again when another page has closed', (
+    tester,
+  ) async {
+    final modes = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+          modes.add(call.arguments);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final page = _Page();
+    await _open(
+      tester,
+      books: _Books(),
+      page: page,
+      settings: {DBKeys.readerOverlay.name: false},
+    );
+    page.open();
+    await _settle(tester);
+    expect(modes.last, 'SystemUiMode.immersiveSticky');
+
+    final navigator = Navigator.of(
+      tester.element(find.byType(BookReaderScreen)),
+    );
+    unawaited(
+      navigator.push(MaterialPageRoute<void>(builder: (_) => const Text('x'))),
+    );
+    await _settle(tester);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    navigator.pop();
+    await _settle(tester);
+    expect(modes.last, 'SystemUiMode.immersiveSticky');
+    await _close(tester);
   });
 
   testWidgets('a damaged book says so, and closes', (tester) async {

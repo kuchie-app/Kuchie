@@ -384,9 +384,7 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
             );
             if (url == null) return item;
             changed = true;
-            return item.copyWith(
-              manga: item.manga.copyWith(thumbnailUrl: url),
-            );
+            return item.copyWith(manga: item.manga.copyWith(thumbnailUrl: url));
           }()
         else
           item,
@@ -648,13 +646,14 @@ List<ChapterWithMangaDto> localUpdateRows(
 ];
 
 /// The cover the shared screens' images load: the user's or kept cover as a
-/// file, else the source's link.
+/// file, else the source's link, else an imported file's first page.
 String? localSeriesCoverUrl(
   LocalSeries book,
   File? Function(String seriesId) keptCover,
 ) {
   if (book.customCover case final custom?) return custom.uri.toString();
   if (keptCover(book.id) case final kept?) return kept.uri.toString();
+  if (book.isFile) return book.chapters.firstOrNull?.cover?.uri.toString();
   return book.source?.cover?.toString();
 }
 

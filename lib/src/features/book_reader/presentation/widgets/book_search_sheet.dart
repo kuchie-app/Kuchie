@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../constants/app_sizes.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/search_field.dart';
@@ -41,12 +42,19 @@ class _BookSearchSheet extends StatelessWidget {
     final colors = context.theme.colorScheme;
     return Column(
       children: [
-        SearchField(
-          initialText: search.query,
-          autofocus: search.query.isEmpty,
-          hintText: localText(context, 'Search this book', 'Cari di buku ini'),
-          onChanged: (text) => onSearch(text ?? ''),
-          onSubmitted: (text) => onSearch(text ?? ''),
+        Padding(
+          padding: KEdgeInsets.h16v4.size,
+          child: SearchField(
+            initialText: search.query,
+            autofocus: search.query.isEmpty,
+            hintText: localText(
+              context,
+              'Search this book',
+              'Cari di buku ini',
+            ),
+            onChanged: (text) => onSearch(text ?? ''),
+            onSubmitted: (text) => onSearch(text ?? ''),
+          ),
         ),
         Expanded(
           child: ListenableBuilder(

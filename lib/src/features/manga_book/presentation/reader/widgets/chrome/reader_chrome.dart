@@ -331,6 +331,15 @@ class ReaderChromeLayout extends HookConsumerWidget {
       return () => controller.removeStatusListener(onStatus);
     }, [controller, darkIcons, fullscreen]);
 
+    // A page opened over this one, say another file, left its own bars.
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    useEffect(() {
+      if (current && !visibility.value) {
+        systemBars(hiddenChromeUiMode(fullscreen: fullscreen));
+      }
+      return null;
+    }, [current]);
+
     useEffect(() {
       void onVisibilityChanged() {
         if (reduceMotion) {

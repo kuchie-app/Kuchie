@@ -212,6 +212,28 @@ const wordsIn = range => {
     return words.replace(/\s+/g, ' ').trim().slice(0, 120)
 }
 
+// [range] from its first letter or picture on. What comes before that depends
+// on how the page is laid out: the end of the paragraph above, or a tag.
+const fromFirstSeen = range => {
+    const root = range?.commonAncestorContainer
+    if (!root) return range
+    const { SHOW_ELEMENT, SHOW_TEXT } = NodeFilter
+    const walker = root.ownerDocument.createTreeWalker(root, SHOW_ELEMENT | SHOW_TEXT)
+    for (let node = root; node; node = walker.nextNode()) {
+        const text = node.nodeType === 3
+        if (!text && !/^(img|svg|video|canvas|hr)$/i.test(node.localName)) continue
+        if (!range.intersectsNode(node)) continue
+        const from = node === range.startContainer ? range.startOffset : 0
+        const to = node === range.endContainer ? range.endOffset : undefined
+        if (text && !node.data.slice(from, to).trim()) continue
+        const seen = range.cloneRange()
+        if (text) seen.setStart(node, from)
+        else seen.setStartBefore(node)
+        return seen
+    }
+    return range
+}
+
 // The bookmark on the page [cfi], if there is one.
 let marks = []
 // The section with the match on show.
@@ -229,7 +251,8 @@ const markOn = cfi => marks.find(mark => {
 }) ?? null
 
 const onRelocate = ({ detail }) => {
-    const { cfi, fraction, section, tocItem, range, reason } = detail
+    const { fraction, section, tocItem, range, reason } = detail
+    const cfi = range ? view.getCFI(section.current, fromFirstSeen(range)) : detail.cfi
     page = cfi
     // A match stays marked until its page is turned, also into the next chapter.
     if (reason === 'page' || reason === 'snap' || section?.current !== matchIn)
@@ -266,6 +289,10 @@ const watchTouches = target => {
         return { x: rect.left + clientX * scale, y: rect.top + clientY * scale }
     }
     const selecting = () => doc.getSelection()?.type === 'Range'
+    // How far a finger pulled on through the text, which runs sideways in
+    // books written from top to bottom.
+    const pulled = (dx, dy) => ({ 'vertical-rl': dx, 'vertical-lr': -dx })[
+        inBook ? doc.defaultView.getComputedStyle(doc.body).writingMode : ''] ?? -dy
     const tap = (point, element) => {
         if (element?.closest?.('a[href], button, input, select, textarea, summary, audio, video'))
             return
@@ -282,6 +309,13 @@ const watchTouches = target => {
             atTop: renderer.scrolled && renderer.start <= 1,
             atBottom: renderer.scrolled && renderer.viewSize - renderer.end <= 2,
         }
+    }, { passive: true })
+    target.addEventListener('touchmove', event => {
+        if (!start || start.moved || !view.renderer.scrolled) return
+        const { screenX, screenY } = event.changedTouches[0]
+        if (Math.hypot(screenX - start.x, screenY - start.y) < 10) return
+        start.moved = true
+        tell('scrolled')
     }, { passive: true })
     target.addEventListener('touchend', event => {
         lastTouch = event.timeStamp
@@ -300,8 +334,8 @@ const watchTouches = target => {
                 && Math.abs(dx) > Math.abs(dy) * 1.5) dx < 0 ? view.goRight() : view.goLeft()
         }
         // One chapter is laid out at a time: pulling past its end goes on.
-        else if (atBottom && dy < -48) view.next()
-        else if (atTop && dy > 48) view.prev()
+        else if (atBottom && pulled(dx, dy) > 48) view.next()
+        else if (atTop && pulled(dx, dy) < -48) view.prev()
     }, { passive: true })
     target.addEventListener('click', event => {
         if (event.defaultPrevented || event.timeStamp - lastTouch < 800 || selecting()) return

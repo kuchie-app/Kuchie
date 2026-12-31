@@ -31,6 +31,8 @@ Comics and PDFs open in the page reader. Books and documents open in the text re
 
 A book can't run scripts or reach the internet. Links open in the browser view after a tap.
 
+Suggestions look a series up by its title on sites such as AniList. Kuchie does this for comics only, never for PDFs, books and documents.
+
 ## Sync and backup
 
 Files stay on the device: reading one sends nothing to a server, and a server that comes or goes does not close it. A backup keeps the place and the bookmarks, not the files.

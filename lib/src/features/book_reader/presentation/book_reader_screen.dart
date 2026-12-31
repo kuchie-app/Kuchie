@@ -194,7 +194,6 @@ class _BookReaderState extends ConsumerState<_BookReader> {
 
   Timer? _seeking;
   StreamSubscription<HardwareButton>? _volumeKeys;
-  DateTime _asked = DateTime(0);
 
   Size? _insetsFor;
   EdgeInsets _insets = EdgeInsets.zero;
@@ -283,6 +282,9 @@ class _BookReaderState extends ConsumerState<_BookReader> {
         if (data case {'x': final num x, 'y': final num y}) {
           _tapped(Offset(x.toDouble(), y.toDouble()));
         }
+      case 'scrolled':
+        // As in a long strip, scrolling on puts the bars away.
+        _visible.value = false;
       case 'link':
         if (data is String) _openLink(data);
       case 'history':
@@ -323,12 +325,6 @@ class _BookReaderState extends ConsumerState<_BookReader> {
     _progress.visit(spot);
     if (!turned) return;
     setState(() => _turns++);
-    // Scrolling on puts the bars away, as in a long strip.
-    if (_look!.scroll &&
-        _visible.value &&
-        DateTime.now().difference(_asked) > const Duration(seconds: 1)) {
-      _visible.value = false;
-    }
   }
 
   void _openLink(String href) {
@@ -339,10 +335,8 @@ class _BookReaderState extends ConsumerState<_BookReader> {
 
   // --- Moving through it ----------------------------------------------------
 
-  void _ask(String method, [List<Object?> arguments = const []]) {
-    _asked = DateTime.now();
-    _page?.call(method, arguments);
-  }
+  void _ask(String method, [List<Object?> arguments = const []]) =>
+      _page?.call(method, arguments);
 
   ReaderMode get _mode => _look!.scroll && !_fixed
       ? ReaderMode.webtoon
@@ -608,7 +602,11 @@ class _BookReaderState extends ConsumerState<_BookReader> {
                       left: 0,
                       right: 0,
                       bottom: room.bottom - 18,
-                      child: _Percent(spot: _spot, color: paper.text),
+                      child: _Percent(
+                        spot: _spot,
+                        bars: _visible,
+                        color: paper.text,
+                      ),
                     ),
                   if (!_opened)
                     _Opening(
@@ -748,17 +746,20 @@ class _Effects extends HookWidget {
 
 /// How much was read, below the text like a printed page number.
 class _Percent extends StatelessWidget {
-  const _Percent({required this.spot, required this.color});
+  const _Percent({required this.spot, required this.bars, required this.color});
 
   final ValueNotifier<BookSpot> spot;
+
+  /// While these show, the slider says it.
+  final ValueNotifier<bool> bars;
   final Color color;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-    child: ValueListenableBuilder(
-      valueListenable: spot,
-      builder: (context, spot, _) => Text(
-        '${spot.percent}%',
+    child: ListenableBuilder(
+      listenable: Listenable.merge([spot, bars]),
+      builder: (context, _) => Text(
+        bars.value ? '' : '${spot.value.percent}%',
         textAlign: TextAlign.center,
         textScaler: TextScaler.noScaling,
         style: TextStyle(

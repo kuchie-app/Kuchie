@@ -10,6 +10,7 @@ import 'package:kuchie/src/features/local_collection/data/files/local_document.d
 import 'package:kuchie/src/features/local_collection/data/files/zip_book.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
+import 'package:kuchie/src/features/local_collection/data/local_updates_bridge.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:path/path.dart' as p;
 
@@ -535,6 +536,17 @@ void main() {
       expect(book.readText('book/contents.xhtml'), contains('Bab 3</a>'));
       expect(book.contains('book/part3.html'), isTrue);
     });
+  });
+
+  test('the first page is the cover on its own page too', () async {
+    final series = await import(zip(at('a.cbz'), {'1.png': picture(1)}));
+    expect(
+      localSeriesCoverUrl(series, catalog.keptCover),
+      series.chapters.single.pages.first.uri.toString(),
+    );
+    // A book without a cover has none to show.
+    final book = await import(write('b.txt', utf8.encode('Dear you')));
+    expect(localSeriesCoverUrl(book, catalog.keptCover), isNull);
   });
 
   test('no site is asked about documents, only about comics', () async {

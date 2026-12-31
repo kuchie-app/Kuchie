@@ -47,8 +47,9 @@ class OpenedFiles(private val activity: Activity) {
             Intent.ACTION_SEND_MULTIPLE ->
                 IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> emptyList()
-            // Only what a provider hands over: a file:// address could name Kuchie's own data.
-        }.filter { it.scheme == "content" && it.authority != "${activity.packageName}.fileprovider" }
+            // Only what another app's provider hands over: the rest could name Kuchie's own data. An
+            // address may put a user's number and an @ before the provider.
+        }.filter { it.scheme == "content" && !it.authority.orEmpty().substringAfterLast('@').startsWith(activity.packageName) }
         if (files.isEmpty()) return false
         waiting += files
         channel?.invokeMethod("arrived", null)
