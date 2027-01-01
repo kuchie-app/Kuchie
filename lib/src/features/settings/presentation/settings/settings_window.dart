@@ -34,6 +34,16 @@ class SettingsWindowScope extends InheritedWidget {
       ? null
       : Navigator.maybeOf(context);
 
+  /// Whether [route] is on the navigator of a settings window.
+  static bool holds(Route<dynamic> route) {
+    final navigator = route.navigator;
+    return navigator != null &&
+        navigator.mounted &&
+        navigator.context
+                .getInheritedWidgetOfExactType<SettingsWindowScope>() !=
+            null;
+  }
+
   @override
   bool updateShouldNotify(SettingsWindowScope oldWidget) => false;
 }
@@ -53,11 +63,19 @@ class SettingsWindow extends StatelessWidget {
       // are in it. A plain page pushed here (Translation › Google Cloud, AI
       // Translate, drawing model) does not count, so the swipe took that
       // page and Translation away together. While the inner navigator can
-      // pop, the swipe is its page's.
+      // pop, the swipe is its page's. So is a second one while that page
+      // still slides away: it closed Translation too, back to the reader.
       return Builder(
-        builder: (inside) => NavigatorPopHandler(
-          onPopWithResult: (_) => _innerNavigator(inside)?.maybePop(),
-          child: child,
+        builder: (inside) => ValueListenableBuilder(
+          valueListenable: detailPagesLeaving,
+          builder: (_, leaving, child) => PopScope<Object?>(
+            canPop: !leaving.any(SettingsWindowScope.holds),
+            child: child!,
+          ),
+          child: NavigatorPopHandler(
+            onPopWithResult: (_) => _innerNavigator(inside)?.maybePop(),
+            child: child,
+          ),
         ),
       );
     }

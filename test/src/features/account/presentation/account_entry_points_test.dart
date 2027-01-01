@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -16,6 +17,7 @@ import 'package:kuchie/src/features/account/presentation/account_code_dialog.dar
 import 'package:kuchie/src/features/auth/data/auth_session_status.dart';
 import 'package:kuchie/src/features/settings/presentation/connection/inline_auth_section.dart';
 import 'package:kuchie/src/features/settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
+import 'package:kuchie/src/features/settings/widgets/settings_group_card/settings_group_card.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -90,6 +92,32 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Signed in and Sign out stand in a card, in line with the row above',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+    (tester) async {
+      await mount(tester, const InlineAuthSection(), stored: true);
+      Finder text(Finder row) =>
+          find.descendant(of: row, matching: find.byType(Text)).first;
+      final above = tester
+          .getTopLeft(text(find.byType(ConnectionAuthTypeTile)))
+          .dx;
+      for (final row in ['Signed in', 'Sign out']) {
+        expect(
+          find.ancestor(
+            of: find.text(row),
+            matching: find.byType(SettingsGroupCard),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.getTopLeft(find.text(row)).dx, above);
+      }
+    },
+  );
 
   testWidgets(
     'UI login entry points reach recovery, and logout preserves mode',

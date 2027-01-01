@@ -177,6 +177,7 @@ Widget? detailNavigationBackButton(BuildContext context) {
   }
 
   Future<void> press() async {
+    if (detailPageLeaves(Navigator.maybeOf(context))) return;
     // Let the shell PopScope handle selection before falling back to GoRouter at its root.
     if (router.canPop()) {
       if (!await Navigator.of(context).maybePop()) router.pop();

@@ -48,11 +48,13 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page. With the iPhone on its side, all levels are in sight without scrolling.
 - Settings › Reader › Sharpen pages shows each level beside Off on one manga face, sharpened the way the reader does it, and says what the setting does.
 - Every page under More lets its rows fade out behind the title, as Settings does: Extension stores, categories, tab order, server pages and others stopped at a hard edge. Lists under fixed buttons, such as Downloads, fade out below them.
+- Going back from Google Cloud, AI Translate or Clean translation no longer skips Translation when a second back comes while the page still slides away.
 
 ### Sync
 - While a sync runs, pages show that they are loading instead of an error. A sync that breaks off keeps what came in and goes on from there.
 - After disconnecting from a server, History shows covers as they arrive, without a pull to refresh.
 - When the server stops answering, Kuchie goes on with this device's copy and returns to the server once it answers.
+- On the Connection page, Signed in and Sign out stand in a card like the other rows.
 
 ### Lists
 - Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.

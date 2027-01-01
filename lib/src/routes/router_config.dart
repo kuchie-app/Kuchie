@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -138,6 +140,17 @@ NavigatorState uncoveredNavigator(BuildContext context, NavigatorState chosen) {
 /// The page each [openDetailOnce] key has open; null while it is opening.
 final _openDetail = <Object, Route<dynamic>?>{};
 
+/// The pages [openDetailOnce] opened that were closed and still slide away.
+final detailPagesLeaving = ValueNotifier<Set<Route<dynamic>>>(const {});
+
+/// Whether such a page still slides off the one under it in [navigator].
+/// Until it is gone a back was meant for it, not for the page under it.
+bool detailPageLeaves(NavigatorState? navigator) =>
+    navigator != null &&
+    detailPagesLeaving.value.any(
+      (route) => identical(route.navigator, navigator),
+    );
+
 /// Opens [route] on the [detailNavigator] once for [key]: more taps while
 /// that page is opening or still open do nothing. A page that is slow to open
 /// the first time otherwise got pushed again for every tap, and the copies
@@ -169,6 +182,16 @@ Future<T?> openDetailOnce<T>(
     return await detailNavigator(context).push(next);
   } finally {
     if (identical(_openDetail[key], next)) _openDetail.remove(key);
+    if (next case final TransitionRoute<T> page when page.navigator != null) {
+      detailPagesLeaving.value = {...detailPagesLeaving.value, page};
+      unawaited(
+        page.completed.whenComplete(
+          () =>
+              detailPagesLeaving.value = {...detailPagesLeaving.value}
+                ..remove(page),
+        ),
+      );
+    }
   }
 }
 

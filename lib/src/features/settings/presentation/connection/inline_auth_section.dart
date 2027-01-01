@@ -98,7 +98,7 @@ class ConnectionAuthTypeTile extends ConsumerWidget {
               Navigator.pop(dialogContext);
               onAuthModeChanged(option);
             },
-        ),
+          ),
           animationStyle: context.motionStyle,
         ),
       ),
@@ -118,13 +118,13 @@ class ConnectionAuthWebHint extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     return Padding(
-            padding: inCard
-                ? const EdgeInsets.fromLTRB(16, 0, 16, 16)
-                : const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Text(
-              context.l10n.webUiLoginOnlyHint,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+      padding: inCard
+          ? const EdgeInsets.fromLTRB(16, 0, 16, 16)
+          : const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Text(
+        context.l10n.webUiLoginOnlyHint,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     );
   }
 }
@@ -308,18 +308,24 @@ class InlineAuthSection extends HookConsumerWidget {
         ],
         if (authType != AuthType.none) ...[
           if (signedIn) ...[
-            ListTile(
-              title: Text(context.l10n.connectionAuthSignedIn),
-              subtitle: (storedUsername != null && storedUsername.isNotBlank)
-                  ? Text(storedUsername)
-                  : null,
-            ),
-            ListTile(
-              title: Text(
-                context.l10n.authLogout,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-              onTap: logout,
+            const SizedBox(height: 16),
+            SettingsGroupCard(
+              children: [
+                ListTile(
+                  title: Text(context.l10n.connectionAuthSignedIn),
+                  subtitle:
+                      (storedUsername != null && storedUsername.isNotBlank)
+                      ? Text(storedUsername)
+                      : null,
+                ),
+                ListTile(
+                  title: Text(
+                    context.l10n.authLogout,
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                  onTap: logout,
+                ),
+              ],
             ),
           ] else ...[
             if (needsReauth)

@@ -178,6 +178,77 @@ void main() {
     });
   }
 
+  // A second back while the page still slides away closed Translation too.
+  for (final (page, type) in [
+    ('google', GoogleCloudScreen),
+    ('ai', AiTranslateScreen),
+    ('clean', CleanModelScreen),
+  ]) {
+    for (final first in ['tapped', 'swiped', 'closed by itself']) {
+      for (final swipe in [false, true]) {
+        onIPhone('from $page, $first and ${swipe ? 'swiped' : 'tapped'} at '
+            'once, to Translation', (tester, router) async {
+          unawaited(router.push<void>('/manga/1/chapter/1'));
+          await settle(tester);
+          unawaited(
+            const ReaderSettingsRoute(
+              section: ReaderSettingsSection.translation,
+            ).push<void>(tester.element(find.byType(ReaderScreen))),
+          );
+          await settle(tester);
+
+          for (final gap in [60, 200, 350]) {
+            unawaited(
+              openDetailOnce(
+                tester.element(find.byType(ReaderTranslationPage)),
+                type,
+                () => AppPageRoute<void>(
+                  builder: (_) => switch (page) {
+                    'google' => const GoogleCloudScreen(),
+                    'ai' => const AiTranslateScreen(),
+                    _ => const CleanModelScreen(lamaFits: true),
+                  },
+                ),
+              ),
+            );
+            await settle(tester);
+            expect(find.byType(type), findsOneWidget);
+
+            Future<void> go({required bool swipe}) => swipe
+                ? tester.timedDragFrom(
+                    const Offset(4, 500),
+                    const Offset(300, 0),
+                    const Duration(milliseconds: 100),
+                  )
+                : tester.tapAt(const Offset(28, 28));
+            if (first == 'closed by itself') {
+              unawaited(
+                Navigator.of(tester.element(find.byType(type))).maybePop(),
+              );
+            } else {
+              await go(swipe: first == 'swiped');
+            }
+            await tester.pump();
+            await tester.pump(Duration(milliseconds: gap));
+            await go(swipe: swipe);
+            await settle(tester);
+            expect(find.byType(type), findsNothing);
+            expect(
+              find.byType(ReaderTranslationPage),
+              findsOneWidget,
+              reason: '$gap ms',
+            );
+          }
+
+          // Once it is gone, back works right away.
+          await back(tester, swipe: swipe);
+          expect(find.byType(ReaderTranslationPage), findsNothing);
+          expect(find.byType(ReaderScreen), findsOneWidget);
+        });
+      }
+    }
+  }
+
   group('from a source\'s settings', () {
     late _Sources sources;
     setUp(() => sources = _Sources());
