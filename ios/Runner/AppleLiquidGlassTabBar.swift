@@ -101,6 +101,11 @@ private final class AppleLiquidGlassTabBar: NSObject, FlutterPlatformView, UITab
       update(configuration)
     }
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "small" {
+        self?.container.setSmall(call.arguments as? Bool == true)
+        result(nil)
+        return
+      }
       guard call.method == "update" else {
         result(FlutterMethodNotImplemented)
         return
@@ -202,10 +207,24 @@ private final class TabBarContainer: UIView {
       CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
     ).height
     let height = fittedHeight > 0 ? min(fittedHeight, bounds.height) : bounds.height
-    tabBar.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
+    // Not its frame: that has no meaning while the bar is drawn small.
+    tabBar.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+    tabBar.center = CGPoint(x: bounds.midX, y: bounds.height - height / 2)
     if height > 0, height != reportedHeight {
       reportedHeight = height
       onBarHeight?(height)
+    }
+  }
+
+  /// Small while a list scrolls on, with every tab still there to tap. The
+  /// system animates it, so Flutter draws nothing for it.
+  func setSmall(_ small: Bool) {
+    guard #available(iOS 26.0, *) else { return }
+    UIView.animate(
+      springDuration: 0.34, bounce: 0.12,
+      options: [.beginFromCurrentState, .allowUserInteraction]
+    ) {
+      self.tabBar.transform = small ? CGAffineTransform(scaleX: 0.84, y: 0.84) : .identity
     }
   }
 

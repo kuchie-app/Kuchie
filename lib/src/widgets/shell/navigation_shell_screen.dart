@@ -28,6 +28,7 @@ import '../../graphql/__generated__/schema.graphql.dart';
 import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
+import '../../utils/motion/motion_tier.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../emoticons.dart';
@@ -38,6 +39,7 @@ import 'big_screen_navigation_bar.dart';
 import 'incognito_banner.dart';
 import 'nav_tabs_preference.dart';
 import 'small_screen_navigation_bar.dart';
+import 'tab_bar_shrink.dart';
 import 'top_tabs.dart';
 import 'update_progress_banner.dart';
 
@@ -172,6 +174,7 @@ class NavigationShellScreen extends HookConsumerWidget {
     // A selection bar on screen hides the phone's tab bar until it goes.
     final selecting = useValueListenable(selectionBarsShown) > 0;
     final glass = supportsAppleGlass(context);
+    final smallTabBar = useValueNotifier(false);
     final recoveryShown = ref.watch(accountStorageRecoveryProvider) != null;
     // Phones with glass show the incognito banner on top (wide screens keep it
     // at the bottom of the page).
@@ -312,7 +315,15 @@ class NavigationShellScreen extends HookConsumerWidget {
                   child: glass && !tabsOnTop && !side
                       ? AppleGlassDockScope(
                           height: NavigationBarTheme.of(context).height ?? 80,
-                          child: content,
+                          child: TabBarShrink(
+                            small: smallTabBar,
+                            enabled:
+                                !selecting &&
+                                context.motionTier != MotionTier.off &&
+                                !MediaQuery.accessibleNavigationOf(context),
+                            page: GoRouterState.of(context).uri,
+                            child: content,
+                          ),
                         )
                       : content,
                 ),
@@ -339,7 +350,11 @@ class NavigationShellScreen extends HookConsumerWidget {
                   selectedIndex: tabSelection,
                   glassLayout: glass,
                   tabs: tabs,
-                  onDestinationSelected: switchTo,
+                  small: smallTabBar,
+                  onDestinationSelected: (index) {
+                    smallTabBar.value = false;
+                    switchTo(index);
+                  },
                 ),
               ),
       );

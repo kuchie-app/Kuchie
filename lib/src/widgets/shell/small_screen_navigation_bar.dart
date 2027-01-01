@@ -6,6 +6,7 @@
 
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,7 +27,11 @@ class SmallScreenNavigationBar extends ConsumerWidget {
     required this.onDestinationSelected,
     this.glassLayout = false,
     this.tabs,
+    this.small,
   });
+
+  /// Draws the glass bar small while it holds true.
+  final ValueListenable<bool>? small;
 
   /// The tabs to show, in order; defaults to the built-in list.
   final List<NavigationBarData>? tabs;
@@ -139,6 +144,7 @@ class SmallScreenNavigationBar extends ConsumerWidget {
       downloadsPaused: downloadsPaused,
       extensionUpdates: extensionUpdates,
       onDestinationSelected: onDestinationSelected,
+      small: small,
     );
   }
 }
