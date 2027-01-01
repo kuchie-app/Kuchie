@@ -51,6 +51,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - In Server mode, a chapter opened again shows its pages at once. Before, the server first asked the source for them anew each time.
 - The reader's bars come and go lighter. Every tap made all their glass buttons anew; now they stay, and the chapter list opens sooner, also with a thousand chapters. They are made once the reader has slid in.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
+- The chapter button at the top of the reader stays in the middle for chapters without a web page, such as imported files. It slid to the right.
 - Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page. With the iPhone on its side, all levels are in sight without scrolling.
 - Settings › Reader › Sharpen pages shows each level beside Off on one manga face, sharpened the way the reader does it, and says what the setting does.
 - Every page under More lets its rows fade out behind the title, as Settings does: Extension stores, categories, tab order, server pages and others stopped at a hard edge. Lists under fixed buttons, such as Downloads, fade out below them.
@@ -78,9 +79,12 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Marking chapters read or unread, bookmarking and downloading show at once, in Local and Server mode, also for hundreds of chapters. Saving follows in one go; what could not be saved goes back with a notice. Undo and the reader's bookmark button answer at once too.
 - Add to library, its categories and removing a series answer at once, in Local and Server mode. What could not be saved goes back with a notice.
 - Continue reading follows a chapter you read again: with 23 as the furthest, going back to chapter 3 offers chapter 3, and 4 once it is finished.
+- After many chapters are marked as read at once, Continue reading goes on after the furthest of them. A series read whole offered its first chapter.
 - Marking whole series in the Library no longer asks every series' site for its chapters first.
 - Scrolling a source or a series, and reading, take less work: bars and glass buttons are no longer drawn again at every step, covers are lighter, and the diagnostics log is written in the background. Everything looks the same.
 - While many chapters download to the device, the Library is no longer read again after each one, so scrolling stays smooth.
+- Libraries with thousands of series open and search much lighter: typing in the Library's search no longer stops the page at each letter, and covers already on the device are not looked up again at every reload. Long Updates, History and chapter lists are lighter too.
+- In Local mode, checking a large library for updates no longer redraws the list at every chapter it finds, and Updates opens with the last list much sooner.
 - In Local mode, downloading several chapters, adding extensions and their settings no longer ask for a server account while the server can't be reached.
 - The first list you scroll no longer stops for a moment while the blur under the title is made ready.
 - The bar for selected series and chapters comes up from below instead of standing there at once, and so does the tab bar after it.

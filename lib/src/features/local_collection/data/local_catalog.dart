@@ -1727,6 +1727,57 @@ class LocalCatalog {
     return marks;
   });
 
+  /// [chapterMarks] of single chapters, asked together: Updates can list
+  /// thousands, of as many series. A chapter without marks is left out.
+  Future<Map<(String seriesId, String chapterId), LocalChapterMarks>> marksOf(
+    Iterable<(String seriesId, String chapterId)> chapters,
+  ) => _metadata.run(() async {
+    final db = await _database;
+    final marks = <(String, String), LocalChapterMarks>{};
+    for (final some in chapters.slices(400)) {
+      final wanted =
+          'WITH wanted(series, chapter) AS '
+          '(VALUES ${List.filled(some.length, '(?, ?)').join(', ')}) ';
+      final variables = [
+        for (final (series, chapter) in some) ...[
+          Variable.withString(series),
+          Variable.withString(chapter),
+        ],
+      ];
+      for (final row
+          in await db
+              .customSelect(
+                '$wanted SELECT m.* FROM wanted CROSS JOIN chapter_marks m '
+                'ON m.series_id = wanted.series '
+                'AND m.chapter_id = wanted.chapter',
+                variables: variables,
+              )
+              .get()) {
+        marks[(
+          row.read<String>('series_id'),
+          row.read<String>('chapter_id'),
+        )] = (
+          read: row.read<int>('read') != 0,
+          bookmarked: row.read<int>('bookmarked') != 0,
+        );
+      }
+      for (final row
+          in await db
+              .customSelect(
+                '$wanted SELECT c.series_id, c.id FROM wanted '
+                'CROSS JOIN chapters c ON c.series_id = wanted.series '
+                'AND c.id = wanted.chapter '
+                'WHERE c.ready = 1 AND c.bookmarked = 1',
+                variables: variables,
+              )
+              .get()) {
+        final key = (row.read<String>('series_id'), row.read<String>('id'));
+        marks[key] = (read: marks[key]?.read ?? false, bookmarked: true);
+      }
+    }
+    return marks;
+  });
+
   /// Leaves a field unchanged when it is null.
   Future<void> setChapterMarks(
     String seriesId,

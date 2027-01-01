@@ -136,6 +136,53 @@ void main() {
     );
   });
 
+  test('a large library sorts into its categories as before', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    // None, one, several, twice the same, the default one itself.
+    final library = [
+      for (var id = 1; id <= 3000; id++)
+        _filterManga(
+          id,
+          unread: 0,
+          categories: switch (id % 5) {
+            0 => const [],
+            1 => [2 + id % 30],
+            2 => [2 + id % 30, 2 + id % 7],
+            3 => [1, 2 + id % 30],
+            _ => [1],
+          },
+        ),
+    ];
+    final container = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        defaultCategoryIdProvider.overrideWith((ref) async => 1),
+        viewOfflineNowProvider.overrideWithValue(false),
+        serverUnreachableProvider.overrideWithValue(false),
+        offlineReadDatabaseProvider.overrideWithValue(null),
+        libraryMangaListProvider.overrideWith((ref) async => library),
+      ],
+    );
+    addTearDown(container.dispose);
+    for (var category = 1; category <= 33; category++) {
+      container.listen(categoryMangaListProvider(category), (_, _) {});
+      final listed = await container.read(
+        categoryMangaListProvider(category).future,
+      );
+      expect(
+        [for (final manga in listed!) manga.id],
+        [
+          for (final manga in library)
+            if (manga.categories.nodes.any((node) => node.id == category) ||
+                category == 1 && manga.categories.nodes.isEmpty)
+              manga.id,
+        ],
+        reason: 'category $category',
+      );
+    }
+  });
+
   test('filtering hides categories with no matching series', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
@@ -197,9 +244,9 @@ void main() {
 
     container.read(showEmptyCategoriesSearchProvider.notifier).update(false);
     container.read(libraryMangaFilterUnreadProvider.notifier).update(null);
-    container
-        .read(libraryEntryFiltersProvider('status').notifier)
-        .update(const {'ONGOING': false});
+    container.read(libraryEntryFiltersProvider('status').notifier).update(
+      const {'ONGOING': false},
+    );
     expect(shown(), [1]);
 
     container

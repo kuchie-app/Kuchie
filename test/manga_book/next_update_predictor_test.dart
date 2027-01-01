@@ -200,4 +200,23 @@ void main() {
       expect(nextOn(hiatus, day(2020, 1, 1)), day(2020, 1, 22));
     });
   });
+
+  test('thousands of chapters that came in together count as one day', () {
+    final now = DateTime(2026, 6, 20, 12);
+    int daysAgo(int days, [int minutes = 0]) =>
+        DateTime(2026, 6, 20 - days, 0, minutes).millisecondsSinceEpoch;
+    final few = [
+      for (final days in [1, 8, 15, 22])
+        (uploadMs: daysAgo(days), fetchMs: daysAgo(0)),
+    ];
+    final many = [
+      for (final days in [1, 8, 15, 22])
+        for (var i = 0; i < 1000; i++)
+          (uploadMs: daysAgo(days, i), fetchMs: daysAgo(0, i % 700)),
+    ];
+    final expected = predictNextUpdate(few, now: now);
+    final prediction = predictNextUpdate(many, now: now);
+    expect(prediction.nextUpdate, expected.nextUpdate);
+    expect(prediction.intervalDays, 7);
+  });
 }

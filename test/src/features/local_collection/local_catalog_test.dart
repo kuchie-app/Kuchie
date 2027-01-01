@@ -719,6 +719,43 @@ void main() {
     },
   );
 
+  test('marks of many chapters at once are those of each series', () async {
+    final saved = await catalog.importArchive(
+      await archive('Saved', {
+        '1.jpg': [1],
+      }),
+    );
+    final savedId = saved.chapters.single.id;
+    await catalog.setChapterMarks(saved.id, [savedId], bookmarked: true);
+    // More than fit in one question, and the same chapter names everywhere.
+    final chapters = [for (var i = 0; i < 900; i++) 'chapter-$i'];
+    for (final series in ['one', 'two']) {
+      await catalog.setChapterMarks(series, [
+        for (var i = series.length; i < chapters.length; i += 3) chapters[i],
+      ], read: true);
+    }
+    await catalog.setChapterMarks('two', chapters.take(5), bookmarked: true);
+
+    final asked = [
+      (saved.id, savedId),
+      for (final series in ['one', 'two', 'never seen'])
+        for (final chapter in chapters) (series, chapter),
+    ];
+    final marks = await catalog.marksOf(asked);
+    final each = {
+      for (final series in {for (final (series, _) in asked) series})
+        for (final MapEntry(:key, :value) in (await catalog.chapterMarks(
+          series,
+        )).entries)
+          (series, key): value,
+    };
+    expect(marks, each);
+    expect(marks[(saved.id, savedId)], (read: false, bookmarked: true));
+    expect(await catalog.marksOf([('one', chapters[3])]), {
+      ('one', chapters[3]): (read: true, bookmarked: false),
+    });
+    expect(await catalog.marksOf(const []), isEmpty);
+  });
   test('a custom cover replaces the first page and can be cleared', () async {
     final file = await archive('Covered', {
       '1.jpg': [1],

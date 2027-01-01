@@ -69,6 +69,50 @@ void main() {
   Offset at(WidgetTester tester, ReaderToolbarButton button) =>
       tester.getCenter(find.byIcon(button.icon));
 
+  for (final web in [true, false]) {
+    testWidgets('the chapter button stays in the middle '
+        '${web ? 'beside a menu' : 'of a chapter without a web page'}', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(402, 874)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Align(
+              alignment: Alignment.topCenter,
+              child: FloatingReaderTopBar(
+                chapterTitle: 'Chapter 12',
+                onBack: () {},
+                onOpenChapters: () {},
+                menu: [
+                  if (web)
+                    AppleGlassToolbarMenuItem(
+                      id: 'share',
+                      title: 'Share',
+                      symbol: 'square.and.arrow.up',
+                      fallbackIcon: Icons.share,
+                      onSelected: () {},
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final button = find.byWidgetPredicate(
+        (widget) =>
+            widget is AppleGlassToolbarButton &&
+            widget.id == 'reader-chapter-picker',
+      );
+      expect(tester.getCenter(button).dx, moreOrLessEquals(201, epsilon: 1));
+    });
+  }
+
   testWidgets('a landscape phone puts every button on one line', (
     tester,
   ) async {

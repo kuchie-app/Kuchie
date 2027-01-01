@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:image/image.dart' as img;
@@ -17,8 +18,8 @@ Future<int?> _probeTextureLimit() async {
   if (override != null && override > 0) return override;
   ui.Codec? codec;
   try {
-    // Skia scales a 1px-wide probe to zero width.
-    final bytes = img.encodePng(img.Image(width: 64, height: 32768));
+    // Made beside the page: this runs while the first covers appear.
+    final bytes = await compute(_probePicture, null);
     codec = await ui.instantiateImageCodec(bytes);
     final frame = await codec.getNextFrame();
     final height = frame.image.height;
@@ -30,6 +31,10 @@ Future<int?> _probeTextureLimit() async {
     codec?.dispose();
   }
 }
+
+// Skia scales a 1px-wide probe to zero width.
+Uint8List _probePicture(void _) =>
+    img.encodePng(img.Image(width: 64, height: 32768));
 
 ui.TargetImageSize? textureLimitedSize(int width, int height, int? limit) {
   if (limit == null || math.max(width, height) <= limit) return null;
@@ -104,10 +109,7 @@ class TextureLimitedNetworkImageProvider extends CachedNetworkImageProvider {
     ImageDecoderCallback decode,
   ) => super.loadImage(
     key,
-    (buffer, {getTargetSize}) => decodeWithinTextureLimit(
-      buffer,
-      decode,
-      getTargetSize: getTargetSize,
-    ),
+    (buffer, {getTargetSize}) =>
+        decodeWithinTextureLimit(buffer, decode, getTargetSize: getTargetSize),
   );
 }

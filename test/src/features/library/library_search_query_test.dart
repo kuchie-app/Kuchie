@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/library/domain/library_search_query.dart';
 
@@ -81,5 +83,51 @@ void main() {
     expect(_matches('tracked:true', _manga(trackers: {'anilist'})), isTrue);
     expect(_matches('tracked:true', _manga(trackers: {})), isFalse);
     expect(_matches('tracked:false', _manga(trackers: {})), isTrue);
+  });
+
+  group('fuzzy words', () {
+    // The edit distance table written out in full, to compare with.
+    bool near(String word, String text) {
+      var row = List.filled(text.length + 1, 0);
+      for (var i = 1; i <= word.length; i++) {
+        final next = [i];
+        for (var j = 1; j <= text.length; j++) {
+          next.add(
+            [
+              row[j - 1] + (word[i - 1] == text[j - 1] ? 0 : 1),
+              next[j - 1] + 1,
+              row[j] + 1,
+            ].reduce(min),
+          );
+        }
+        row = next;
+      }
+      return word.isEmpty || row.any((d) => d / word.length <= 0.35);
+    }
+
+    test('match as the whole table says, short and long', () {
+      final random = Random(7);
+      String make(String letters, int length) => [
+        for (var i = 0; i < length; i++) letters[random.nextInt(letters.length)],
+      ].join();
+      for (var i = 0; i < 6000; i++) {
+        final letters = const ['ab', 'abcde ', '進撃の巨人'][i % 3];
+        final long = i % 10 == 0;
+        final word = make(letters, random.nextInt(long ? 45 : 12));
+        final text = make(letters, random.nextInt(long ? 80 : 30));
+        expect(
+          fuzzyLibraryWordMatches(word, text),
+          near(word, text),
+          reason: '"$word" in "$text"',
+        );
+      }
+    });
+
+    test('forgive a slip, accents and capitals', () {
+      expect(fuzzyLibraryWordMatches('goldn', 'The GOLDEN Crown'), isTrue);
+      expect(fuzzyLibraryWordMatches('Cafe', 'Petit café'), isTrue);
+      expect(fuzzyLibraryWordMatches('ab', 'xaxb'), isFalse);
+      expect(fuzzyLibraryWordMatches('golden', 'Silver Harbor'), isFalse);
+    });
   });
 }

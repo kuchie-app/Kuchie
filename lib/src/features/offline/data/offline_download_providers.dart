@@ -880,13 +880,25 @@ Future<void> flushPendingReadDeletes(ProviderContainer container) =>
     });
 
 /// Pass container.read for work that can outlive its widget.
-Future<void> maybeDeleteOnManualLocal(ReadFn read, {required int chapterId}) =>
-    _trackForegroundWrite(read, (current) async {
-      if (!read(offlineActiveProvider)) return;
-      final s = read(localDeleteSettingsProvider);
-      if (!s.deleteManuallyMarkedRead) return;
-      await _deleteDeviceCopyIfDeletable(read, chapterId, s.deleteWithBookmark);
-    });
+Future<void> maybeDeleteOnManualLocal(
+  ReadFn read, {
+  required int mangaId,
+  required List<int> chapterIds,
+}) => _trackForegroundWrite(read, (current) async {
+  if (!read(offlineActiveProvider)) return;
+  final s = read(localDeleteSettingsProvider);
+  if (!s.deleteManuallyMarkedRead) return;
+  // Thousands can be marked at once; only the downloaded ones have a copy.
+  final downloaded = await read(
+    offlineRepositoryProvider,
+  ).db.downloadedChaptersForManga(mangaId);
+  final marked = chapterIds.toSet();
+  for (final chapter in downloaded) {
+    if (!current()) return;
+    if (!marked.contains(chapter.id)) continue;
+    await _deleteDeviceCopyIfDeletable(read, chapter.id, s.deleteWithBookmark);
+  }
+});
 
 // Delete-on-read also unpins manual saves so reconciliation does not download them again.
 Future<void> _deleteDeviceCopyIfDeletable(

@@ -243,9 +243,11 @@ Future<void> _deleteAfterMarkedRead(
   required bool onServer,
 }) async {
   for (final MapEntry(key: mangaId, value: ids) in chosen.entries) {
-    for (final id in ids) {
-      await maybeDeleteOnManualLocal(container.read, chapterId: id);
-    }
+    await maybeDeleteOnManualLocal(
+      container.read,
+      mangaId: mangaId,
+      chapterIds: ids,
+    );
     if (!onServer) continue;
     await maybeDeleteOnManualServer(
       container.read,

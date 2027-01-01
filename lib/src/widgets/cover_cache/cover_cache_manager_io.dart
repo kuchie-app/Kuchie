@@ -16,7 +16,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../utils/avif/avif_file_io.dart';
 import '../../utils/network/timeout_http_client.dart';
-import 'cover_cache.dart' show coverVersionMark;
+import 'cover_cache.dart' show coverCacheClears, coverVersionMark;
 
 export '../../utils/avif/avif_header.dart' show isAvifHeader;
 
@@ -181,6 +181,17 @@ CacheManager createCoverCacheManager({String? serverOrigin}) =>
 class _CoverCacheManager extends CacheManager
     with _AvifTranscodingCacheManager {
   _CoverCacheManager(super.config);
+
+  @override
+  Future<void> emptyCache() async {
+    coverCacheClears++;
+    try {
+      await super.emptyCache();
+    } finally {
+      // One that came in meanwhile may be gone as well.
+      coverCacheClears++;
+    }
+  }
 
   @override
   Stream<FileResponse> getFileStream(

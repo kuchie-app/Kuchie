@@ -667,6 +667,43 @@ void main() {
     });
   });
 
+  test('a list of thousands keeps each entry its own', () async {
+    Map<String, dynamic> manga(int id) => {
+      '__typename': 'MangaType',
+      'id': id,
+      'unreadCount': id % 7,
+      if (id.isEven)
+        'latestReadChapter': {'__typename': 'ChapterType', 'isRead': true},
+      if (id.isOdd) 'latestReadChapter': null,
+    };
+    final result = await legacy(
+      request(
+        '{ mangas { nodes { id user { unreadCount latestReadChapter '
+        '{ user { isRead } } } } } }',
+      ),
+      {
+        'mangas': {
+          'nodes': [for (var id = 0; id < 5000; id++) manga(id)],
+        },
+      },
+    );
+    final nodes = (result.data!['mangas'] as Map)['nodes'] as List;
+    expect(nodes, hasLength(5000));
+    for (var id = 0; id < 5000; id++) {
+      expect(nodes[id], {
+        'id': id,
+        'user': {
+          'unreadCount': id % 7,
+          'latestReadChapter': id.isEven
+              ? {
+                  'user': {'isRead': true},
+                }
+              : null,
+        },
+      });
+    }
+  });
+
   test(
     'mutation errors and response metadata pass through unchanged',
     () async {
@@ -732,10 +769,10 @@ void main() {
             }
           } else {
             requests++;
-              expect(
-                printNode(outgoing.operation.document),
-                isNot(contains('user {')),
-              );
+            expect(
+              printNode(outgoing.operation.document),
+              isNot(contains('user {')),
+            );
             yield const Response(data: {'chapter': null}, response: {});
           }
         }
@@ -745,9 +782,8 @@ void main() {
           failure == 'connection'
               ? throwsA(
                   isA<ServerException>().having(
-                    (e) => isConnectionError(
-                      OperationException(linkException: e),
-                    ),
+                    (e) =>
+                        isConnectionError(OperationException(linkException: e)),
                     'isConnectionError',
                     isTrue,
                   ),

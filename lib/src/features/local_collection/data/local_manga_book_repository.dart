@@ -459,6 +459,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
         ? listed.reversed.toList()
         : listed;
     final rows = <ChapterDto>[];
+    final registry = _registry;
     void add({
       required String chapterId,
       required String title,
@@ -483,7 +484,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
           ? 0
           : read?.progress ?? kept?.progress ?? 0;
       final lastReadAt = read?.lastReadAt ?? keptReadAt;
-      final id = _registry.register((
+      final id = registry.register((
         seriesId: series.id,
         chapterId: chapterId,
         title: title,

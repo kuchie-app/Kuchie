@@ -173,6 +173,48 @@ void main() {
     auth.adopt('account-a');
     await warmer.warmLibraryCovers(manga);
     expect(cache.downloads, hasLength(2));
-    expect(cache.lookups.last, cache.downloads.first.key);
+    // Account A's own cover is known to be there.
+    expect(cache.lookups, hasLength(2));
+    expect(cache.cachedKeys, contains(cache.downloads.first.key));
   });
+
+  test(
+    'a large library looks each cover up once, until they are cleared',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final cache = _LateDownloadCache()..release.complete();
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          coverCacheManagerProvider.overrideWithValue(cache),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(authCredentialsStoreProvider.future);
+      final warmer = container.read(offlineCoverWarmerProvider.notifier);
+      final library = [
+        for (var id = 1; id <= 3000; id++)
+          _manga(id, thumbnailUrl: '/manga/$id/thumbnail'),
+      ];
+
+      await warmer.warmLibraryCovers(library);
+      expect(cache.downloads, hasLength(3000));
+      expect(cache.lookups, hasLength(3000));
+
+      await warmer.warmLibraryCovers(library);
+      expect(cache.lookups, hasLength(3000));
+
+      await warmer.warmLibraryCovers([
+        ...library,
+        _manga(3001, thumbnailUrl: '/manga/3001/thumbnail'),
+      ]);
+      expect(cache.downloads, hasLength(3001));
+
+      coverCacheClears++;
+      cache.cachedKeys.clear();
+      await warmer.warmLibraryCovers(library);
+      expect(cache.downloads, hasLength(6001));
+    },
+  );
 }

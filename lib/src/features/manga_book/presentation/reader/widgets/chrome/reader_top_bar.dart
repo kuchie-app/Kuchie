@@ -343,6 +343,9 @@ class FloatingReaderTopBar extends StatelessWidget {
                     ),
                   ),
                   ...more,
+                  // A chapter without a web page has no menu; its room stays,
+                  // or the chapter button leaves the middle.
+                  if (back != null && more.isEmpty) const SizedBox(width: 48),
                 ],
               ),
             );

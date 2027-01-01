@@ -748,10 +748,12 @@ class UpdatesScreen extends HookConsumerWidget {
     final screenContext = context;
     // Local mode: this iPhone's sources, checked on demand.
     final local = ref.watch(localLibraryActiveProvider);
-    final localUpdates = local ? ref.watch(localUpdatesProvider) : null;
     final updatesRepository = ref.watch(updatesRepositoryProvider);
     final lastUpdated = local
-        ? localUpdates?.checkedAt?.millisecondsSinceEpoch.toString()
+        ? ref
+              .watch(localUpdatesProvider.select((state) => state.checkedAt))
+              ?.millisecondsSinceEpoch
+              .toString()
         : ref.watch(libraryLastUpdatedProvider).value;
     final combined = ref.watch(combinedUpdatesProvider);
     final selectedChapters = useState<Map<int, ChapterDto>>({});
@@ -1348,17 +1350,29 @@ class UpdatesScreen extends HookConsumerWidget {
                           ),
                         ),
                         // The list is already there; a check only adds to it.
-                        if (showLastUpdated)
+                        // The line alone follows how far the check is.
+                        if (showLastUpdated || local)
                           SliverToBoxAdapter(
-                            child: _lastUpdatedLine(
-                              context,
-                              lastUpdated,
-                              localUpdates?.progress,
+                            child: Consumer(
+                              builder: (context, ref, _) {
+                                final progress = local
+                                    ? ref.watch(
+                                        localUpdatesProvider.select(
+                                          (state) => state.progress,
+                                        ),
+                                      )
+                                    : null;
+                                return showLastUpdated
+                                    ? _lastUpdatedLine(
+                                        context,
+                                        lastUpdated,
+                                        progress,
+                                      )
+                                    : progress == null
+                                    ? const SizedBox.shrink()
+                                    : _localCheckingLine(context, progress);
+                              },
                             ),
-                          )
-                        else if (localUpdates?.progress case final progress?)
-                          SliverToBoxAdapter(
-                            child: _localCheckingLine(context, progress),
                           ),
                         _UpdatesPagedList(
                           controller: controller,

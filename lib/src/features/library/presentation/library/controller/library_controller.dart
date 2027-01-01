@@ -302,20 +302,48 @@ bool libraryEntryOutdated(MangaDto? listed, MangaDto? fresh) {
       listed;
 }
 
+/// The library sorted into its categories, once for all of them: every tab
+/// shows its count, and going through thousands of series for each of dozens
+/// of categories held up the screen.
+final _libraryByCategoryProvider =
+    Provider.autoDispose<
+      Map<int, List<MangaDto>> Function(List<MangaDto> all, int? defaultId)
+    >((ref) {
+      final entries = ref.watch(libraryEntriesProvider);
+      final fileIds = {
+        for (final file in ref.watch(importedFilesProvider)) file.id,
+      };
+      ({List<MangaDto> all, int? defaultId, Map<int, List<MangaDto>> sorted})?
+      kept;
+      return (all, defaultId) {
+        if (kept case final known?
+            when identical(known.all, all) && known.defaultId == defaultId) {
+          return known.sorted;
+        }
+        final sorted = <int, List<MangaDto>>{};
+        for (final manga in entries(all)) {
+          final ids = {
+            for (final category in manga.categories.nodes) category.id,
+          };
+          if (ids.isEmpty && defaultId != null && !fileIds.contains(manga.id)) {
+            ids.add(defaultId);
+          }
+          for (final id in ids) {
+            (sorted[id] ??= []).add(manga);
+          }
+        }
+        kept = (all: all, defaultId: defaultId, sorted: sorted);
+        return sorted;
+      };
+    });
+
 @riverpod
 FutureOr<List<MangaDto>?> categoryMangaList(Ref ref, int categoryId) {
   final files = ref.watch(importedFilesProvider);
   if (categoryId == filesTabId) return files;
-  final entries = ref.watch(libraryEntriesProvider);
-  final fileIds = {for (final file in files) file.id};
-  List<MangaDto>? listed(int? defaultId, List<MangaDto>? all) {
-    if (all == null) return null;
-    return entries(all).where((m) {
-      final ids = m.categories.nodes.map((c) => c.id).toList();
-      return ids.contains(categoryId) ||
-          (categoryId == defaultId && ids.isEmpty && !fileIds.contains(m.id));
-    }).toList();
-  }
+  final byCategory = ref.watch(_libraryByCategoryProvider);
+  List<MangaDto>? listed(int? defaultId, List<MangaDto>? all) =>
+      all == null ? null : [...?byCategory(all, defaultId)[categoryId]];
 
   final defaultIdFuture = ref.watch(defaultCategoryIdProvider.future);
   final allFuture = ref.watch(libraryMangaListProvider.future);

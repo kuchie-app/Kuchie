@@ -169,6 +169,26 @@ const _chapterFields = {
 
 String _key(FieldNode field) => field.alias?.value ?? field.name.value;
 
+/// A field of a `user`: [type] for its typename, or taken from the object
+/// itself through [sets].
+typedef _UserField = ({String key, String? type, List<SelectionSetNode> sets});
+
+class _ReshapePlan {
+  const _ReshapePlan({
+    required this.nested,
+    required this.users,
+    required this.kept,
+    required this.dropsType,
+  });
+
+  final List<(String, List<SelectionSetNode>)> nested;
+  final List<(String, List<_UserField>)> users;
+
+  /// Keys asked for outside `user` too.
+  final Set<String> kept;
+  final bool dropsType;
+}
+
 class _LegacyDocument extends TransformingVisitor {
   _LegacyDocument(this.document, this.variables)
     : fragments = {
@@ -301,90 +321,128 @@ class _LegacyDocument extends TransformingVisitor {
     }
   }
 
+  /// What to do with an object read through the same selections, worked out
+  /// once: a library holds thousands of them.
+  final _plans =
+      Map<List<SelectionSetNode>, Map<Object?, _ReshapePlan>>.identity();
+
+  _ReshapePlan _planFor(
+    List<SelectionSetNode> selections,
+    Map<String, dynamic> value,
+  ) => (_plans[selections] ??= {})[value['__typename']] ??= _plan(
+    selections,
+    value,
+  );
+
+  static List<SelectionSetNode> _setsOf(List<FieldNode> fields) => [
+    for (final field in fields) ?field.selectionSet,
+  ];
+
+  /// Of [value] only its type counts.
+  _ReshapePlan _plan(
+    List<SelectionSetNode> selections,
+    Map<String, dynamic> value,
+  ) {
+    final direct = <String, List<FieldNode>>{};
+    final users = <String, List<FieldNode>>{};
+    for (final set in selections) {
+      for (final field in _fields(set, value)) {
+        ((_hoisted(field) ? users : direct)[_key(field)] ??= []).add(field);
+      }
+    }
+    return _ReshapePlan(
+      nested: [
+        for (final MapEntry(:key, value: fields) in direct.entries)
+          if (_setsOf(fields) case final sets when sets.isNotEmpty) (key, sets),
+      ],
+      users: [
+        for (final MapEntry(:key, value: fields) in users.entries)
+          (key, _userFields(fields, value['__typename'])),
+      ],
+      kept: direct.keys.toSet(),
+      // __typename may have been added solely to identify an ambiguous user.
+      dropsType:
+          users.isNotEmpty &&
+          !(direct['__typename'] ?? const []).any(
+            (field) => field.name.value == '__typename',
+          ),
+    );
+  }
+
+  List<_UserField> _userFields(List<FieldNode> fields, Object? parentType) {
+    final children = [
+      for (final field in fields)
+        ...field.selectionSet!.selections.whereType<FieldNode>(),
+    ];
+    bool any(Set<String> names) =>
+        children.any((child) => names.contains(child.name.value));
+    final type = any(_mangaFields)
+        ? 'MangaUserType'
+        : any(_chapterFields)
+        ? 'ChapterUserType'
+        : switch (parentType) {
+            'MangaType' => 'MangaUserType',
+            'ChapterType' => 'ChapterUserType',
+            _ => null,
+          };
+    final byKey = <String, List<FieldNode>>{};
+    for (final child in children) {
+      if (_included(child.directives)) (byKey[_key(child)] ??= []).add(child);
+    }
+    return [
+      for (final MapEntry(:key, value: fields) in byKey.entries)
+        if (fields.first.name.value == '__typename')
+          ?(type == null
+              ? null
+              : (key: key, type: type, sets: const <SelectionSetNode>[]))
+        else
+          (key: key, type: null, sets: _setsOf(fields)),
+    ];
+  }
+
   dynamic _reshape(dynamic value, List<SelectionSetNode> selections) {
     if (value is List) {
       return [for (final item in value) _reshape(item, selections)];
     }
     if (value is! Map<String, dynamic>) return value;
+    final plan = _planFor(selections, value);
     final result = Map<String, dynamic>.from(value);
-    final fields = [for (final set in selections) ..._fields(set, value)];
-    final direct = <String, List<FieldNode>>{};
-    final users = <String, List<FieldNode>>{};
-    for (final field in fields) {
-      ((_hoisted(field) ? users : direct)[_key(field)] ??= []).add(field);
+    for (final (key, sets) in plan.nested) {
+      if (value.containsKey(key)) result[key] = _reshape(value[key], sets);
     }
-    for (final entry in direct.entries) {
-      final sets = [
-        for (final field in entry.value)
-          if (field.selectionSet != null) field.selectionSet!,
-      ];
-      if (sets.isNotEmpty && value.containsKey(entry.key)) {
-        result[entry.key] = _reshape(value[entry.key], sets);
-      }
-    }
-    for (final entry in users.entries) {
-      final children = [
-        for (final field in entry.value)
-          ...field.selectionSet!.selections.whereType<FieldNode>(),
-      ];
+    for (final (key, fields) in plan.users) {
       final user = <String, dynamic>{};
-      final manga = children.any(
-        (child) => _mangaFields.contains(child.name.value),
-      );
-      final chapter = children.any(
-        (child) => _chapterFields.contains(child.name.value),
-      );
-      final type = manga
-          ? 'MangaUserType'
-          : chapter
-          ? 'ChapterUserType'
-          : value['__typename'] == 'MangaType'
-          ? 'MangaUserType'
-          : value['__typename'] == 'ChapterType'
-          ? 'ChapterUserType'
-          : null;
-      final childFields = <String, List<FieldNode>>{};
-      for (final child in children) {
-        if (_included(child.directives)) {
-          (childFields[_key(child)] ??= []).add(child);
+      for (final field in fields) {
+        if (field.type case final type?) {
+          user[field.key] = type;
+        } else if (value.containsKey(field.key)) {
+          user[field.key] = field.sets.isEmpty
+              ? value[field.key]
+              : _reshape(value[field.key], field.sets);
+          if (!plan.kept.contains(field.key)) result.remove(field.key);
         }
       }
-      for (final entry in childFields.entries) {
-        final key = entry.key;
-        if (entry.value.first.name.value == '__typename') {
-          if (type != null) user[key] = type;
-        } else if (value.containsKey(key)) {
-          final sets = [
-            for (final child in entry.value)
-              if (child.selectionSet != null) child.selectionSet!,
-          ];
-          user[key] = sets.isEmpty ? value[key] : _reshape(value[key], sets);
-          if (!direct.containsKey(key)) result.remove(key);
-        }
-      }
-      result[entry.key] = user;
+      result[key] = user;
     }
-    // __typename may have been added solely to identify an ambiguous user.
-    if (!direct.values
-            .expand((fields) => fields)
-            .any(
-              (field) =>
-                  field.name.value == '__typename' &&
-                  _key(field) == '__typename',
-            ) &&
-        users.isNotEmpty) {
-      result.remove('__typename');
-    }
+    if (plan.dropsType) result.remove('__typename');
     return result;
   }
 
   Map<String, dynamic>? reshape(Map<String, dynamic>? data, String? name) {
     if (data == null) return null;
+    return _reshape(data, _roots[name] ??= _rootOf(name))
+        as Map<String, dynamic>;
+  }
+
+  /// Kept, as the plans go by it: a subscription answers again and again.
+  final _roots = <String?, List<SelectionSetNode>>{};
+
+  List<SelectionSetNode> _rootOf(String? name) {
     final operations = document.definitions
         .whereType<OperationDefinitionNode>();
     final operation = name == null
         ? operations.first
         : operations.firstWhere((operation) => operation.name?.value == name);
-    return _reshape(data, [operation.selectionSet]) as Map<String, dynamic>;
+    return [operation.selectionSet];
   }
 }

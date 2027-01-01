@@ -97,7 +97,11 @@ ChapterDto? resumeChapter(List<ChapterDto>? chapters, {ChapterDto? fallback}) {
   var latestAt = 0;
   for (final chapter in chapters) {
     final at = int.tryParse(chapter.user.lastReadAt) ?? 0;
-    if (at > latestAt) {
+    // Those marked as read in one go share their time: the furthest counts.
+    if (at > latestAt ||
+        (latest != null &&
+            at == latestAt &&
+            chapter.sourceOrder > latest.sourceOrder)) {
       latestAt = at;
       latest = chapter;
     }

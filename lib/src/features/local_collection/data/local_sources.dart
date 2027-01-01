@@ -312,20 +312,19 @@ class LocalSources {
   /// The stores as last parsed, kept while the saved state is the same one:
   /// Extensions reads them on every visit, and parsing thousands of packages
   /// each time held up the screen.
-  ({_SourceState state, List<LocalSourceRepository> parsed})? _repositories;
+  ({_SourceState state, Future<List<LocalSourceRepository>> parsed})?
+  _repositories;
 
   Future<List<LocalSourceRepository>> repositories() async {
     final state = await _readState();
-    if (_repositories case (
-      state: final saved,
-      parsed: final parsed,
-    ) when identical(saved, state)) {
-      return parsed;
-    }
-    final parsed = List<LocalSourceRepository>.unmodifiable([
-      for (final entry in state.repositories.entries)
-        _parseRepository(Uri.parse(entry.key), _object(entry.value)),
-    ]);
+    final kept = _repositories;
+    if (kept != null && identical(kept.state, state)) return kept.parsed;
+    final parsed = () async {
+      return List<LocalSourceRepository>.unmodifiable([
+        for (final entry in state.repositories.entries)
+          await _readRepository(Uri.parse(entry.key), _object(entry.value)),
+      ]);
+    }();
     _repositories = (state: state, parsed: parsed);
     return parsed;
   }
@@ -444,7 +443,7 @@ class LocalSources {
   }) async {
     final (url, indexData) = await _fetchRepository(_repositoryUrl(index));
     final key = url.toString();
-    final repository = _parseRepository(url, indexData);
+    final repository = await _readRepository(url, indexData);
     return _change((state) {
       final saved = state.repositories[key];
       final existing = saved != null;
@@ -455,7 +454,7 @@ class LocalSources {
       // Like a pinned key: a store that starts signing with another
       // certificate is a different store, not an update.
       if (existing) {
-        final previous = _parseRepository(url, _object(saved)).signingKey;
+        final previous = _signingKeyOf(url, _object(saved));
         if (previous != null && previous != repository.signingKey) {
           throw const LocalSourceSecurityException(
             'The extension store changed its signing key. Remove it and add '
@@ -1592,11 +1591,15 @@ class LocalSources {
     }
   }
 
+  /// Installed extensions as read from the saved state, which is replaced and
+  /// never changed in place. An update check asks for one at every title.
+  final _installed = Expando<LocalExtension>();
+
   Future<LocalExtension> _enabled(String id) async {
     final state = await _readState();
     final raw = state.extensions[_packageId(id)];
     if (raw != null) {
-      final extension = _parseInstalled(raw);
+      final extension = _installed[raw] ??= _parseInstalled(raw);
       if (extension.enabled) {
         if (extension._runtimeSource == null &&
             (id == extension.id || id == extension.packageId)) {
@@ -1646,21 +1649,70 @@ class LocalSources {
     if (!matches) throw StateError('Refresh the extension list and try again.');
   }
 
-  LocalSourceRepository _parseRepository(Uri url, Map<String, Object?> data) {
-    if (url == _keiyoushiIndex && data['format'] == 'kuchie.keiyoushi.v2') {
-      // Saved before stores carried their key; Keiyoushi publishes this one.
-      const key = keiyoushiSigningKey;
-      return LocalSourceRepository._(url, 'Keiyoushi', [
-        for (final entry in _list(data, 'extensions', 20000))
-          ?_parseMihonPackage(url, _object(entry), signingKey: key),
-      ], signingKey: key);
+  /// The key a store in Mihon's format signs with; null for Kuchie's own.
+  String? _signingKeyOf(Uri url, Map<String, Object?> data) =>
+      switch (data['format']) {
+        // Saved before stores carried their key; Keiyoushi publishes this one.
+        'kuchie.keiyoushi.v2' when url == _keiyoushiIndex =>
+          keiyoushiSigningKey,
+        'kuchie.mihon-store.v1' => _mihonSigningKey(data['signingKey']),
+        _ => null,
+      };
+
+  /// [_parseRepository], a few milliseconds at a time: a store can list
+  /// thousands of extensions, and the screen has to keep moving meanwhile.
+  Future<LocalSourceRepository> _readRepository(
+    Uri url,
+    Map<String, Object?> data,
+  ) async {
+    final key = _signingKeyOf(url, data);
+    if (key == null) return _parseRepository(url, data);
+    final packages = <LocalSourcePackage>[];
+    final busy = Stopwatch()..start();
+    for (final package in _mihonPackages(url, data, key)) {
+      packages.add(package);
+      if (busy.elapsedMilliseconds < 4) continue;
+      await Future<void>.delayed(Duration.zero);
+      busy.reset();
     }
-    if (data['format'] == 'kuchie.mihon-store.v1') {
-      final key = _mihonSigningKey(data['signingKey']);
-      return LocalSourceRepository._(url, _string(data, 'name', max: 160), [
-        for (final entry in _list(data, 'extensions', 20000))
-          ?_parseMihonPackage(url, _object(entry), signingKey: key),
-      ], signingKey: key);
+    return _mihonStore(url, data, key, packages);
+  }
+
+  LocalSourceRepository _mihonStore(
+    Uri url,
+    Map<String, Object?> data,
+    String key,
+    List<LocalSourcePackage> packages,
+  ) => LocalSourceRepository._(
+    url,
+    data['format'] == 'kuchie.keiyoushi.v2'
+        ? 'Keiyoushi'
+        : _string(data, 'name', max: 160),
+    packages,
+    signingKey: key,
+  );
+
+  Iterable<LocalSourcePackage> _mihonPackages(
+    Uri url,
+    Map<String, Object?> data,
+    String key,
+  ) {
+    final origin = Uri.parse(url.origin);
+    return _list(data, 'extensions', 20000)
+        .map(
+          (entry) => _parseMihonPackage(
+            url,
+            _object(entry),
+            signingKey: key,
+            origin: origin,
+          ),
+        )
+        .nonNulls;
+  }
+
+  LocalSourceRepository _parseRepository(Uri url, Map<String, Object?> data) {
+    if (_signingKeyOf(url, data) case final key?) {
+      return _mihonStore(url, data, key, [..._mihonPackages(url, data, key)]);
     }
     if (data['format'] != 'kuchie.repository.v1') {
       throw const FormatException(
@@ -1711,6 +1763,7 @@ class LocalSources {
     Uri index,
     Map<String, Object?> data, {
     required String signingKey,
+    required Uri origin,
   }) {
     // Kuchie 2.1 and earlier saved an entry it read itself without an APK;
     // refreshing the store lists it again.
@@ -1730,7 +1783,7 @@ class LocalSources {
       url: uri,
       sha256: null,
       repository: index,
-      catalogOrigin: Uri.parse(index.origin),
+      catalogOrigin: origin,
       icon: rawIcon is String ? _secureArtifactUri(rawIcon) : null,
       mihon: true,
       isNsfw: data['nsfw'] == true,
@@ -2097,7 +2150,7 @@ class LocalSources {
   /// The state file as last decoded, with the time and size it had then.
   /// Every extension request reads the state; decoding the whole file each
   /// time held up the screen.
-  ({DateTime modified, int size, _SourceState state})? _stateCache;
+  ({DateTime modified, int size, Future<_SourceState> state})? _stateCache;
 
   /// The saved state, shared: callers only read it. [_change] works on a
   /// copy of its own.
@@ -2113,9 +2166,20 @@ class LocalSources {
         cached.size == stat.size) {
       return cached.state;
     }
-    final state = await _loadState();
-    _stateCache = (modified: stat.modified, size: stat.size, state: state);
-    return state;
+    // Kept while it is still being read: Library and Browse ask at the same
+    // moment when Kuchie opens, and one reading serves both.
+    final loading = (
+      modified: stat.modified,
+      size: stat.size,
+      state: _loadState(),
+    );
+    _stateCache = loading;
+    try {
+      return await loading.state;
+    } on Object {
+      if (_stateCache?.state == loading.state) _stateCache = null;
+      rethrow;
+    }
   }
 
   Future<_SourceState> _loadState() async {

@@ -312,6 +312,107 @@ void main() {
     },
   );
 
+  test('a check of a large library draws and saves its list rarely', () async {
+    const titles = 600;
+    SharedPreferences.setMockInitialValues({});
+    const host = 'https://fixture.example';
+    const extension =
+        '{"format":"kuchie.extension.v1","id":"qa.sample","name":"QA",'
+        '"version":"1.0.0","language":"id","catalog":"/catalog.json"}';
+    var chapters = ['chapter-1'];
+    final client = MockClient(
+      (request) async => http.Response(switch (request.url.path) {
+        '/index.json' => jsonEncode({
+          'format': 'kuchie.repository.v1',
+          'name': 'QA Sources',
+          'extensions': [
+            {
+              'id': 'qa.sample',
+              'name': 'QA',
+              'version': '1.0.0',
+              'language': 'id',
+              'url': '/qa.kuchie.json',
+              'sha256': SHA256Digest()
+                  .process(utf8.encode(extension))
+                  .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+                  .join(),
+            },
+          ],
+        }),
+        '/qa.kuchie.json' => extension,
+        '/catalog.json' => jsonEncode({
+          'manga': [
+            for (var i = 0; i < titles; i++)
+              {'id': 'manga-$i', 'title': 'Manga $i', 'chapters': 'c.json'},
+          ],
+        }),
+        _ => jsonEncode({
+          'chapters': [
+            for (final id in chapters)
+              {'id': id, 'title': id, 'pages': 'pages.json'},
+          ],
+        }),
+      }, 200),
+    );
+    final sources = LocalSources(root, client: client);
+    final index = await sources.addRepository(Uri.parse('$host/index.json'));
+    final source = await sources.install(index.packages.single);
+    for (final manga in await sources.browse(source.id)) {
+      await catalog.setInLibrary(
+        seriesId: localSourceSeriesId(source, manga.id),
+        title: manga.title,
+        inLibrary: true,
+        source: sources.seriesReference(manga),
+      );
+    }
+    ProviderContainer launch() => ProviderContainer(
+      overrides: [
+        localLibraryActiveProvider.overrideWithValue(true),
+        localCollectionServicesProvider.overrideWith(
+          (ref) async => LocalCollectionServices.custom(
+            catalog: catalog,
+            sources: sources,
+            downloads: LocalDownloadQueue(catalog, File('${root.path}/d.json')),
+          ),
+        ),
+      ],
+    );
+    final container = launch();
+    addTearDown(container.dispose);
+    var drawn = 0;
+    container.listen(
+      localUpdatesProvider.select((state) => state.items),
+      (_, _) => drawn++,
+    );
+    Future<void> check() =>
+        container.read(localUpdatesProvider.notifier).check(force: true);
+
+    await check();
+    expect(container.read(localUpdatesProvider).items, isEmpty);
+    chapters = ['chapter-2', 'chapter-1'];
+    final time = Stopwatch()..start();
+    await check();
+    final items = container.read(localUpdatesProvider).items;
+    expect({for (final item in items) item.mangaId}, hasLength(titles));
+    expect(items, hasLength(titles));
+    expect({for (final item in items) item.name}, {'chapter-2'});
+    // At first, once a second, and at the end.
+    expect(drawn, lessThanOrEqualTo(time.elapsed.inSeconds + 2));
+
+    // All of them were saved, for the next time Kuchie opens.
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final reopened = launch();
+    addTearDown(reopened.dispose);
+    await reopened.read(localUpdatesProvider.notifier).restoreSaved();
+    expect(
+      [
+        for (final item in reopened.read(localUpdatesProvider).items)
+          (item.id, item.name, item.fetchedAt),
+      ],
+      [for (final item in items) (item.id, item.name, item.fetchedAt)],
+    );
+  });
+
   test('a row listed before its cover was known gets it once kept', () async {
     // A Mihon backup restores titles without covers; the check lists them
     // first and the covers follow.

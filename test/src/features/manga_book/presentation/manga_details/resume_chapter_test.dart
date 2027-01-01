@@ -134,6 +134,26 @@ void main() {
     expect(resumeChapter(chapters)?.id, 3);
   });
 
+  group('marked as read in one go', () {
+    List<ChapterDto> marked(int upTo) => [
+      for (var i = 1; i <= 3000; i++)
+        if (i <= upTo)
+          _chapter(i, read: true, page: 19, readAt: 50)
+        else
+          _chapter(i),
+    ];
+
+    test('the first part of a long series goes on after it', () {
+      expect(resumeChapter(marked(1500))?.id, 1501);
+      expect(resumeChapter(marked(1500).reversed.toList())?.id, 1501);
+    });
+
+    test('a whole series stays with its last chapter', () {
+      expect(resumeChapter(marked(3000))?.id, 3000);
+      expect(resumeChapter(marked(3000).reversed.toList())?.id, 3000);
+    });
+  });
+
   test('nothing read yet falls back to the first unread chapter', () {
     final first = _chapter(1);
     expect(resumeChapter([first, _chapter(2)], fallback: first)?.id, 1);
