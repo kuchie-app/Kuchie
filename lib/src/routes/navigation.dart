@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/sync/controller/series_sides.dart';
 import '../widgets/shell/detail_navigation_shell_screen.dart';
+import 'back_order.dart';
 import 'router_config.dart';
 
 /// A page opened without go_router. It gets the frame go_router's pages have,
@@ -17,8 +18,9 @@ class AppPageRoute<T> extends MaterialPageRoute<T> {
   AppPageRoute({required super.builder});
 
   @override
-  Widget buildContent(BuildContext context) =>
-      PhonePageFrame(child: super.buildContent(context));
+  Widget buildContent(BuildContext context) => StaysWhilePageLeaves(
+    child: PhonePageFrame(child: super.buildContent(context)),
+  );
 }
 
 /// A page the reader types on, over a series' page. It stays when the screens

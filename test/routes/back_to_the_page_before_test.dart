@@ -93,7 +93,13 @@ void main() {
     final router = GoRouter(
       navigatorKey: rootNavigatorKey,
       initialLocation: '/more',
-      routes: $appRoutes,
+      routes: [
+        ...$appRoutes,
+        localSettingsRoute(
+          localReaderSettingsLocation,
+          const ReaderSettingsScreen(),
+        ),
+      ],
     );
     try {
       await tester.pumpWidget(
@@ -246,6 +252,106 @@ void main() {
           expect(find.byType(ReaderScreen), findsOneWidget);
         });
       }
+    }
+  }
+
+  // More › Reader › Translation. More's Reader row opens above the tabs, and
+  // one swipe on these pages closed Translation with them.
+  for (final reader in [
+    localReaderSettingsLocation,
+    const ReaderSettingsRoute().location,
+  ]) {
+    for (final (page, type) in [
+      ('google', GoogleCloudScreen),
+      ('ai', AiTranslateScreen),
+      ('clean', CleanModelScreen),
+    ]) {
+      onIPhone('from $page, opened in $reader, to Translation', (
+        tester,
+        router,
+      ) async {
+        unawaited(router.push<void>(reader));
+        await settle(tester);
+        final row = find.descendant(
+          of: find.byType(ReaderSettingsScreen),
+          matching: find.text('Translation'),
+        );
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find
+              .descendant(
+                of: find.byType(ReaderSettingsScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+        await settle(tester);
+        await tester.tap(row);
+        await settle(tester);
+
+        Future<void> swipe() => tester.timedDragFrom(
+          const Offset(4, 500),
+          const Offset(300, 0),
+          const Duration(milliseconds: 100),
+        );
+        for (final how in [
+          'tapped',
+          'swiped',
+          'tapped twice',
+          'swiped twice',
+          'swiped and tapped',
+          'tapped and swiped',
+        ]) {
+          unawaited(
+            openDetailOnce(
+              tester.element(find.byType(ReaderTranslationPage)),
+              type,
+              () => AppPageRoute<void>(
+                builder: (_) => switch (page) {
+                  'google' => const GoogleCloudScreen(),
+                  'ai' => const AiTranslateScreen(),
+                  _ => const CleanModelScreen(lamaFits: true),
+                },
+              ),
+            ),
+          );
+          await settle(tester);
+          expect(find.byType(type), findsOneWidget);
+          // The same button both times: it slides away under the finger.
+          final press = tester
+              .widget<BackButton>(
+                find.descendant(
+                  of: find.byType(type),
+                  matching: find.byType(BackButton),
+                ),
+              )
+              .onPressed!;
+          final tapFirst = how.startsWith('tapped');
+          tapFirst ? press() : await swipe();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 60));
+          if (how.endsWith('and tapped') || how == 'tapped twice') press();
+          if (how.endsWith('and swiped') || how == 'swiped twice') {
+            await swipe();
+          }
+          await settle(tester);
+          expect(find.byType(type), findsNothing, reason: how);
+          expect(
+            find.byType(ReaderTranslationPage),
+            findsOneWidget,
+            reason: how,
+          );
+        }
+
+        // Then Reader, by a swipe as well.
+        await back(tester, swipe: true);
+        expect(find.byType(ReaderTranslationPage), findsNothing);
+        expect(find.byType(ReaderSettingsScreen), findsOneWidget);
+        await back(tester, swipe: true);
+        expect(find.byType(ReaderSettingsScreen), findsNothing);
+      });
     }
   }
 

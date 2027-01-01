@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../constants/urls.dart';
 import '../../../../graphql/__generated__/schema.graphql.dart';
+import '../../../../routes/back_order.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/launch_url_in_web.dart';
@@ -34,16 +35,6 @@ class SettingsWindowScope extends InheritedWidget {
       ? null
       : Navigator.maybeOf(context);
 
-  /// Whether [route] is on the navigator of a settings window.
-  static bool holds(Route<dynamic> route) {
-    final navigator = route.navigator;
-    return navigator != null &&
-        navigator.mounted &&
-        navigator.context
-                .getInheritedWidgetOfExactType<SettingsWindowScope>() !=
-            null;
-  }
-
   @override
   bool updateShouldNotify(SettingsWindowScope oldWidget) => false;
 }
@@ -59,25 +50,7 @@ class SettingsWindow extends StatelessWidget {
 
   Widget _window(BuildContext context) {
     if (context.windowSizeClass < WindowSizeClass.expanded) {
-      // GoRouter lets this window be swiped away while only its own pages
-      // are in it. A plain page pushed here (Translation › Google Cloud, AI
-      // Translate, drawing model) does not count, so the swipe took that
-      // page and Translation away together. While the inner navigator can
-      // pop, the swipe is its page's. So is a second one while that page
-      // still slides away: it closed Translation too, back to the reader.
-      return Builder(
-        builder: (inside) => ValueListenableBuilder(
-          valueListenable: detailPagesLeaving,
-          builder: (_, leaving, child) => PopScope<Object?>(
-            canPop: !leaving.any(SettingsWindowScope.holds),
-            child: child!,
-          ),
-          child: NavigatorPopHandler(
-            onPopWithResult: (_) => _innerNavigator(inside)?.maybePop(),
-            child: child,
-          ),
-        ),
-      );
+      return InnerPagesFirst(child: child);
     }
     final router = GoRouter.of(context);
     void close() {
@@ -135,23 +108,6 @@ class SettingsWindow extends StatelessWidget {
       },
     );
   }
-}
-
-/// The first navigator under [context]: the window's own. Looked up only
-/// when a back is asked for.
-NavigatorState? _innerNavigator(BuildContext context) {
-  NavigatorState? found;
-  void visit(Element element) {
-    if (found != null) return;
-    if (element is StatefulElement && element.state is NavigatorState) {
-      found = element.state as NavigatorState;
-      return;
-    }
-    element.visitChildren(visit);
-  }
-
-  context.visitChildElements(visit);
-  return found;
 }
 
 bool _isServerPath(String path) =>

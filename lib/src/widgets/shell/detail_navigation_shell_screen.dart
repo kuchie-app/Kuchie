@@ -151,7 +151,10 @@ Widget? detailNavigationBackButton(BuildContext context) {
   // which would answer for the tab below it and show no button at all.
   final route = ModalRoute.of(context);
   if (route != null && route.settings is! Page && route.canPop) {
-    return back(Navigator.of(context).maybePop);
+    // Pressed twice, it must not close the page under this one too.
+    return back(() {
+      if (route.isCurrent) Navigator.of(context).maybePop();
+    });
   }
   final router = GoRouter.maybeOf(context);
   if (router == null) {
@@ -177,7 +180,6 @@ Widget? detailNavigationBackButton(BuildContext context) {
   }
 
   Future<void> press() async {
-    if (detailPageLeaves(Navigator.maybeOf(context))) return;
     // Let the shell PopScope handle selection before falling back to GoRouter at its root.
     if (router.canPop()) {
       if (!await Navigator.of(context).maybePop()) router.pop();

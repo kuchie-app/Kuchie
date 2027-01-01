@@ -88,6 +88,7 @@ import '../widgets/ios/side_bar.dart';
 import '../widgets/shell/detail_navigation_shell_screen.dart';
 import '../widgets/shell/nav_tabs_preference.dart';
 import '../widgets/shell/navigation_shell_screen.dart';
+import 'back_order.dart';
 import 'reader_swipe_back_route.dart';
 
 part 'detail_navigation_page.dart';
@@ -139,17 +140,6 @@ NavigatorState uncoveredNavigator(BuildContext context, NavigatorState chosen) {
 
 /// The page each [openDetailOnce] key has open; null while it is opening.
 final _openDetail = <Object, Route<dynamic>?>{};
-
-/// The pages [openDetailOnce] opened that were closed and still slide away.
-final detailPagesLeaving = ValueNotifier<Set<Route<dynamic>>>(const {});
-
-/// Whether such a page still slides off the one under it in [navigator].
-/// Until it is gone a back was meant for it, not for the page under it.
-bool detailPageLeaves(NavigatorState? navigator) =>
-    navigator != null &&
-    detailPagesLeaving.value.any(
-      (route) => identical(route.navigator, navigator),
-    );
 
 /// Opens [route] on the [detailNavigator] once for [key]: more taps while
 /// that page is opening or still open do nothing. A page that is slow to open
@@ -648,8 +638,13 @@ class QuickSearchRoute extends ShellRouteData {
       );
 
   @override
-  Page<void> pageBuilder(context, state, navigator) =>
-      navigationShellPage(context, state, builder(context, state, navigator));
+  Page<void> pageBuilder(context, state, navigator) => navigationShellPage(
+    context,
+    state,
+    // Opened again over a page of its own, like Reader from More, this is
+    // the layer a back swipe takes away.
+    InnerPagesFirst(child: builder(context, state, navigator)),
+  );
 }
 
 class NavigationShellRoute extends StatefulShellRouteData {

@@ -33,14 +33,13 @@ class _DetailPageFrameState extends State<_DetailPageFrame> {
   final _pageKey = GlobalKey();
 
   @override
-  Widget build(BuildContext context) {
-    if (widget.inSettingsWindow) {
-      return SettingsWindowPageBody(pageKey: _pageKey, child: widget.child);
-    }
-    return DetailNavigationShellScreen(
-      child: KeyedSubtree(key: _pageKey, child: widget.child),
-    );
-  }
+  Widget build(BuildContext context) => StaysWhilePageLeaves(
+    child: widget.inSettingsWindow
+        ? SettingsWindowPageBody(pageKey: _pageKey, child: widget.child)
+        : DetailNavigationShellScreen(
+            child: KeyedSubtree(key: _pageKey, child: widget.child),
+          ),
+  );
 }
 
 /// Outer shell pages also fade because their sidebars move with the page.
