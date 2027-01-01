@@ -11,6 +11,8 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../utils/platform/quick_scroll_start.dart';
+
 /// How far the content has to be pulled down before letting go refreshes.
 const kPullToRefreshDistance = 72.0;
 
@@ -135,9 +137,11 @@ class _PullToRefreshState extends State<PullToRefresh> {
   /// The scroll position that was pulled; only it is held open.
   ScrollPosition? _pulled;
 
-  late final _physics = _RefreshHoldPhysics(
-    _holdFor,
-    parent: const RangeMaintainingScrollPhysics(),
+  late final _physics = QuickStartScrollPhysics(
+    parent: _RefreshHoldPhysics(
+      _holdFor,
+      parent: const RangeMaintainingScrollPhysics(),
+    ),
   );
 
   double _holdFor(ScrollMetrics metrics) =>

@@ -47,6 +47,7 @@ import 'utils/launch_url_in_web.dart';
 import 'utils/misc/toast/toast.dart';
 import 'utils/motion/reduce_motion.dart';
 import 'utils/network/timeout_http_client.dart';
+import 'utils/platform/quick_scroll_start.dart';
 import 'utils/platform/refresh_rate.dart';
 import 'utils/theme/app_theme_builder.dart';
 import 'utils/theme/material_you.dart';
@@ -390,6 +391,12 @@ class _IncognitoNotificationBridge extends ConsumerWidget {
 /// Adds mouse and trackpad drag scrolling to the default wheel/touch behavior.
 class AppScrollBehavior extends MaterialScrollBehavior {
   const AppScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      getPlatform(context) == TargetPlatform.iOS
+      ? QuickStartScrollPhysics(parent: super.getScrollPhysics(context))
+      : super.getScrollPhysics(context);
 
   @override
   Widget buildScrollbar(

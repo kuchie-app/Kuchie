@@ -80,6 +80,7 @@ import 'src/utils/platform/device_channel.dart';
 import 'src/utils/platform/image_memory.dart';
 import 'src/utils/platform/is_flatpak.dart';
 import 'src/utils/platform/platform_runtime.dart';
+import 'src/utils/platform/quick_scroll_start.dart';
 import 'src/utils/platform/refresh_rate.dart';
 import 'src/utils/soft_clear_image_cache.dart';
 import 'src/utils/theme/material_you.dart';
@@ -94,7 +95,7 @@ String? _crashLogPath;
 bool _appRendered = false;
 
 // Android sends memory-pressure signals on backgrounding; retain a working set of covers.
-class _KuchieWidgetsBinding extends WidgetsFlutterBinding {
+class _KuchieWidgetsBinding extends WidgetsFlutterBinding with QuickDrags {
   @override
   ImageCache createImageCache() => SoftClearImageCache(floorBytes: 64 << 20);
 

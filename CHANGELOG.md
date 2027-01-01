@@ -58,7 +58,9 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - After disconnecting from a server, History shows covers as they arrive, without a pull to refresh.
 - When the server stops answering, Kuchie goes on with this device's copy and returns to the server once it answers.
 - When the server's sign-in runs out, Kuchie goes on with this device's copy as well, without a locked page. A new sheet asks for the password, with the name filled in; close it to sign in later.
-- On the Connection page, Signed in and Sign out stand in a card like the other rows.
+- On the Connection page, the sign-in stands in one card with the other account rows: name, password and Test connection, with one Sign in button. Signed in and Sign out stand in cards too.
+- Going from a server with a sign-in to one without no longer locks extensions, downloads and source settings as “no permission”. Covers from that server are also kept between launches again; they loaded anew each time. Phones already in this state mend themselves once the server answers.
+- Large counts, such as 937/937, stay on one line inside the devices in the Sync drawings.
 - The question mark on the Sync page explains how it works in a sheet, and the page under it stays as it is. Without a sync running, its drawing rests on devices with little memory.
 
 ### Appearance
@@ -66,6 +68,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
 
 ### Lists
+- On iPhone and iPad, lists, pages and the back swipe follow the finger as soon as in iOS's own apps. Before, it had to move more than twice as far first. Taps, sliders and pinch to zoom work as before.
 - Marking chapters read or unread, bookmarking and downloading show at once, in Local and Server mode, also for hundreds of chapters. Saving follows in one go; what could not be saved goes back with a notice. Undo and the reader's bookmark button answer at once too.
 - Marking whole series in the Library no longer asks every series' site for its chapters first.
 - Scrolling a source or a series, and reading, take less work: bars and glass buttons are no longer drawn again at every step, covers are lighter, and the diagnostics log is written in the background. Everything looks the same.
