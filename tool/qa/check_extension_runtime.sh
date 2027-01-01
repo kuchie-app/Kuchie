@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the iPhone extension runtime's own classes as prepare.sh does and
-# checks that extensions' JavaScript runs on them. Needs JDK 21.
+# checks that extensions' JavaScript runs on them, and that the listener rests
+# once iOS has taken its socket. Needs JDK 21.
 #
 # KUCHIE_EXTENSION_ARCHIVES names the folder that keeps the server JAR.
 set -eu
@@ -29,3 +30,10 @@ server_jar="$archives/MExtensionServer-ios.jar"
 # As on iPhone: the base module only, and no just-in-time compiler.
 "$java_home/bin/java" -Xint -Xmx256m --limit-modules java.base \
   -classpath "$work/check:$work/bridge:$work/ExtCompat.jar:$server_jar" QuickJsCheck
+
+# In a preview of JDK 21: calling the system function that takes the sockets.
+"$java_home/bin/javac" --release 21 --enable-preview -proc:none \
+  -classpath "$work/bridge:$server_jar" -d "$work/check" "$root_dir/tool/qa/ListenerCheck.java"
+"$java_home/bin/java" -Xint -Xmx256m --limit-modules java.base,java.logging --enable-preview \
+  --enable-native-access=ALL-UNNAMED "-Djava.io.tmpdir=$work" "-Duser.home=$work" \
+  -classpath "$work/check:$work/bridge:$work/ExtCompat.jar:$server_jar" ListenerCheck

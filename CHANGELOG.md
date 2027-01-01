@@ -36,6 +36,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Install an extension from an APK file: Browse › Extensions › + › Install extension.
 - Back from a source's settings returns to the source instead of leaving it. If something was changed there, the source loads again.
 - Popular, Latest and Filter are no longer cut off on small iPhones in languages with long words: the row scrolls.
+- On iPhone and iPad, Kuchie no longer keeps the processor busy after coming back from the background with extensions running. It warmed the device and used battery until the next request.
 - With the same extension in two stores, updates come only from the store it was installed from. Update all goes on after one fails.
 
 ### Reader

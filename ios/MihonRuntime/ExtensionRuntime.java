@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -33,6 +34,20 @@ public final class ExtensionRuntime extends NanoHTTPD {
     private ExtensionRuntime(int port, String token) {
         super("127.0.0.1", port);
         this.token = token.getBytes(StandardCharsets.US_ASCII);
+        setServerSocketFactory(ExtensionRuntime::patientSocket);
+    }
+
+    /**
+     * A listening socket that stays quiet once iOS has taken it from the
+     * suspended app. Without a timeout the JDK's accept tries such a socket
+     * again and again in native code, which keeps a whole core busy from the
+     * moment the app is back until the next request opens a new listener. With
+     * one it waits in poll instead, which never returns for a dead socket.
+     */
+    private static ServerSocket patientSocket() throws IOException {
+        var socket = new ServerSocket();
+        socket.setSoTimeout(Integer.MAX_VALUE);
+        return socket;
     }
 
     public static synchronized int start(int port, String dataDirectory, String token)
