@@ -13,6 +13,7 @@ import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:kuchie/src/features/local_collection/data/local_updates.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
+import '../../../../helpers/delete_once_saved.dart';
 import '../../../../helpers/signed_apk_fixture.dart';
 
 const host = 'https://fixture.example';
@@ -114,17 +115,7 @@ void main() {
 
   tearDown(() async {
     client.close();
-    // Chapter lists are saved for the next visit without holding up the
-    // listing; one may still be landing in the folder.
-    for (var attempt = 0; ; attempt++) {
-      try {
-        await root.delete(recursive: true);
-        return;
-      } on FileSystemException {
-        if (attempt == 10) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    }
+    await deleteOnceSaved(root);
   });
 
   test('updates use saved locators and isolate a failed title', () async {

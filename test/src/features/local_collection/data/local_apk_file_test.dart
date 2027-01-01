@@ -25,6 +25,7 @@ import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../helpers/delete_once_saved.dart';
 import '../../../../helpers/legacy_account_access.dart';
 import '../../../../helpers/local_collection_fakes.dart';
 import '../../../../helpers/picked_file.dart';
@@ -125,17 +126,7 @@ void main() {
   tearDown(() async {
     client.close();
     runtime.close();
-    // Installing looks for series waiting for the extension behind the
-    // answer; that may still be opening the catalog in the folder.
-    for (var attempt = 0; ; attempt++) {
-      try {
-        await root.delete(recursive: true);
-        return;
-      } on FileSystemException {
-        if (attempt == 10) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    }
+    await deleteOnceSaved(root);
   });
 
   group('an APK from a file', () {

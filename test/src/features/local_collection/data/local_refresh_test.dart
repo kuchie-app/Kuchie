@@ -19,6 +19,8 @@ import 'package:kuchie/src/widgets/cover_cache/cover_cache.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../helpers/delete_once_saved.dart';
+
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j0l8AAAAASUVORK5CYII=',
 );
@@ -35,16 +37,7 @@ void main() {
 
   tearDown(() async {
     await catalog.close();
-    // A list saved behind the check may still be landing in the folder.
-    for (var attempt = 0; ; attempt++) {
-      try {
-        await root.delete(recursive: true);
-        return;
-      } on FileSystemException {
-        if (attempt == 10) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-    }
+    await deleteOnceSaved(root);
   });
 
   test(
