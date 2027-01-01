@@ -70,6 +70,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - The Custom theme uses exactly the colour you pick. Before, it was only a hint: white came out blue, and red pink. Where a colour can't be read on the page, such as white on white, only texts and icons take the nearest shade that can.
 - A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
 - On iPhones with Liquid Glass, the floating tab bar gets a little smaller while a list scrolls down and grows back when it scrolls up. It stays large with Animations off.
+- Glass buttons, tabs and menus open without a hitch the first time: the system's icons for them are loaded in the background at the start, not while a page slides in.
 - Covers give way under the finger. The heart of a series and the reader's bookmark spring up with a light tick, and glass buttons that stand together react to the finger like single ones.
 
 ### Lists
@@ -83,6 +84,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - In Local mode, downloading several chapters, adding extensions and their settings no longer ask for a server account while the server can't be reached.
 - The first list you scroll no longer stops for a moment while the blur under the title is made ready.
 - The bar for selected series and chapters comes up from below instead of standing there at once, and so does the tab bar after it.
+- That bar is calmer: smaller, thinner and softer symbols with more room between them, and a line after the count. Select all stands on it everywhere. Mark previous as read, and Mark as unread in the Library, are in its “…” menu.
 - Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.
 - Enter in Browse › Sources searches every enabled source.
 - On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.

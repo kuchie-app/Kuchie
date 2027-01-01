@@ -466,6 +466,8 @@ class AppleGlassToolbar extends StatelessWidget {
     this.allowParentScroll = false,
     this.wide = false,
     this.maxWidth,
+    this.quiet = false,
+    this.gap = 0,
   });
 
   final List<AppleGlassToolbarAction> actions;
@@ -482,6 +484,14 @@ class AppleGlassToolbar extends StatelessWidget {
 
   /// Buttons get narrower where together they are wider than this.
   final double? maxWidth;
+
+  /// Smaller, thinner and softer symbols, with a line after the first button:
+  /// for a bar of many that lies over a list.
+  final bool quiet;
+
+  /// Extra room for each button, half of it for the first, which starts at
+  /// the edge.
+  final double gap;
 
   Widget _fallback(BuildContext context) =>
       fallback ??
@@ -520,6 +530,8 @@ class AppleGlassToolbar extends StatelessWidget {
         dark: dark ?? (Theme.of(context).brightness == Brightness.dark),
         shade: shade,
         joined: joined,
+        quiet: quiet,
+        gap: gap,
         // The strip scrolls when it holds more than fits.
         allowParentScroll: allowParentScroll || upright,
         maxWidth: maxWidth,
@@ -537,6 +549,8 @@ class _NativeGlassToolbar extends StatefulWidget {
     required this.dark,
     required this.shade,
     required this.joined,
+    required this.quiet,
+    required this.gap,
     required this.allowParentScroll,
     required this.maxWidth,
     required this.direction,
@@ -550,6 +564,8 @@ class _NativeGlassToolbar extends StatefulWidget {
   final bool dark;
   final Color? shade;
   final bool joined;
+  final bool quiet;
+  final double gap;
   final bool allowParentScroll;
   final double? maxWidth;
   final TextDirection direction;
@@ -560,15 +576,20 @@ class _NativeGlassToolbar extends StatefulWidget {
   /// How wide each action is drawn, in order.
   List<double> get widths {
     if (upright) return List.filled(actions.length, 48);
-    final whole = actions.fold<double>(0, (sum, action) => sum + action.width);
+    final wanted = [
+      for (final (index, action) in actions.indexed)
+        action.width + (index == 0 ? gap / 2 : gap),
+    ];
+    final whole = wanted.fold<double>(0, (sum, width) => sum + width);
     final fits = math.min(1, (maxWidth ?? whole) / whole);
-    return [for (final action in actions) action.width * fits];
+    return [for (final width in wanted) width * fits];
   }
 
   Map<String, Object?> get configuration => {
     'dark': dark,
     if (shade != null) 'shade': shade!.toARGB32(),
     'joined': joined,
+    if (quiet) 'quiet': true,
     'rtl': direction == TextDirection.rtl,
     if (upright) 'upright': true,
     'actions': [
@@ -675,6 +696,8 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
     if (previous.dark != widget.dark ||
         previous.shade != widget.shade ||
         previous.joined != widget.joined ||
+        previous.quiet != widget.quiet ||
+        previous.gap != widget.gap ||
         previous.maxWidth != widget.maxWidth ||
         previous.direction != widget.direction ||
         previous.upright != widget.upright ||

@@ -69,6 +69,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
   private var standing: [NSLayoutConstraint] = []
   private var menuDefinitions: [String: NSArray] = [:]
   private var symbols: [String: String] = [:]
+  private let divider = UIView()
 
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: [String: Any]) {
     container = UIView(frame: frame)
@@ -166,6 +167,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       NSLayoutConstraint.activate(upright ? standing : lyingDown)
     }
 
+    let quiet = configuration["quiet"] as? Bool == true
+
     // Clear glass dimmed by this colour. Regular glass would turn light or dark with what
     // lies behind it, each button on its own.
     let shade = UIColor.kuchieARGB(configuration["shade"])
@@ -176,7 +179,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       menuDefinitions = [:]
       for id in ids {
         let button = UIButton(
-          configuration: .glass(),
+          configuration: joined ? .plain() : .glass(),
           primaryAction: UIAction { [weak self] _ in
             self?.channel.invokeMethod("press", arguments: id)
           }
@@ -193,6 +196,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         ])
       }
       actionIDs = ids
+      divider.removeFromSuperview()
+      if quiet && !upright { placeDivider(rtl: configuration["rtl"] as? Bool == true) }
     }
 
     for (index, pair) in zip(stack.arrangedSubviews, actions).enumerated() {
@@ -213,24 +218,32 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       let title = action["title"] as? String
       let symbolLeads = action["symbolLeading"] as? Bool == true
       let titleLeads = action["alignTitleLeading"] as? Bool == true
-      style.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-        pointSize: title == nil || symbolLeads ? Self.pointSize(symbol) : 12,
-        weight: .semibold
-      )
+      style.preferredSymbolConfigurationForImage =
+        quiet
+        ? UIImage.SymbolConfiguration(
+          pointSize: title == nil ? 16 : 14, weight: title == nil ? .regular : .medium)
+        : UIImage.SymbolConfiguration(
+          pointSize: title == nil || symbolLeads ? Self.pointSize(symbol) : 12,
+          weight: .semibold
+        )
       style.contentInsets = .zero
       if let title {
         style.title = title
         style.titleLineBreakMode = .byTruncatingTail
         style.imagePlacement = .trailing
-        style.imagePadding = 8
-        style.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
+        style.imagePadding = quiet ? 7 : 8
+        style.contentInsets = NSDirectionalEdgeInsets(
+          top: 0, leading: quiet ? 15 : 12, bottom: 0, trailing: 12)
         if symbolLeads || symbol.isEmpty {
           // Digits of one width: a count that changes does not move its neighbours.
-          style.attributedTitle = AttributedString(
-            title,
-            attributes: AttributeContainer([
-              .font: UIFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold)
-            ]))
+          var text = AttributedString(title)
+          text.font =
+            quiet
+            ? UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+            : UIFont.monospacedDigitSystemFont(ofSize: 17, weight: .semibold)
+          // The count stays as clear as the page; only the symbols step back.
+          if quiet && action["color"] == nil { text.foregroundColor = UIColor.label }
+          style.attributedTitle = text
         }
         if symbolLeads {
           style.imagePlacement = .leading
@@ -238,7 +251,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         }
       }
       if joined {
-        style.baseForegroundColor = shade == nil ? .label : .white
+        style.baseForegroundColor =
+          shade != nil ? .white : quiet ? .label.withAlphaComponent(0.78) : .label
         style.baseBackgroundColor = nil
       }
       // Flutter sends an opaque colour as a 64-bit number, which `as? UInt32` refuses.
@@ -282,6 +296,22 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     }
   }
 
+  /// A thin line between the first button and those after it.
+  private func placeDivider(rtl: Bool) {
+    guard stack.arrangedSubviews.count > 1, let first = stack.arrangedSubviews.first else { return }
+    divider.backgroundColor = .label.withAlphaComponent(0.16)
+    divider.isUserInteractionEnabled = false
+    divider.translatesAutoresizingMaskIntoConstraints = false
+    chrome.addSubview(divider)
+    NSLayoutConstraint.activate([
+      divider.centerXAnchor.constraint(
+        equalTo: rtl ? first.leftAnchor : first.rightAnchor, constant: rtl ? -2 : 2),
+      divider.centerYAnchor.constraint(equalTo: chrome.centerYAnchor),
+      divider.widthAnchor.constraint(equalToConstant: 1),
+      divider.heightAnchor.constraint(equalToConstant: 20),
+    ])
+  }
+
   /// The new symbol springs up, as the heart of a series does.
   private static func pop(_ button: UIButton) {
     button.layoutIfNeeded()
@@ -311,7 +341,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
   /// "cloud+checkmark" is a cloud with a small checkmark in it.
   private static func image(_ symbol: String) -> UIImage? {
     let names = symbol.split(separator: "+").map(String.init)
-    guard names.count == 2 else { return UIImage(systemName: symbol) }
+    guard names.count == 2 else { return AppleSymbols.image(symbol) }
     if let image = combinedImages[symbol] { return image }
     guard
       let outer = UIImage(
@@ -336,21 +366,11 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     return image
   }
 
-  private static var menuImages: [String: UIImage] = [:]
-
-  /// Looked up once: a long list of chapters shows the same two symbols on every row.
-  private static func menuImage(_ symbol: String) -> UIImage? {
-    if let image = menuImages[symbol] { return image }
-    let image = UIImage(systemName: symbol)
-    menuImages[symbol] = image
-    return image
-  }
-
   private func menuElement(_ item: [String: Any], actionID: String) -> UIMenuElement? {
     guard let id = item["id"] as? String, let title = item["title"] as? String else {
       return nil
     }
-    let image = (item["symbol"] as? String).flatMap(Self.menuImage)
+    let image = (item["symbol"] as? String).flatMap(AppleSymbols.image)
     let destructive = item["destructive"] as? Bool == true
     if let definitions = item["children"] as? [[String: Any]], !definitions.isEmpty {
       var options: UIMenu.Options = destructive ? .destructive : []

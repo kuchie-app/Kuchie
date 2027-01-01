@@ -449,6 +449,7 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
   required String? seriesUrl,
   required AsyncCallback refresh,
   required VoidCallback onShown,
+  required VoidCallback? onMarkPrevious,
 }) {
   Future<void> close() {
     onShown();
@@ -460,6 +461,14 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
   final allRead = chapters.every((chapter) => chapter.user.isRead.ifNull());
   final files = areImportedFiles(ref, chapters);
   return [
+    if (onMarkPrevious != null)
+      PopupMenuItem(
+        onTap: onMarkPrevious,
+        child: ChapterMenuRow(
+          icon: FluentIcons.text_bullet_list_checkmark_20_regular,
+          label: context.l10n.markPreviousAsRead,
+        ),
+      ),
     // A selection read all over has this on the bar itself.
     if (someRead && !allRead)
       PopupMenuItem(
@@ -472,7 +481,7 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
           onShown: onShown,
         ),
         child: ChapterMenuRow(
-          icon: Icons.remove_done_rounded,
+          icon: FluentIcons.eye_off_24_regular,
           label: context.l10n.markAsUnread,
         ),
       ),

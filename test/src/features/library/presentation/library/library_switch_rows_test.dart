@@ -329,6 +329,33 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('the bar picks all, and its menu marks unread', (tester) async {
+    await open(tester);
+    await tester.tap(find.textContaining('Second'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.longPress(find.textContaining('Pier here').first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    Finder inBar(Finder matching) => find.descendant(
+      of: find.byType(SelectionActionBar),
+      matching: matching,
+    );
+    expect(inBar(find.text('1')), findsOneWidget);
+    await tester.tap(inBar(find.byTooltip('Select all')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(inBar(find.text('40')), findsOneWidget);
+    expect(inBar(find.byTooltip('Mark as read')), findsOneWidget);
+    expect(inBar(find.byTooltip('Mark as unread')), findsNothing);
+    await tester.tap(inBar(find.byTooltip('More')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Mark as unread'), findsOneWidget);
+    expect(find.text('Select all'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('none can be picked meanwhile', (tester) async {
     await open(tester);
     await answers(tester);

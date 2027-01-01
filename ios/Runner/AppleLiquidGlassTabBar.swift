@@ -21,6 +21,44 @@ extension UIColor {
   }
 }
 
+/// The system's icons, each looked up once.
+enum AppleSymbols {
+  private static var images: [String: UIImage] = [:]
+
+  static func image(_ name: String) -> UIImage? {
+    if let image = images[name] { return image }
+    let image = UIImage(systemName: name)
+    images[name] = image
+    return image
+  }
+
+  /// Loads [names] and draws them in the sizes of glass buttons, away from the main thread: an
+  /// icon seen for the first time holds the screen for a moment, and pages show many at once.
+  static func warm(_ names: [String]) {
+    DispatchQueue.global(qos: .utility).async {
+      let sizes = [
+        UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold),
+        UIImage.SymbolConfiguration(pointSize: 16, weight: .regular),
+      ]
+      var loaded: [String: UIImage] = [:]
+      for name in names {
+        autoreleasepool {
+          guard let image = UIImage(systemName: name) else { return }
+          for size in sizes { _ = image.applyingSymbolConfiguration(size)?.cgImage }
+          loaded[name] = image
+        }
+      }
+      // The digits of a selection's count, which have a font of their own.
+      var count = AttributedString("0")
+      count.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+      _ = NSAttributedString(count).size()
+      // The page numbers beside the reader's slider.
+      _ = NumberFormatter().string(from: 0)
+      DispatchQueue.main.async { images.merge(loaded) { known, _ in known } }
+    }
+  }
+}
+
 final class AppleLiquidGlassTabBarFactory: NSObject, FlutterPlatformViewFactory {
   private static let channelName = "kuchie/apple_liquid_glass"
   private static let viewType = channelName + "/tab_bar"
@@ -44,6 +82,9 @@ final class AppleLiquidGlassTabBarFactory: NSObject, FlutterPlatformViewFactory 
       case "physicalMemory":
         // Dart decides whether the glass effects suit this device.
         result(NSNumber(value: ProcessInfo.processInfo.physicalMemory))
+      case "warmSymbols":
+        AppleSymbols.warm(call.arguments as? [String] ?? [])
+        result(nil)
       case "lowPowerMode":
         // Animations go light while the battery saver is on.
         result(ProcessInfo.processInfo.isLowPowerModeEnabled)
@@ -153,7 +194,7 @@ private final class AppleLiquidGlassTabBar: NSObject, FlutterPlatformView, UITab
         tabs.indices.map { index in
           UITabBarItem(
             title: tabs[index]["title"] as? String,
-            image: UIImage(systemName: nextSymbols[index]),
+            image: AppleSymbols.image(nextSymbols[index]),
             tag: index
           )
         },

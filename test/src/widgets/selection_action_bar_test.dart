@@ -217,7 +217,9 @@ void main() {
     ]);
     // Only the close button has words: how many are picked.
     expect(actions.map((action) => action['title']), ['1', null, null]);
-    expect(actions.last['width'], 48);
+    expect(bar['quiet'], isTrue);
+    // Room between the symbols: 8 more than a button, half of it at the start.
+    expect(actions.map((action) => action['width']), [66, 56, 56]);
     expect(find.byType(FilledButton), findsNothing);
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
@@ -255,6 +257,58 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+  testWidgets('the symbols move closer before a button gets narrow', (
+    tester,
+  ) async {
+    final toolbars = NativeToolbars(tester);
+    Future<List<double>> widthsOf(int count) async {
+      await _pump(
+        tester,
+        Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SelectionActionBar(
+              count: count,
+              onClear: () {},
+              onSelectAll: () {},
+              actions: [for (var i = 0; i < 4; i++) _action('Action $i')],
+            ),
+          ),
+        ),
+        glass: true,
+        size: const Size(375, 667),
+      );
+      await tester.pumpAndSettle();
+      return [
+        for (final button in NativeToolbars.buttonsOf(
+          toolbars.bars.values.single,
+        ))
+          button['width']! as double,
+      ];
+    }
+
+    expect(await widthsOf(1), [66, 56, 56, 56, 56, 56]);
+    final many = await widthsOf(1280);
+    // The whole count, and no button under its size.
+    expect(many.first, greaterThanOrEqualTo(92));
+    expect(many.last, inInclusiveRange(48, 55));
+    expect(
+      many.reduce((sum, width) => sum + width),
+      closeTo(375 - 2 * kAppleGlassBarInset, .01),
+    );
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+  testWidgets('a line parts the count from the buttons', (tester) async {
+    await _pump(tester, const _Page(), glass: false);
+    await tester.longPress(find.text('Row 1'));
+    await tester.pumpAndSettle();
+    final line = tester.getCenter(find.byType(VerticalDivider)).dx;
+    expect(tester.getRect(find.text('1')).right, lessThan(line));
+    final all = tester.getCenter(find.byTooltip('Select all')).dx;
+    expect(all, greaterThan(line));
+    expect(tester.getCenter(find.byTooltip('Add')).dx - all, 56);
+  });
 
   testWidgets('a button with words is wide enough for them', (tester) async {
     final toolbars = NativeToolbars(tester);

@@ -485,7 +485,7 @@ class MigrationSourceMangaScreen extends HookConsumerWidget {
             ),
           AppleGlassToolbarAction(
             id: 'migration-select-all-titles',
-            symbol: 'checkmark.square',
+            symbol: 'checklist',
             label: l10n.selectAll,
             fallbackIcon: FluentIcons.select_all_on_24_regular,
             onPressed: selectAll,

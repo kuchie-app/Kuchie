@@ -111,20 +111,29 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
       title: '${widget.count}',
       symbolLeading: true,
       alignTitleLeading: true,
-      width: 54 + 11.0 * '${widget.count}'.length,
+      width: 52 + 10.0 * '${widget.count}'.length,
       onPressed: widget.onClear,
       fallback: _CloseAndCount(count: widget.count, onClear: widget.onClear),
     ),
     if (widget.onSelectAll case final onSelectAll?)
       AppleGlassToolbarAction(
         id: 'selection-all',
-        symbol: 'checkmark.square',
+        symbol: 'checklist',
         label: context.l10n.selectAll,
         fallbackIcon: FluentIcons.select_all_on_24_regular,
         onPressed: onSelectAll,
       ),
     ...widget.actions,
   ];
+
+  /// Room between the buttons, as much of [_gap] as [room] leaves them.
+  static double _gapIn(double room, List<AppleGlassToolbarAction> actions) {
+    final buttons = actions.fold<double>(0, (sum, it) => sum + it.width);
+    // The first button takes half a gap.
+    return ((room - buttons) / (actions.length - 0.5)).clamp(0, _gap);
+  }
+
+  static const _gap = 8.0;
 
   @override
   Widget build(BuildContext context) => RiseIn(child: _bar(context));
@@ -139,6 +148,8 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
           builder: (context, constraints) => AppleGlassToolbar(
             joined: true,
             wide: true,
+            quiet: true,
+            gap: _gapIn(constraints.maxWidth, actions),
             maxWidth: constraints.maxWidth,
             actions: actions,
           ),
@@ -149,26 +160,49 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
     final colors = context.theme.colorScheme;
     return Padding(
       padding: insets,
-      child: Center(
-        heightFactor: 1,
-        child: Material(
-          color: isAndroidRuntime
-              ? colors.surfaceContainerHigh
-              : context.theme.cardColor,
-          elevation: 3,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final action in actions) action.fallbackButton(context),
-              ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Less the ends, the line and a count wider than on glass.
+          final gap = _gapIn(constraints.maxWidth - 16 - 9 - 8, actions);
+          return Center(
+            heightFactor: 1,
+            child: Material(
+              color: isAndroidRuntime
+                  ? colors.surfaceContainerHigh
+                  : context.theme.cardColor,
+              elevation: 3,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: IconButton.styleFrom(iconSize: 22),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (index, action) in actions.indexed) ...[
+                        if (index == 1)
+                          SizedBox(
+                            height: 20,
+                            child: VerticalDivider(
+                              width: 9 + gap,
+                              color: colors.outlineVariant,
+                            ),
+                          )
+                        else if (index > 1)
+                          SizedBox(width: gap),
+                        action.fallbackButton(context),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

@@ -678,7 +678,15 @@ class _SelectionBar extends StatelessWidget {
     return SelectionActionBar(
       count: count,
       onClear: onClear,
+      onSelectAll: onSelectAll,
       actions: [
+        AppleGlassToolbarAction(
+          id: 'selection-read',
+          symbol: 'eye',
+          label: context.l10n.markAsRead,
+          fallbackIcon: FluentIcons.eye_24_regular,
+          onPressed: none ? null : onMarkRead,
+        ),
         if (onEditCategories != null)
           AppleGlassToolbarAction(
             id: 'selection-categories',
@@ -687,20 +695,6 @@ class _SelectionBar extends StatelessWidget {
             fallbackIcon: FluentIcons.tag_24_regular,
             onPressed: none ? null : onEditCategories,
           ),
-        AppleGlassToolbarAction(
-          id: 'selection-read',
-          symbol: 'checkmark.circle',
-          label: context.l10n.markAsRead,
-          fallbackIcon: Icons.done_all_rounded,
-          onPressed: none ? null : onMarkRead,
-        ),
-        AppleGlassToolbarAction(
-          id: 'selection-unread',
-          symbol: 'checkmark.circle.badge.xmark',
-          label: context.l10n.markAsUnread,
-          fallbackIcon: Icons.remove_done_rounded,
-          onPressed: none ? null : onMarkUnread,
-        ),
         if (onDownloadHere != null && !none)
           AppleGlassToolbarAction(
             id: 'selection-download',
@@ -731,11 +725,11 @@ class _SelectionBar extends StatelessWidget {
           onPressed: null,
           menu: [
             AppleGlassToolbarMenuItem(
-              id: 'select-all',
-              title: context.l10n.selectAll,
-              symbol: 'checkmark.square',
-              fallbackIcon: FluentIcons.select_all_on_24_regular,
-              onSelected: onSelectAll,
+              id: 'mark-unread',
+              title: context.l10n.markAsUnread,
+              symbol: 'eye.slash',
+              fallbackIcon: FluentIcons.eye_off_24_regular,
+              onSelected: none ? null : onMarkUnread,
             ),
             if (onCombine != null)
               AppleGlassToolbarMenuItem(

@@ -54,6 +54,17 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
       seriesUrl: seriesUrl,
       refresh: afterOptionSelected,
       onShown: clear,
+      onMarkPrevious: switch (chapterList) {
+        final all? when !none => () => markPreviousAsRead(
+          context: context,
+          ref: ref,
+          bulkList: all,
+          anchor: selected.last,
+          refresh: reload,
+          onShown: clear,
+        ),
+        _ => null,
+      },
     );
 
     return SelectionActionBar(
@@ -61,6 +72,24 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
       onClear: clear,
       onSelectAll: onSelectAll,
       actions: [
+        AppleGlassToolbarAction(
+          id: 'selection-read',
+          symbol: allRead ? 'eye.slash' : 'eye',
+          label: allRead ? context.l10n.markAsUnread : context.l10n.markAsRead,
+          fallbackIcon: allRead
+              ? FluentIcons.eye_off_24_regular
+              : FluentIcons.eye_24_regular,
+          onPressed: none
+              ? null
+              : () => markChaptersRead(
+                  context: context,
+                  ref: ref,
+                  chapters: selected,
+                  isRead: !allRead,
+                  refresh: reload,
+                  onShown: clear,
+                ),
+        ),
         AppleGlassToolbarAction(
           id: 'selection-bookmark',
           symbol: allBookmarked ? 'bookmark.fill' : 'bookmark',
@@ -76,41 +105,6 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                   ref: ref,
                   chapters: selected,
                   isBookmarked: !allBookmarked,
-                  refresh: reload,
-                  onShown: clear,
-                ),
-        ),
-        if (chapterList case final all?)
-          AppleGlassToolbarAction(
-            id: 'selection-read-previous',
-            symbol: 'text.badge.checkmark',
-            label: context.l10n.markPreviousAsRead,
-            fallbackIcon: FluentIcons.text_bullet_list_checkmark_20_regular,
-            onPressed: none
-                ? null
-                : () => markPreviousAsRead(
-                    context: context,
-                    ref: ref,
-                    bulkList: all,
-                    anchor: selected.last,
-                    refresh: reload,
-                    onShown: clear,
-                  ),
-          ),
-        AppleGlassToolbarAction(
-          id: 'selection-read',
-          symbol: allRead ? 'checkmark.circle.badge.xmark' : 'checkmark.circle',
-          label: allRead ? context.l10n.markAsUnread : context.l10n.markAsRead,
-          fallbackIcon: allRead
-              ? Icons.remove_done_rounded
-              : Icons.done_all_rounded,
-          onPressed: none
-              ? null
-              : () => markChaptersRead(
-                  context: context,
-                  ref: ref,
-                  chapters: selected,
-                  isRead: !allRead,
                   refresh: reload,
                   onShown: clear,
                 ),

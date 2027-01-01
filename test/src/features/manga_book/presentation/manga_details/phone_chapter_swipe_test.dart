@@ -26,6 +26,7 @@ import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/theme/brand.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_toolbar.dart';
+import 'package:kuchie/src/widgets/selection_action_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -199,6 +200,27 @@ Future<void> _swipe(WidgetTester tester, String label, Offset delta) async {
 }
 
 void main() {
+  testWidgets('the bar marks the chapters before one as read from its menu', (
+    tester,
+  ) async {
+    final book = _RecordingBook();
+    await _pumpPhone(tester, book: book);
+    await tester.longPress(find.text('Chapter 4'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SelectionActionBar),
+        matching: find.byTooltip('More'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark previous as read'));
+    await tester.pumpAndSettle();
+    expect(book.batches.expand((batch) => batch.ids), contains(3));
+    expect(book.batches.expand((batch) => batch.ids), isNot(contains(5)));
+    expect(find.byType(SelectionActionBar), findsNothing);
+  });
+
   testWidgets('holding a chapter picks it and opens the bar below', (
     tester,
   ) async {
@@ -216,10 +238,10 @@ void main() {
     expect(toolbars.idsWith('selection-clear').take(6), [
       'selection-clear',
       'selection-all',
-      'selection-bookmark',
-      'selection-read-previous',
       'selection-read',
+      'selection-bookmark',
       'selection-download',
+      'selection-more',
     ]);
     expect(toolbars.barWith('selection-clear')['joined'], isTrue);
     expect(toolbars.button('selection-clear')['title'], '1');

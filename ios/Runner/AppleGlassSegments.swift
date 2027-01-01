@@ -135,6 +135,10 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
   }
 }
 
+extension Array {
+  fileprivate func element(_ index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
 private final class SegmentScrollView: UIScrollView {
   private let scrollable: Bool
   /// The symbols alone, one below the other, for the strip beside the page on an iPhone Duo.
@@ -204,6 +208,16 @@ private final class SegmentScrollView: UIScrollView {
     if self.labels != labels || self.symbols != symbols || self.counts != counts
       || self.alertCounts != alertCounts || self.dark != dark
     {
+      // A count that changes leaves the other segments as they are.
+      let unchanged =
+        self.alertCounts != alertCounts || self.dark != dark || buttons.count != labels.count
+        ? []
+        : Set(
+          labels.indices.filter { index in
+            self.labels[index] == labels[index]
+              && self.symbols.element(index) == symbols.element(index)
+              && self.counts.element(index) == counts.element(index)
+          })
       self.labels = labels
       self.symbols = symbols
       self.counts = counts
@@ -212,11 +226,7 @@ private final class SegmentScrollView: UIScrollView {
       if buttons.count != labels.count {
         buttons.forEach { $0.removeFromSuperview() }
         buttons = labels.indices.map { index in
-          let button = UIButton(type: .system)
-          button.titleLabel?.font = font
-          button.titleLabel?.lineBreakMode = .byTruncatingTail
-          button.setTitleColor(.label, for: .normal)
-          button.setTitleColor(.secondaryLabel, for: .highlighted)
+          let button = UIButton(configuration: .plain())
           button.tag = index
           button.addTarget(self, action: #selector(tapped(_:)), for: .touchUpInside)
           addSubview(button)
@@ -227,7 +237,7 @@ private final class SegmentScrollView: UIScrollView {
       }
       let symbolConfiguration = UIImage.SymbolConfiguration(
         pointSize: upright ? 18 : 14, weight: .semibold)
-      for (index, button) in buttons.enumerated() {
+      for (index, button) in buttons.enumerated() where !unchanged.contains(index) {
         let icon = symbols.indices.contains(index) && !symbols[index].isEmpty
           ? UIImage(systemName: symbols[index], withConfiguration: symbolConfiguration) : nil
         var style = UIButton.Configuration.plain()

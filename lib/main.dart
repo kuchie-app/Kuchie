@@ -57,6 +57,7 @@ import 'src/features/settings/data/server_connection/basic_auth_credentials.dart
 import 'src/features/settings/data/server_connection/hosted_base_uri.dart';
 import 'src/features/settings/data/server_connection/server_port.dart';
 import 'src/features/settings/data/server_connection/server_url.dart';
+import 'src/features/settings/presentation/appearance/widgets/liquid_glass/liquid_glass_tile.dart';
 import 'src/features/storage/data/app_storage.dart';
 import 'src/features/sync/controller/server_mode.dart';
 import 'src/features/tracking/data/tracker_oauth.dart';
@@ -88,6 +89,7 @@ import 'src/utils/theme/material_you.dart';
 import 'src/widgets/app_error_app.dart';
 import 'src/widgets/cover_cache/cover_cache.dart';
 import 'src/widgets/ios/apple_glass_capability.dart';
+import 'src/widgets/ios/apple_symbols.dart';
 import 'src/widgets/ios/scroll_edge_blur.dart';
 import 'src/widgets/kuchie_startup_splash.dart';
 
@@ -420,6 +422,12 @@ Future<void> _startApp() async {
         ScrollEdgeBlur.warmUp,
         Priority.idle,
       );
+      if (effectiveAppleGlass(
+        capability: glassCapability,
+        saved: activeContainer.read(liquidGlassPreferenceProvider),
+      )) {
+        unawaited(warmAppleSymbols());
+      }
     }
     if (startupChild != null) {
       _setupDeepLinkListener(() => activeContainer);
