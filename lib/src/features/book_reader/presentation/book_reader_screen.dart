@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show DisplayFeatureType;
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/services.dart';
@@ -195,7 +196,7 @@ class _BookReaderState extends ConsumerState<_BookReader> {
   Timer? _seeking;
   StreamSubscription<HardwareButton>? _volumeKeys;
 
-  Size? _insetsFor;
+  (Size, bool)? _insetsFor;
   EdgeInsets _insets = EdgeInsets.zero;
 
   @override
@@ -491,9 +492,19 @@ class _BookReaderState extends ConsumerState<_BookReader> {
   /// again each time would move the text under the reader's eyes.
   EdgeInsets _room({required bool fullscreen, required bool showsPercent}) {
     final size = MediaQuery.sizeOf(context);
-    if (_insetsFor != size) {
-      _insetsFor = size;
-      final safe = MediaQuery.viewPaddingOf(context);
+    final safe = MediaQuery.viewPaddingOf(context);
+    // Turned over, the camera is at the other side of a screen of the same
+    // size. Android's bars take room at the sides too, so there the camera
+    // itself says where it is.
+    final cameraLeft = isAndroidRuntime
+        ? MediaQuery.displayFeaturesOf(context).any(
+            (feature) =>
+                feature.type == DisplayFeatureType.cutout &&
+                feature.bounds.center.dx < size.width / 2,
+          )
+        : safe.left > safe.right;
+    if (_insetsFor != (size, cameraLeft)) {
+      _insetsFor = (size, cameraLeft);
       _insets = safe.copyWith(
         bottom: isAndroidRuntime
             ? (fullscreen ? 0 : safe.bottom)
@@ -506,7 +517,7 @@ class _BookReaderState extends ConsumerState<_BookReader> {
           ? _insets.bottom + 20
           : isAndroidRuntime
           ? _insets.bottom
-          : MediaQuery.viewPaddingOf(context).bottom,
+          : safe.bottom,
     );
   }
 

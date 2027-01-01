@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,10 +24,14 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/brand
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/platform/platform_runtime.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_toolbar.dart';
+import 'package:kuchie/src/widgets/ios/side_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../helpers/iphone_duo.dart';
 import '../manga_book/reader/reader_test_fixtures.dart';
 
 /// Too large for a server, so it is a file on this device.
@@ -81,6 +86,8 @@ class _Books extends Fake implements Books {
 
 /// Stands in for the web view, and remembers what it was asked.
 class _Page implements BookPage {
+  static const text = Key('text');
+
   late BookMessage _onMessage;
   final calls = <(String, List<Object?>)>[];
   int built = 0;
@@ -92,7 +99,10 @@ class _Page implements BookPage {
   }) {
     built++;
     _onMessage = onMessage;
-    return SizedBox.expand(key: key);
+    return SizedBox.expand(
+      key: key,
+      child: const SizedBox.expand(key: text),
+    );
   }
 
   @override
@@ -176,8 +186,10 @@ Future<void> _open(
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        builder: (_, child) =>
-            AppleGlassScope(available: floating, child: child!),
+        builder: (_, child) => AppleGlassScope(
+          available: floating,
+          child: SideBarHost(child: child!),
+        ),
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => Navigator.of(context).push(
@@ -518,6 +530,105 @@ void main() {
     expect(find.byTooltip('Text settings'), findsWidgets);
     expect(find.text('100%'), findsWidgets);
     expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  for (final glass in [true, false]) {
+    testWidgets('on an iPhone Duo nothing of a book is under the camera'
+        '${glass ? '' : ', without glass'}', (tester) async {
+      final page = _Page();
+      await _open(tester, books: _Books(), page: page, floating: glass);
+      page.open(percent: 30);
+      for (final pose in [DuoPose.closed, ...DuoPose.trip]) {
+        pose.apply(tester);
+        await _settle(tester);
+        expect(tester.takeException(), isNull, reason: '$pose');
+
+        final text = tester.getRect(find.byKey(_Page.text));
+        expect(text.left, pose.free.left, reason: '$pose');
+        expect(text.right, pose.free.right, reason: '$pose');
+        expect(text.top, pose.free.top, reason: '$pose');
+
+        final buttons = find.byWidgetPredicate(
+          (widget) => widget is AppleGlassToolbarButton || widget is IconButton,
+        );
+        expect(buttons, findsAtLeastNWidgets(3), reason: '$pose');
+        for (final element in buttons.evaluate()) {
+          final rect = tester.getRect(
+            find.byElementPredicate((other) => other == element),
+          );
+          expect(
+            (Offset.zero & pose.size).contains(rect.center),
+            isTrue,
+            reason: '$pose $rect',
+          );
+        }
+      }
+      // One book all along: folding doesn't open it again.
+      expect(page.count('open'), 1);
+      await _close(tester);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }
+
+  testWidgets('text leaves the camera free when a Duo turns over', (
+    tester,
+  ) async {
+    final page = _Page();
+    await _open(tester, books: _Books(), page: page, floating: true);
+    page.open();
+    DuoPose.closedTurned.apply(tester);
+    await _settle(tester);
+    expect(tester.getRect(find.byKey(_Page.text)).left, 84);
+
+    const over = FakeViewPadding(right: 84, bottom: 34);
+    tester.view
+      ..padding = over
+      ..viewPadding = over;
+    await _settle(tester);
+    final text = tester.getRect(find.byKey(_Page.text));
+    expect((text.left, text.right), (0, 678 - 84));
+    await _close(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('on Android text leaves the camera free when the phone turns '
+      'over, and stays still when the system bars come and go', (tester) async {
+    debugAndroidOverride = true;
+    addTearDown(() => debugAndroidOverride = null);
+    final page = _Page();
+    await _open(tester, books: _Books(), page: page);
+    page.open();
+
+    void turn({required bool cameraLeft, required bool bars}) {
+      // The buttons of Android stand across from the camera.
+      final safe = FakeViewPadding(
+        left: cameraLeft ? 40 : (bars ? 48 : 0),
+        right: cameraLeft ? (bars ? 48 : 0) : 40,
+      );
+      tester.view
+        ..physicalSize = const Size(844, 390)
+        ..padding = safe
+        ..viewPadding = safe
+        ..displayFeatures = [
+          DisplayFeature(
+            bounds: Rect.fromLTWH(cameraLeft ? 0 : 804, 175, 40, 40),
+            type: DisplayFeatureType.cutout,
+            state: DisplayFeatureState.unknown,
+          ),
+        ];
+    }
+
+    Future<(double, double)> text() async {
+      await _settle(tester);
+      final rect = tester.getRect(find.byKey(_Page.text));
+      return (rect.left, rect.right);
+    }
+
+    turn(cameraLeft: true, bars: false);
+    expect(await text(), (40, 844));
+    turn(cameraLeft: true, bars: true);
+    expect(await text(), (40, 844));
+    turn(cameraLeft: false, bars: false);
+    expect(await text(), (0, 804));
     await _close(tester);
   });
 }
