@@ -42,6 +42,7 @@ import '../controller/auto_scroll_controller.dart';
 import '../controller/auto_webtoon.dart';
 import '../controller/reader_controller.dart';
 import '../controller/reader_settings_model.dart';
+import '../controller/recent_chapter_pages.dart';
 import '../utils/koreader_progress_actions.dart';
 import '../utils/last_page_swipe_utils.dart';
 import '../utils/reader_mode_kind.dart';
@@ -214,7 +215,9 @@ class ReaderWrapper extends HookConsumerWidget {
       localKoSyncProgressProvider(chapterId: chapter.id),
     );
     final handledSync = useRef(<int>{});
-    final conflict = chapterPages.syncConflict;
+    final recentPages = ref.watch(recentChapterPagesProvider);
+    useListenable(recentPages.arrived);
+    final conflict = chapterPages.syncConflict ?? recentPages.late[chapter.id];
     final localConflict = localSync.value?.syncConflict;
     final pulledChapter = localSync.value?.chapter;
     useEffect(() {

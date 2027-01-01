@@ -48,6 +48,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
 - Translating a page no longer closes Kuchie when iOS 16 or 17 can't read it, or when a word lies outside its speech bubble. Very long pages are read with less memory on devices with 2 or 3 GB.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.
+- In Server mode, a chapter opened again shows its pages at once. Before, the server first asked the source for them anew each time.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
 - Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page. With the iPhone on its side, all levels are in sight without scrolling.
 - Settings › Reader › Sharpen pages shows each level beside Off on one manga face, sharpened the way the reader does it, and says what the setting does.

@@ -19,10 +19,12 @@ import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter_page/chapter_page_model.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter_page/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/manga_model.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/controller/reader_controller.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/controller/recent_chapter_pages.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/reader_screen.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_bottom_controls.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
@@ -31,6 +33,7 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reade
 import 'package:kuchie/src/features/offline/data/offline_database.dart';
 import 'package:kuchie/src/features/offline/data/offline_download_providers.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
+import 'package:kuchie/src/features/offline/data/server_reachability.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_keep_screen_on_tile/reader_keep_screen_on_tile.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
@@ -159,6 +162,7 @@ Future<void> _openReader(
   ChapterDto? chapter,
   Future<ChapterDto?>? chapterFetch,
   bool chapterListLoaded = false,
+  bool serverAnswers = false,
   Map<String, Object> settings = const {},
 }) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -183,6 +187,10 @@ Future<void> _openReader(
           mangaBookRepositoryProvider.overrideWithValue(
             repo ?? _RecordingRepo(),
           ),
+          if (serverAnswers) ...[
+            viewOfflineNowProvider.overrideWithValue(false),
+            serverUnreachableProvider.overrideWithValue(false),
+          ],
           if (onChapterList != null)
             mangaChapterListProvider(mangaId: 1).overrideWithBuild((ref, _) {
               onChapterList();
@@ -560,6 +568,27 @@ void main() {
     // resume position wiped just by navigating to it.
     expect(find.text('3 / 3'), findsOneWidget);
     expect(repo.putChapterCalls, isEmpty);
+  });
+
+  testWidgets("another device's place is offered though it comes after the "
+      'pages', (tester) async {
+    await _openReader(
+      tester,
+      serverAnswers: true,
+      chapterPages: (_) => _chapterPages(),
+    );
+    expect(find.textContaining('Kobo'), findsNothing);
+
+    final recent = ProviderScope.containerOf(
+      tester.element(find.byType(ReaderScreen)),
+    ).read(recentChapterPagesProvider);
+    recent.late[1] = Fragment$ChapterPagesDto$syncConflict(
+      deviceName: 'Kobo',
+      remotePage: 2,
+    );
+    recent.arrived.value++;
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kobo'), findsOneWidget);
   });
 
   testWidgets('a chapter with no pages can be backed out of', (tester) async {
