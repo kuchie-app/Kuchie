@@ -4,6 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kuchie/src/features/local_collection/data/files/file_kind.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
@@ -159,7 +160,10 @@ void main() {
     final file = await archive('Untrusted', {
       '../escape.jpg': [1],
     });
-    await expectLater(catalog.importArchive(file), throwsFormatException);
+    await expectLater(
+      catalog.importArchive(file),
+      throwsA(isA<ImportException>()),
+    );
     expect(await catalog.list(), isEmpty);
     expect(await File(p.join(workspace.path, 'escape.jpg')).exists(), isFalse);
   });

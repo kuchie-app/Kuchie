@@ -22,7 +22,11 @@ class BrandPageSeekBar extends StatelessWidget {
     this.axis = Axis.horizontal,
     this.inverted = false,
     this.capsuleColor,
+    this.percent = false,
   });
+
+  /// Reads as percents of a book, from 0, instead of page numbers.
+  final bool percent;
 
   /// 0-based current page.
   final int currentValue;
@@ -90,10 +94,12 @@ class BrandPageSeekBar extends StatelessWidget {
       fontFeatures: const [ui.FontFeature.tabularFigures()],
     );
     final current = Text(
-      "${(currentValue + 1).clamp(1, maxValue)}",
+      percent
+          ? '${currentValue.clamp(0, lastIndex)}%'
+          : "${(currentValue + 1).clamp(1, maxValue)}",
       style: numStyle,
     );
-    final total = Text("$maxValue", style: numStyle);
+    final total = Text(percent ? '$lastIndex%' : "$maxValue", style: numStyle);
     const thickness = 26.0;
     const gap = SizedBox.square(dimension: 10);
 

@@ -35,8 +35,7 @@ import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../../library/presentation/library/controller/source_groups.dart';
-import '../../../../local_collection/data/local_library_bridge.dart';
-import '../../../../local_collection/data/local_manga_book_repository.dart';
+import '../../../../local_collection/data/files/files_beside_server.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../settings/presentation/appearance/widgets/manga_thumbnail_backdrop/manga_thumbnail_backdrop_tile.dart';
 import '../../../../tracking/presentation/hub/track_sheet.dart';
@@ -176,7 +175,7 @@ class MangaDescription extends HookConsumerWidget {
         sourcePageUrl(realUrl: realUrl, url: manga.url, homeUrl: homeUrl) ??
         homeUrl ??
         // Local ids mean nothing to a server.
-        (ref.read(localLibraryActiveProvider)
+        (answeredHere(ref.read, manga.id)
             ? null
             : serverMangaWebUrl(ref, manga.id));
     await openInAppWebView(context, url ?? '', toast: ref.read(toastProvider));
@@ -187,8 +186,8 @@ class MangaDescription extends HookConsumerWidget {
   static Future<String?> _askSeriesPage(WidgetRef ref, int mangaId) async {
     final repository = ref.read(mangaBookRepositoryProvider);
     try {
-      if (repository is LocalMangaBookRepository) {
-        final page = await repository
+      if (repository.onDevice(mangaId) case final device?) {
+        final page = await device
             .webPage(mangaId)
             .timeout(const Duration(seconds: 5));
         return page?.toString();

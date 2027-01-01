@@ -20,6 +20,7 @@ import 'package:kuchie/src/features/sync/domain/sync_status.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
+import '../../local_collection/files/sample_files.dart';
 
 // Design section 8, scenarios 1–6 and 12–14, against an in-memory server.
 
@@ -1162,6 +1163,44 @@ void main() {
       expect(await libraryHere(), {_seriesId('/a')});
       expect(manga.inLibrary, isTrue);
       expect(server.chapter('/a/1').state.page, 3);
+    });
+
+    test('files read, marked or deleted here wait for nothing', () async {
+      server.addChapter(server.addManga('/a'), '/a/1');
+      await addLocal('/a');
+      final sync = engine();
+      await sync.sync();
+      Future<LocalSeries> import(String name) => catalog.importArchive(
+        zip(p.join(workspace.path, '$name.cbz'), {
+          '1.png': picture(name.length),
+          '2.png': picture(99),
+        }),
+      );
+      final kept = await import('Kept');
+      final deleted = await import('Deleted');
+      for (final series in [kept, deleted]) {
+        final chapter = series.chapters.single.id;
+        await catalog.setProgress(series.id, chapter, 1);
+        await catalog.setChapterMarks(series.id, [chapter], bookmarked: true);
+      }
+      await catalog.createCategory('Reading');
+      await catalog.setCategories(kept.id, ['Reading']);
+      await catalog.removeChapter(deleted.id, deleted.chapters.single.id);
+      await readHere('/a', '/a/1', 1);
+      final reachable = reachability;
+      reachability = const SuwayomiUnreachable();
+      clock = clock.add(const Duration(minutes: 1));
+      expect((await sync.sync()).outcome, SyncOutcome.unreachable);
+      final waiting = await SyncJournal(catalog).pending();
+      expect(waiting.length, greaterThan(2));
+      // What was read of /a, and the new category.
+      expect((statuses.last as SyncWaitingForServer).pending, 2);
+      reachability = reachable;
+      back();
+      expect((await sync.sync()).outcome, SyncOutcome.synced);
+      expect(await SyncJournal(catalog).pending(), isEmpty);
+      final now = (await catalog.find(kept.id))!.chapters.single;
+      expect(now.progress, 1, reason: 'the sync leaves the file as it was');
     });
 
     test('while sending leaves the rest for the next one', () async {

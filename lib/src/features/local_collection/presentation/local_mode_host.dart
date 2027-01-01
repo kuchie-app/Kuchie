@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../constants/db_keys.dart';
 import '../../../global_providers/global_providers.dart';
 import '../../../routes/router_config.dart';
-import '../../../utils/misc/toast/toast.dart';
 import '../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../sync/controller/placeholder_adopter.dart';
@@ -17,7 +15,6 @@ import '../../sync/controller/sync_controller.dart';
 import '../../sync/controller/sync_disconnect.dart';
 import '../../sync/domain/sync_status.dart';
 import '../data/local_backups.dart';
-import '../data/local_catalog.dart';
 import '../data/local_collection_providers.dart';
 import '../data/local_collection_services.dart';
 import '../data/local_cover_keeper.dart';
@@ -48,7 +45,6 @@ class LocalModeHost extends ConsumerStatefulWidget {
 
 class _LocalModeHostState extends ConsumerState<LocalModeHost> {
   LocalCollectionServices? _bound;
-  bool _importing = false;
 
   @override
   void initState() {
@@ -110,7 +106,6 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     actions.downloadSeries = (series) =>
         enqueueLocalSeriesDownloads(services, series);
     actions.changed = _refresh;
-    actions.importManga = () => unawaited(_import(services.catalog));
     // Updates checks every source for new chapters.
     actions.clearHistory = ({seriesId, since}) async {
       await services.catalog.clearHistory(seriesId: seriesId, since: since);
@@ -314,45 +309,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     });
   }
 
-  Future<void> _import(LocalCatalog catalog) async {
-    if (_importing) return;
-    _importing = true;
-    try {
-      if (await _importManga(context, catalog) && mounted) {
-        _refresh();
-        _showImportSuccess(context);
-      }
-    } catch (error) {
-      if (mounted) localFailure(context, error);
-    } finally {
-      _importing = false;
-    }
-  }
-
   @override
   Widget build(BuildContext context) =>
       LocalCloudflarePromptHost(child: widget.child);
-}
-
-Future<bool> _importManga(
-  BuildContext context,
-  LocalCatalog catalog, {
-  String? seriesId,
-}) async {
-  // The Darwin picker imports both types as copies, so Files providers retain
-  // ownership of the originals and no security-scoped bookmark is needed.
-  final paths = await FilePicker.pickFileAndDirectoryPaths();
-  if (paths.isEmpty || !context.mounted) return false;
-  for (final path in paths) {
-    if (await FileSystemEntity.type(path) == FileSystemEntityType.directory) {
-      await catalog.importFolder(Directory(path), seriesId: seriesId);
-    } else {
-      await catalog.importArchive(File(path), seriesId: seriesId);
-    }
-  }
-  return true;
-}
-
-void _showImportSuccess(BuildContext context) {
-  showAppNotice(localText(context, 'Import complete.', 'Impor selesai.'));
 }

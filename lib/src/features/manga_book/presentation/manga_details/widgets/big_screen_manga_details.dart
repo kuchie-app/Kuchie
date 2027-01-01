@@ -117,9 +117,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                 ))
             ? 1
             : 0);
-    final currentId = ref
-        .watch(resumeChapterProvider(mangaId))
-        ?.id;
+    final currentId = ref.watch(resumeChapterProvider(mangaId))?.id;
 
     // Clear the range anchor with selection so a later shift-click cannot reuse a stale row.
     final wasSelecting = usePrevious(selecting);
@@ -220,7 +218,7 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                           addMangaToLibraryWithCategory(ref, context, manga)),
                       refresh: () => onDescriptionRefresh(false),
                     ),
-                    if (manga.title.isNotBlank)
+                    if (manga.title.isNotBlank && !manga.isDocument)
                       RecommendsRow(mangaId: mangaId, mangaTitle: manga.title),
                   ],
                 ),

@@ -5,15 +5,18 @@ import 'dart:typed_data';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/legacy.dart';
-import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
+import 'package:hooks_riverpod/misc.dart'
+    show ProviderListenable, ProviderOrFamily;
 import 'package:material_ui/material_ui.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
 import '../../../utils/device_name.dart';
 import '../../../utils/versioned_file_image.dart';
 import '../../library/domain/category/category_model.dart';
+import '../../manga_book/domain/manga/manga_edits.dart' show documentMetaKey;
 import '../../manga_book/domain/manga/manga_model.dart';
 import '../../tracking/data/local/local_track_store.dart';
+import 'files/files_beside_server.dart';
 import 'local_catalog.dart';
 import 'local_collection_platform.dart';
 import 'local_collection_providers.dart';
@@ -27,6 +30,11 @@ import 'local_sources.dart';
 final localLibraryActiveProvider = Provider<bool>(
   (ref) => !ref.watch(serverCollectionRuntimeEnabledProvider),
 );
+
+/// The Library's File tab. Not a category, as those reach the server: it
+/// only lists what was imported on this device. Larger than any
+/// [localLibraryId].
+const filesTabId = 1 << 50;
 
 /// The Default category, where series without a category sit, as on a
 /// Suwayomi server.
@@ -119,6 +127,34 @@ class LocalLibraryIndex {
 
   /// Series with chapters saved on this iPhone.
   final Set<int> saved;
+
+  /// The imported files among [mangas].
+  late final List<MangaDto> files = [
+    for (final manga in mangas)
+      if (series[manga.id]?.isFile ?? false) manga.withEdits(),
+  ];
+}
+
+/// Whether any file was imported on this device. Asked in Server mode, which
+/// reads the catalog for its File tab only if so.
+final hasImportedFilesProvider = FutureProvider<bool>((ref) async {
+  final services = await ref.watch(localCollectionServicesProvider.future);
+  return services.catalog.hasFiles();
+});
+
+/// The imported files as Library rows, in either mode.
+final importedFilesProvider = Provider<List<MangaDto>>((ref) {
+  if (!ref.watch(localLibraryActiveProvider) &&
+      !(ref.watch(hasImportedFilesProvider).value ?? false)) {
+    return const [];
+  }
+  return ref.watch(localLibraryIndexProvider).value?.files ?? const [];
+});
+
+/// Reads the imported files again, after an import or a change to one.
+void reloadImportedFiles(void Function(ProviderOrFamily provider) invalidate) {
+  invalidate(hasImportedFilesProvider);
+  invalidate(localLibraryIndexProvider);
 }
 
 var _waitedForExtensions = false;
@@ -145,7 +181,7 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
 ) async {
   // Read again when the Local screens come back: sync filled the catalog
   // behind the server's, and the Library showed the empty one from before.
-  ref.watch(localLibraryActiveProvider);
+  final active = ref.watch(localLibraryActiveProvider);
   final services = await ref.watch(localCollectionServicesProvider.future);
   final catalog = services.catalog;
   // Taken before reading: a write during the read makes the next pull read
@@ -165,8 +201,11 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
     }
   }
   // Extensions only name the sources; while the runtime starts after launch
-  // the library shows without them, then again once they're known.
-  final pending = services.sources.sources();
+  // the library shows without them, then again once they're known. Server
+  // mode lists only imported files, which have none.
+  final pending = active
+      ? services.sources.sources()
+      : Future.value(const <LocalExtension>[]);
   var timedOut = false;
   final listed = await pending.timeout(
     const Duration(milliseconds: 1500),
@@ -188,7 +227,7 @@ final localLibraryIndexProvider = FutureProvider<LocalLibraryIndex>((
   final index = buildLocalLibraryIndex(
     series: [
       for (final book in all)
-        if (book.inLibrary) book,
+        if (book.inLibrary && (active || book.isFile)) book,
     ],
     lookup: all,
     categoryNames: names,
@@ -295,14 +334,15 @@ LocalLibraryIndex buildLocalLibraryIndex({
         chapter: null,
       ));
     }
-    if (book.chapters.firstOrNull?.pages.firstOrNull case final page?) {
+    if (book.chapters.firstOrNull?.cover case final page?) {
       fallbackCovers[id] = FileImage(page);
     }
     final known = [
       for (final name in book.categories)
         if (categoryNames.contains(name)) name,
     ];
-    if (known.isEmpty) uncategorized++;
+    // Files without a category sit on the File tab instead.
+    if (known.isEmpty && !book.isFile) uncategorized++;
     for (final name in known) {
       counts[name] = (counts[name] ?? 0) + 1;
     }
@@ -391,6 +431,11 @@ ImageProvider? localSeriesCover(
   }
   return null;
 }
+
+/// The Library's File tab, in the shape its tabs are listed by.
+CategoryDto filesTab(String name, int size) => CategoryDto.fromJson(
+  _categoryJson(id: filesTabId, name: name, order: filesTabId, size: size),
+);
 
 Map<String, dynamic> _categoryJson({
   required int id,
@@ -513,6 +558,12 @@ Map<String, dynamic> localMangaJson(
       for (final MapEntry(:key, :value)
           in (details?.edits ?? const <String, String>{}).entries)
         {'__typename': 'MangaMetaType', 'key': key, 'value': value},
+      if (book.chapters.any((chapter) => chapter.document != null))
+        {
+          '__typename': 'MangaMetaType',
+          'key': documentMetaKey,
+          'value': 'true',
+        },
       // Tells the cover editor a picked cover is in place.
       if (book.customCover case final custom?)
         {
@@ -572,7 +623,7 @@ class LocalLibraryActions {
   /// The Library's More menu: check sources for new chapters, of one
   /// category or all, and import files.
   void Function([int? categoryId])? checkUpdates;
-  VoidCallback? importManga;
+  VoidCallback? importFiles;
 
   /// History: forgets what was read since a time, or ever, of one series or
   /// of all.
@@ -692,7 +743,7 @@ final localPagePreparers = <String, Future<File> Function(String uri)>{};
 /// Where Local mode keeps reading time for series [mangaId]: its own id,
 /// as the Local reader did, so earlier time still counts.
 String? localReadingKey(ProviderContainer container, int mangaId) {
-  if (!container.read(localLibraryActiveProvider)) return null;
+  if (!answeredHere(container.read, mangaId)) return null;
   return container.read(localLibraryIndexProvider).value?.series[mangaId]?.id ??
       container.read(localBrowsedSeriesProvider)[mangaId]?.series.id;
 }

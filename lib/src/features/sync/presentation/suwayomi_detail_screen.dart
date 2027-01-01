@@ -35,6 +35,9 @@ class SuwayomiDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final unsynced = ref.watch(unsyncedSeriesProvider).value ?? const [];
+    final series = unsynced
+        .where((entry) => entry.reason != UnsyncedReason.importedFile)
+        .length;
     final address = ref.watch(serverUrlProvider);
     return SettingsListPage(
       title: localText(context, 'Suwayomi', 'Suwayomi'),
@@ -68,11 +71,14 @@ class SuwayomiDetailScreen extends ConsumerWidget {
                 icon: kuchieOnTablet
                     ? Icons.tablet_mac_outlined
                     : Icons.phone_iphone_outlined,
-                title: localText(
-                  context,
-                  '${unsynced.length} series only on this iPhone',
-                  '${unsynced.length} series hanya di iPhone',
-                ),
+                // Files belong here; count only what could be synced.
+                title: series > 0
+                    ? localText(
+                        context,
+                        '$series series only on this iPhone',
+                        '$series series hanya di iPhone',
+                      )
+                    : _filesOnlyHere(context, unsynced.length),
                 trailing: const RowChevron(icon: Icons.chevron_right_rounded),
                 onTap: () => _push(context, const UnsyncedSeriesScreen()),
               ),
@@ -313,6 +319,12 @@ class _SuwayomiAdvancedScreenState
   }
 }
 
+String _filesOnlyHere(BuildContext context, int count) => localText(
+  context,
+  '$count files only on this iPhone',
+  '$count file hanya di iPhone',
+);
+
 /// Needs attention → series only on this iPhone, by reason.
 class UnsyncedSeriesScreen extends ConsumerWidget {
   const UnsyncedSeriesScreen({super.key});
@@ -384,8 +396,12 @@ class UnsyncedSeriesScreen extends ConsumerWidget {
           SettingsGroupHeading(label: _reason(context, reason)),
           SettingsGroupCard(
             children: [
-              for (final entry in series)
-                ListTile(title: Text(entry.series.title)),
+              // They never sync, so one line says it for all.
+              if (reason == UnsyncedReason.importedFile)
+                ListTile(title: Text(_filesOnlyHere(context, series.length)))
+              else
+                for (final entry in series)
+                  ListTile(title: Text(entry.series.title)),
             ],
           ),
         ],

@@ -511,7 +511,7 @@ bool _hasPageMatches(WidgetRef ref, PhoneSearchOrigin origin, String q) {
   if (q.trim().isEmpty) return false;
   return switch (origin) {
     PhoneSearchOrigin.library => _libraryPageHasMatches(
-      ref.read(libraryMangaListProvider).value ?? const [],
+      ref.read(libraryWithFilesProvider).value ?? const [],
       q,
     ),
     PhoneSearchOrigin.history => _historyMatches(
@@ -581,7 +581,7 @@ class _PhoneSearchResults extends ConsumerWidget {
         : const <SourceDto>[];
     final libraryPageMatches = origin == PhoneSearchOrigin.library
         ? _libraryPageHasMatches(
-            ref.watch(libraryMangaListProvider).value ?? const [],
+            ref.watch(libraryWithFilesProvider).value ?? const [],
             query,
           )
         : false;

@@ -50,6 +50,31 @@ void main() {
     );
   });
 
+  testWidgets('imported files take one line, not one each', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          unsyncedSeriesProvider.overrideWith(
+            (ref) async => [
+              for (var n = 0; n < 40; n++)
+                UnsyncedSeries(
+                  _series('File $n', source: null),
+                  UnsyncedReason.importedFile,
+                ),
+              UnsyncedSeries(_series('Lost'), UnsyncedReason.notOnServer),
+            ],
+          ),
+        ],
+        child: const MaterialApp(home: UnsyncedSeriesScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('40 files only on this iPhone'), findsOneWidget);
+    expect(find.textContaining('File 1'), findsNothing);
+    expect(find.text('Lost'), findsOneWidget);
+  });
+
   Future<SharedPreferences> pump(WidgetTester tester, Widget screen) async {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(

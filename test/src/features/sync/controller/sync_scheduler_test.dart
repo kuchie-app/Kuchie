@@ -268,6 +268,10 @@ void main() {
       close();
       async.elapse(const Duration(seconds: 11));
       expect(engine.cycles, 2);
+      // An imported file has nothing for the server.
+      mode.readerOpened(syncs: false)();
+      async.elapse(const Duration(minutes: 1));
+      expect(engine.cycles, 2);
       container.dispose();
     });
   });

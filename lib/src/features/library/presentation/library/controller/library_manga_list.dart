@@ -178,6 +178,20 @@ Future<List<MangaDto>?> libraryMangaList(Ref ref) async {
   return edited;
 }
 
+/// The library with the imported files, which Server mode keeps beside the
+/// server's series; Local mode lists them among its own.
+final libraryWithFilesProvider =
+    Provider.autoDispose<AsyncValue<List<MangaDto>?>>((ref) {
+      final library = ref.watch(libraryMangaListProvider);
+      if (ref.watch(localLibraryActiveProvider)) return library;
+      final files = ref.watch(importedFilesProvider);
+      return files.isEmpty
+          ? library
+          : library.copyWithData(
+              (rows) => rows == null ? null : [...rows, ...files],
+            );
+    });
+
 /// Loads the library where no page may be holding the list, which is dropped
 /// half-loaded without a listener. Null as soon as loading fails: its future
 /// would wait through every retry.

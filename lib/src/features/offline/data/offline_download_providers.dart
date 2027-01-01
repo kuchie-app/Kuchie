@@ -33,8 +33,8 @@ import '../../library/data/category_repository.dart';
 import '../../library/presentation/category/controller/edit_category_controller.dart';
 import '../../library/presentation/library/controller/category_library_options.dart';
 import '../../library/presentation/library/controller/library_manga_list.dart';
+import '../../local_collection/data/files/files_beside_server.dart';
 import '../../local_collection/data/local_library_bridge.dart';
-import '../../local_collection/data/local_manga_book_repository.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
@@ -314,9 +314,10 @@ Future<AsyncValue<void>> recordReadingProgress(
   if (queue.syncing || expectedGeneration != queue.generation) {
     return Future.value(const AsyncValue.data(null));
   }
-  final current = ref
-      .read(authCredentialsStoreProvider.notifier)
-      .captureSession();
+  // A file's page is kept whatever becomes of the server's session.
+  final current = canBeServerId(chapterId)
+      ? ref.read(authCredentialsStoreProvider.notifier).captureSession()
+      : () => true;
   if (!current()) return Future.value(const AsyncValue.data(null));
   final offline = ref.read(offlineActiveProvider);
   final db = offline ? ref.read(offlineDatabaseProvider) : null;
@@ -927,8 +928,8 @@ Future<void> _deleteServerCopyIfDeletable(
     if (isBookmarked && !allowBookmarked) return;
     final repository = read(mangaBookRepositoryProvider);
     // An imported chapter may be the only copy; only the user removes it.
-    if (repository is LocalMangaBookRepository &&
-        !repository.canDownloadAgain(chapterId)) {
+    if (repository.onDevice(chapterId) case final device?
+        when !device.canDownloadAgain(chapterId)) {
       return;
     }
     await repository.deleteChapters([chapterId]);

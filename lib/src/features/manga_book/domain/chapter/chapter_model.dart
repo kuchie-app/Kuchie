@@ -18,11 +18,17 @@ const mergedChapterMetaKey = 'kuchie_merged';
 /// it stands in the list. Never stored.
 const unnumberedChapterMetaKey = 'kuchie_unnumbered';
 
+/// Marks a book of flowing text, whose page number is the percentage read.
+const bookChapterMetaKey = 'kuchie_book';
+
 final _chapterNumberFormat = NumberFormat('#.###', 'en_US');
 
 typedef ChapterWithMangaDto = Fragment$ChapterWithMangaDto;
 
 extension ChapterExtension on Fragment$ChapterDto {
+  /// A book of flowing text, read by percentage rather than by page.
+  bool get isBook => meta.any((entry) => entry.key == bookChapterMetaKey);
+
   bool query([String? query]) {
     return name.query(query) || index == int.tryParse(query ?? '');
   }

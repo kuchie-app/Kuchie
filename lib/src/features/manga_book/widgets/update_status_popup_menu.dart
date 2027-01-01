@@ -57,7 +57,9 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
       BuildContext menuContext, {
       bool showCategoryName = false,
     }) {
-      final category = getCategory?.call();
+      final open = getCategory?.call();
+      // The File tab has no source to ask for updates.
+      final category = open?.id == filesTabId ? null : open;
       return [
         if (onSelect case final select?)
           AppleGlassToolbarMenuItem(
@@ -107,13 +109,12 @@ class UpdateStatusPopupMenu extends ConsumerWidget {
           fallbackIcon: FluentIcons.error_circle_24_regular,
           onSelected: () => const LibraryUpdateErrorsRoute().push(menuContext),
         ),
-        // Only this device's own library takes files.
-        if (library && local)
-          if (ref.read(localLibraryActionsProvider).importManga
+        if (library)
+          if (ref.read(localLibraryActionsProvider).importFiles
               case final import?)
             AppleGlassToolbarMenuItem(
               id: 'local-file-import',
-              title: localText(menuContext, 'Import manga', 'Impor manga'),
+              title: localText(menuContext, 'Import files', 'Impor file'),
               symbol: 'folder.badge.plus',
               fallbackIcon: Icons.create_new_folder_outlined,
               onSelected: import,

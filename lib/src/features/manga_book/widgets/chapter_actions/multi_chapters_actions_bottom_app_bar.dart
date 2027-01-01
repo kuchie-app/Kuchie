@@ -123,7 +123,7 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
               ? context.l10n.download
               : context.l10n.accountPermissionDenied,
           fallbackIcon: FluentIcons.cloud_arrow_down_24_regular,
-          onPressed: none || !canDownload
+          onPressed: none || !canDownload || areImportedFiles(ref, selected)
               ? null
               : () => queueServerDownload(
                   context: context,

@@ -10,6 +10,7 @@ import '../constants/db_keys.dart';
 import '../features/about/presentation/about/about_screen.dart';
 import '../features/account/presentation/account_codes_screen.dart';
 import '../features/account/presentation/manage_users_screen.dart';
+import '../features/book_reader/presentation/reader_gate.dart';
 import '../features/browse_center/domain/source/source_model.dart';
 import '../features/browse_center/presentation/browse/browse_screen.dart';
 import '../features/browse_center/presentation/extension/extension_info_screen.dart';
@@ -28,6 +29,7 @@ import '../features/library/presentation/duplicates/library_duplicates_screen.da
 import '../features/library/presentation/library/library_screen.dart';
 import '../features/local_collection/data/local_collection_platform.dart';
 import '../features/local_collection/data/local_library_bridge.dart';
+import '../features/local_collection/presentation/imported_files_host.dart';
 import '../features/local_collection/presentation/local_mode_host.dart';
 import '../features/local_collection/presentation/local_mode_screens.dart';
 import '../features/manga_book/presentation/downloads/downloads_screen.dart';
@@ -636,7 +638,10 @@ class NavigationShellRoute extends StatefulShellRouteData {
   Widget builder(context, state, navigationShell) => Consumer(
     builder: (context, ref, _) {
       ref.read(navigationShellStateProvider).shell = navigationShell;
-      final shell = NavigationShellScreen(child: navigationShell);
+      final shell = ImportedFilesHost(
+        key: ValueKey(ref.watch(localLibraryActiveProvider)),
+        child: NavigationShellScreen(child: navigationShell),
+      );
       // Local mode: this iPhone's catalog behind the same screens.
       return ref.watch(localLibraryActiveProvider)
           ? LocalModeHost(child: shell)

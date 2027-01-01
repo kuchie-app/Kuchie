@@ -59,6 +59,8 @@ Future<void> downloadAhead(
   // Local mode saves on this iPhone; the server's queue and reachability
   // do not apply.
   final local = ref.read(localLibraryActiveProvider);
+  // An imported file has nothing left to download.
+  if (!local && !canBeServerId(mangaId)) return;
   if (!local &&
       (ref.read(viewOfflineNowProvider) ||
           ref.read(serverUnreachableProvider))) {

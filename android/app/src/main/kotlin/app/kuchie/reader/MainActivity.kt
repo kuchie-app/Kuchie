@@ -19,6 +19,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val device = DeviceBridge(this)
     private val downloads = DownloadsBridge(this)
     private val signIn = WebSignInBridge(this)
+    private val files = FilesBridge()
+    private val opened = OpenedFiles(this)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -27,6 +29,8 @@ class MainActivity : FlutterFragmentActivity() {
         device.register(messenger)
         downloads.register(messenger)
         signIn.register(messenger)
+        files.register(messenger)
+        opened.register(messenger)
         ExtensionBridge.register(applicationContext, messenger)
         AppIconBridge.register(applicationContext, messenger)
         ReadingWidgetBridge.register(applicationContext, messenger)
@@ -38,6 +42,8 @@ class MainActivity : FlutterFragmentActivity() {
         images.dispose()
         device.dispose()
         downloads.dispose()
+        files.dispose()
+        opened.dispose()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -47,9 +53,15 @@ class MainActivity : FlutterFragmentActivity() {
         packageManager.getActivityInfo(ComponentName(this, MainActivity::class.java), PackageManager.GET_META_DATA)
             .metaData
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Brought back after Android closed it, the files were imported before.
+        if (savedInstanceState == null) opened.receive(intent)
+    }
+
     override fun onNewIntent(intent: Intent) {
         // A sign-in's answer goes to the page that asked for it, not to the app's link handler.
-        if (signIn.complete(intent.data)) return
+        if (signIn.complete(intent.data) || opened.receive(intent)) return
         super.onNewIntent(intent)
     }
 

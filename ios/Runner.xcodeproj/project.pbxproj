@@ -15,6 +15,8 @@
 		38CFB35E0A392C0FA3798141 /* AppleGlassSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CFB35E0A392C0FA3798140 /* AppleGlassSheet.swift */; };
 		38CFB35E0A392C0FA3798161 /* InAppWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CFB35E0A392C0FA3798160 /* InAppWebView.swift */; };
 		38CFB35E0A392C0FA3798171 /* InAppWebPageSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CFB35E0A392C0FA3798170 /* InAppWebPageSheets.swift */; };
+		F11E5B21D6E000000000A002 /* FilesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E5B21D6E000000000A001 /* FilesBridge.swift */; };
+		F11E5B21D6E000000000A004 /* OpenedFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11E5B21D6E000000000A003 /* OpenedFiles.swift */; };
 		38CFB35E0A392C0FA3798111 /* AppleGlassSegments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CFB35E0A392C0FA3798110 /* AppleGlassSegments.swift */; };
 		38CFB35E0A392C0FA3798D11 /* SideBarBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CFB35E0A392C0FA3798D10 /* SideBarBridge.swift */; };
 		38CFB35E0A392C0FA3798121 /* AppleGlassToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38CFB35E0A392C0FA3798120 /* AppleGlassToolbar.swift */; };
@@ -91,6 +93,8 @@
 		38CFB35E0A392C0FA3798140 /* AppleGlassSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleGlassSheet.swift; sourceTree = "<group>"; };
 		38CFB35E0A392C0FA3798160 /* InAppWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InAppWebView.swift; sourceTree = "<group>"; };
 		38CFB35E0A392C0FA3798170 /* InAppWebPageSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InAppWebPageSheets.swift; sourceTree = "<group>"; };
+		F11E5B21D6E000000000A001 /* FilesBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesBridge.swift; sourceTree = "<group>"; };
+		F11E5B21D6E000000000A003 /* OpenedFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenedFiles.swift; sourceTree = "<group>"; };
 		38CFB35E0A392C0FA3798110 /* AppleGlassSegments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleGlassSegments.swift; sourceTree = "<group>"; };
 		38CFB35E0A392C0FA3798D10 /* SideBarBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideBarBridge.swift; sourceTree = "<group>"; };
 		38CFB35E0A392C0FA3798120 /* AppleGlassToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleGlassToolbar.swift; sourceTree = "<group>"; };
@@ -205,6 +209,8 @@
 				38CFB35E0A392C0FA3798140 /* AppleGlassSheet.swift */,
 				38CFB35E0A392C0FA3798160 /* InAppWebView.swift */,
 				38CFB35E0A392C0FA3798170 /* InAppWebPageSheets.swift */,
+				F11E5B21D6E000000000A001 /* FilesBridge.swift */,
+				F11E5B21D6E000000000A003 /* OpenedFiles.swift */,
 				38CFB35E0A392C0FA3798110 /* AppleGlassSegments.swift */,
 				38CFB35E0A392C0FA3798D10 /* SideBarBridge.swift */,
 				38CFB35E0A392C0FA3798120 /* AppleGlassToolbar.swift */,
@@ -421,6 +427,8 @@
 				38CFB35E0A392C0FA3798141 /* AppleGlassSheet.swift in Sources */,
 				38CFB35E0A392C0FA3798161 /* InAppWebView.swift in Sources */,
 				38CFB35E0A392C0FA3798171 /* InAppWebPageSheets.swift in Sources */,
+				F11E5B21D6E000000000A002 /* FilesBridge.swift in Sources */,
+				F11E5B21D6E000000000A004 /* OpenedFiles.swift in Sources */,
 				38CFB35E0A392C0FA3798111 /* AppleGlassSegments.swift in Sources */,
 				38CFB35E0A392C0FA3798D11 /* SideBarBridge.swift in Sources */,
 				38CFB35E0A392C0FA3798121 /* AppleGlassToolbar.swift in Sources */,

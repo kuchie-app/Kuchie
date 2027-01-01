@@ -133,7 +133,9 @@ class LibraryMangaSliver extends ConsumerWidget {
         ref.watch(libraryDisplayModeProvider) ??
         DBKeys.libraryDisplayMode.initial;
     // This iPhone's series draw its own covers rather than the server's.
-    final local = ref.watch(libraryRowsLocalProvider)
+    final local =
+        ref.watch(libraryRowsLocalProvider) ||
+            items.any((manga) => !canBeServerId(manga.id))
         ? ref.watch(localLibraryCoversProvider)
         : null;
     ImageProvider? coverOf(MangaDto manga) => local?.of(manga.id);

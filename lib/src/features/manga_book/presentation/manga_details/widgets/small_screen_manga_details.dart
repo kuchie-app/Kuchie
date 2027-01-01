@@ -268,7 +268,7 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
         ),
     ];
     final recommends = SliverToBoxAdapter(
-      child: manga.title.isBlank
+      child: manga.title.isBlank || manga.isDocument
           ? null
           : RecommendsRow(mangaId: mangaId, mangaTitle: manga.title),
     );

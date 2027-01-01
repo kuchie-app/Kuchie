@@ -16,6 +16,7 @@ import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/misc/language_flag.dart';
 import '../../../../../utils/mixin/shared_preferences_client_mixin.dart';
 import '../../../../../utils/mixin/state_provider_mixin.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/domain/manga/manga_edits.dart';
 import '../../../../manga_book/domain/manga/manga_model.dart';
 import '../../../data/default_category.dart';
@@ -356,13 +357,16 @@ Future<List<GroupedTab>> libraryGroupedTabs(Ref ref) async {
       ? ref.watch(settledDefaultCategoryIdProvider)
       : null;
   final allFuture = ref.watch(libraryMangaListProvider.future);
+  final files = ref.watch(localLibraryActiveProvider)
+      ? const <MangaDto>[]
+      : ref.watch(importedFilesProvider);
   final entries = ref.watch(libraryEntriesProvider);
   final texts = ref.watch(appTextsProvider);
 
   final all = await allFuture;
   if (all == null) return const [];
 
-  final proxies = entries(all).map(mangaToProxy).toList();
+  final proxies = entries([...all, ...files]).map(mangaToProxy).toList();
   return groupLibrary(
     proxies,
     groupType,

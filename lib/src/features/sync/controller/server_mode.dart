@@ -42,15 +42,17 @@ class ServerMode extends Notifier<bool> {
   bool get byAnswer => _byAnswer;
   bool _byAnswer = false;
 
-  /// Call when a reader opens; the returned function when it closes.
-  void Function() readerOpened() {
+  /// Call when a reader opens; the returned function when it closes. What was
+  /// read goes to the server then, unless [syncs] is false: an imported file
+  /// has no place there.
+  void Function() readerOpened({bool syncs = true}) {
     _readers++;
     var open = true;
     return () {
       if (!open) return;
       open = false;
       _readers--;
-      readerCloses.value++;
+      if (syncs) readerCloses.value++;
       if (_readers > 0 || _awayAfterReading == null) return;
       // Changing chapter closes one reader and opens the next right away.
       Timer(const Duration(milliseconds: 500), () {

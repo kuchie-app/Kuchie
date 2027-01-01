@@ -62,7 +62,7 @@ bool _titlesMatch(MangaDto manga, String query) =>
 final unifiedLibraryResultsForProvider = Provider.autoDispose
     .family<List<MangaDto>, String>((Ref ref, String query) {
       final library = ref.watch(libraryEntriesProvider)(
-        ref.watch(libraryMangaListProvider).value ?? const [],
+        ref.watch(libraryWithFilesProvider).value ?? const [],
       );
       final useDsl = queryUsesOperator(query);
       return matchLibraryTitles<MangaDto>(
@@ -75,7 +75,7 @@ final unifiedLibraryResultsForProvider = Provider.autoDispose
 final unifiedLibraryResultCountForProvider = Provider.autoDispose
     .family<int, String>((Ref ref, String query) {
       final library = ref.watch(libraryEntriesProvider)(
-        ref.watch(libraryMangaListProvider).value ?? const [],
+        ref.watch(libraryWithFilesProvider).value ?? const [],
       );
       final useDsl = queryUsesOperator(query);
       return countLibraryTitles<MangaDto>(

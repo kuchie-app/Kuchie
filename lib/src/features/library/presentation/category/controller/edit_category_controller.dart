@@ -9,6 +9,8 @@ import 'dart:async';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../constants/db_keys.dart';
+import '../../../../../l10n/local_text.dart';
+import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../local_collection/data/local_catalog.dart';
@@ -389,7 +391,7 @@ AsyncValue<List<CategoryDto>?> visibleCategoryList(Ref ref) {
 /// Shown tabs; while filtering or searching, empty categories are dropped.
 @riverpod
 AsyncValue<List<CategoryDto>?> libraryShownCategoryList(Ref ref) {
-  final base = ref.watch(visibleCategoryListProvider);
+  final base = _withFilesTab(ref, ref.watch(visibleCategoryListProvider));
   if (ref.watch(showEmptyCategoriesSearchProvider).ifNull(true)) return base;
   final searching =
       (ref.watch(libraryQueryDebouncedProvider)?.trim()).isNotBlank;
@@ -421,4 +423,28 @@ AsyncValue<List<CategoryDto>?> libraryShownCategoryList(Ref ref) {
     final fallback = list.where((category) => category.id == defaultId);
     return fallback.isNotEmpty ? fallback.toList() : list.sublist(0, 1);
   });
+}
+
+/// [categories] with the File tab last, once anything was imported. A
+/// library of only files needs no empty Default tab before it.
+AsyncValue<List<CategoryDto>?> _withFilesTab(
+  Ref ref,
+  AsyncValue<List<CategoryDto>?> categories,
+) {
+  final files = ref.watch(importedFilesProvider);
+  if (files.isEmpty) return categories;
+  final tab = filesTab(
+    localTextIn(ref.watch(appTextsProvider).localeName, 'Files', 'File'),
+    files.length,
+  );
+  return categories.copyWithData(
+    (list) => list == null
+        ? null
+        : [
+            if (list.length > 1 ||
+                list.any((category) => category.mangas.totalCount > 0))
+              ...list,
+            tab,
+          ],
+  );
 }

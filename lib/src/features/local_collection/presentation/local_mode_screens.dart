@@ -693,7 +693,7 @@ class LocalSeriesCover extends StatelessWidget {
     final file =
         book?.customCover ??
         services.catalog.keptCover(seriesId) ??
-        book?.chapters.firstOrNull?.pages.firstOrNull;
+        book?.chapters.firstOrNull?.cover;
     final link = remote ?? book?.source?.cover;
     final cacheWidth = (width * MediaQuery.devicePixelRatioOf(context)).round();
     final placeholder = ColoredBox(

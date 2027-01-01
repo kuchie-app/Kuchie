@@ -41,7 +41,7 @@ import '../../../library/presentation/library/combine_picker_screen.dart';
 import '../../../library/presentation/library/controller/library_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
-import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../migration/domain/migration_models.dart';
 import '../../../migration/presentation/screens/migration_global_search_screen.dart';
@@ -525,7 +525,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                     ),
                 ],
               ),
-            if (!ref.watch(localLibraryActiveProvider))
+            if (!answeredHere(ref.watch, mangaId))
               AppleGlassToolbarMenuItem(
                 id: 'open-server',
                 title: context.l10n.openOnServer,
@@ -533,7 +533,8 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 fallbackIcon: FluentIcons.server_24_regular,
                 onSelected: openOnServer,
               ),
-            if (ref.watch(showRecommendationsProvider).ifNull(true) &&
+            if (data?.isDocument != true &&
+                ref.watch(showRecommendationsProvider).ifNull(true) &&
                 ref.watch(recommendsInOverflowProvider).ifNull(false))
               AppleGlassToolbarMenuItem(
                 id: 'recommendations',

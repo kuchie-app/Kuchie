@@ -221,6 +221,11 @@ bool isExternalImageUrl({
   return uri.origin != server.origin;
 }
 
+/// What stands in for the cover of a series: many documents have none, which
+/// is not an error.
+IconData noCoverIcon({required bool isDocument}) =>
+    isDocument ? FluentIcons.book_24_regular : FluentIcons.image_off_24_regular;
+
 class ServerImage extends HookConsumerWidget {
   const ServerImage({
     super.key,
@@ -243,6 +248,7 @@ class ServerImage extends HookConsumerWidget {
     this.fallbackCoverVersion,
     this.beforeRefresh = false,
     this.showNoImage = true,
+    this.noImageIcon = FluentIcons.image_off_24_regular,
   });
 
   final String? localFilePath;
@@ -260,6 +266,9 @@ class ServerImage extends HookConsumerWidget {
 
   /// False leaves a missing image blank, for a backdrop behind the cover.
   final bool showNoImage;
+
+  /// Stands in for a missing image.
+  final IconData noImageIcon;
   final Size? size;
   final BoxFit? fit;
   final bool appendApiToUrl;
@@ -305,7 +314,7 @@ class ServerImage extends HookConsumerWidget {
           : const SizedBox.shrink();
     }
     final icon = Icon(
-      FluentIcons.image_off_24_regular,
+      noImageIcon,
       size: box == null ? null : math.min(24, box.shortestSide),
       color: context.theme.colorScheme.onSurfaceVariant,
     );

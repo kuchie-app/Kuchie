@@ -55,6 +55,8 @@ List<LocalHistoryEntry> mergeLocalHistory(
             pages: saved.pages,
             progress: saved.progress,
             bookmarked: saved.bookmarked,
+            document: saved.document,
+            folder: saved.folder,
             lastReadAt: read.lastReadAt,
           ),
           saved: true,

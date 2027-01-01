@@ -2,9 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -15,29 +13,27 @@ import 'package:uuid/uuid.dart';
 
 import '../../../utils/discard_folder.dart';
 import '../../../utils/versioned_file_image.dart';
+import '../../manga_book/domain/manga/manga_edits.dart'
+    show MangaEditKey, rightToLeftMetaKey;
 import '../../sync/domain/sync_change.dart';
 import '../../sync/domain/sync_records.dart'
     show ChapterState, SeriesMeta, categoryKey;
+import 'files/file_kind.dart';
+import 'files/file_staging.dart';
+import 'files/import_support.dart';
+import 'files/local_document.dart';
+import 'files/stage_item.dart';
 import 'local_cover_thumbnail.dart';
+import 'local_library_bridge.dart' show canBeServerId, localLibraryId;
 import 'shinigami_id_migration.dart';
 
-// As many as a Mihon chapter may have: long webtoon chapters pass 4000.
-const _maxPages = 20000;
-const _maxPageBytes = 64 * 1024 * 1024;
-const _maxChapterBytes = 4 * 1024 * 1024 * 1024;
+const _maxPages = maxImportPages;
+const _maxPageBytes = maxImportPageBytes;
+const _maxChapterBytes = maxImportBytes;
 const _maxBackupBytes = 64 * 1024 * 1024;
 const _transferTimeout = Duration(seconds: 30);
 const _insertChange =
     'INSERT INTO sync_changes (kind, key, op, changed_at) VALUES (?, ?, ?, ?)';
-const _imageExtensions = {
-  '.jpg',
-  '.jpeg',
-  '.png',
-  '.gif',
-  '.webp',
-  '.bmp',
-  '.avif',
-};
 const _imageTypes = {
   'image/jpeg',
   'image/png',
@@ -151,6 +147,9 @@ class LocalSeries {
   final bool inLibrary;
   final LocalSeriesSource? source;
 
+  /// Whether it was imported from the reader's own files; no source has it.
+  bool get isFile => source == null;
+
   /// A cover the user picked; shown before the source cover and pages.
   final File? customCover;
 }
@@ -177,15 +176,41 @@ class LocalChapter {
     this.progress = 0,
     this.bookmarked = false,
     this.lastReadAt,
+    this.document,
+    this.folder,
   }) : pages = List.unmodifiable(pages);
 
   final String id;
   final String title;
+
+  /// Its page pictures; none for a book. A PDF's are drawn when they are
+  /// needed, so these files may not be there yet.
   final List<File> pages;
+
+  /// The last page read, or how much of a book in percent.
   final int progress;
   final bool bookmarked;
   final DateTime? lastReadAt;
+
+  /// The file an imported book or PDF is kept as.
+  final LocalDocument? document;
+
+  /// Where it is saved; null for a chapter that isn't.
+  final Directory? folder;
+
+  bool get isBook => document?.kind.isBook ?? false;
+
+  /// How many steps [progress] has: pages, or percents of a book.
+  int get length => isBook ? bookProgressEnd + 1 : pages.length;
+
+  /// A picture to stand in for a cover.
+  File? get cover => document?.cover ?? (isBook ? null : pages.firstOrNull);
 }
+
+/// The pages drawn from the PDF kept in [storage]. The system may clear
+/// them; they are drawn again.
+Directory drawnPagesFolder(String storage) =>
+    Directory(p.join(Directory.systemTemp.path, 'kuchie-drawn', storage));
 
 /// Personal details for a series, kept even when nothing of it is saved.
 class LocalSeriesMeta {
@@ -428,6 +453,9 @@ class LocalCatalog {
   /// still sync.
   bool incognito = false;
 
+  /// Drops what is kept elsewhere for a PDF that was deleted: its password.
+  Future<void> Function(String chapterId)? onPdfRemoved;
+
   final _metadata = _SerialOperations();
   final _transfers = <String, _SerialOperations>{};
   late final Future<_CatalogDatabase> _database = _open();
@@ -567,7 +595,13 @@ class LocalCatalog {
         .get();
     for (final row in pending) {
       final storage = row.read<String>('storage');
-      final filenames = _decodePageNames(row.read<String>('page_names'));
+      final document = LocalDocument.decode(
+        row.readNullable<String>('document'),
+        p.join(_pages.path, storage),
+      );
+      final filenames = document == null
+          ? _decodePageNames(row.read<String>('page_names'))
+          : [p.basename(document.file.path)];
       final allPagesExist = await Future.wait(
         filenames.map(
           (name) => File(p.join(_pages.path, storage, name)).exists(),
@@ -762,6 +796,21 @@ class LocalCatalog {
     return row.read<int>('n');
   });
 
+  /// Whether the library holds any imported file.
+  Future<bool> hasFiles() => _metadata.run(
+    () async =>
+        await (await _database)
+            .customSelect(
+              // Imported titles are in the library without being marked so.
+              'SELECT 1 FROM series WHERE source IS NULL '
+              'AND COALESCE(in_library, 1) = 1 '
+              'AND EXISTS (SELECT 1 FROM chapters '
+              'WHERE series_id = series.id AND ready = 1) LIMIT 1',
+            )
+            .getSingleOrNull() !=
+        null,
+  );
+
   Future<LocalSeries?> find(String id) => _metadata.run<LocalSeries?>(
     () async => (await _list(await _database, seriesId: id)).singleOrNull,
   );
@@ -854,67 +903,241 @@ class LocalCatalog {
     return _readSeries(db, ids, pages, covers);
   }
 
-  Future<LocalSeries> importArchive(File file, {String? seriesId}) {
-    final title = p.basenameWithoutExtension(file.path);
-    return _import(file.path, title, seriesId, _extractArchive);
+  Future<LocalSeries> importArchive(File file, {String? seriesId}) =>
+      _importOne(file.path, seriesId);
+
+  Future<LocalSeries> importFolder(Directory folder, {String? seriesId}) =>
+      _importOne(folder.path, seriesId);
+
+  Future<LocalSeries> _importOne(String path, String? seriesId) async {
+    final result = await importFiles([path], seriesId: seriesId);
+    if (result.failed.firstOrNull case final failure?) {
+      throw ImportException(failure.problem);
+    }
+    return (await find(result.imported.first.seriesId))!;
   }
 
-  Future<LocalSeries> importFolder(Directory folder, {String? seriesId}) {
-    final title = p.basename(p.normalize(folder.path));
-    return _import(folder.path, title, seriesId, _copyImageFolder);
-  }
-
-  Future<LocalSeries> _import(
-    String source,
-    String title,
+  /// Imports the picked files and folders, one chapter at a time, so a file
+  /// that can't be read leaves the others alone. A folder becomes one title;
+  /// so do comics whose ComicInfo names the same series. [seriesId] puts
+  /// every chapter into that title instead.
+  ///
+  /// [ownsFiles] when the paths are copies made for this import: large files
+  /// are then moved rather than copied again.
+  Future<ImportResult> importFiles(
+    List<String> paths, {
     String? seriesId,
-    List<String> Function(String source, String destination) stage,
-  ) async {
+    bool ownsFiles = false,
+    ImportSupport? support,
+    AskPassword? askPassword,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final (:items, :failed) = await _planImport(paths);
+    final imported = <({String seriesId, String chapterId})>[];
+    // The title each picked folder became.
+    final folders = <String, String>{};
+    for (final (index, item) in items.indexed) {
+      onProgress?.call(index, items.length);
+      try {
+        final added = await _importItem(
+          item,
+          seriesId: seriesId ?? folders[item.group],
+          ownsFiles: ownsFiles,
+          support: support,
+          askPassword: askPassword,
+        );
+        imported.add((seriesId: added.seriesId, chapterId: added.chapterId));
+        if (item.group case final group?) {
+          folders.putIfAbsent(group, () => added.seriesId);
+        }
+      } on ImportException catch (error) {
+        failed.add((name: item.filename, problem: error.problem));
+      } on FileSystemException catch (error) {
+        failed.add((
+          name: item.filename,
+          problem: error.osError?.errorCode == 28
+              ? ImportProblem.storageFull
+              : ImportProblem.damaged,
+        ));
+      } on Exception catch (_) {
+        // Such as the device refusing; the other files still go on.
+        failed.add((name: item.filename, problem: ImportProblem.failed));
+      }
+    }
+    onProgress?.call(items.length, items.length);
+    return (imported: imported, failed: failed);
+  }
+
+  Future<({String seriesId, String chapterId})> _importItem(
+    ImportItem item, {
+    required String? seriesId,
+    required bool ownsFiles,
+    required ImportSupport? support,
+    required AskPassword? askPassword,
+  }) async {
     final db = await _database;
     final staging = await _imports.createTemp('chapter-');
     try {
-      final (filenames, fingerprint) = await _stageImport(
-        source,
-        staging.path,
-        stage,
+      final staged = await stageItem(
+        item,
+        staging,
+        move: ownsFiles,
+        support: support,
+        askPassword: askPassword,
       );
-      return await _metadata.run(() async {
+      final details = staged.details;
+      final isBook = staged.document?.kind.isBook ?? false;
+      final chapterId = const Uuid().v4();
+      final added = await _metadata.run(() async {
         if (seriesId != null && (await _list(db, seriesId: seriesId)).isEmpty) {
           throw StateError('The selected series no longer exists.');
         }
         final duplicate = await db
             .customSelect(
               '''
-          SELECT series_id FROM chapters WHERE fingerprint = ? AND ready = 1
-          ${seriesId == null ? '' : 'AND series_id = ?'} LIMIT 1
+          SELECT series_id, id FROM chapters WHERE fingerprint = ? AND ready = 1
+          ${seriesId == null || item.group != null ? '' : 'AND series_id = ?'} LIMIT 1
           ''',
               variables: [
-                Variable.withString(fingerprint),
-                if (seriesId != null) Variable.withString(seriesId),
+                Variable.withString(staged.fingerprint),
+                if (seriesId != null && item.group == null)
+                  Variable.withString(seriesId),
               ],
             )
             .getSingleOrNull();
         if (duplicate != null) {
-          return (await _list(
-            db,
+          return (
             seriesId: duplicate.read<String>('series_id'),
-          )).single;
+            chapterId: duplicate.read<String>('id'),
+            isNew: false,
+          );
         }
-        final id = seriesId ?? const Uuid().v4();
-        return _publish(
+        final named = details?.series;
+        final target =
+            seriesId ??
+            (named == null ? null : await _importedSeriesNamed(db, named));
+        final title =
+            named ??
+            item.group ??
+            (isBook ? details?.title : null) ??
+            item.name;
+        final id = target ?? _importedSeriesId();
+        await _publish(
           db,
           seriesId: id,
           seriesTitle: title,
-          chapterId: const Uuid().v4(),
-          chapterTitle: title,
+          chapterId: chapterId,
+          chapterTitle: isBook ? details?.title ?? item.name : item.name,
           staging: staging,
-          filenames: filenames,
-          fingerprint: fingerprint,
+          filenames: staged.pages,
+          fingerprint: staged.fingerprint,
+          document: staged.document,
         );
+        // Volumes come in the order they are read, not the order imported.
+        if (target != null && named != null) await _orderChapters(db, id);
+        return (seriesId: id, chapterId: chapterId, isNew: target == null);
       });
+      if (!added.isNew && seriesId == null) await _bringBack(added.seriesId);
+      // Also for one already here, whose password may have been lost.
+      if (staged.password case final password?) {
+        await support!.rememberPassword(added.chapterId, password);
+      }
+      if (added.isNew) {
+        final edits = {
+          MangaEditKey.author.key: ?details?.author,
+          MangaEditKey.artist.key: ?details?.artist,
+          MangaEditKey.description.key: ?details?.description,
+          rightToLeftMetaKey: ?details?.rightToLeft?.toString(),
+        };
+        if (edits.isNotEmpty) await setEdits(added.seriesId, edits);
+        if (item.cover case final cover?) {
+          try {
+            await setCover(added.seriesId, File(cover));
+          } on FormatException {
+            // Too large for a cover; the first page stands in.
+          }
+        }
+      } else if (details?.rightToLeft case final direction?) {
+        // A later volume may be the first to say.
+        final edits = (await seriesMeta(added.seriesId)).edits;
+        if (!edits.containsKey(rightToLeftMetaKey)) {
+          await setEdits(added.seriesId, {
+            ...edits,
+            rightToLeftMetaKey: '$direction',
+          });
+        }
+      }
+      return (seriesId: added.seriesId, chapterId: added.chapterId);
     } finally {
       if (await staging.exists()) await staging.delete(recursive: true);
     }
+  }
+
+  /// Puts an imported series back into the library, for a file of it that is
+  /// imported after it was taken out: nothing else would show it again.
+  Future<void> _bringBack(String seriesId) async {
+    final row = await (await _database)
+        .customSelect(
+          'SELECT title FROM series '
+          'WHERE id = ? AND in_library = 0 AND source IS NULL',
+          variables: [Variable.withString(seriesId)],
+        )
+        .getSingleOrNull();
+    if (row == null) return;
+    await setInLibrary(
+      seriesId: seriesId,
+      title: row.read<String>('title'),
+      inLibrary: true,
+    );
+  }
+
+  /// An id the shared screens can tell from a server's series, whose ids fit
+  /// in 32 bits.
+  static String _importedSeriesId() {
+    while (true) {
+      final id = const Uuid().v4();
+      if (!canBeServerId(localLibraryId(id))) return id;
+    }
+  }
+
+  Future<String?> _importedSeriesNamed(
+    _CatalogDatabase db,
+    String title,
+  ) async {
+    final row = await db
+        .customSelect(
+          '''
+          SELECT id FROM series WHERE source IS NULL AND title = ? COLLATE NOCASE
+          AND EXISTS (SELECT 1 FROM chapters WHERE series_id = series.id AND fingerprint IS NOT NULL)
+          LIMIT 1
+          ''',
+          variables: [Variable.withString(title)],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('id');
+  }
+
+  Future<void> _orderChapters(_CatalogDatabase db, String seriesId) async {
+    final rows = await db
+        .customSelect(
+          'SELECT id, title FROM chapters WHERE series_id = ? ORDER BY position',
+          variables: [Variable.withString(seriesId)],
+        )
+        .get();
+    final ordered = rows.sorted(
+      (a, b) => compareAsciiLowerCaseNatural(
+        a.read<String>('title'),
+        b.read<String>('title'),
+      ),
+    );
+    await db.batch((batch) {
+      for (final (index, row) in ordered.indexed) {
+        batch.customStatement(
+          'UPDATE chapters SET position = ? WHERE series_id = ? AND id = ?',
+          [index + 1, seriesId, row.read<String>('id')],
+        );
+      }
+    });
   }
 
   Future<LocalSeries> saveRemoteChapter({
@@ -1034,6 +1257,7 @@ class LocalCatalog {
     required List<String> filenames,
     String? fingerprint,
     LocalSeriesSource? source,
+    LocalDocument? document,
   }) async {
     final storage = const Uuid().v4();
     await db.transaction(() async {
@@ -1046,8 +1270,8 @@ class LocalCatalog {
       );
       await db.customStatement(
         '''
-        INSERT INTO chapters (series_id, id, title, storage, page_names, fingerprint, position)
-        VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM chapters WHERE series_id = ?))
+        INSERT INTO chapters (series_id, id, title, storage, page_names, fingerprint, document, position)
+        VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM chapters WHERE series_id = ?))
         ''',
         [
           seriesId,
@@ -1056,6 +1280,7 @@ class LocalCatalog {
           storage,
           jsonEncode(filenames),
           fingerprint,
+          document?.encode(),
           seriesId,
         ],
       );
@@ -1078,16 +1303,19 @@ class LocalCatalog {
     return (await _list(db, seriesId: seriesId)).single;
   }
 
+  /// Keeps the last page read; for a book, how much in percent, with the
+  /// [place] the text reader opens again.
   Future<void> setProgress(
     String seriesId,
     String chapterId,
-    int index,
-  ) => _metadata.run(
+    int index, {
+    String? place,
+  }) => _metadata.run(
     () => _touching([seriesId], () async {
       final db = await _database;
       final row = await db
           .customSelect(
-            'SELECT page_names FROM chapters WHERE series_id = ? AND id = ? AND ready = 1',
+            'SELECT page_names, document FROM chapters WHERE series_id = ? AND id = ? AND ready = 1',
             variables: [
               Variable.withString(seriesId),
               Variable.withString(chapterId),
@@ -1095,17 +1323,95 @@ class LocalCatalog {
           )
           .getSingleOrNull();
       if (row == null) return;
-      final pageCount = _decodePageNames(row.read<String>('page_names')).length;
-      final page = index.clamp(0, pageCount - 1);
+      final page = index.clamp(0, _chapterLength(row) - 1);
       await db.transaction(() async {
         await db.customStatement(
-          'UPDATE chapters SET progress = ?, last_read_at = ? WHERE series_id = ? AND id = ?',
-          [page, DateTime.now().millisecondsSinceEpoch, seriesId, chapterId],
+          'UPDATE chapters SET progress = ?, last_read_at = ?, place = COALESCE(?, place) WHERE series_id = ? AND id = ?',
+          [
+            page,
+            DateTime.now().millisecondsSinceEpoch,
+            place,
+            seriesId,
+            chapterId,
+          ],
         );
         await _journal(db, SyncRecordKind.chapterState, [
           chapterStateKey(seriesId, chapterId),
         ], progress: true);
       });
+    }),
+  );
+
+  /// Where the book saved as this chapter was left; null at its start.
+  Future<String?> bookPlace(String seriesId, String chapterId) =>
+      _metadata.run(() async {
+        final row = await (await _database)
+            .customSelect(
+              'SELECT place FROM chapters WHERE series_id = ? AND id = ?',
+              variables: [
+                Variable.withString(seriesId),
+                Variable.withString(chapterId),
+              ],
+            )
+            .getSingleOrNull();
+        return row?.readNullable<String>('place');
+      });
+
+  /// The places marked in a book, from its start to its end.
+  Future<List<BookBookmark>> bookBookmarks(String seriesId, String chapterId) =>
+      _metadata.run(() async {
+        final rows = await (await _database)
+            .customSelect(
+              'SELECT * FROM book_bookmarks '
+              'WHERE series_id = ? AND chapter_id = ? '
+              'ORDER BY percent, created_at',
+              variables: [
+                Variable.withString(seriesId),
+                Variable.withString(chapterId),
+              ],
+            )
+            .get();
+        return [
+          for (final row in rows)
+            (
+              place: row.read<String>('place'),
+              label: row.read<String>('label'),
+              percent: row.read<int>('percent'),
+              createdAt: DateTime.fromMillisecondsSinceEpoch(
+                row.read<int>('created_at'),
+              ),
+            ),
+        ];
+      });
+
+  Future<void> addBookBookmark(
+    String seriesId,
+    String chapterId,
+    BookBookmark bookmark,
+  ) => _metadata.run(
+    () => _touching(const <String>[], () async {
+      await (await _database).customStatement(_insertBookBookmark, [
+        seriesId,
+        chapterId,
+        bookmark.place,
+        bookmark.label,
+        bookmark.percent.clamp(0, bookProgressEnd),
+        bookmark.createdAt.millisecondsSinceEpoch,
+      ]);
+    }),
+  );
+
+  Future<void> removeBookBookmark(
+    String seriesId,
+    String chapterId,
+    String place,
+  ) => _metadata.run(
+    () => _touching(const <String>[], () async {
+      await (await _database).customStatement(
+        'DELETE FROM book_bookmarks '
+        'WHERE series_id = ? AND chapter_id = ? AND place = ?',
+        [seriesId, chapterId, place],
+      );
     }),
   );
 
@@ -1175,7 +1481,7 @@ class LocalCatalog {
         for (final change in const [
           'UPDATE chapter_marks SET read = 0 WHERE series_id = ?',
           'UPDATE remote_history SET progress = 0 WHERE series_id = ?',
-          'UPDATE chapters SET progress = 0 WHERE series_id = ?',
+          'UPDATE chapters SET progress = 0, place = NULL WHERE series_id = ?',
         ]) {
           await db.customStatement(change, [seriesId]);
         }
@@ -1975,9 +2281,27 @@ class LocalCatalog {
           .customSelect('SELECT series_id, name FROM series_categories')
           .get();
       final chapters = await db.customSelect('''
-        SELECT series_id, id, fingerprint, progress, bookmarked, last_read_at
+        SELECT series_id, id, fingerprint, progress, bookmarked, last_read_at,
+          place
         FROM chapters WHERE ready = 1
         ''').get();
+      final bookBookmarks = <(String, String), List<Map<String, Object?>>>{};
+      for (final row
+          in await db
+              .customSelect('SELECT * FROM book_bookmarks ORDER BY created_at')
+              .get()) {
+        (bookBookmarks[(
+                  row.read<String>('series_id'),
+                  row.read<String>('chapter_id'),
+                )] ??=
+                [])
+            .add({
+              'place': row.read<String>('place'),
+              'label': row.read<String>('label'),
+              'percent': row.read<int>('percent'),
+              'created_at': row.read<int>('created_at'),
+            });
+      }
       final favorites = await db.customSelect('''
         SELECT id, title, source FROM series WHERE in_library = 1 AND source IS NOT NULL
         ''').get();
@@ -2016,7 +2340,7 @@ class LocalCatalog {
         UNION ALL
         SELECT series.id, series.title, series.source, chapters.id,
           chapters.title, chapters.progress,
-          json_array_length(chapters.page_names), chapters.last_read_at
+          $_chapterLengthSql, chapters.last_read_at
         FROM chapters JOIN series ON series.id = chapters.series_id
         WHERE chapters.ready = 1 AND chapters.last_read_at IS NOT NULL
           AND series.source IS NOT NULL
@@ -2049,7 +2373,17 @@ class LocalCatalog {
             .map((row) => row.read<String>('name'))
             .toList(),
         'memberships': memberships.map((row) => row.data).toList(),
-        'chapters': chapters.map((row) => row.data).toList(),
+        'chapters': [
+          for (final row in chapters)
+            {
+              ...row.data,
+              'book_bookmarks':
+                  ?bookBookmarks[(
+                    row.read<String>('series_id'),
+                    row.read<String>('id'),
+                  )],
+            },
+        ],
         'favorites': [
           for (final row in favorites)
             {
@@ -2105,7 +2439,7 @@ class LocalCatalog {
     return _metadata.run(() async {
       final db = await _database;
       final rows = await db.customSelect('''
-        SELECT series_id, id, fingerprint, page_names
+        SELECT series_id, id, fingerprint, page_names, document
         FROM chapters WHERE ready = 1
         ''').get();
       final byId = <(String, String), QueryRow>{};
@@ -2191,19 +2525,28 @@ class LocalCatalog {
               [seriesId, id],
             );
           }
+          for (final bookmark in chapter.bookBookmarks) {
+            batch.customStatement(_insertBookBookmark, [
+              seriesId,
+              id,
+              bookmark.place,
+              bookmark.label,
+              bookmark.percent,
+              bookmark.createdAt.millisecondsSinceEpoch,
+            ]);
+          }
           final lastReadAt = chapter.lastReadAt;
           if (lastReadAt != null) {
-            final pageCount = _decodePageNames(
-              row.read<String>('page_names'),
-            ).length;
             batch.customStatement(
               '''
-              UPDATE chapters SET progress = ?, last_read_at = ?
+              UPDATE chapters SET progress = ?, last_read_at = ?,
+                place = COALESCE(?, place)
               WHERE series_id = ? AND id = ? AND (last_read_at IS NULL OR last_read_at < ?)
               ''',
               [
-                chapter.progress.clamp(0, pageCount - 1),
+                chapter.progress.clamp(0, _chapterLength(row) - 1),
                 lastReadAt,
+                chapter.place,
                 seriesId,
                 id,
                 lastReadAt,
@@ -2241,9 +2584,7 @@ class LocalCatalog {
             final (seriesId, id) = place;
             restoredChapters.add(chapterStateKey(seriesId, id));
             if (byId[place] case final saved?) {
-              final pages = _decodePageNames(
-                saved.read<String>('page_names'),
-              ).length;
+              final pages = _chapterLength(saved);
               batch.customStatement(
                 '''
                 UPDATE chapters SET progress = ?, last_read_at = ?
@@ -2534,7 +2875,7 @@ class LocalCatalog {
         };
         final downloaded = <(String, String), int>{
           for (final row in await db.customSelect('''
-            SELECT series_id, id, json_array_length(page_names) AS pages
+            SELECT series_id, id, $_chapterLengthSql AS pages
             FROM chapters WHERE ready = 1
             ''').get())
             (row.read<String>('series_id'), row.read<String>('id')): row
@@ -2744,8 +3085,9 @@ class LocalCatalog {
             }
             await db.customStatement(
               'UPDATE chapters SET progress = 0, bookmarked = 0, '
-              'last_read_at = NULL',
+              'last_read_at = NULL, place = NULL',
             );
+            await db.customStatement('DELETE FROM book_bookmarks');
             await db.customStatement('UPDATE series SET in_library = 0');
           }
           await db.customStatement(
@@ -2787,7 +3129,8 @@ class LocalCatalog {
         final db = await _database;
         final row = await db
             .customSelect(
-              'SELECT storage FROM chapters WHERE series_id = ? AND id = ?',
+              'SELECT storage, document FROM chapters '
+              'WHERE series_id = ? AND id = ?',
               variables: [
                 Variable.withString(seriesId),
                 Variable.withString(chapterId),
@@ -2807,6 +3150,13 @@ class LocalCatalog {
             p.join(_pages.path, row.read<String>('storage')),
           );
           await discardFolder(stored);
+          final document = LocalDocument.decode(
+            row.readNullable<String>('document'),
+            stored.path,
+          );
+          if (document?.kind == DocumentKind.pdf) {
+            await onPdfRemoved?.call(chapterId);
+          }
         }
         await discardFolder(Directory(p.join(_downloads.path, id)));
       }),
@@ -2919,6 +3269,10 @@ typedef _ChapterMetadata = ({
   int progress,
   bool bookmarked,
   int? lastReadAt,
+
+  /// Where a book was left.
+  String? place,
+  List<BookBookmark> bookBookmarks,
 });
 
 typedef _FavoriteMetadata = ({
@@ -3010,6 +3364,11 @@ class _MetadataBackup {
             progress: progress,
             bookmarked: bookmarked == 1,
             lastReadAt: lastReadAt,
+            place: switch (row['place']) {
+              final String place when place.length <= _maxPlaceLength => place,
+              _ => null,
+            },
+            bookBookmarks: _parseBookBookmarks(row['book_bookmarks']),
           ));
         } else {
           throw invalid;
@@ -3181,7 +3540,7 @@ class _CatalogDatabase extends GeneratedDatabase {
   Map<String, String> movedSeries = const {};
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -3205,6 +3564,8 @@ class _CatalogDatabase extends GeneratedDatabase {
         progress INTEGER NOT NULL DEFAULT 0,
         bookmarked INTEGER NOT NULL DEFAULT 0,
         last_read_at INTEGER,
+        document TEXT,
+        place TEXT,
         PRIMARY KEY (series_id, id)
       )
       ''');
@@ -3217,6 +3578,7 @@ class _CatalogDatabase extends GeneratedDatabase {
       await _createChapterMarks();
       await _createSyncTables();
       await _createMihonLinks();
+      await _createBookBookmarks();
     },
     onUpgrade: (_, from, to) async {
       await transaction(() async {
@@ -3261,6 +3623,20 @@ class _CatalogDatabase extends GeneratedDatabase {
           }
         }
         if (from < 11) await _createMihonLinks();
+        if (from < 12) {
+          // Null for every chapter saved before: they are pictures.
+          final columns = {
+            for (final row in await customSelect(
+              'PRAGMA table_info(chapters)',
+            ).get())
+              row.read<String>('name'),
+          };
+          for (final name in const ['document', 'place']) {
+            if (columns.contains(name)) continue;
+            await customStatement('ALTER TABLE chapters ADD COLUMN $name TEXT');
+          }
+          await _createBookBookmarks();
+        }
       });
     },
     beforeOpen: (_) async {
@@ -3318,6 +3694,21 @@ class _CatalogDatabase extends GeneratedDatabase {
       )
       ''');
   }
+
+  // Places marked in imported books; they go with their chapter.
+  Future<void> _createBookBookmarks() => customStatement('''
+    CREATE TABLE IF NOT EXISTS book_bookmarks (
+      series_id TEXT NOT NULL,
+      chapter_id TEXT NOT NULL,
+      place TEXT NOT NULL,
+      label TEXT NOT NULL,
+      percent INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (series_id, chapter_id, place),
+      FOREIGN KEY (series_id, chapter_id)
+        REFERENCES chapters(series_id, id) ON DELETE CASCADE
+    )
+    ''');
 
   // A Mihon import's chapter URLs: Kuchie's own ids are hashes, and only an
   // extension lists the URLs, slowly or not at all when it isn't here.
@@ -3488,7 +3879,7 @@ Future<void> _keepReadingState(
     INSERT INTO remote_history
       (series_id, series_title, source, chapter_id, chapter_title, progress, page_count, last_read_at)
     SELECT series.id, series.title, series.source, chapters.id, chapters.title,
-      chapters.progress, json_array_length(chapters.page_names), chapters.last_read_at
+      chapters.progress, $_chapterLengthSql, chapters.last_read_at
     FROM chapters JOIN series ON series.id = chapters.series_id
     WHERE chapters.series_id = ? AND chapters.id = ? AND chapters.ready = 1
       AND chapters.last_read_at IS NOT NULL AND series.source IS NOT NULL
@@ -3535,6 +3926,59 @@ String _nonEmptyName(String value, String argument) {
 List<String> _decodePageNames(String value) =>
     (jsonDecode(value) as List).cast<String>();
 
+/// Longer than any place the text reader makes.
+const _maxPlaceLength = 4096;
+
+const _insertBookBookmark =
+    'INSERT OR IGNORE INTO book_bookmarks '
+    '(series_id, chapter_id, place, label, percent, created_at) '
+    'VALUES (?, ?, ?, ?, ?, ?)';
+
+List<BookBookmark> _parseBookBookmarks(Object? saved) => [
+  if (saved is List)
+    for (final row in saved)
+      if (row
+          case {
+            'place': final String place,
+            'label': final String label,
+            'percent': final int percent,
+            'created_at': final int createdAt,
+          }
+          when place.isNotEmpty &&
+              place.length <= _maxPlaceLength &&
+              percent >= 0 &&
+              percent <= bookProgressEnd &&
+              createdAt >= 0)
+        (
+          place: place,
+          label: label,
+          percent: percent,
+          createdAt: DateTime.fromMillisecondsSinceEpoch(createdAt),
+        ),
+];
+
+/// [LocalChapter.length] of a chapters row.
+int _chapterLength(QueryRow row) {
+  final document = LocalDocument.decode(
+    row.readNullable<String>('document'),
+    '',
+  );
+  return document != null && document.kind.isBook
+      ? bookProgressEnd + 1
+      : _decodePageNames(row.read<String>('page_names')).length;
+}
+
+/// The same in SQL, for a chapters table called `chapters`.
+const _chapterLengthSql =
+    'CASE WHEN json_array_length(chapters.page_names) = 0 '
+    'THEN ${bookProgressEnd + 1} '
+    'ELSE json_array_length(chapters.page_names) END';
+
+// Apart from the methods that call it, so nothing of the catalog goes along.
+Future<({List<ImportItem> items, List<ImportFailure> failed})> _planImport(
+  List<String> paths,
+) => Isolate.run(() => planImport(paths));
+
 String _pageName(int index, String extension) =>
     '${index.toString().padLeft(5, '0')}$extension';
 
@@ -3546,31 +3990,6 @@ String _hash(String input) =>
 
 String _hex(Uint8List bytes) =>
     bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
-
-Future<(List<String>, String)> _stageImport(
-  String source,
-  String destination,
-  List<String> Function(String source, String destination) stage,
-) => Isolate.run(() async {
-  final filenames = stage(source, destination);
-  return (filenames, await _fingerprint(Directory(destination), filenames));
-});
-
-Future<String> _fingerprint(Directory folder, List<String> pages) async {
-  final digest = SHA256Digest();
-  for (final name in pages) {
-    final file = File(p.join(folder.path, name));
-    final length = ByteData(8)..setUint64(0, await file.length());
-    digest.update(length.buffer.asUint8List(), 0, 8);
-    await for (final chunk in file.openRead()) {
-      final bytes = chunk is Uint8List ? chunk : Uint8List.fromList(chunk);
-      digest.update(bytes, 0, bytes.length);
-    }
-  }
-  final output = Uint8List(digest.digestSize);
-  digest.doFinal(output, 0);
-  return _hex(output);
-}
 
 bool _isHttpPage(Uri page) =>
     (page.scheme == 'https' || page.scheme == 'http') &&
@@ -3706,135 +4125,6 @@ Future<int> _downloadPage(
   }
 }
 
-bool _isImage(String path) =>
-    _imageExtensions.contains(p.extension(path).toLowerCase()) &&
-    !path.split('/').any((part) => part.startsWith('.') || part == '__MACOSX');
-
-void _checkImport(int count, int bytes, int pageBytes) {
-  if (count > _maxPages ||
-      bytes > _maxChapterBytes ||
-      pageBytes <= 0 ||
-      pageBytes > _maxPageBytes) {
-    throw const FormatException(
-      'Chapter exceeds the limits for page count or file size.',
-    );
-  }
-}
-
-List<String> _extractArchive(String source, String destination) {
-  if (File(source).lengthSync() > _maxChapterBytes) {
-    throw const FormatException('Archive is too large.');
-  }
-  final input = InputFileStream(source);
-  final directory = ZipDirectory();
-  try {
-    directory.read(input);
-    if (directory.numberOfThisDisk != 0 ||
-        directory.fileHeaders.length > _maxPages * 2) {
-      throw const FormatException('Unsupported archive structure.');
-    }
-    final files = <({String name, ZipFileHeader header})>[];
-    for (final entry in directory.fileHeaders) {
-      final name = entry.filename.replaceAll('\\', '/');
-      if (name.startsWith('/') ||
-          name.split('/').contains('..') ||
-          name.contains(':')) {
-        throw const FormatException('Archive contains an invalid file path.');
-      }
-      final kind = (entry.externalFileAttributes >> 16) & 0xf000;
-      if (kind == 0xa000) {
-        throw const FormatException('Archive contains a symbolic link.');
-      }
-      if (name.endsWith('/') || !_isImage(name)) continue;
-      if (entry.compressionMethod != 0 && entry.compressionMethod != 8 ||
-          (entry.generalPurposeBitFlag & 1) != 0) {
-        throw const FormatException(
-          'Compressed or encrypted page is unsupported.',
-        );
-      }
-      files.add((name: name, header: entry));
-    }
-    if (files.isEmpty) {
-      throw const FormatException('No supported images were found.');
-    }
-    files.sort((a, b) => compareAsciiLowerCaseNatural(a.name, b.name));
-    final names = <String>[];
-    var total = 0;
-    for (final (index, page) in files.indexed) {
-      final size = page.header.uncompressedSize;
-      total += size;
-      _checkImport(files.length, total, size);
-      final name = _pageName(index, p.extension(page.name).toLowerCase());
-      final output = _ArchivePageOutput(p.join(destination, name), size);
-      try {
-        page.header.file!.decompress(output);
-        if (output.length != size || output.checksum != page.header.crc32) {
-          throw const FormatException('Archive image is damaged.');
-        }
-      } finally {
-        output.closeSync();
-      }
-      names.add(name);
-    }
-    return names;
-  } on ArchiveException catch (error) {
-    throw FormatException('Invalid ZIP archive: $error');
-  } finally {
-    input.closeSync();
-  }
-}
-
-List<String> _copyImageFolder(String source, String destination) {
-  final files = <({String name, File file})>[];
-  for (final entity in Directory(
-    source,
-  ).listSync(recursive: true, followLinks: false)) {
-    if (entity is! File) continue;
-    final relative = p.relative(entity.path, from: source);
-    if (!_isImage(relative)) continue;
-    if (files.length >= _maxPages) {
-      throw const FormatException('Too many images in this folder.');
-    }
-    files.add((name: relative, file: entity));
-  }
-  if (files.isEmpty) {
-    throw const FormatException('No supported images were found.');
-  }
-  files.sort((a, b) => compareAsciiLowerCaseNatural(a.name, b.name));
-  var total = 0;
-  final names = <String>[];
-  for (final (index, page) in files.indexed) {
-    final size = page.file.lengthSync();
-    total += size;
-    _checkImport(files.length, total, size);
-    final name = _pageName(index, p.extension(page.name).toLowerCase());
-    page.file.copySync(p.join(destination, name));
-    names.add(name);
-  }
-  return names;
-}
-
-class _ArchivePageOutput extends OutputFileStream {
-  _ArchivePageOutput(String path, this._maxBytes)
-    : super.withFileHandle(FileHandle(path, mode: FileAccess.write));
-
-  final int _maxBytes;
-  int checksum = 0;
-
-  @override
-  void writeBytes(List<int> bytes, {int? length}) {
-    final count = length ?? bytes.length;
-    if (this.length + count > _maxBytes) {
-      throw const FormatException('Archive page is larger than declared.');
-    }
-    checksum = getCrc32(
-      count == bytes.length ? bytes : bytes.sublist(0, count),
-      checksum,
-    );
-    super.writeBytes(bytes, length: count);
-  }
-}
-
 /// The series [ids] name, or every series when it is empty, with their saved
 /// chapters. Top level so it can run in another isolate.
 Future<List<LocalSeries>> _readSeries(
@@ -3885,14 +4175,24 @@ Future<List<LocalSeries>> _readSeries(
     );
     if (row.readNullable<String>('storage') == null) continue;
     final storage = row.read<String>('storage');
+    final folder = p.join(pages, storage);
     final lastReadAt = row.readNullable<int>('last_read_at');
+    final document = LocalDocument.decode(
+      row.readNullable<String>('document'),
+      folder,
+    );
+    final pictures = document?.kind == DocumentKind.pdf
+        ? drawnPagesFolder(storage).path
+        : folder;
     series.chapters.add(
       LocalChapter(
         id: row.read<String>('id'),
         title: row.read<String>('title'),
+        document: document,
+        folder: Directory(folder),
         pages: _decodePageNames(
           row.read<String>('page_names'),
-        ).map((name) => File(p.join(pages, storage, name))).toList(),
+        ).map((name) => File(p.join(pictures, name))).toList(),
         progress: row.read<int>('progress'),
         bookmarked: row.read<int>('bookmarked') != 0,
         lastReadAt: lastReadAt == null

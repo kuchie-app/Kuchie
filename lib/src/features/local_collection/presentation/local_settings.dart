@@ -104,7 +104,7 @@ localSavedTitlesNewestFirst(LocalCatalog catalog) async {
     if (book.chapters.isEmpty) continue;
     DateTime? newest;
     for (final chapter in book.chapters) {
-      final folder = chapter.pages.firstOrNull?.parent;
+      final folder = chapter.folder;
       if (folder == null) continue;
       try {
         final modified = (await folder.stat()).modified;

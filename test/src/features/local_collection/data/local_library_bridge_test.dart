@@ -95,8 +95,27 @@ void main() {
       (localCategoryId('Manga'), 'Manga'),
       (localCategoryId('Manhwa'), 'Manhwa'),
     ]);
-    // Beta has no category: the Default category holds it.
-    expect(index.categories.first.mangas.totalCount, 1);
+    // Beta has no category: an imported one is in the File tab, one with a
+    // source in the Default category.
+    expect(index.files.map((manga) => manga.title), contains(beta.title));
+    expect(index.categories.first.mangas.totalCount, 0);
+    final sourced = buildLocalLibraryIndex(
+      series: [
+        LocalSeries(
+          id: 'c',
+          title: 'Gamma',
+          source: const LocalSeriesSource(
+            sourceId: 's',
+            mangaId: 'm',
+            locator: '/m',
+          ),
+          chapters: const [],
+        ),
+      ],
+      categoryNames: const ['Manga'],
+    );
+    expect(sourced.files, isEmpty);
+    expect(sourced.categories.first.mangas.totalCount, 1);
     expect(index.categories[1].mangas.totalCount, 1);
   });
 

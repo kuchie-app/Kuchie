@@ -463,7 +463,11 @@ class ReaderBottomDock extends ConsumerWidget {
     required this.layout,
     required this.actionFor,
     this.seekBarAtSide = false,
+    this.percent = false,
   });
+
+  /// The seek bar reads as percents of a book instead of page numbers.
+  final bool percent;
 
   final int currentIndex;
   final int pageCount;
@@ -523,7 +527,9 @@ class ReaderBottomDock extends ConsumerWidget {
             reversed: reverseSeekBar,
             shade: ReaderOverlayColors.glassShade,
             onChanged: onChanged,
+            percent: percent,
             fallback: _FloatingPageSeekBar(
+              percent: percent,
               currentIndex: currentIndex,
               pageCount: pageCount,
               reversed: reverseSeekBar,
@@ -536,6 +542,7 @@ class ReaderBottomDock extends ConsumerWidget {
             onChanged: onChanged,
             inverted: reverseSeekBar,
             capsuleColor: navSurface,
+            percent: percent,
           );
 
     Widget rowOf(int row) => SizedBox(
@@ -791,12 +798,14 @@ class ReaderBottomDock extends ConsumerWidget {
 
 class _FloatingPageSeekBar extends StatelessWidget {
   const _FloatingPageSeekBar({
+    required this.percent,
     required this.currentIndex,
     required this.pageCount,
     required this.reversed,
     required this.onChanged,
   });
 
+  final bool percent;
   final int currentIndex;
   final int pageCount;
   final bool reversed;
@@ -819,16 +828,18 @@ class _FloatingPageSeekBar extends StatelessWidget {
       onChanged(reversed ? lastIndex - index : index);
     }
 
+    final now = percent ? '$current%' : '${current + 1}';
+    final end = percent ? '$lastIndex%' : '$pageCount';
     final slides = lastIndex == 0 ? null : moveTo;
     final max = (lastIndex > 0 ? lastIndex : 1).toDouble();
     return _SeekBarPanel(
       child: Row(
         textDirection: TextDirection.ltr,
         children: [
-          Text('${reversed ? pageCount : current + 1}', style: numberStyle),
+          Text(reversed ? end : now, style: numberStyle),
           Expanded(
             child: Semantics(
-              label: context.l10n.page(current + 1),
+              label: percent ? now : context.l10n.page(current + 1),
               child: Directionality(
                 textDirection: TextDirection.ltr,
                 child: isAndroidRuntime
@@ -856,7 +867,7 @@ class _FloatingPageSeekBar extends StatelessWidget {
               ),
             ),
           ),
-          Text('${reversed ? current + 1 : pageCount}', style: numberStyle),
+          Text(reversed ? now : end, style: numberStyle),
         ],
       ),
     );

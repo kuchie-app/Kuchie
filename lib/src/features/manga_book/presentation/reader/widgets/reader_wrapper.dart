@@ -344,6 +344,8 @@ class ReaderWrapper extends HookConsumerWidget {
                   seriesMode: null,
                   genres: manga.genre,
                   sourceName: manga.source?.name,
+                  appMode: defaultReaderMode,
+                  rightToLeft: manga.readsRightToLeft,
                 ) !=
                 null;
             if (autoApplies) {

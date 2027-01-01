@@ -10,7 +10,7 @@ import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../utils/source_page_url.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
 import '../../../../../browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
-import '../../../../../local_collection/data/local_manga_book_repository.dart';
+import '../../../../../local_collection/data/files/files_beside_server.dart';
 import '../../../../../security/app_security.dart';
 import '../../../../data/manga_book/manga_book_repository.dart';
 import '../../../../domain/chapter/chapter_model.dart';
@@ -21,9 +21,10 @@ import '../../../manga_details/server_web_url.dart';
 /// null in Server mode, where the chapter carries its own address.
 final _localChapterPageProvider = FutureProvider.autoDispose
     .family<String?, int>((ref, chapterId) async {
-      final repository = ref.watch(mangaBookRepositoryProvider);
-      if (repository is! LocalMangaBookRepository) return null;
-      return (await repository.chapterWebPage(chapterId))?.toString();
+      final repository = ref
+          .watch(mangaBookRepositoryProvider)
+          .onDevice(chapterId);
+      return (await repository?.chapterWebPage(chapterId))?.toString();
     });
 
 /// The chapter's page on its source, for the web view and for sharing. A

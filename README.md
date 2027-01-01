@@ -18,13 +18,14 @@
 ---
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/d2df2f42-8966-4d7b-a0a3-b2f3d2be9670" />
 
-Kuchie keeps your library, history and downloads on your iPhone. Import CBZ/ZIP archives and image folders from Files, add Kuchie extension repositories, or add any [Mihon extension store](docs/local-extensions.md#mihon-extension-stores).
+Kuchie keeps your library, history and downloads on your iPhone. Import [your own comics, books and documents](docs/files.md) from Files, add Kuchie extension repositories, or add any [Mihon extension store](docs/local-extensions.md#mihon-extension-stores).
 
 If you run a [Suwayomi](https://github.com/Suwayomi/Suwayomi-Server) server, **Sync** keeps it and the iPhone alike: library, progress, bookmarks and more, with downloads stored on the server. Kuchie still works fully without it. See [Sync with Suwayomi](docs/sync.md).
 
 ## Features
 
 - **Reader**: paged (right-to-left, left-to-right, vertical) and continuous webtoon modes, chapter-to-chapter reading, zoom and page actions.
+- **Your own files**: CBZ, CBR, CB7, CBT, image folders, PDF, EPUB, MOBI, FB2, DOCX, ODT, RTF, HTML, Markdown and TXT, imported from Files or opened from another app. See [docs/files.md](docs/files.md).
 - **Translate pages**: the text of manga, manhwa, manhua and comics is written over the page in your language, in its own speech bubble. Pick the translator in **More → Translation**: Apple Translation on the device (iOS 18+, nothing leaves the iPhone), **Google Cloud** Vision and Translation, or **AI Translate** (Gemini, ChatGPT, Claude, DeepSeek, OpenRouter, Groq and any OpenAI-compatible service). Google Cloud and AI Translate use your own API key, kept in the keychain.
 - **Library**: categories, filters, sorting, unread badges, search, duplicate finder, ratings, notes and tags.
 - **Updates and history**, with resume-where-you-left-off.
@@ -57,7 +58,7 @@ The Android app needs Android 7 (API 24) or later and has no release yet; [build
 
 ## Getting started
 
-1. Open Kuchie and tap **Start here**, then **Import manga** from Files, or **Browse → Extensions → Extension stores → +** to add a store link. Details are in [Local extensions](docs/local-extensions.md).
+1. Open Kuchie and tap **Start here**, then **Library → ⋯ → Import files**, or **Browse → Extensions → Extension stores → +** to add a store link. Details are in [Local extensions](docs/local-extensions.md).
 2. Have a Suwayomi server? Pick **Add a server** instead, or later go to **More → Sync**, and enter its address (for example `http://192.168.1.10:4567`) or tap **Search my network**. No-auth, basic and UI-login servers work. See [Sync with Suwayomi](docs/sync.md).
 
 Kuchie uses the bundle ID `app.kuchie.reader` with its own settings, credentials and offline files.

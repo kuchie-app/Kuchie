@@ -18,6 +18,7 @@ import '../../../../../../settings/presentation/reader/widgets/reader_mode_tile/
 import '../../../../../../settings/presentation/reader/widgets/reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../../settings/presentation/reader/widgets/reader_tap_invert/reader_tap_invert.dart';
+import '../../../../../domain/manga/manga_model.dart';
 import '../../../../manga_details/controller/manga_details_controller.dart';
 import '../../../controller/auto_webtoon.dart';
 import '../../../controller/reader_mode_adapter.dart';
@@ -42,6 +43,8 @@ ReaderMode? sessionAutoMode(
     seriesMode: settings.readerMode,
     genres: localFormat?.genres ?? manga?.genre,
     sourceName: localFormat?.sourceName ?? manga?.source?.name,
+    appMode: ref.watch(readerModeKeyProvider)?.appWide,
+    rightToLeft: manga?.readsRightToLeft,
   );
 }
 
