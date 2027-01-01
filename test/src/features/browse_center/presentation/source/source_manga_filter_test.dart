@@ -89,6 +89,11 @@ void main() {
       if (call.method != 'create') return null;
       final args = call.arguments as Map;
       toolbar = MethodChannel('${args['viewType']}/${args['id']}');
+      configuration =
+          const StandardMessageCodec().decodeMessage(
+                ByteData.sublistView(args['params'] as Uint8List),
+              )
+              as Map<Object?, Object?>;
       messenger.setMockMethodCallHandler(toolbar, (call) async {
         configuration = call.arguments as Map<Object?, Object?>;
         return null;

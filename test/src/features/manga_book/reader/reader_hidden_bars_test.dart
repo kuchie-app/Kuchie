@@ -12,8 +12,140 @@ import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _Bar extends StatefulWidget {
+  const _Bar(this.made);
+
+  final VoidCallback made;
+
+  @override
+  State<_Bar> createState() => _BarState();
+}
+
+class _BarState extends State<_Bar> {
+  @override
+  void initState() {
+    super.initState();
+    widget.made();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(height: 48);
+}
+
 /// Each page turned while reading built the hidden bars again.
 void main() {
+  for (final sideSeekBar in [false, true]) {
+    testWidgets(
+      'bars that come and go stay the same ones, seek bar at the side: '
+      '$sideSeekBar',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final visibility = ValueNotifier(false);
+        addTearDown(visibility.dispose);
+        final navigator = GlobalKey<NavigatorState>();
+        var top = 0;
+        var bottom = 0;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+            child: MaterialApp(
+              navigatorKey: navigator,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const SizedBox.shrink(),
+            ),
+          ),
+        );
+        navigator.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              body: Stack(
+                children: [
+                  ReaderChromeLayout(
+                    currentIndex: 3,
+                    pageCount: 18,
+                    visibility: visibility,
+                    showSideSeekBar: sideSeekBar,
+                    modeLabel: 'Paged',
+                    onChanged: (_) {},
+                    onPreviousChapter: null,
+                    onNextChapter: null,
+                    topBar: (_) => _Bar(() => top++),
+                    bottomBar: (_) => _Bar(() => bottom++),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect((top, bottom), (0, 0), reason: 'the reader still slides in');
+
+        await tester.pumpAndSettle();
+        expect((top, bottom), (1, 1), reason: 'ready for the first tap');
+
+        for (final shown in [true, false, true, false]) {
+          visibility.value = shown;
+          await tester.pumpAndSettle();
+        }
+        expect((top, bottom), (1, 1), reason: 'the same bars each time');
+        await tester.pump(const Duration(seconds: 2));
+      },
+    );
+  }
+
+  testWidgets('bars called for while the reader slides in show at once', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final visibility = ValueNotifier(false);
+    addTearDown(visibility.dispose);
+    final navigator = GlobalKey<NavigatorState>();
+    var top = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: MaterialApp(
+          navigatorKey: navigator,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SizedBox.shrink(),
+        ),
+      ),
+    );
+    navigator.currentState!.push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          body: Stack(
+            children: [
+              ReaderChromeLayout(
+                currentIndex: 3,
+                pageCount: 18,
+                visibility: visibility,
+                showSideSeekBar: false,
+                onChanged: (_) {},
+                onPreviousChapter: null,
+                onNextChapter: null,
+                topBar: (_) => _Bar(() => top++),
+                bottomBar: (_) => const SizedBox(height: 48),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    visibility.value = true;
+    await tester.pump();
+    expect(top, 1);
+    await tester.pumpAndSettle();
+    expect(top, 1);
+  });
+
   testWidgets('hidden bars wait, and show the right page when called for', (
     tester,
   ) async {

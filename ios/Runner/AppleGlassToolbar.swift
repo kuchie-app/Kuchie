@@ -336,11 +336,21 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     return image
   }
 
+  private static var menuImages: [String: UIImage] = [:]
+
+  /// Looked up once: a long list of chapters shows the same two symbols on every row.
+  private static func menuImage(_ symbol: String) -> UIImage? {
+    if let image = menuImages[symbol] { return image }
+    let image = UIImage(systemName: symbol)
+    menuImages[symbol] = image
+    return image
+  }
+
   private func menuElement(_ item: [String: Any], actionID: String) -> UIMenuElement? {
     guard let id = item["id"] as? String, let title = item["title"] as? String else {
       return nil
     }
-    let image = (item["symbol"] as? String).flatMap { UIImage(systemName: $0) }
+    let image = (item["symbol"] as? String).flatMap(Self.menuImage)
     let destructive = item["destructive"] as? Bool == true
     if let definitions = item["children"] as? [[String: Any]], !definitions.isEmpty {
       var options: UIMenu.Options = destructive ? .destructive : []

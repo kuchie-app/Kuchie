@@ -404,6 +404,9 @@ class ReaderChromeLayout extends HookConsumerWidget {
         final chrome = ReaderCornerInset(
           insets: sideRoom + EdgeInsets.symmetric(horizontal: cornerInset),
           child: Stack(
+            // What comes and goes here has a key of its own. Without one the
+            // page number took the top bar's place, and every tap made all the
+            // native glass buttons anew.
             children: [
               // Tint only the page: filters stay below flash and chrome bars.
               const Positioned.fill(child: ReaderColorOverlays()),
@@ -416,6 +419,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
               if (!visible &&
                   ((showPageNumber && pageCount > 0) || modeLabel != null))
                 Positioned(
+                  key: const ValueKey('reader-badges'),
                   left: 0,
                   right: 0,
                   bottom: 0,
@@ -451,6 +455,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
 
               // Measure both top and utils bars so the side seek bar clears expanded controls.
               Positioned(
+                key: const ValueKey('reader-top'),
                 top: 0,
                 left: 0,
                 right: 0,
@@ -495,6 +500,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
               // Fade the side seek bar without sliding to avoid fighting seek gestures.
               if (showSideSeekBar)
                 Positioned(
+                  key: const ValueKey('reader-side'),
                   right: leftHanded ? null : sideInset,
                   left: leftHanded ? sideInset : null,
                   // Right under the top bar's outer button.
@@ -522,6 +528,7 @@ class ReaderChromeLayout extends HookConsumerWidget {
                 ),
 
               Positioned(
+                key: const ValueKey('reader-bottom'),
                 bottom: 0,
                 left: 0,
                 right: 0,
@@ -566,7 +573,8 @@ class ReaderChromeLayout extends HookConsumerWidget {
 
 /// Bars that nobody sees stay as they were last built: each page turned while
 /// reading built them and their native glass buttons again. They catch up as
-/// soon as they are called for.
+/// soon as they are called for, and while the reader itself slides in they
+/// wait, as making native glass takes frames from that.
 class _WhileShown extends StatefulWidget {
   const _WhileShown({
     required this.shown,
@@ -586,10 +594,41 @@ class _WhileShown extends StatefulWidget {
 
 class _WhileShownState extends State<_WhileShown> {
   Widget? _last;
+  ModalRoute<Object?>? _route;
+  Animation<double>? _page;
+
+  /// A page with heroes is laid out once, unseen, before it slides in.
+  bool get _slidingIn =>
+      _route?.offstage == true || _page?.status == AnimationStatus.forward;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    final page = _route?.animation;
+    if (identical(page, _page)) return;
+    _page?.removeStatusListener(_onPage);
+    _page = page?..addStatusListener(_onPage);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _build());
+  }
+
+  void _onPage(AnimationStatus _) => _build();
+
+  void _build() {
+    if (mounted && _last == null && !_slidingIn) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _page?.removeStatusListener(_onPage);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.shown || !widget.animation.isDismissed) _last = null;
+    final hidden = !widget.shown && widget.animation.isDismissed;
+    if (!hidden) _last = null;
+    if (hidden && _last == null && _slidingIn) return const SizedBox.shrink();
     return _last ??= widget.builder(context);
   }
 }

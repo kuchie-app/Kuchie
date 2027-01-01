@@ -599,6 +599,13 @@ class _NativeGlassToolbar extends StatefulWidget {
 class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
   MethodChannel? _channel;
 
+  /// What the native view is made with. Put together once: a menu of a
+  /// thousand chapters takes its time.
+  late final Map<String, Object?> _first = widget.configuration;
+
+  /// The buttons changed before there was a native view to tell.
+  bool _changedEarly = false;
+
   void _created(int viewId) {
     if (!mounted) return;
     _channel = MethodChannel('$_viewType/$viewId')
@@ -627,7 +634,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
           }
         }
       });
-    _update();
+    if (_changedEarly) _update();
   }
 
   void _openPopup(int index, PopupMenuItemBuilder<void> popup) {
@@ -676,7 +683,11 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
         widget.actions.asMap().entries.any(
           (entry) => !entry.value._matches(previous.actions[entry.key]),
         )) {
-      _update();
+      if (_channel == null) {
+        _changedEarly = true;
+      } else {
+        _update();
+      }
     }
   }
 
@@ -696,7 +707,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
         child: UiKitView(
           viewType: _viewType,
           layoutDirection: widget.direction,
-          creationParams: widget.configuration,
+          creationParams: _first,
           creationParamsCodec: const StandardMessageCodec(),
           onPlatformViewCreated: _created,
           gestureRecognizers: widget.allowParentScroll

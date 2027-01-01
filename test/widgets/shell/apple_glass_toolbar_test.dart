@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
@@ -92,6 +94,77 @@ void main() {
     },
     variant: const TargetPlatformVariant({TargetPlatform.iOS}),
   );
+
+  testWidgets('a bar is set up once, and hears of a change made meanwhile', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final updates = <Object?>[];
+    var made = Completer<void>();
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+      call,
+    ) async {
+      if (call.method != 'create') return null;
+      final channel = MethodChannel(
+        '$_viewType/${(call.arguments as Map)['id']}',
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        updates.add(
+          ((call.arguments as Map)['actions'] as List).single['label'],
+        );
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await made.future;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        SystemChannels.platform_views,
+        null,
+      ),
+    );
+    Widget bar(String label, {Key? key}) => MaterialApp(
+      builder: (_, child) => AppleGlassScope(available: true, child: child!),
+      home: Scaffold(
+        body: AppleGlassToolbar(
+          key: key,
+          actions: [
+            AppleGlassToolbarAction(
+              id: 'search',
+              symbol: 'magnifyingglass',
+              label: label,
+              fallbackIcon: Icons.search,
+              onPressed: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(bar('Search', key: const ValueKey(1)));
+    made.complete();
+    await tester.pumpAndSettle();
+    expect(updates, isEmpty, reason: 'it was made with these buttons');
+    await tester.pumpWidget(bar('Find', key: const ValueKey(1)));
+    await tester.pump();
+    expect(updates, ['Find']);
+
+    updates.clear();
+    made = Completer();
+    await tester.pumpWidget(bar('Search', key: const ValueKey(2)));
+    await tester.pump();
+    await tester.pumpWidget(bar('Find', key: const ValueKey(2)));
+    await tester.pump();
+    expect(updates, isEmpty, reason: 'nobody there to tell yet');
+    made.complete();
+    await tester.pumpAndSettle();
+    expect(updates, ['Find']);
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
   testWidgets('native glass toolbar preserves callback and enabled state', (
     tester,
