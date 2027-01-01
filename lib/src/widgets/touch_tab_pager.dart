@@ -8,11 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 class TouchTabPager extends StatelessWidget {
-  const TouchTabPager({
-    super.key,
-    required this.children,
-    this.controller,
-  });
+  const TouchTabPager({super.key, required this.children, this.controller});
 
   final List<Widget> children;
   final TabController? controller;
@@ -20,16 +16,27 @@ class TouchTabPager extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final behavior = ScrollConfiguration.of(context);
+    final controller = this.controller ?? DefaultTabController.of(context);
+    final pages = [
+      for (final child in children)
+        ScrollConfiguration(behavior: behavior, child: child),
+    ];
     return ScrollConfiguration(
       behavior: behavior.copyWith(
         dragDevices: behavior.dragDevices.difference({PointerDeviceKind.mouse}),
       ),
-      child: TabBarView(
-        controller: controller,
-        children: [
-          for (final child in children)
-            ScrollConfiguration(behavior: behavior, child: child),
-        ],
+      child: ListenableBuilder(
+        listenable: controller,
+        // A touch stops a page that is sliding in after a tap on its tab, and
+        // the nearest page, often the one before, took its place. Until the
+        // page is there, it can't be swiped.
+        builder: (context, _) => TabBarView(
+          controller: controller,
+          physics: controller.indexIsChanging
+              ? const NeverScrollableScrollPhysics()
+              : null,
+          children: pages,
+        ),
       ),
     );
   }

@@ -23,6 +23,7 @@ import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../../widgets/manga_cover/widgets/manga_badges.dart';
+import '../../../../../../widgets/newest_switcher_layout.dart';
 import '../../../../../../widgets/panel/panel_rows.dart';
 import '../../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
@@ -301,6 +302,7 @@ class _IOSStepper extends HookWidget {
           child: Semantics(
             liveRegion: true,
             child: AnimatedSwitcher(
+              layoutBuilder: newestSwitcherLayout,
               duration: context.motionDuration(
                 const Duration(milliseconds: 180),
               ),
@@ -522,6 +524,7 @@ class _BadgesPage extends ConsumerWidget {
                       alignment: AlignmentDirectional.topStart,
                       padding: kCoverBadgeInsets,
                       child: AnimatedSwitcher(
+                        layoutBuilder: newestSwitcherLayout,
                         duration: context.motionDuration(
                           const Duration(milliseconds: 420),
                         ),

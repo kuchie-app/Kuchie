@@ -15,6 +15,7 @@ import '../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../widgets/newest_switcher_layout.dart';
 import '../../../../tracking/data/tracker_repository.dart';
 import 'library_filter_content.dart';
 import 'library_manga_display.dart';
@@ -134,6 +135,7 @@ class _OrganizerBody extends HookWidget {
         if (!didPop) back();
       },
       child: AnimatedSwitcher(
+        layoutBuilder: newestSwitcherLayout,
         duration: context.reduceMotion
             ? Duration.zero
             : const Duration(milliseconds: 180),

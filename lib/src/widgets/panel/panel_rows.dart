@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
+import '../../utils/text_width.dart';
 import '../../utils/theme/brand.dart';
 import '../compact_switch.dart';
 import '../ios/apple_glass_popover.dart';
@@ -23,17 +24,8 @@ const _side = 16.0;
 const _iconSize = 22.0;
 const _iconGap = 14.0;
 
-double _textWidth(BuildContext context, String text, TextStyle? style) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final width = painter.width;
-  painter.dispose();
-  return width;
-}
+double _textWidth(BuildContext context, String text, TextStyle? style) =>
+    measureText(context, text, style).line;
 
 TextStyle? _titleStyle(BuildContext context) =>
     context.theme.listTileTheme.titleTextStyle ??

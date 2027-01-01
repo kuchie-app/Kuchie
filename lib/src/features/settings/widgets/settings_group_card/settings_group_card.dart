@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/platform/platform_runtime.dart';
+import '../../../../utils/text_width.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../search/settings_highlight_target.dart';
@@ -168,32 +169,16 @@ class SettingsValue extends StatelessWidget {
     required double textStart,
   }) {
     final theme = Theme.of(context);
-    final direction = Directionality.of(context);
-    double measure(
-      String text,
-      TextStyle? style,
-      double Function(TextPainter painter) width,
-    ) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: direction,
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      final result = width(painter);
-      painter.dispose();
-      return result;
-    }
-
-    final word = measure(
+    final word = measureText(
+      context,
       title,
       theme.listTileTheme.titleTextStyle ?? theme.textTheme.bodyLarge,
-      (painter) => painter.minIntrinsicWidth,
-    );
-    final shown = measure(
+    ).word;
+    final shown = measureText(
+      context,
       value,
       theme.textTheme.labelSmall?.copyWith(fontSize: size),
-      (painter) => painter.width,
-    );
+    ).line;
     const gap = 16;
     const end = 24;
     return textStart +

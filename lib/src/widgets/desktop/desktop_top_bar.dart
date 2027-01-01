@@ -16,6 +16,7 @@ import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/motion/reduce_motion.dart';
 import '../../utils/platform/platform_runtime.dart';
 import '../ios/side_bar.dart';
+import '../newest_switcher_layout.dart';
 import '../shell/desktop_sidebar.dart';
 import '../shell/sidebar_expanded.dart';
 import 'desktop_brand.dart';
@@ -871,6 +872,7 @@ class _DesktopTopBarState extends ConsumerState<DesktopTopBar> {
     if (entry == null || !visible) return const SizedBox.shrink();
     final key = '$location#${entry.slotKey}';
     return AnimatedSwitcher(
+      layoutBuilder: newestSwitcherLayout,
       duration: context.reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 150),

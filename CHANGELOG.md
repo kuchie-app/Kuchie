@@ -90,6 +90,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - In Local mode, checking a large library for updates no longer redraws the list at every chapter it finds, and Updates opens with the last list much sooner.
 - In Local mode, downloading several chapters, adding extensions and their settings no longer ask for a server account while the server can't be reached.
 - The first list you scroll no longer stops for a moment while the blur under the title is made ready.
+- Touching the page right after tapping a category, or a tab in Browse, no longer goes back to the one before.
 - The bar for selected series and chapters comes up from below instead of standing there at once, and so does the tab bar after it.
 - That bar is calmer: smaller, thinner and softer symbols with more room between them, and a line after the count. Select all stands on it everywhere. Mark previous as read, and Mark as unread in the Library, are in its “…” menu.
 - Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.

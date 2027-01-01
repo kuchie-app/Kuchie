@@ -33,6 +33,7 @@ import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/ios/apple_glass_dropdown.dart';
 import '../../../widgets/kuchie_character_motion.dart';
 import '../../../widgets/kuchie_motion_reveal.dart';
+import '../../../widgets/newest_switcher_layout.dart';
 import '../../account/data/account_actions.dart';
 import '../../account/data/account_providers.dart';
 import '../../account/data/server_account_capability.dart';
@@ -215,6 +216,7 @@ class _StepSwitcher extends StatelessWidget {
   Widget build(BuildContext context) => context.reduceMotion
       ? child
       : AnimatedSwitcher(
+          layoutBuilder: newestSwitcherLayout,
           duration: const Duration(milliseconds: 420),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,

@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/platform/quick_scroll_start.dart';
+import 'newest_switcher_layout.dart';
 
 /// How far the content has to be pulled down before letting go refreshes.
 const kPullToRefreshDistance = 72.0;
@@ -233,6 +234,7 @@ class _PullToRefreshState extends State<PullToRefresh> {
     child: IgnorePointer(
       child: Center(
         child: AnimatedSwitcher(
+          layoutBuilder: newestSwitcherLayout,
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
               : const Duration(milliseconds: 200),

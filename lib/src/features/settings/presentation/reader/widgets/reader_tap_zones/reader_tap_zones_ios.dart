@@ -6,6 +6,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../../widgets/newest_switcher_layout.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
 import '../../../../widgets/settings_hero/settings_hero_card.dart';
@@ -193,6 +194,7 @@ class _ZonesPhone extends HookWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: AnimatedSwitcher(
+          layoutBuilder: newestSwitcherLayout,
           duration: context.motionDuration(const Duration(milliseconds: 300)),
           child: Stack(
             key: ValueKey((layout, invert, smaller)),

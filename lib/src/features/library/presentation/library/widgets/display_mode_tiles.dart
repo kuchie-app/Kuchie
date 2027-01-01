@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../utils/text_width.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/panel/panel_theme.dart';
 
@@ -79,22 +80,11 @@ class DisplayModeTiles extends StatelessWidget {
 
   /// No label is ever broken inside a word.
   double _longestWord(BuildContext context, TextStyle? style) {
-    final painter = TextPainter(
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    );
-    var longest = 0.0;
-    for (final mode in modes) {
-      painter
-        ..text = TextSpan(
-          text: labelOf(mode),
-          style: style?.copyWith(fontWeight: FontWeight.w700),
-        )
-        ..layout();
-      longest = math.max(longest, painter.minIntrinsicWidth);
-    }
-    painter.dispose();
-    return longest;
+    final chosen = style?.copyWith(fontWeight: FontWeight.w700);
+    return [
+      for (final mode in modes)
+        measureText(context, labelOf(mode), chosen).word,
+    ].reduce(math.max);
   }
 
   Widget _tile(BuildContext context, DisplayMode mode, TextStyle? style) {

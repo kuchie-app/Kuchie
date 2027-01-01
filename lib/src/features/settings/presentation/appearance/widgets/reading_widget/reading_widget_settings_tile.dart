@@ -13,6 +13,7 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../../../widgets/newest_switcher_layout.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../reading_widget/reading_widget_preferences.dart';
 import '../../../../../security/security_settings_screen.dart';
@@ -152,6 +153,7 @@ class ReadingWidgetStage extends StatelessWidget {
             // Sizes as the widget's, in its 364-point width.
             final unit = box.maxWidth / 364;
             return AnimatedSwitcher(
+              layoutBuilder: newestSwitcherLayout,
               duration: const Duration(milliseconds: 180),
               child: KeyedSubtree(
                 key: ValueKey((style, next)),

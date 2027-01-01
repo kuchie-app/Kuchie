@@ -86,6 +86,7 @@ void main() {
     Size size = const Size(390, 844),
     Locale locale = const Locale('en'),
     double textScale = 1,
+    bool bold = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -113,9 +114,11 @@ void main() {
           locale: locale,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (_, child) => MediaQuery.withClampedTextScaling(
-            minScaleFactor: textScale,
-            maxScaleFactor: textScale,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              boldText: bold,
+              textScaler: TextScaler.linear(textScale),
+            ),
             child: child!,
           ),
           home: Scaffold(
@@ -236,7 +239,7 @@ void main() {
   for (final MapEntry(key: device, value: size) in deviceScreens.entries) {
     testWidgets('fits $device, also with the largest text', (tester) async {
       for (final scale in const [1.0, 1.6, largestText]) {
-        await openPanel(tester, size: size, textScale: scale);
+        await openPanel(tester, size: size, textScale: scale, bold: scale > 1);
         await everyTab(tester, '$device ×$scale');
       }
     });

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/motion/reduce_motion.dart';
+import '../../../widgets/newest_switcher_layout.dart';
 
 /// Where one step of connecting is.
 enum SyncStepState { waiting, running, done, failed, skipped }
@@ -250,6 +251,7 @@ class _MarkState extends State<_Mark> with SingleTickerProviderStateMixin {
       ),
     };
     return AnimatedSwitcher(
+      layoutBuilder: newestSwitcherLayout,
       duration: context.reduceMotion
           ? Duration.zero
           : const Duration(milliseconds: 250),

@@ -9,6 +9,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../constants/navigation_bar_data.dart';
+import '../newest_switcher_layout.dart';
 
 /// Plays the motion forward on selection, in reverse on deselection.
 class NavMotionIcon extends StatefulWidget {
@@ -119,6 +120,7 @@ class _NavMotionIconState extends State<NavMotionIcon>
   @override
   Widget build(BuildContext context) {
     final glyphs = AnimatedSwitcher(
+      layoutBuilder: newestSwitcherLayout,
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : const Duration(milliseconds: 200),
