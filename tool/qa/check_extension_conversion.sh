@@ -38,6 +38,8 @@ options() {
     /^    \] : @\[/ { part = "other"; next }
     /arguments = \[@\[/ { part = "every"; next }
     /^    \]/ { part = "" }
+    /size_t heap = / { heap = $4 + 0 }
+    part == "small" && device == part && /@"-Xmx%zum"/ { print "-Xmx" heap "m"; next }
     (part == "every" || part == device) && /^ *@"-X(ms|mx|ss|X:)/ { gsub(/^ *@"|",?$/, ""); print }
   ' "$bridge"
 }

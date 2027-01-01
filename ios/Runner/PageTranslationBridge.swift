@@ -89,10 +89,7 @@ final class PageTranslationBridge {
       return
     }
     Task.detached(priority: .utility) {
-      let url = URL(fileURLWithPath: path) as CFURL
-      guard let source = CGImageSourceCreateWithURL(url, nil),
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-      else {
+      guard let image = pageImage(path) else {
         await MainActor.run {
           result(FlutterError(code: "bad_image", message: nil, details: nil))
         }
@@ -100,6 +97,26 @@ final class PageTranslationBridge {
       }
       await MainActor.run { respond(recognizing: image, result: result) }
     }
+  }
+
+  /// The page at its own size. On a device with 2 or 3 GB a very long one is
+  /// read smaller: at 1600 x 50000 its pixels alone would take 320 MB.
+  private static func pageImage(_ path: String) -> CGImage? {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil)
+    else { return nil }
+    let most = 32_000_000.0
+    if ProcessInfo.processInfo.physicalMemory < 3_500_000_000,
+       let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+       let width = properties[kCGImagePropertyPixelWidth] as? Double,
+       let height = properties[kCGImagePropertyPixelHeight] as? Double, width * height > most
+    {
+      return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceThumbnailMaxPixelSize:
+          Int(max(width, height) * (most / (width * height)).squareRoot()),
+      ] as CFDictionary)
+    }
+    return CGImageSourceCreateImageAtIndex(source, 0, nil)
   }
 
   private static func respond(recognizing image: CGImage, result: @escaping FlutterResult) {
@@ -262,28 +279,18 @@ final class PageTranslationBridge {
     }
     // iOS 16–17: reads horizontal text in every script it supports; vertical
     // Japanese comes back empty.
-    return try await withCheckedThrowingContinuation { continuation in
-      let request = VNRecognizeTextRequest { request, error in
-        if let error {
-          continuation.resume(throwing: error)
-          return
-        }
-        let observations = request.results as? [VNRecognizedTextObservation] ?? []
-        continuation.resume(returning: observations.compactMap { observation in
-          guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else {
-            return nil
-          }
-          return Block(text: text, rect: observation.boundingBox)
-        })
+    // Asked without a completion handler: when Vision fails it both calls that
+    // and throws, and answering twice ends the app.
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.automaticallyDetectsLanguage = true
+    request.minimumTextHeight = minimumTextHeight
+    try VNImageRequestHandler(cgImage: image).perform([request])
+    return (request.results ?? []).compactMap { observation in
+      guard let text = observation.topCandidates(1).first?.string, !text.isEmpty else {
+        return nil
       }
-      request.recognitionLevel = .accurate
-      request.automaticallyDetectsLanguage = true
-      request.minimumTextHeight = minimumTextHeight
-      do {
-        try VNImageRequestHandler(cgImage: image).perform([request])
-      } catch {
-        continuation.resume(throwing: error)
-      }
+      return Block(text: text, rect: observation.boundingBox)
     }
   }
 

@@ -5,7 +5,9 @@
 #define KUCHIE_HAS_OPENJDK 1
 #include "../MihonRuntime/.prepared/Headers/jni.h"
 #include <dlfcn.h>
+#include <sys/mman.h>
 #include <string>
+#include <utility>
 #include <vector>
 #endif
 
@@ -69,6 +71,31 @@ MihonRuntimeWorker *Worker() {
     [worker start];
   });
   return worker;
+}
+
+/// Whether iOS has address space left for a JVM with a heap of |heap| MB. The
+/// JVM ends the whole app when it can't reserve its memory, so the same pieces
+/// are reserved here first and given back. Nothing is written to them, so this
+/// takes no memory and next to no time.
+bool HasRoomFor(size_t heap) {
+  // Heap, class data, metaspace, code, the stacks of 24 threads, and a share
+  // for the pages being read.
+  const size_t megabytes[] = {heap, 96, 64, 48, 24 * 8, 128};
+  std::vector<std::pair<void *, size_t>> pieces;
+  bool fits = true;
+  for (size_t size : megabytes) {
+    size_t length = size << 20;
+    void *piece = mmap(nullptr, length, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (piece == MAP_FAILED) {
+      fits = false;
+      break;
+    }
+    pieces.push_back({piece, length});
+  }
+  for (auto &piece : pieces) {
+    munmap(piece.first, piece.second);
+  }
+  return fits;
 }
 
 struct EmbeddedRuntime {
@@ -165,10 +192,20 @@ struct EmbeddedRuntime {
     // heap below reserves half a gigabyte of it. Running out of heap fails
     // the request; running out of the app's memory ends Kuchie. The app's
     // own limits for small devices start at the same 3.5 GB.
-    BOOL compact = NSProcessInfo.processInfo.physicalMemory < 3500000000ULL;
+    BOOL compact = NSProcessInfo.processInfo.physicalMemory < 3500000000ULL
+        || !HasRoomFor(512);
+    // With the address space nearly used up, a smaller heap still runs most
+    // extensions; with none left Kuchie says so and stays open.
+    size_t heap = 256;
+    while (compact && !HasRoomFor(heap)) {
+      heap -= 64;
+      if (heap < 128) {
+        return RuntimeError(@"Not enough memory is free to start the extension runtime.");
+      }
+    }
     NSArray<NSString *> *memory = compact ? @[
       @"-Xms32m",
-      @"-Xmx256m",
+      [NSString stringWithFormat:@"-Xmx%zum", heap],
       @"-XX:NewSize=16m",
       @"-XX:MaxNewSize=96m",
       @"-XX:MaxMetaspaceSize=160m",
