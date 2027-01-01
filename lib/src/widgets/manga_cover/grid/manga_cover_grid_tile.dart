@@ -669,19 +669,19 @@ class _CountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.theme.colorScheme;
+    final theme = context.theme;
     return Container(
       height: 20,
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: kCoverBadgeTextInset),
       decoration: BoxDecoration(
-        color: scheme.primary,
+        color: theme.accent,
         borderRadius: BorderRadius.circular(kCoverBadgeRadius),
       ),
       child: Text(
         '$count',
         textAlign: TextAlign.center,
-        style: coverBadgeText(scheme.onPrimary),
+        style: coverBadgeText(theme.onAccent),
       ),
     );
   }

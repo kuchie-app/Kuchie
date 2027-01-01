@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:gap/gap.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,6 +39,9 @@ class Toast {
   static bool _actionVisible = false;
   static Timer? _actionTimer;
 
+  /// The notice [showOngoing] has on screen, if any.
+  static Object? _ongoing;
+
   Duration get _fadeDuration =>
       _context.reduceMotion ? Duration.zero : const Duration(milliseconds: 350);
 
@@ -48,7 +52,7 @@ class Toast {
     IconData? icon,
   }) {
     toast() {
-      if (instantShow && !_actionVisible) close();
+      if ((instantShow || _ongoing != null) && !_actionVisible) close();
       _fToast.showToast(
         child: ToastWidget(
           text: msg,
@@ -69,6 +73,29 @@ class Toast {
     }
   }
 
+  /// Keeps [message] on screen until the returned function is called. Another
+  /// toast takes its place.
+  VoidCallback showOngoing(ValueListenable<String> message) {
+    if (_actionVisible) return () {};
+    close();
+    final notice = _ongoing = Object();
+    _fToast.showToast(
+      child: ValueListenableBuilder(
+        valueListenable: message,
+        builder: (_, text, _) => ToastWidget(text: text),
+      ),
+      gravity: ToastGravity.BOTTOM,
+      positionedToastBuilder: _centeredBuilder(),
+      toastDuration: const Duration(hours: 1),
+      fadeDuration: _fadeDuration,
+      // It stays a while: what lies under it can still be tapped.
+      ignorePointer: true,
+    );
+    return () {
+      if (identical(_ongoing, notice)) close();
+    };
+  }
+
   void showWithAction(
     String msg, {
     required String actionLabel,
@@ -84,6 +111,7 @@ class Toast {
     _fToast = FToast().init(rootContext);
     // FToast queues behind earlier toasts; drop the queue so Undo shows now.
     _fToast.removeQueuedCustomToasts();
+    _ongoing = null;
     _actionTimer?.cancel();
     _actionVisible = true;
     _fToast.showToast(
@@ -154,7 +182,7 @@ class Toast {
         ? error.trim()
         : _context.l10n.errorSomethingWentWrong;
     toast() {
-      if (instantShow && !_actionVisible) close();
+      if ((instantShow || _ongoing != null) && !_actionVisible) close();
       _fToast.showToast(
         child: ToastWidget(text: text, isError: true),
         gravity: ToastGravity.TOP,
@@ -170,7 +198,10 @@ class Toast {
     }
   }
 
-  void close() => _fToast.removeCustomToast();
+  void close() {
+    _ongoing = null;
+    _fToast.removeCustomToast();
+  }
 
   PositionedToastBuilder _centeredBuilder() {
     return (context, child, gravity) {
@@ -299,6 +330,12 @@ class ToastWidget extends StatelessWidget {
 void showAppNotice(String message) {
   final context = rootNavigatorKey.currentContext;
   if (context != null) Toast(context).show(message, instantShow: true);
+}
+
+/// Keeps [message] in the app's toast until the returned function is called.
+VoidCallback showOngoingNotice(ValueListenable<String> message) {
+  final context = rootNavigatorKey.currentContext;
+  return context == null ? () {} : Toast(context).showOngoing(message);
 }
 
 @riverpod

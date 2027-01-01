@@ -11,6 +11,7 @@ import '../../../constants/app_sizes.dart';
 import '../../../constants/enum.dart';
 import '../../../features/manga_book/domain/manga/manga_model.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/theme/brand.dart';
 import '../providers/manga_cover_providers.dart';
 
 class MangaChipsRow extends ConsumerWidget {
@@ -35,8 +36,8 @@ class MangaChipsRow extends ConsumerWidget {
           if (!showCountBadges && (manga.user.inLibrary.ifNull()))
             MangaChip(
               text: context.l10n.inLibrary,
-              color: context.theme.colorScheme.primary,
-              textColor: context.theme.colorScheme.onPrimary,
+              color: context.theme.accent,
+              textColor: context.theme.onAccent,
             ),
           if (showCountBadges) ...[
             Row(
@@ -48,8 +49,8 @@ class MangaChipsRow extends ConsumerWidget {
                       manga.user.unreadCount.getValueOnNullOrNegative(),
                       context.l10n.unread,
                     ),
-                    color: context.theme.colorScheme.primary,
-                    textColor: context.theme.colorScheme.onPrimary,
+                    color: context.theme.accent,
+                    textColor: context.theme.onAccent,
                   ),
                 if (manga.user.downloadCount.isGreaterThan(0) &&
                     downloadedBadge)

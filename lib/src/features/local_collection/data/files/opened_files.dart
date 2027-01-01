@@ -3,7 +3,6 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -43,19 +42,6 @@ class OpenedFiles extends Notifier<List<String>> {
     final paths = state;
     if (paths.isNotEmpty) state = const [];
     return paths;
-  }
-
-  /// Deletes what importing left of the copies in [paths].
-  static Future<void> discard(List<String> paths) async {
-    for (final path in paths) {
-      // Both keep them in a folder of this name.
-      if (!path.contains('/opened/')) continue;
-      try {
-        await File(path).delete();
-      } on FileSystemException {
-        // Importing moved it into the library.
-      }
-    }
   }
 }
 

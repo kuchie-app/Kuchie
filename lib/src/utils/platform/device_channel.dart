@@ -19,6 +19,8 @@ Future<void> readAndroidApiLevel() async {
     if (level != null) androidApiLevel = level;
   } on MissingPluginException {
     // An engine without the bridge.
+  } on PlatformException {
+    // Kuchie goes on as it was.
   }
 }
 
@@ -29,6 +31,8 @@ Future<void> hideInAndroidRecents(bool hide) async {
     await deviceChannel.invokeMethod<void>('hideInRecents', hide);
   } on MissingPluginException {
     // An engine without the bridge.
+  } on PlatformException {
+    // Kuchie goes on as it was.
   }
 }
 

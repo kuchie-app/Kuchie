@@ -146,6 +146,7 @@ void main() {
       await write('support/backups/c.json', 40);
       await write('support/logs/d.log', 50);
       await write('tmp/${readerCachePrefix}x/0.image', 60);
+      await write('tmp/kuchie-drawn/book/0001.jpg', 70);
       await write('tmp/someone-else/0.image', 7000);
 
       final usage = await measureAppStorage(
@@ -155,12 +156,13 @@ void main() {
       );
       expect(usage.downloads, greaterThanOrEqualTo(1000));
       expect(usage.serverDownloads, 30);
-      expect(usage.cache, 10 + 20 + 60);
+      expect(usage.cache, 10 + 20 + 60 + 70);
       expect(usage.backups, 40);
       expect(usage.other, greaterThanOrEqualTo(5000 + 50));
       final everything = await folderStats([
         support.path,
         p.join(workspace.path, 'tmp', '${readerCachePrefix}x'),
+        p.join(workspace.path, 'tmp', 'kuchie-drawn'),
       ]);
       expect(
         usage.total,

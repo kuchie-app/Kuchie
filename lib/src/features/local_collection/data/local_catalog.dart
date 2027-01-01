@@ -210,7 +210,10 @@ class LocalChapter {
 /// The pages drawn from the PDF kept in [storage]. The system may clear
 /// them; they are drawn again.
 Directory drawnPagesFolder(String storage) =>
-    Directory(p.join(Directory.systemTemp.path, 'kuchie-drawn', storage));
+    Directory(p.join(drawnPagesRoot(Directory.systemTemp).path, storage));
+
+Directory drawnPagesRoot(Directory temporary) =>
+    Directory(p.join(temporary.path, 'kuchie-drawn'));
 
 /// Personal details for a series, kept even when nothing of it is saved.
 class LocalSeriesMeta {
@@ -3105,6 +3108,7 @@ class LocalCatalog {
           await empty(_pages);
           await empty(_downloads);
           await empty(_imports);
+          await discardFolder(drawnPagesRoot(Directory.systemTemp));
         }
         if (library) {
           // Custom covers; kept source covers stay for Covers and cache.
@@ -3155,6 +3159,7 @@ class LocalCatalog {
             stored.path,
           );
           if (document?.kind == DocumentKind.pdf) {
+            await discardFolder(drawnPagesFolder(row.read<String>('storage')));
             await onPdfRemoved?.call(chapterId);
           }
         }

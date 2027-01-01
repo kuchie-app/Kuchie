@@ -79,9 +79,7 @@ class SeriesHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final desktop = context.windowSizeClass >= WindowSizeClass.expanded;
     final coverWidth = desktop ? 180.0 : 140.0;
-    final next = desktop
-        ? ref.watch(resumeChapterProvider(manga.id))
-        : null;
+    final next = desktop ? ref.watch(resumeChapterProvider(manga.id)) : null;
     final status = MangaStatus.fromJson(manga.status.name);
     final inLibrary = manga.user.inLibrary.ifNull();
     final sourceName =
@@ -322,7 +320,8 @@ class SeriesHeaderPill extends HookWidget {
     final pressed = useState(false);
     final focused = useState(false);
     final highlighted = hovered.value || focused.value;
-    final cs = context.colorScheme;
+    final theme = context.theme;
+    final cs = theme.colorScheme;
     final radius = BorderRadius.circular(18);
     final fill = filled
         ? OnImage.text.withValues(
@@ -349,15 +348,15 @@ class SeriesHeaderPill extends HookWidget {
       child: AnimatedContainer(
         duration: Duration(milliseconds: context.reduceMotion ? 0 : 120),
         decoration: BoxDecoration(
-          color: filled ? cs.primary : null,
+          color: filled ? theme.accent : null,
           borderRadius: radius,
           border: filled
-              ? null
+              ? Border.fromBorderSide(theme.accentEdge)
               : Border.all(color: cs.primary.withValues(alpha: .45)),
           boxShadow: filled
               ? [
                   BoxShadow(
-                    color: cs.primary.withValues(
+                    color: theme.accent.withValues(
                       alpha: highlighted ? .45 : .25,
                     ),
                     blurRadius: highlighted ? 22 : 18,
@@ -388,7 +387,7 @@ class SeriesHeaderPill extends HookWidget {
                   Icon(
                     icon,
                     size: 20,
-                    color: filled ? cs.onPrimary : cs.primary,
+                    color: filled ? theme.onAccent : cs.primary,
                   ),
                   SizedBox(width: filled ? 6 : 8),
                   Flexible(
@@ -397,7 +396,7 @@ class SeriesHeaderPill extends HookWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: filled ? cs.onPrimary : cs.onSurface,
+                        color: filled ? theme.onAccent : cs.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

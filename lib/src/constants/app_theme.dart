@@ -2,6 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/extensions/custom_extensions.dart';
 
+/// Offered in the Custom theme's picker: white, black, and one of each hue.
+const kReadyColors = [
+  Color(0xFFFFFFFF),
+  Color(0xFF000000),
+  Color(0xFFFF3B30),
+  Color(0xFFFF9500),
+  Color(0xFFFFD60A),
+  Color(0xFF34C759),
+  Color(0xFF0A84FF),
+  Color(0xFF7C7BFF),
+];
+
 /// Named theme hexes come from theme-kit/themes/*.css.
 enum AppTheme {
   indigoNight,

@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
+import '../../../utils/picked_copies.dart';
 import '../../library/presentation/library/controller/category_library_options.dart';
 import '../data/files/import_support.dart';
 import '../data/files/native_import_support.dart';
@@ -62,9 +63,16 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
     // originals stay where they are.
     final paths = await FilePicker.pickFileAndDirectoryPaths();
     if (paths.isEmpty || !mounted) return;
-    await _finish(
-      await _import(paths, copies: defaultTargetPlatform == TargetPlatform.iOS),
-    );
+    final ImportResult result;
+    try {
+      result = await _import(
+        paths,
+        copies: defaultTargetPlatform == TargetPlatform.iOS,
+      );
+    } finally {
+      unawaited(discardPickedCopies(paths));
+    }
+    await _finish(result);
   });
 
   /// Imports what another app opened in Kuchie; a single one opens at once.
@@ -74,8 +82,12 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
     if (!mounted) return;
     final paths = ref.read(openedFilesProvider.notifier).take();
     if (paths.isEmpty) return;
-    final result = await _import(paths, copies: true);
-    unawaited(OpenedFiles.discard(paths));
+    final ImportResult result;
+    try {
+      result = await _import(paths, copies: true);
+    } finally {
+      unawaited(discardPickedCopies(paths));
+    }
     if (!mounted) return;
     if (result.failed.isEmpty && result.imported.length == 1) {
       await _read(result.imported.single);
@@ -144,27 +156,44 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
     List<String> paths, {
     required bool copies,
   }) async {
-    // Small files are done before anyone wonders.
-    final waiting = Timer(const Duration(milliseconds: 600), () {
-      if (!mounted) return;
-      showAppNotice(localText(context, 'Importing…', 'Mengimpor…'));
+    final importing = localText(context, 'Importing…', 'Mengimpor…');
+    final notice = ValueNotifier(importing);
+    Timer? waiting;
+    VoidCallback? close;
+    // Small files are done before anyone wonders. A large one takes an old
+    // phone a while, so the notice stays until it is in.
+    void show() => waiting = Timer(const Duration(milliseconds: 600), () {
+      if (mounted) close = showOngoingNotice(notice);
     });
+    void hide() {
+      waiting?.cancel();
+      close?.call();
+      close = null;
+    }
+
+    show();
     try {
       final services = await ref.read(localCollectionServicesProvider.future);
       return await services.catalog.importFiles(
         paths,
         ownsFiles: copies,
         support: const NativeImportSupport(),
+        onProgress: (done, total) {
+          if (total > 1 && done < total) {
+            notice.value = '$importing ${done + 1}/$total';
+          }
+        },
         askPassword: (name, wrong) async {
-          waiting.cancel();
+          hide();
           final shown = rootNavigatorKey.currentContext;
-          return shown == null || !shown.mounted
-              ? null
-              : askPdfPassword(shown, name, wrong: wrong);
+          if (shown == null || !shown.mounted) return null;
+          final password = await askPdfPassword(shown, name, wrong: wrong);
+          show();
+          return password;
         },
       );
     } finally {
-      waiting.cancel();
+      hide();
     }
   }
 

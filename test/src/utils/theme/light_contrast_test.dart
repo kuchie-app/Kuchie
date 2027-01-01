@@ -90,11 +90,14 @@ void main() {
       final s = theme.colorScheme;
       final fill = theme.extension<BrandColors>()!.navSelectedFill!;
 
-      expect(
-        contrastRatio(s.primary, s.surface),
-        greaterThanOrEqualTo(contrastRatio(s.onSurfaceVariant, s.surface)),
-        reason: '$name: primary/surface below onSurfaceVariant/surface',
-      );
+      // A picked colour stays as it is; see custom_color_test.dart.
+      if (!name.startsWith('custom')) {
+        expect(
+          contrastRatio(s.primary, s.surface),
+          greaterThanOrEqualTo(contrastRatio(s.onSurfaceVariant, s.surface)),
+          reason: '$name: primary/surface below onSurfaceVariant/surface',
+        );
+      }
       _expectRatio(s.onPrimary, s.primary, 4.5, '$name: onPrimary/primary');
       _expectRatio(s.onSurface, fill, 7.0, '$name: onSurface/accentFill');
     });

@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../utils/discard_folder.dart';
 import '../../../widgets/cover_cache/cover_cache.dart';
+import '../../local_collection/data/local_catalog.dart' show drawnPagesRoot;
 import '../../local_collection/data/local_collection_services.dart';
 
 /// What Kuchie keeps on this device, in bytes.
@@ -94,6 +95,12 @@ DateTime? _modified(String path) {
 List<Directory> _readerCacheFolders(Directory temporary) =>
     _folders(temporary, startingWith: readerCachePrefix);
 
+/// Pages read online, and those drawn from imported PDFs.
+List<Directory> _pageCacheFolders(Directory temporary) => [
+  ..._readerCacheFolders(temporary),
+  drawnPagesRoot(temporary),
+];
+
 /// Clears the page folders an earlier run left: the reader removes its own
 /// only while the app runs. Call at launch; the folders are listed at once,
 /// so one the reader opens after this call is kept.
@@ -139,7 +146,7 @@ Future<AppStorageUsage> measureAppStorage(
   ];
   final backups = p.join(support.path, 'backups');
   final reader = [
-    for (final folder in _readerCacheFolders(temporary)) folder.path,
+    for (final folder in _pageCacheFolders(temporary)) folder.path,
   ];
   // The page cache the Server screens keep in the system's cache folder.
   final pageCache = p.join(support.parent.path, 'Caches', 'libCachedImageData');
@@ -172,8 +179,8 @@ Future<AppStorageUsage> measureAppStorage(
   );
 }
 
-/// Deletes what Kuchie can fetch again: covers and pages of the Server
-/// screens, pages read online, and the extensions' cache. Downloads, covers
+/// Deletes what Kuchie can fetch or draw again: covers and pages of the
+/// Server screens, pages read online or from PDFs, and the extensions' cache. Downloads, covers
 /// kept for the library and settings stay.
 Future<void> clearAppCache(
   ProviderContainer container,
@@ -186,7 +193,7 @@ Future<void> clearAppCache(
     services.sources.clearCache(),
     container.read(serverPageCacheManagerProvider).emptyCache(),
     container.read(coverCacheManagerProvider).emptyCache(),
-    _readerCacheFolders(Directory.systemTemp).map(discardFolder).wait,
+    _pageCacheFolders(Directory.systemTemp).map(discardFolder).wait,
   ]);
 }
 

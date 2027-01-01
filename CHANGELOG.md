@@ -15,6 +15,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 ### Your own files
 - Import files reads far more than CBZ and ZIP: CBR, CB7, CBT, PDF (also with a password), EPUB, MOBI, AZW3, FB2, DOCX, ODT, RTF, HTML, Markdown and TXT, in Local and Server mode. Pick several at once; one that fails says why and leaves the others alone.
 - Share a file to Kuchie, or open it with Kuchie, and it opens at once.
+- A large import shows that it is under way until it is done, and leaves no second copy of the file behind. Settings › Storage counts pages drawn from PDFs, and Clear cache removes them.
 - Imported files have their own Files tab in the Library. Comics whose ComicInfo names the same series become one series.
 - Books and documents open in a new text reader with text size, letters, spacing, four papers, pages or scrolling, contents, search and bookmarks. It goes on where you left off.
 - Books can't run scripts or reach the internet. Files protected by their store (DRM) can't be opened. Formats are listed in docs/files.md.
@@ -27,6 +28,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 ### Extensions
 - New Keiyoushi builds work again on iPhone and iPad. They installed, but every request ended with "The extension could not complete the request". Extensions convert once more on first use after this update.
 - Kuchie no longer closes when an extension starts on devices with 3 GB of memory, such as iPhone XR. Extensions also use less memory there.
+- Before extensions start, Kuchie checks that there is room for them. With too little left they get less, or say that they can't start, instead of closing Kuchie.
 - An extension opens about twice as fast or better the first time after it is installed or updated.
 - Genres and other filters that an extension reads from its site appear on iPhone and iPad. Reset in the filters asks the source again and shows new filters at once.
 - Filters picked on the Filter page count from the first page of results. Before, they did nothing until the second.
@@ -43,6 +45,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Covers in the download queue, Recently downloaded and Storage are decoded at the size they are shown.
 - Crop borders shows pages about ten times sooner and uses less memory.
 - Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
+- Translating a page no longer closes Kuchie when iOS 16 or 17 can't read it, or when a word lies outside its speech bubble. Very long pages are read with less memory on devices with 2 or 3 GB.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
 - Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page. With the iPhone on its side, all levels are in sight without scrolling.
@@ -55,6 +58,11 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - After disconnecting from a server, History shows covers as they arrive, without a pull to refresh.
 - When the server stops answering, Kuchie goes on with this device's copy and returns to the server once it answers.
 - On the Connection page, Signed in and Sign out stand in a card like the other rows.
+- The question mark on the Sync page explains how it works in a sheet, and the page under it stays as it is. Without a sync running, its drawing rests on devices with little memory.
+
+### Appearance
+- The Custom theme uses exactly the colour you pick. Before, it was only a hint: white came out blue, and red pink. Where a colour can't be read on the page, such as white on white, only texts and icons take the nearest shade that can.
+- A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
 
 ### Lists
 - Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.

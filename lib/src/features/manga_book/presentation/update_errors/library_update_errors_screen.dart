@@ -38,9 +38,7 @@ class LibraryUpdateErrorsScreen extends ConsumerWidget {
           : context.l10n.libraryUpdateErrorsCount(count),
     );
     final scaffold = Scaffold(
-      appBar: topBar
-          ? null
-          : detailNavigationAppBar(context, title: title),
+      appBar: topBar ? null : detailNavigationAppBar(context, title: title),
       body: failed.showUiWhenData(
         context,
         (mangas) => RefreshIndicator(
@@ -94,7 +92,7 @@ class _MigrateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.theme.colorScheme;
-    final accent = brandBrightAccent(cs);
+    final accent = Theme.of(context).brightAccent;
     return Padding(
       padding: KEdgeInsets.h8.size,
       child: Material(

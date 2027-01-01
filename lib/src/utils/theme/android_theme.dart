@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../platform/device_channel.dart';
+import 'brand.dart';
 
 /// Kuchie on Android: Material 3 Expressive over the shared theme, whose
 /// colours stay as they are.
@@ -117,12 +118,13 @@ ThemeData androidTheme(ThemeData base) {
       circularTrackColor: Colors.transparent,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: colors.primary,
-      foregroundColor: colors.onPrimary,
+      backgroundColor: base.accent,
+      foregroundColor: base.onAccent,
       elevation: 3,
       highlightElevation: 3,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(20)),
+        side: base.accentEdge,
       ),
       extendedTextStyle: const TextStyle(
         fontSize: 16,
@@ -131,8 +133,13 @@ ThemeData androidTheme(ThemeData base) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: fill(colors.primary),
-        foregroundColor: ink(colors.onPrimary),
+        backgroundColor: fill(base.accent),
+        foregroundColor: ink(base.onAccent),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.disabled)
+              ? BorderSide.none
+              : base.accentEdge,
+        ),
         elevation: const WidgetStatePropertyAll(0),
         shape: buttonShape,
         textStyle: buttonText,

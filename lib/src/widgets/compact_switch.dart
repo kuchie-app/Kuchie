@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/extensions/custom_extensions.dart';
+import '../utils/theme/brand.dart';
+import '../utils/theme/oklch_contrast.dart';
 import 'ios/ios_settings_group_scope.dart';
 
 const double kDesktopSwitchScale = 0.75;
@@ -9,6 +11,11 @@ const double kDesktopSwitchScale = 0.75;
 /// Flutter 3.47.7 switch sizes: 60×48 bare, 60×40 inside SwitchListTile.
 const Size kBareSwitchSize = Size(60, 48);
 const Size kTileSwitchSize = Size(60, 40);
+
+/// The iOS switch's thumb is white, and gone on a [track] as good as white.
+Color? _iosThumbOn(Color track) => contrastRatio(track, OnImage.text) < 1.3
+    ? contrastingMonochromeForeground(track)
+    : null;
 
 /// Scale desktop paint and layout together; compact layouts use the plain Switch.
 class CompactSwitch extends StatelessWidget {
@@ -63,10 +70,12 @@ class CompactSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     if (IOSSettingsGroupScope.of(context)) {
       // iOS Settings: the iOS switch in the theme's accent.
+      final track = activeTrackColor ?? context.theme.colorScheme.primary;
       return Switch.adaptive(
         value: value,
         onChanged: onChanged,
-        activeTrackColor: activeTrackColor ?? context.theme.colorScheme.primary,
+        activeTrackColor: track,
+        activeThumbColor: _iosThumbOn(track),
       );
     }
     final control = Switch(
@@ -132,6 +141,7 @@ class CompactSwitchListTile extends StatelessWidget {
         contentPadding: contentPadding,
         dense: dense,
         activeTrackColor: context.theme.colorScheme.primary,
+        activeThumbColor: _iosThumbOn(context.theme.colorScheme.primary),
         controlAffinity: ListTileControlAffinity.trailing,
       );
     }

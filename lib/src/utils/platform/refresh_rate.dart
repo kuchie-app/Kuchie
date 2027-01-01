@@ -29,6 +29,8 @@ Future<void> readAndroidRefreshRate() async {
     if (rate != null) androidTopRefreshRate = rate;
   } on MissingPluginException {
     // An engine without the bridge.
+  } on PlatformException {
+    // Kuchie goes on as it was.
   }
 }
 
@@ -41,6 +43,8 @@ Future<void> useHighestRefreshRate(bool highest) async {
     await deviceChannel.invokeMethod<void>('useTopRefreshRate', highest);
   } on MissingPluginException {
     // An engine without the bridge.
+  } on PlatformException {
+    // Kuchie goes on as it was.
   }
 }
 

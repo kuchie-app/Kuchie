@@ -10,6 +10,7 @@ import 'package:kuchie/src/features/local_collection/presentation/import_message
 import 'package:kuchie/src/features/local_collection/presentation/imported_files_host.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/routes/router_config.dart';
+import 'package:kuchie/src/utils/picked_copies.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -130,7 +131,7 @@ void main() {
 
   test('copies made elsewhere are never deleted', () async {
     final own = File(p.join(root.path, 'Mine.cbz'))..writeAsStringSync('x');
-    await OpenedFiles.discard([own.path]);
+    await discardPickedCopies([own.path]);
     expect(own.existsSync(), isTrue);
   });
 }

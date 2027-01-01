@@ -18,6 +18,7 @@ import '../../../features/offline/data/offline_download_providers.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/language_flag.dart';
 import '../../../utils/motion/reduce_motion.dart';
+import '../../../utils/theme/brand.dart';
 import '../../server_image.dart';
 import '../providers/manga_cover_providers.dart';
 
@@ -77,7 +78,8 @@ class MangaBadgesRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scheme = context.theme.colorScheme;
+    final theme = context.theme;
+    final scheme = theme.colorScheme;
     final height = _stripHeight(context);
 
     if (!showCountBadges) {
@@ -94,8 +96,8 @@ class MangaBadgesRow extends ConsumerWidget {
               segments: [
                 _iconSegment(
                   FluentIcons.library_24_regular,
-                  scheme.primary,
-                  scheme.onPrimary,
+                  theme.accent,
+                  theme.onAccent,
                   height,
                 ),
               ],
@@ -144,11 +146,11 @@ class MangaBadgesRow extends ConsumerWidget {
             return null;
           }
           return unreadMode == UnreadBadgeMode.dot
-              ? _plainSegment(scheme.primary, height)
+              ? _plainSegment(theme.accent, height)
               : _textSegment(
                   '${manga.user.unreadCount.getValueOnNullOrNegative()}',
-                  scheme.primary,
-                  scheme.onPrimary,
+                  theme.accent,
+                  theme.onAccent,
                 );
         case LibraryBadge.downloaded:
           if (!downloadedBadge || !manga.user.downloadCount.isGreaterThan(0)) {
@@ -594,14 +596,15 @@ class MangaBadgePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.theme.colorScheme;
+    final theme = context.theme;
+    final scheme = theme.colorScheme;
     final height = _stripHeight(context);
     final counts = <_Segment>[
       if (sources) _sourcesSegment(2, scheme, height),
       if (unread)
         unreadAsDot
-            ? _plainSegment(scheme.primary, height)
-            : _textSegment('3', scheme.primary, scheme.onPrimary),
+            ? _plainSegment(theme.accent, height)
+            : _textSegment('3', theme.accent, theme.onAccent),
       if (downloaded) _textSegment('5', scheme.tertiary, scheme.onTertiary),
     ];
     return ExcludeSemantics(

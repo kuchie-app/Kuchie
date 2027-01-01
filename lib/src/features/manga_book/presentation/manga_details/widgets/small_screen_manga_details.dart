@@ -13,6 +13,7 @@ import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/platform/platform_runtime.dart';
+import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/fast_scroller.dart';
 import '../../../../../widgets/pull_refresh_indicator.dart';
@@ -116,8 +117,8 @@ class SmallScreenMangaDetails extends HookConsumerWidget {
                   shape: const StadiumBorder(),
                   elevation: 0,
                   shadowColor: Colors.transparent,
-                  backgroundColor: context.colorScheme.primary,
-                  foregroundColor: context.colorScheme.onPrimary,
+                  backgroundColor: context.theme.accent,
+                  foregroundColor: context.theme.onAccent,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   // Tachimanga's size, in step with the rows around it.
                   textStyle: const TextStyle(

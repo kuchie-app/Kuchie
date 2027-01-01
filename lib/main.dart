@@ -74,6 +74,7 @@ import 'src/utils/hive/graphql_cache_guard.dart';
 import 'src/utils/logger/logger.dart';
 import 'src/utils/misc/toast/toast.dart';
 import 'src/utils/network/graphql_errors.dart';
+import 'src/utils/picked_copies.dart';
 import 'src/utils/platform/device_channel.dart';
 import 'src/utils/platform/image_memory.dart';
 import 'src/utils/platform/is_flatpak.dart';
@@ -178,6 +179,7 @@ Future<void> _startApp() async {
 
   unawaited(SystemChrome.setPreferredOrientations(DeviceOrientation.values));
   unawaited(discardEarlierReaderFolders());
+  unawaited(discardLeftCopies());
   GoRouter.optionURLReflectsImperativeAPIs = true;
 
   final container = _createSessionContainer(packageInfo, sharedPreferences);
