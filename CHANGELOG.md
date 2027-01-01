@@ -49,6 +49,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Translating a page no longer closes Kuchie when iOS 16 or 17 can't read it, or when a word lies outside its speech bubble. Very long pages are read with less memory on devices with 2 or 3 GB.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.
 - In Server mode, a chapter opened again shows its pages at once. Before, the server first asked the source for them anew each time.
+- The reader's bars come and go lighter. Every tap made all their glass buttons anew; now they stay, and the chapter list opens sooner, also with a thousand chapters. They are made once the reader has slid in.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
 - Sharpen pages in the reader starts with how the page on screen came out, such as “This page: High”, on the toolbar and in the settings sheet. Nothing about it lies over the page. With the iPhone on its side, all levels are in sight without scrolling.
 - Settings › Reader › Sharpen pages shows each level beside Off on one manga face, sharpened the way the reader does it, and says what the setting does.
@@ -80,6 +81,8 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Scrolling a source or a series, and reading, take less work: bars and glass buttons are no longer drawn again at every step, covers are lighter, and the diagnostics log is written in the background. Everything looks the same.
 - While many chapters download to the device, the Library is no longer read again after each one, so scrolling stays smooth.
 - In Local mode, downloading several chapters, adding extensions and their settings no longer ask for a server account while the server can't be reached.
+- The first list you scroll no longer stops for a moment while the blur under the title is made ready.
+- The bar for selected series and chapters comes up from below instead of standing there at once, and so does the tab bar after it.
 - Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.
 - Enter in Browse › Sources searches every enabled source.
 - On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.

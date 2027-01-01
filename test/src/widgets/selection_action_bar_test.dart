@@ -172,6 +172,34 @@ void main() {
     expect(selectionBarsShown.value, 0);
   });
 
+  testWidgets('the bar comes up from below, and at once with Reduce Motion', (
+    tester,
+  ) async {
+    await _pump(tester, const _Page(), glass: true);
+    double top() => tester.getRect(find.byTooltip('Add')).top;
+    await tester.longPress(find.text('Row 1'));
+    await tester.pump();
+    expect(top(), greaterThan(860), reason: 'below the screen');
+    await tester.pump(const Duration(milliseconds: 240));
+    final resting = top();
+    expect(resting, lessThan(830));
+
+    // Another row picked leaves it where it is.
+    await tester.longPress(find.text('Row 3'));
+    await tester.pump();
+    expect(top(), resting);
+
+    await tester.tap(find.byTooltip('Clear selection'));
+    await tester.pumpAndSettle();
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Row 1'));
+    await tester.pump();
+    expect(top(), resting);
+  });
+
   testWidgets('on iPhone it is one native capsule of plain icons', (
     tester,
   ) async {

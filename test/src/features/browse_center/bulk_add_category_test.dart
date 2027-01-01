@@ -148,6 +148,8 @@ Future<_Repo> _select(
   await tester.pump(const Duration(milliseconds: 100));
   await tester.longPress(find.text('Aspen'));
   await tester.pump();
+  // The selection bar comes up from below.
+  await tester.pump(const Duration(milliseconds: 300));
   for (final title in others) {
     await tester.tap(find.text(title));
     await tester.pump();

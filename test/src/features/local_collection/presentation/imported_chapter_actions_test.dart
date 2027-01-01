@@ -67,6 +67,7 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     return tester.widget(find.byType(SelectionActionBar));

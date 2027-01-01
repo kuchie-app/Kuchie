@@ -11,6 +11,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/extensions/custom_extensions.dart';
+import '../utils/motion/rise_in.dart';
 import '../utils/platform/platform_runtime.dart';
 import 'ios/apple_glass_capability.dart';
 import 'ios/apple_glass_toolbar.dart';
@@ -126,7 +127,9 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => RiseIn(child: _bar(context));
+
+  Widget _bar(BuildContext context) {
     final insets = SelectionActionBar._insetsOf(context);
     final actions = _actions(context);
     if (appleGlassEnabled(context)) {

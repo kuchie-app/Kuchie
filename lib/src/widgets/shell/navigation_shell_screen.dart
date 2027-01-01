@@ -29,6 +29,7 @@ import '../../routes/router_config.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
 import '../../utils/motion/motion_tier.dart';
+import '../../utils/motion/rise_in.dart';
 import '../desktop/desktop_page_frame.dart';
 import '../desktop/desktop_top_bar.dart';
 import '../emoticons.dart';
@@ -341,20 +342,24 @@ class NavigationShellScreen extends HookConsumerWidget {
             ? SizedBox(height: MediaQuery.paddingOf(context).bottom)
             // With glass it is only not shown: the lists keep their room, and
             // the native bar comes back without being made again.
-            : Visibility(
-                visible: !selecting,
-                maintainState: true,
-                maintainAnimation: true,
-                maintainSize: true,
-                child: SmallScreenNavigationBar(
-                  selectedIndex: tabSelection,
-                  glassLayout: glass,
-                  tabs: tabs,
-                  small: smallTabBar,
-                  onDestinationSelected: (index) {
-                    smallTabBar.value = false;
-                    switchTo(index);
-                  },
+            : RiseIn(
+                shown: !selecting,
+                atFirst: false,
+                child: Visibility(
+                  visible: !selecting,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: SmallScreenNavigationBar(
+                    selectedIndex: tabSelection,
+                    glassLayout: glass,
+                    tabs: tabs,
+                    small: smallTabBar,
+                    onDestinationSelected: (index) {
+                      smallTabBar.value = false;
+                      switchTo(index);
+                    },
+                  ),
                 ),
               ),
       );
