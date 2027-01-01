@@ -9,11 +9,9 @@ import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/selection_action_bar.dart';
-import '../../../account/data/account_providers.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../presentation/manga_details/widgets/chapter_context_menu.dart';
 import 'chapter_bulk_actions.dart';
@@ -39,9 +37,7 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canDownload = ref
-        .watch(settledAccountAccessProvider)
-        .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    final canDownload = ref.watch(canDownloadChaptersProvider);
     void clear() => selectedChapters.value = {};
     // The selection is gone by then; one made since stays.
     Future<void> reload(bool _) => afterOptionSelected();

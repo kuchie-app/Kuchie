@@ -43,45 +43,66 @@ class MangaDetailsAppBar extends StatelessWidget
     // and takes the title over once the page's own is on its way out.
     final fills = isAndroidRuntime && !twoColumn;
     final filled = theme.colorScheme.surfaceContainer;
-    Widget bar(List<Widget> actions) => ValueListenableBuilder<double>(
-      valueListenable: scrollOffset,
-      builder: (context, offset, _) {
-        final t = (offset / 160).clamp(0.0, 1.0);
-        final fill = fills ? ((offset - 40) / 60).clamp(0.0, 1.0) : 0.0;
+    double shade(double offset) => (offset / 160).clamp(0.0, 1.0);
+    double fill(double offset) =>
+        fills ? ((offset - 40) / 60).clamp(0.0, 1.0) : 0.0;
+    // Only the shade and the fill follow every step of the scrolling. The bar
+    // and its native glass buttons stay as they are: built again in every
+    // frame, they were most of the work of scrolling a series.
+    Widget bar(List<Widget> actions) => _Derived<bool>(
+      source: scrollOffset,
+      of: (offset) => coverBehindBar && shade(offset) < .55,
+      builder: (context, overCover) {
         AppBar build(Widget? leading) => AppBar(
           leading: leading,
           automaticallyImplyLeading: !aside,
           toolbarHeight: _height,
           // One column: no bar to scroll under; the page passes behind the
           // floating buttons and the title stays in the page itself.
-          backgroundColor: twoColumn ? surface : filled.withValues(alpha: fill),
+          backgroundColor: twoColumn ? surface : Colors.transparent,
           elevation: 0,
           scrolledUnderElevation: 0,
-          systemOverlayStyle: coverBehindBar && t < .55
+          systemOverlayStyle: overCover
               ? isAndroidRuntime
                     ? androidSystemBars(
                         theme.brightness,
                       ).copyWith(statusBarIconBrightness: Brightness.light)
                     : SystemUiOverlayStyle.light
               : null,
-          flexibleSpace: twoColumn || t >= 1 || fill > 0
+          flexibleSpace: twoColumn
               ? null
-              : DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        OnImage.shadow.withValues(alpha: .45 * (1 - t)),
-                        Colors.transparent,
-                      ],
-                    ),
+              : ValueListenableBuilder<double>(
+                  valueListenable: scrollOffset,
+                  builder: (context, offset, _) => DecoratedBox(
+                    decoration: fill(offset) > 0
+                        ? BoxDecoration(
+                            color: filled.withValues(alpha: fill(offset)),
+                          )
+                        : BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                OnImage.shadow.withValues(
+                                  alpha: .45 * (1 - shade(offset)),
+                                ),
+                                Colors.transparent,
+                              ],
+                            ),
+                          ),
+                    child: const SizedBox.expand(),
                   ),
                 ),
           title: twoColumn
               ? title
-              : fill > 0
-              ? Opacity(opacity: fill, child: title)
+              : fills
+              ? ValueListenableBuilder<double>(
+                  valueListenable: scrollOffset,
+                  builder: (context, offset, title) => fill(offset) > 0
+                      ? Opacity(opacity: fill(offset), child: title)
+                      : const SizedBox.shrink(),
+                  child: title,
+                )
               : null,
           actions: actions,
         );
@@ -98,4 +119,54 @@ class MangaDetailsAppBar extends StatelessWidget
       builder: (context, _, actions) => bar(actions),
     );
   }
+}
+
+/// Builds again only when what [of] makes of [source] changes.
+class _Derived<T> extends StatefulWidget {
+  const _Derived({
+    required this.source,
+    required this.of,
+    required this.builder,
+  });
+
+  final ValueListenable<double> source;
+  final T Function(double value) of;
+  final Widget Function(BuildContext context, T value) builder;
+
+  @override
+  State<_Derived<T>> createState() => _DerivedState<T>();
+}
+
+class _DerivedState<T> extends State<_Derived<T>> {
+  late T _value = widget.of(widget.source.value);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.source.addListener(_follow);
+  }
+
+  @override
+  void didUpdateWidget(_Derived<T> old) {
+    super.didUpdateWidget(old);
+    if (old.source != widget.source) {
+      old.source.removeListener(_follow);
+      widget.source.addListener(_follow);
+    }
+    _value = widget.of(widget.source.value);
+  }
+
+  @override
+  void dispose() {
+    widget.source.removeListener(_follow);
+    super.dispose();
+  }
+
+  void _follow() {
+    final value = widget.of(widget.source.value);
+    if (value != _value) setState(() => _value = value);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _value);
 }

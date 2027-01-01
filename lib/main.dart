@@ -448,7 +448,7 @@ void _logBoot(String stage) {
 // Error handlers must never throw while reporting a startup failure.
 Future<void> _setUpCrashReporting() async {
   _crashLogPath = await initCrashLog();
-  setDiagnosticSink((line) => writeCrashLog(_crashLogPath, line));
+  setDiagnosticSink((line) => queueCrashLog(_crashLogPath, line));
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     _logCrash(details.exception, details.stack);

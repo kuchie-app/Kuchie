@@ -449,31 +449,48 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   Widget _overlayTitleBar(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final fontSize = overlayTitleFontSize(constraints.maxWidth);
-      return ListTile(
-        contentPadding: const EdgeInsets.fromLTRB(9, 0, 8, 0),
-        dense: true,
-        title: Text(
-          _title,
-          overflow: TextOverflow.ellipsis,
-          maxLines: 2,
-          // Cover-art text stays white over a black scrim, independent of the theme.
-          style: TextStyle(
-            color: OnImage.text,
-            fontSize: fontSize,
-            letterSpacing: fontSize == kOverlayTitleFontSize
-                ? kOverlayTitleTracking
-                : 0,
-            height: 1.3,
-            shadows: const [Shadow(color: OnImage.shadow, blurRadius: 3)],
+      // Measures as a dense ListTile, which it was: its ink, focus and
+      // animated text took a third of building a cover, for nothing.
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: DefaultTextStyle(
+                  style: Theme.of(context).textTheme.bodyLarge!,
+                  child: Text(
+                    _title,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
+                    // Cover-art text stays white over a black scrim,
+                    // independent of the theme.
+                    style: TextStyle(
+                      color: OnImage.text,
+                      fontSize: fontSize,
+                      letterSpacing: fontSize == kOverlayTitleFontSize
+                          ? kOverlayTitleTracking
+                          : 0,
+                      height: 1.3,
+                      shadows: const [
+                        Shadow(color: OnImage.shadow, blurRadius: 3),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (widget.onContinueReading != null) ...[
+                const SizedBox(width: 16),
+                ContinueReadingButton(
+                  onPressed: _continueReading,
+                  size: 28,
+                  iconSize: 16,
+                ),
+              ],
+            ],
           ),
         ),
-        trailing: widget.onContinueReading != null
-            ? ContinueReadingButton(
-                onPressed: _continueReading,
-                size: 28,
-                iconSize: 16,
-              )
-            : null,
       );
     },
   );

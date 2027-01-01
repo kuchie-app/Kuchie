@@ -87,7 +87,8 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     unawaited(_coverAdded?.cancel());
     _coverRepaint?.cancel();
     _pendingRefresh?.cancel();
-    _bound?.downloads.completed.removeListener(_refresh);
+    _downloadsRefresh?.cancel();
+    _bound?.downloads.completed.removeListener(_onDownloaded);
     _bound?.downloads.onSaved = null;
     super.dispose();
   }
@@ -98,7 +99,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
 
   void _bind(LocalCollectionServices services) {
     if (identical(_bound, services)) return;
-    _bound?.downloads.completed.removeListener(_refresh);
+    _bound?.downloads.completed.removeListener(_onDownloaded);
     _bound?.downloads.onSaved = null;
     _bound = services;
     // The Library screens, shared with Server mode, open series here.
@@ -183,7 +184,7 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
         if (mounted) ref.read(localCoverEpochProvider.notifier).state++;
       }),
     );
-    services.downloads.completed.addListener(_refresh);
+    services.downloads.completed.addListener(_onDownloaded);
     // A finished chapter ticks off at once on an open series page.
     services.downloads.onSaved = (request) {
       final chapters = mangaChapterListProvider(
@@ -284,9 +285,21 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
 
   Timer? _pendingRefresh;
 
+  Timer? _downloadsRefresh;
+
+  /// An open series page has ticked the chapter off already. While more wait
+  /// the rest follows now and then: reading the whole Library again for each
+  /// of hundreds of chapters made scrolling stutter until the last was saved.
+  void _onDownloaded() {
+    if (!(_bound?.downloads.running ?? false)) return _refresh();
+    _downloadsRefresh ??= Timer(const Duration(seconds: 2), _refresh);
+  }
+
   /// Reloads the shared screens once for a burst of changes (a batch of
   /// downloads finishing), rather than once per change.
   void _refresh() {
+    _downloadsRefresh?.cancel();
+    _downloadsRefresh = null;
     if (!mounted) return;
     _pendingRefresh ??= Timer(const Duration(milliseconds: 250), () {
       _pendingRefresh = null;

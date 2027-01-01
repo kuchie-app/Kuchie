@@ -17,7 +17,6 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/app_utils.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
-import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../controller/extension_actions.dart';
@@ -72,7 +71,7 @@ AppleGlassToolbarAction installExtensionAction(
   WidgetRef ref,
 ) {
   final allowed = ref
-      .watch(settledAccountAccessProvider)
+      .watch(modeAccessProvider)
       .allows(Enum$UserPermission.INSTALL_EXTERNAL_EXTENSIONS);
   return AppleGlassToolbarAction(
     id: 'install-extension',

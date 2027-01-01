@@ -31,7 +31,7 @@ import '../../../../widgets/settings_list_view.dart';
 import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/web_selection_area.dart';
-import '../../../account/data/account_providers.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/presentation/local_ui.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/extension_store_repository/extension_store_repository.dart';
@@ -49,7 +49,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final canManage = ref
-        .watch(settledAccountAccessProvider)
+        .watch(modeAccessProvider)
         .allows(Enum$UserPermission.MANAGE_EXTENSION_STORES);
     final storeData = ref.watch(extensionStoreListProvider);
     // Asks every store for its extensions now, in both modes, then shows the

@@ -20,7 +20,6 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
-import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../domain/content_rating.dart';
 import '../../../domain/extension/extension_model.dart';
@@ -308,7 +307,7 @@ class _DialogActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,

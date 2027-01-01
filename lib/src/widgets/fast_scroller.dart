@@ -98,7 +98,7 @@ class _FastScrollerState extends State<FastScroller>
   void _show() {
     _hide?.cancel();
     if (!_visible) setState(() => _visible = true);
-    _fade.forward();
+    if (!_fade.isForwardOrCompleted) _fade.forward();
   }
 
   void _scheduleHide() {

@@ -68,6 +68,9 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 ### Lists
 - Marking chapters read or unread, bookmarking and downloading show at once, in Local and Server mode, also for hundreds of chapters. Saving follows in one go; what could not be saved goes back with a notice. Undo and the reader's bookmark button answer at once too.
 - Marking whole series in the Library no longer asks every series' site for its chapters first.
+- Scrolling a source or a series, and reading, take less work: bars and glass buttons are no longer drawn again at every step, covers are lighter, and the diagnostics log is written in the background. Everything looks the same.
+- While many chapters download to the device, the Library is no longer read again after each one, so scrolling stays smooth.
+- In Local mode, downloading several chapters, adding extensions and their settings no longer ask for a server account while the server can't be reached.
 - Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.
 - Enter in Browse › Sources searches every enabled source.
 - On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.

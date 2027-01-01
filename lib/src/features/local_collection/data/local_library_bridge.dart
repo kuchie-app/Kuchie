@@ -12,6 +12,8 @@ import 'package:pointycastle/digests/sha256.dart';
 
 import '../../../utils/device_name.dart';
 import '../../../utils/versioned_file_image.dart';
+import '../../account/data/account_providers.dart';
+import '../../account/domain/account_access.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/domain/manga/manga_edits.dart' show documentMetaKey;
 import '../../manga_book/domain/manga/manga_model.dart';
@@ -29,6 +31,15 @@ import 'local_sources.dart';
 /// than on the server. Both show the same Library screens.
 final localLibraryActiveProvider = Provider<bool>(
   (ref) => !ref.watch(serverCollectionRuntimeEnabledProvider),
+);
+
+/// What may be done on the screens both modes share. Local mode works on this
+/// device and has no server account to ask, also while the server it syncs
+/// with can't be reached or wants a new sign-in.
+final modeAccessProvider = Provider<AccountAccess>(
+  (ref) => ref.watch(localLibraryActiveProvider)
+      ? AccountAccess(capability: AccountCapability.unsupported)
+      : ref.watch(settledAccountAccessProvider),
 );
 
 /// The Library's File tab. Not a category, as those reach the server: it

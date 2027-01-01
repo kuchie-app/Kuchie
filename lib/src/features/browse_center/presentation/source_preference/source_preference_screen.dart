@@ -16,7 +16,7 @@ import '../../../../widgets/emoticons.dart';
 import '../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
-import '../../../account/data/account_providers.dart';
+import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../settings/widgets/settings_group_card/settings_group_card.dart';
 import '../../data/source_repository/source_repository.dart';
 import '../source_manga_list/controller/source_manga_controller.dart';
@@ -31,7 +31,7 @@ class SourcePreferenceScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canManage = ref
-        .watch(settledAccountAccessProvider)
+        .watch(modeAccessProvider)
         .allows(Enum$UserPermission.MANAGE_SOURCE_PREFERENCES);
     final source = ref.watch(sourceProvider(sourceId));
     final preferenceProvider = baseSourcePreferenceListProvider(sourceId);

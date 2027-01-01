@@ -16,7 +16,6 @@ import '../../../../utils/launch_url_in_web.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../widgets/confirm_bulk_download_dialog.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
-import '../../../account/data/account_providers.dart';
 import '../../../auth/data/auth_credentials_store.dart';
 import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
@@ -623,10 +622,12 @@ Future<void> queueServerDownload({
   try {
     await sending;
     if (onServer) unawaited(_untilListed(container, chapterIds));
-    await refresh(false);
   } finally {
+    // This device's queue lists them by now. Not after the reload below: that
+    // starts over as chapters finish, and saved rows looked busy meanwhile.
     if (!onServer) queueing.finish(chapterIds);
   }
+  await refresh(false);
 }
 
 /// Lets go of each chapter's clock once the server's queue lists it. The
@@ -765,9 +766,12 @@ void openChapterInBrowser(
 bool chapterHasBrowserTarget(ChapterDto chapter, String? seriesUrl) =>
     chapter.realUrl != null || seriesUrl != null;
 
+/// Whether chapters may be saved.
+final canDownloadChaptersProvider = Provider<bool>(
+  (ref) => ref
+      .watch(modeAccessProvider)
+      .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS),
+);
+
 bool canDownloadChapters(WidgetRef ref) =>
-    // Local mode saves on this iPhone; no server account to ask.
-    ref.read(localLibraryActiveProvider) ||
-    ref
-        .read(settledAccountAccessProvider)
-        .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    ref.read(canDownloadChaptersProvider);

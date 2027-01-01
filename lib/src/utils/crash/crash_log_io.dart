@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -31,9 +32,43 @@ void writeCrashLog(String? path, String content) {
   if (path == null) return;
   try {
     final file = File(path);
-    file.writeAsStringSync(content, mode: FileMode.append, flush: true);
+    file.writeAsStringSync(
+      '${_takeQueued(path)}$content',
+      mode: FileMode.append,
+      flush: true,
+    );
     _trimIfOversized(file);
   } catch (_) {}
+}
+
+/// Lines [queueCrashLog] has yet to write, by path.
+final _queued = <String, StringBuffer>{};
+final _writing = <String>{};
+
+String _takeQueued(String path) => '${_queued.remove(path) ?? ''}';
+
+/// Appends [content] soon, without holding up the isolate it is called on:
+/// waiting for the disk line by line dropped frames while scrolling. A crash
+/// goes through [writeCrashLog], which writes what still waits here first.
+void queueCrashLog(String? path, String content) {
+  if (path == null) return;
+  (_queued[path] ??= StringBuffer()).write(content);
+  if (_writing.add(path)) unawaited(Future(() => _writeQueued(path)));
+}
+
+Future<void> _writeQueued(String path) async {
+  try {
+    final file = File(path);
+    while (_queued.containsKey(path)) {
+      await file.writeAsString(_takeQueued(path), mode: FileMode.append);
+      if (await file.length() > _maxBytes) _trimIfOversized(file);
+    }
+  } catch (_) {
+    // A log that can't be written must not grow in memory.
+    _queued.remove(path);
+  } finally {
+    _writing.remove(path);
+  }
 }
 
 /// Trim at maxBytes to the last keepBytes on a line boundary; never throws.
@@ -51,6 +86,7 @@ void _trimIfOversized(File file) {
 /// Read the crash log; null when missing or empty.
 String? readCrashLog(String? path) {
   if (path == null) return null;
+  if (_queued.containsKey(path)) writeCrashLog(path, '');
   try {
     final file = File(path);
     if (!file.existsSync()) return null;
@@ -64,6 +100,7 @@ String? readCrashLog(String? path) {
 /// Delete the log; no-op for a missing path/file and never throws.
 void clearCrashLog(String? path) {
   if (path == null) return;
+  _queued.remove(path);
   try {
     final file = File(path);
     if (file.existsSync()) file.deleteSync();

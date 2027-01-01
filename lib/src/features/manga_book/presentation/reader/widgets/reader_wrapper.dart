@@ -644,13 +644,19 @@ class ReaderWrapper extends HookConsumerWidget {
       return () => subscription?.cancel();
     }, [volumeTap, volumeTapInvert, visibility.value]);
 
-    return Theme(
-      data: context.theme.copyWith(
+    final pageTheme = context.theme;
+    // Copied once, not for every page turned.
+    final theme = useMemoized(
+      () => pageTheme.copyWith(
         bottomSheetTheme: const BottomSheetThemeData(
           backgroundColor: Colors.transparent,
           elevation: 0,
         ),
       ),
+      [pageTheme],
+    );
+    return Theme(
+      data: theme,
       child: Scaffold(
         backgroundColor:
             (ref.watch(readerBackgroundColorKeyProvider) ??

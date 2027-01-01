@@ -16,7 +16,6 @@ import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/ios/apple_glass_popover.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
-import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart'
     show ChapterMenuRow;
@@ -53,7 +52,7 @@ Future<void> showExtensionContextMenu({
     await guard((actions) => actions.uninstall(extension.pkgName));
   }
 
-  final access = ref.read(settledAccountAccessProvider);
+  final access = ref.read(modeAccessProvider);
   final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
   final canUninstall = access.allows(Enum$UserPermission.UNINSTALL_EXTENSIONS);
   final installed = extension.isInstalled.ifNull();

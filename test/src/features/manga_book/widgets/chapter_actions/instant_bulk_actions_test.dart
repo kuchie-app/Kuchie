@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show Override;
+import 'package:kuchie/src/features/account/data/account_providers.dart';
+import 'package:kuchie/src/features/account/domain/account_access.dart';
 import 'package:kuchie/src/features/auth/data/auth_credentials_store.dart';
 import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
@@ -26,6 +28,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/contro
 import 'package:kuchie/src/features/manga_book/widgets/chapter_actions/chapter_bulk_actions.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/sync/controller/save_to_iphone.dart';
+import 'package:kuchie/src/features/sync/presentation/save_to_iphone_actions.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
@@ -540,5 +543,69 @@ void main() {
       expect(marks.values.every((mark) => mark.read), isTrue);
       expect(container.read(shownMarksProvider), hasLength(_count));
     }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
+    // The clocks used to stay until the page had loaded again, which starts
+    // over with every chapter saved, and a second mark spun before the title.
+    testWidgets('sent chapters wait only until the queue has them', (
+      tester,
+    ) async {
+      final sent = Completer<int>();
+      final actions = LocalLibraryActions()
+        ..downloadChapters = (_) => sent.future;
+      final chapter = _chapter(localLibraryId('c1'), mangaId: mangaId);
+      final container = await _open(
+        tester,
+        overrides: [
+          localLibraryActiveProvider.overrideWithValue(true),
+          localLibraryActionsProvider.overrideWithValue(actions),
+          mangaBookRepositoryProvider.overrideWith(
+            (ref) => _SlowServer([chapter]),
+          ),
+          toastProvider.overrideWith((ref) => _Toast()),
+        ],
+        mangaId: mangaId,
+        action: (context, ref, close) => queueServerDownload(
+          context: context,
+          ref: ref,
+          chapterIds: [chapter.id],
+          onShown: close,
+          refresh: (_) => Completer<void>().future,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Go'));
+      await tester.pump();
+      expect(container.read(chaptersQueueingProvider).keys, [chapter.id]);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(home: IphoneCopyMark(chapter: chapter)),
+        ),
+      );
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      sent.complete(0);
+      await tester.pump();
+      expect(container.read(chaptersQueueingProvider), isEmpty);
+    });
+  });
+
+  test('saving asks the account in Server mode only', () {
+    bool allowed({required bool local}) {
+      final container = ProviderContainer(
+        overrides: [
+          localLibraryActiveProvider.overrideWithValue(local),
+          // Signed in, but the server can't be reached.
+          settledAccountAccessProvider.overrideWithValue(
+            AccountAccess(capability: AccountCapability.unknown),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container.read(canDownloadChaptersProvider);
+    }
+
+    expect(allowed(local: true), isTrue);
+    expect(allowed(local: false), isFalse);
   });
 }

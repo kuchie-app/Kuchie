@@ -13,7 +13,7 @@ import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../l10n/shown_names.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/server_image.dart';
-import '../../../../account/data/account_providers.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart'
     show menuAnchorForPoint;
 import '../../../domain/content_rating.dart';
@@ -105,7 +105,7 @@ class _CardSubtitle extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     return Text.rich(
       TextSpan(
         text: '${browseGroupName(context.l10n, extension.lang.toLowerCase())} ',

@@ -478,7 +478,11 @@ class ReaderChromeLayout extends HookConsumerWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            topBar(floating),
+                            _WhileShown(
+                              shown: visible,
+                              animation: controller,
+                              builder: (_) => topBar(floating),
+                            ),
                             if (utilsBar case final toolbar?) toolbar(floating),
                           ],
                         ),
@@ -530,7 +534,11 @@ class ReaderChromeLayout extends HookConsumerWidget {
                         begin: const Offset(0, 1),
                         end: Offset.zero,
                       ).animate(slide),
-                      child: bottomBar(floating),
+                      child: _WhileShown(
+                        shown: visible,
+                        animation: controller,
+                        builder: (_) => bottomBar(floating),
+                      ),
                     ),
                   ),
                 ),
@@ -553,6 +561,36 @@ class ReaderChromeLayout extends HookConsumerWidget {
         );
       },
     );
+  }
+}
+
+/// Bars that nobody sees stay as they were last built: each page turned while
+/// reading built them and their native glass buttons again. They catch up as
+/// soon as they are called for.
+class _WhileShown extends StatefulWidget {
+  const _WhileShown({
+    required this.shown,
+    required this.animation,
+    required this.builder,
+  });
+
+  final bool shown;
+
+  /// Runs the bars in and out; at 0 they are off the screen.
+  final Animation<double> animation;
+  final WidgetBuilder builder;
+
+  @override
+  State<_WhileShown> createState() => _WhileShownState();
+}
+
+class _WhileShownState extends State<_WhileShown> {
+  Widget? _last;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.shown || !widget.animation.isDismissed) _last = null;
+    return _last ??= widget.builder(context);
   }
 }
 

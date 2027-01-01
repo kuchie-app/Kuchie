@@ -16,7 +16,7 @@ import '../../../../../utils/misc/readable_error.dart';
 import '../../../../../utils/network/graphql_errors.dart';
 import '../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../widgets/popup_widgets/pop_button.dart';
-import '../../../../account/data/account_providers.dart';
+import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../data/extension_store_repository/extension_store_repository.dart';
 import '../../extension/controller/extension_controller.dart';
 
@@ -46,7 +46,7 @@ class AddStoreDialog extends HookConsumerWidget {
     final trimmed = url.value.trim();
     final isDuplicate = existingUrls.contains(trimmed);
     final canManage = ref
-        .watch(settledAccountAccessProvider)
+        .watch(modeAccessProvider)
         .allows(Enum$UserPermission.MANAGE_EXTENSION_STORES);
     final canSubmit =
         canManage && trimmed.isNotEmpty && !isDuplicate && !submitting.value;

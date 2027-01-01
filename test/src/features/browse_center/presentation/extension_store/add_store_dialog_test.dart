@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/account/data/account_providers.dart';
+import 'package:kuchie/src/features/account/domain/account_access.dart';
+import 'package:kuchie/src/features/browse_center/presentation/extension/widgets/install_extension_file.dart';
 import 'package:kuchie/src/features/browse_center/presentation/extension_store/widgets/add_store_dialog.dart';
+import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,4 +49,58 @@ void main() {
     expect(find.text(l10n.syncYomiHostInvalid), findsOneWidget);
     expect(find.textContaining('FormatException'), findsNothing);
   });
+
+  // Local mode asked the sync server's account, and was locked without it.
+  for (final local in [true, false]) {
+    testWidgets(
+      'stores and APK files ${local ? 'need no' : 'wait for the'} account in '
+      '${local ? 'Local' : 'Server'} mode',
+      (tester) async {
+        late bool installs;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localLibraryActiveProvider.overrideWithValue(local),
+              // Signed in once, but the server can't be reached.
+              settledAccountAccessProvider.overrideWithValue(
+                AccountAccess(capability: AccountCapability.unknown),
+              ),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Consumer(
+                builder: (context, ref, _) {
+                  installs =
+                      installExtensionAction(context, ref).menu
+                          .singleWhere(
+                            (item) => item.id == 'install-extension-file',
+                          )
+                          .onSelected !=
+                      null;
+                  return const Scaffold(body: AddStoreDialog(existingUrls: {}));
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.enterText(
+          find.byType(TextField),
+          'https://example.com/index.min.json',
+        );
+        await tester.pump();
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(TextField)),
+        )!;
+        final add = tester.widget<ButtonStyleButton>(
+          find.ancestor(
+            of: find.text(l10n.add),
+            matching: find.bySubtype<ButtonStyleButton>(),
+          ),
+        );
+        expect(add.enabled, local);
+        expect(installs, local);
+      },
+    );
+  }
 }

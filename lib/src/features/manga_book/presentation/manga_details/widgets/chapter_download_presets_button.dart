@@ -9,7 +9,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
@@ -17,7 +16,6 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/download_presets_menu.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/ios/apple_glass_toolbar.dart';
-import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../sync/controller/save_to_iphone.dart';
@@ -100,9 +98,7 @@ class ChapterDownloadPresetsButton extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canDownload = ref
-        .watch(settledAccountAccessProvider)
-        .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    final canDownload = ref.watch(canDownloadChaptersProvider);
     // Names the server only when that is where the chapters go.
     final label = !canDownload
         ? context.l10n.accountPermissionDenied

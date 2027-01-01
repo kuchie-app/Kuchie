@@ -18,7 +18,6 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../../widgets/server_image.dart';
-import '../../../../account/data/account_providers.dart';
 import '../../../../local_collection/data/local_library_bridge.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
 import '../../../../manga_book/presentation/manga_details/widgets/chapter_context_menu.dart';
@@ -37,7 +36,7 @@ class ExtensionListTile extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final runningAction = useState<String?>(null);
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     final language = browseGroupName(
       context.l10n,
       extension.lang.toLowerCase(),
@@ -135,7 +134,7 @@ class ExtensionListTileTailing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,
@@ -295,7 +294,7 @@ class ExtensionInfoActions extends ExtensionListTileTailing {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.colorScheme;
-    final access = ref.watch(settledAccountAccessProvider);
+    final access = ref.watch(modeAccessProvider);
     final canInstall = access.allows(Enum$UserPermission.INSTALL_EXTENSIONS);
     final canUninstall = access.allows(
       Enum$UserPermission.UNINSTALL_EXTENSIONS,

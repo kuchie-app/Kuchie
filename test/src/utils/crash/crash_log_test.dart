@@ -41,5 +41,34 @@ void main() {
       // Trim starts on a line boundary — no half entry at the top.
       expect(content.startsWith('line '), isTrue);
     });
+
+    test('queued lines are written later, and before a crash', () async {
+      final dir = Directory.systemTemp.createTempSync('crashlog-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/crash.log';
+      queueCrashLog(path, 'one\n');
+      queueCrashLog(path, 'two\n');
+      expect(File(path).existsSync(), isFalse, reason: 'the caller goes on');
+      writeCrashLog(path, 'crash\n');
+      expect(File(path).readAsStringSync(), 'one\ntwo\ncrash\n');
+
+      await pumpEventQueue();
+      queueCrashLog(path, 'three\n');
+      expect(readCrashLog(path), 'one\ntwo\ncrash\nthree\n');
+
+      for (var i = 0; i < 12000; i++) {
+        queueCrashLog(path, 'line $i with some padding to add a few bytes\n');
+      }
+      while (!File(path).readAsStringSync().contains('line 11999')) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await pumpEventQueue();
+      expect(File(path).lengthSync(), lessThanOrEqualTo(256 * 1024));
+
+      queueCrashLog(path, 'gone\n');
+      clearCrashLog(path);
+      await pumpEventQueue();
+      expect(readCrashLog(path), isNull);
+    });
   });
 }

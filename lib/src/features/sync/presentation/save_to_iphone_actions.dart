@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/device_name.dart';
 import '../../../utils/misc/toast/toast.dart';
+import '../../local_collection/data/files/files_beside_server.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
@@ -157,6 +158,8 @@ class IphoneCopyMark extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Kept on this device anyway: the row's download button says it all.
+    if (answeredHere(ref.watch, chapter.id)) return const SizedBox.shrink();
     final known = ref.watch(iphoneCopyProvider((chapter.mangaId, chapter.url)));
     // Just sent, not in the queue yet.
     final sent = ref.watch(
