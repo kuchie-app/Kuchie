@@ -4,7 +4,7 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 
 ## [2.7.0] - Unreleased
 
-Kuchie for Android, a layout of its own on iPhone Duo, new Keiyoushi extensions that work again, and lighter reading on small iPhones.
+Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPhone Duo, new Keiyoushi extensions that work again, and lighter reading on small iPhones.
 
 ### Android
 - Kuchie runs on Android 7 and later, from the same code as the iPhone app: Local and Server mode, extensions, downloads, tracking, backups and the Continue reading widget, with Material 3 controls. Material You in Settings › Appearance takes the colours from the wallpaper.
