@@ -9,12 +9,12 @@ import 'package:kuchie/src/features/sync/domain/diagram/sync_methods.dart';
 import 'package:kuchie/src/features/sync/domain/diagram/sync_scene.dart';
 import 'package:kuchie/src/features/sync/domain/sync_status.dart';
 import 'package:kuchie/src/features/sync/presentation/diagram/sync_diagram.dart';
-import 'package:kuchie/src/features/sync/presentation/diagram/sync_explainer.dart';
 import 'package:kuchie/src/features/sync/presentation/sync_hero_card.dart';
 import 'package:kuchie/src/features/sync/presentation/sync_settings_screen.dart';
 import 'package:kuchie/src/features/sync/presentation/sync_status_icon.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/motion/motion_tier.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_toolbar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -69,15 +69,12 @@ void main() {
     VoidCallback? onPrimary,
     bool reduceMotion = false,
   }) async {
-    final explainer = SyncExplainer();
-    addTearDown(explainer.dispose);
     await tester.pumpWidget(
       _app(
         Scaffold(
           body: SingleChildScrollView(
             child: SyncHeroCard(
               scene: scene,
-              explainer: explainer,
               onPrimary: onPrimary,
               now: DateTime.utc(2026, 11, 27, 10, 2),
             ),
@@ -89,44 +86,45 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('the explainer plays once, then again from (?)', (tester) async {
+  const steps = [
+    'Without sync, everything stays on your iPhone.',
+    'With sync, your library and progress are copied too.',
+    'Server out of reach? You can still read.',
+  ];
+
+  testWidgets('the explainer opens once over the page, then from (?)', (
+    tester,
+  ) async {
     await pumpScreen(tester, values: const {});
     await tester.pump();
-    expect(
-      find.text('Without sync, everything stays on your iPhone.'),
-      findsOneWidget,
-    );
-    expect(find.text('Explainer 1/3'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('How it works'), findsOneWidget);
+    expect(find.text(steps[0]), findsOneWidget);
     expect(prefs.getBool(SyncStateStore.explainerSeenKey), isTrue);
+    // The page under it stays as it was.
+    expect(find.text('Only on this iPhone'), findsOneWidget);
+    final sheet = tester.getSize(find.byType(BottomSheet));
 
     // Each step lasts about 3.8 seconds.
     await tester.pump(const Duration(milliseconds: 3900));
-    expect(
-      find.text('With sync, your library and progress are copied too.'),
-      findsOneWidget,
-    );
-    // A tap on the caption moves on.
-    await tester.tap(
-      find.text('With sync, your library and progress are copied too.'),
-    );
+    expect(find.text(steps[0]), findsNothing);
+    expect(find.text(steps[1]), findsOneWidget);
+    // A tap moves on, and the last step stays.
+    await tester.tap(find.text(steps[1]));
     await tester.pump();
-    expect(
-      find.text("Server out of reach? You can still read."),
-      findsOneWidget,
-    );
-    await tester.pump(const Duration(milliseconds: 3900));
-    expect(find.text('Explainer 3/3'), findsNothing);
-    expect(find.text('Only on this iPhone'), findsOneWidget);
+    expect(find.text(steps[2]), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text(steps[2]), findsOneWidget);
+    expect(tester.getSize(find.byType(BottomSheet)), sheet);
 
     await tester.pumpWidget(const SizedBox());
-    await pumpScreen(
-      tester,
-      values: const {SyncStateStore.explainerSeenKey: true},
-    );
-    expect(find.text('Explainer 1/3'), findsNothing);
+    await pumpScreen(tester);
+    expect(find.text('How it works'), findsNothing);
     await tester.tap(find.byTooltip('Play how it works'));
     await tester.pump();
-    expect(find.text('Explainer 1/3'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(steps[0]), findsOneWidget);
+    expect(find.text('Only on this iPhone'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -134,21 +132,39 @@ void main() {
     'Reduce Motion schedules no frames and steps the explainer by tap',
     (tester) async {
       await pumpScreen(tester, values: const {}, reduceMotion: true);
-      await tester.pump();
-      expect(find.text('Explainer 1/3'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text(steps[0]), findsOneWidget);
       expect(SchedulerBinding.instance.transientCallbackCount, 0);
       await tester.pump(const Duration(seconds: 10));
-      expect(find.text('Explainer 1/3'), findsOneWidget);
-      await tester.tap(
-        find.text('Without sync, everything stays on your iPhone.'),
-      );
+      expect(find.text(steps[0]), findsOneWidget);
+      await tester.tap(find.text(steps[0]));
       await tester.pump();
-      expect(find.text('Explainer 2/3'), findsOneWidget);
-      // Once the tap's ink has faded, nothing animates.
+      expect(find.text(steps[1]), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(SchedulerBinding.instance.transientCallbackCount, 0);
     },
   );
+
+  testWidgets('a light device draws no frames while nothing happens', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        MotionTierScope(
+          tier: MotionTier.light,
+          child: Scaffold(
+            body: SyncDiagram(
+              scene: sceneFor(localMethod, SyncStatusKind.local),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(SchedulerBinding.instance.transientCallbackCount, 0);
+  });
 
   testWidgets('without Reduce Motion the diagram ticks', (tester) async {
     await pumpScreen(tester);

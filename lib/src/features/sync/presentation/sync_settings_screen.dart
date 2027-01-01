@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../routes/navigation.dart';
 import '../../../routes/router_config.dart';
-import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/power/low_power_mode.dart';
 import '../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
@@ -19,7 +18,7 @@ import '../data/sync_state_store.dart';
 import '../domain/diagram/sync_methods.dart';
 import '../domain/diagram/sync_scene.dart';
 import '../domain/sync_method.dart';
-import 'diagram/sync_explainer.dart';
+import 'diagram/sync_explainer_sheet.dart';
 import 'disconnect_dialog.dart';
 import 'extension_suggestions.dart';
 import 'move_to_server_sheet.dart';
@@ -47,7 +46,7 @@ class SyncSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
-  final _explainer = SyncExplainer();
+  var _explaining = false;
   bool _celebrate = false;
   Timer? _celebrateTimer;
 
@@ -58,7 +57,7 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
     if (!store.explainerSeen) {
       unawaited(store.setExplainerSeen());
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _playExplainer();
+        if (mounted) unawaited(_explain());
       });
     }
   }
@@ -66,11 +65,15 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
   @override
   void dispose() {
     _celebrateTimer?.cancel();
-    _explainer.dispose();
     super.dispose();
   }
 
-  void _playExplainer() => _explainer.start(manual: context.reduceMotion);
+  /// Over the page, whose own diagram rests meanwhile.
+  Future<void> _explain() async {
+    setState(() => _explaining = true);
+    await showSyncExplainer(context);
+    if (mounted) setState(() => _explaining = false);
+  }
 
   void _celebrateFirstSync() {
     if (!mounted) return;
@@ -119,7 +122,7 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
             'Putar penjelasan cara kerja',
           ),
           icon: const Icon(Icons.help_outline_rounded),
-          onPressed: _playExplainer,
+          onPressed: _explain,
         ),
       ],
       children: [
@@ -128,43 +131,48 @@ class _SyncSettingsScreenState extends ConsumerState<SyncSettingsScreen> {
           padding: settingsUseIOSGroups(context)
               ? const EdgeInsets.only(top: 4)
               : EdgeInsets.fromLTRB(16, 4, 16, 0).onDesktopPageLine(context),
-          child: SyncHeroCard(
-            scene: scene,
-            explainer: _explainer,
-            lowPower: ref.watch(lowPowerModeProvider),
-            stale: overview.isStale(DateTime.now()),
-            lastSuccessAt: previewing
-                ? DateTime.now().subtract(const Duration(days: 9))
-                : scene.figures.lastSuccessAt,
-            celebrate: _celebrate,
-            downloadsAt: suwayomi
-                ? switch (downloads) {
-                    DownloadsTarget.server => (
-                      en: 'on the server',
-                      id: 'di server',
-                    ),
-                    DownloadsTarget.iphone => (
-                      en: 'on this iPhone',
-                      id: 'di iPhone ini',
-                    ),
-                    DownloadsTarget.both => (en: 'on both', id: 'di keduanya'),
-                  }
-                : null,
-            cta: !previewing && overview.paused ? SyncCta.resume : null,
-            // The preview plays what the action would do.
-            onPrimary: previewing
-                ? () => controller.playPreviewRun(
-                    onFirstSync: _celebrateFirstSync,
-                  )
-                : overview.paused
-                ? () => _resumeOrDisconnect(overview, controller)
-                : switch (scene.cta) {
-                    SyncCta.connect ||
-                    SyncCta.signIn => () => openSuwayomiConnect(context),
-                    SyncCta.syncNow ||
-                    SyncCta.retry => () => unawaited(controller.syncNow()),
-                    _ => null,
-                  },
+          child: TickerMode(
+            enabled: !_explaining,
+            child: SyncHeroCard(
+              scene: scene,
+              lowPower: ref.watch(lowPowerModeProvider),
+              stale: overview.isStale(DateTime.now()),
+              lastSuccessAt: previewing
+                  ? DateTime.now().subtract(const Duration(days: 9))
+                  : scene.figures.lastSuccessAt,
+              celebrate: _celebrate,
+              downloadsAt: suwayomi
+                  ? switch (downloads) {
+                      DownloadsTarget.server => (
+                        en: 'on the server',
+                        id: 'di server',
+                      ),
+                      DownloadsTarget.iphone => (
+                        en: 'on this iPhone',
+                        id: 'di iPhone ini',
+                      ),
+                      DownloadsTarget.both => (
+                        en: 'on both',
+                        id: 'di keduanya',
+                      ),
+                    }
+                  : null,
+              cta: !previewing && overview.paused ? SyncCta.resume : null,
+              // The preview plays what the action would do.
+              onPrimary: previewing
+                  ? () => controller.playPreviewRun(
+                      onFirstSync: _celebrateFirstSync,
+                    )
+                  : overview.paused
+                  ? () => _resumeOrDisconnect(overview, controller)
+                  : switch (scene.cta) {
+                      SyncCta.connect ||
+                      SyncCta.signIn => () => openSuwayomiConnect(context),
+                      SyncCta.syncNow ||
+                      SyncCta.retry => () => unawaited(controller.syncNow()),
+                      _ => null,
+                    },
+            ),
           ),
         ),
         // Downloads kept on this iPhone by choice aren't offered to move.
