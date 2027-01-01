@@ -433,31 +433,51 @@ Future<void> recordBookmark(
   WidgetRef ref, {
   required int chapterId,
   required bool isBookmarked,
+}) => recordBookmarks(ref, chapterIds: [chapterId], isBookmarked: isBookmarked);
+
+/// [recordBookmark] for many chapters, in one request. Returns whether the
+/// server took it.
+Future<bool> recordBookmarks(
+  WidgetRef ref, {
+  required List<int> chapterIds,
+  required bool isBookmarked,
 }) {
   final current = ref
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
-  if (!current()) return Future.value();
+  if (!current()) return Future.value(false);
   final offline = ref.read(offlineActiveProvider);
   final db = offline ? ref.read(offlineDatabaseProvider) : null;
   final repository = ref.read(mangaBookRepositoryProvider);
   return ref.read(offlineRuntimeStorageProvider.notifier).track(() async {
-    if (!current()) return;
-    if (db != null) await db.setChapterBookmark(chapterId, isBookmarked);
-    if (!current()) return;
+    if (!current()) return false;
+    await db?.transaction(() async {
+      for (final id in chapterIds) {
+        await db.setChapterBookmark(id, isBookmarked);
+      }
+    });
+    if (!current()) return false;
+    final patch = ChapterChange(isBookmarked: isBookmarked);
     final result = await AsyncValue.guard(
-      () => repository.putChapter(
-        chapterId: chapterId,
-        patch: ChapterChange(isBookmarked: isBookmarked),
-      ),
+      () => switch (chapterIds) {
+        [final id] => repository.putChapter(chapterId: id, patch: patch),
+        _ => repository.modifyBulkChapters(
+          ChapterBatch(ids: chapterIds, patch: patch),
+        ),
+      },
     );
-    if (!current()) return;
-    if (db != null && !result.hasError) {
-      await db.clearBookmarkDirtyIfUnchanged(
-        chapterId,
-        isBookmarked: isBookmarked,
-      );
+    if (!current()) return false;
+    if (!result.hasError) {
+      await db?.transaction(() async {
+        for (final id in chapterIds) {
+          await db.clearBookmarkDirtyIfUnchanged(
+            id,
+            isBookmarked: isBookmarked,
+          );
+        }
+      });
     }
+    return !result.hasError;
   });
 }
 
@@ -499,19 +519,22 @@ Future<AsyncValue<void>> _recordReadStateResultWithDependencies({
   if (!current()) return const AsyncValue.data(null);
   final db = offlineDatabase;
   if (offlineEnabled && db != null) {
-    for (final id in chapterIds) {
-      if (!current()) return const AsyncValue.data(null);
-      if (resetPosition) {
-        await db.setChapterProgress(
-          id,
-          lastPageRead: 0,
-          isRead: isRead,
-          manual: manual,
-        );
-      } else {
-        await db.setChapterReadState(id, isRead);
+    // In one go: a commit for each of hundreds of chapters takes seconds.
+    await db.transaction(() async {
+      for (final id in chapterIds) {
+        if (!current()) return;
+        if (resetPosition) {
+          await db.setChapterProgress(
+            id,
+            lastPageRead: 0,
+            isRead: isRead,
+            manual: manual,
+          );
+        } else {
+          await db.setChapterReadState(id, isRead);
+        }
       }
-    }
+    });
   }
   if (!current()) return const AsyncValue.data(null);
   final result = await AsyncValue.guard(
@@ -526,14 +549,16 @@ Future<AsyncValue<void>> _recordReadStateResultWithDependencies({
   );
   if (!current()) return const AsyncValue.data(null);
   if (offlineEnabled && db != null && !result.hasError) {
-    for (final id in chapterIds) {
-      if (!current()) return const AsyncValue.data(null);
-      await db.clearReadStateDirtyIfUnchanged(id, isRead: isRead);
-      if (!current()) return const AsyncValue.data(null);
-      if (resetPosition) {
-        await db.clearProgressDirtyIfUnchanged(id, lastPageRead: 0);
+    await db.transaction(() async {
+      for (final id in chapterIds) {
+        if (!current()) return;
+        await db.clearReadStateDirtyIfUnchanged(id, isRead: isRead);
+        if (resetPosition) {
+          await db.clearProgressDirtyIfUnchanged(id, lastPageRead: 0);
+        }
       }
-    }
+    });
+    if (!current()) return const AsyncValue.data(null);
   }
   return result;
 }
@@ -836,12 +861,9 @@ Future<void> flushPendingReadDeletes(ProviderContainer container) =>
         if (p.server) {
           final s = await _serverDeleteSettings(container.read);
           if (!current()) return;
-          await _deleteServerCopyIfDeletable(
-            container.read,
-            p.mangaId,
+          await _deleteServerCopiesIfDeletable(container.read, p.mangaId, [
             p.chapterId,
-            s?.deleteWithBookmark ?? false,
-          );
+          ], s?.deleteWithBookmark ?? false);
           // The series page refreshed as the reader closed, before this.
           container.invalidate(mangaChapterListProvider(mangaId: p.mangaId));
         } else {
@@ -884,29 +906,29 @@ Future<void> _deleteDeviceCopyIfDeletable(
   }
 });
 
-/// Deletes the server copy and cascades to the device; pass container.read after async widget work.
+/// Deletes the server copies and cascades to the device; pass container.read after async widget work.
 Future<void> maybeDeleteOnManualServer(
   ReadFn read, {
   required int? mangaId,
-  required int chapterId,
+  required List<int> chapterIds,
 }) => _trackForegroundWrite(read, (current) async {
   if (mangaId == null) return;
   final s = await _serverDeleteSettings(read);
   if (!current()) return;
   if (s == null || !s.deleteManuallyMarkedRead) return;
-  await _deleteServerCopyIfDeletable(
+  await _deleteServerCopiesIfDeletable(
     read,
     mangaId,
-    chapterId,
+    chapterIds,
     s.deleteWithBookmark,
   );
 });
 
 // Use the unfiltered list and pending local bookmarks when deciding whether to delete.
-Future<void> _deleteServerCopyIfDeletable(
+Future<void> _deleteServerCopiesIfDeletable(
   ReadFn read,
   int mangaId,
-  int chapterId,
+  List<int> chapterIds,
   bool allowBookmarked,
 ) => _trackForegroundWrite(read, (current) async {
   try {
@@ -914,29 +936,32 @@ Future<void> _deleteServerCopyIfDeletable(
     // At reader exit the chapter list may be refetching; await it before deciding.
     final chapters =
         read(listProvider).value ?? await read(listProvider.future);
-    if (!current()) return;
-    final idx = chapters?.indexWhere((e) => e.id == chapterId) ?? -1;
-    if (chapters == null || idx < 0) return;
-    final c = chapters[idx];
-    if (!c.user.isDownloaded) return;
-    var isBookmarked = c.user.isBookmarked;
-    if (read(offlineActiveProvider)) {
-      final row = await read(offlineRepositoryProvider).chapterById(chapterId);
-      if (!current()) return;
-      if (row?.isBookmarked ?? false) isBookmarked = true;
-    }
-    if (isBookmarked && !allowBookmarked) return;
+    if (!current() || chapters == null) return;
     final repository = read(mangaBookRepositoryProvider);
-    // An imported chapter may be the only copy; only the user removes it.
-    if (repository.onDevice(chapterId) case final device?
-        when !device.canDownloadAgain(chapterId)) {
-      return;
+    final wanted = chapterIds.toSet();
+    final deletable = <int>[];
+    for (final c in chapters) {
+      if (!wanted.contains(c.id) || !c.user.isDownloaded) continue;
+      var isBookmarked = c.user.isBookmarked;
+      if (read(offlineActiveProvider)) {
+        final row = await read(offlineRepositoryProvider).chapterById(c.id);
+        if (!current()) return;
+        if (row?.isBookmarked ?? false) isBookmarked = true;
+      }
+      if (isBookmarked && !allowBookmarked) continue;
+      // An imported chapter may be the only copy; only the user removes it.
+      if (repository.onDevice(c.id) case final device?
+          when !device.canDownloadAgain(c.id)) {
+        continue;
+      }
+      deletable.add(c.id);
     }
-    await repository.deleteChapters([chapterId]);
+    if (deletable.isEmpty) return;
+    await repository.deleteChapters(deletable);
     if (!current()) return;
-    await cascadeServerDeleteToDevice(read, [chapterId]);
+    await cascadeServerDeleteToDevice(read, deletable);
   } catch (e) {
-    logger.e('Offline: server delete-on-read failed for $chapterId: $e');
+    logger.e('Offline: server delete-on-read failed for $chapterIds: $e');
   }
 });
 

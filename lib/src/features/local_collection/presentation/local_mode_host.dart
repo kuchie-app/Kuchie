@@ -113,20 +113,10 @@ class _LocalModeHostState extends ConsumerState<LocalModeHost> {
     };
     actions.downloadChapters = (ids) async {
       final registry = ref.read(localChapterRegistryProvider);
-      var failed = 0;
-      for (final id in ids) {
-        final chapter = registry[id];
-        if (chapter == null) {
-          failed++;
-          continue;
-        }
-        try {
-          await enqueueLocalChapterRef(services, chapter);
-        } catch (_) {
-          failed++;
-        }
-      }
-      return failed;
+      final chapters = [for (final id in ids) ?registry[id]];
+      return ids.length -
+          chapters.length +
+          await enqueueLocalChapterRefs(services, chapters);
     };
     actions.trustExtension = (extension) async {
       final context = rootNavigatorKey.currentContext ?? this.context;

@@ -22,6 +22,7 @@ import '../../local_collection/data/local_collection_providers.dart';
 import '../../local_collection/data/local_download_queue.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../offline/data/offline_download_providers.dart';
+import '../../sync/data/sync_state_store.dart';
 import '../../sync/presentation/save_to_iphone_actions.dart';
 import '../data/downloads/downloads_repository.dart';
 import '../data/manga_book/manga_book_repository.dart';
@@ -29,6 +30,7 @@ import '../domain/chapter/chapter_model.dart';
 import '../domain/downloads/downloads_model.dart';
 import '../presentation/downloads/controller/downloads_controller.dart';
 import '../presentation/manga_details/controller/scanlator_propagation.dart';
+import '../presentation/manga_details/controller/shown_marks.dart';
 
 class DownloadStatusIcon extends HookConsumerWidget {
   const DownloadStatusIcon({
@@ -142,8 +144,21 @@ class DownloadStatusIcon extends HookConsumerWidget {
     };
   }
 
+  /// Sent with others for download, before the queue lists it.
+  Widget _waiting(BuildContext context) => IconButton(
+    onPressed: null,
+    icon: Icon(
+      FluentIcons.clock_24_regular,
+      color: context.iconColor,
+      semanticLabel: context.l10n.queued,
+    ),
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final sentTo = ref.watch(
+      chaptersQueueingProvider.select((queueing) => queueing[chapter.id]),
+    );
     // Local mode: this iPhone's queue, then saved or not.
     if (answeredHere(ref.watch, chapter.id)) {
       final local = ref.read(localChapterRegistryProvider)[chapter.id];
@@ -157,6 +172,7 @@ class DownloadStatusIcon extends HookConsumerWidget {
       if (queued != null && !isDownloaded) {
         return _localQueued(context, ref, queued);
       }
+      if (sentTo != null && !isDownloaded) return _waiting(context);
       return isDownloaded
           ? IconButton(
               onPressed: null,
@@ -172,12 +188,17 @@ class DownloadStatusIcon extends HookConsumerWidget {
                 final toast = ref.read(toastProvider);
                 final queued = context.l10n.queued;
                 final failedText = context.l10n.errorSomethingWentWrong;
-                final failed =
-                    await ref
-                        .read(localLibraryActionsProvider)
-                        .downloadChapters
-                        ?.call([chapter.id]) ??
-                    1;
+                final download = ref
+                    .read(localLibraryActionsProvider)
+                    .downloadChapters;
+                final queueing = ref.read(chaptersQueueingProvider.notifier)
+                  ..start([chapter.id], DownloadsTarget.iphone);
+                final int failed;
+                try {
+                  failed = await download?.call([chapter.id]) ?? 1;
+                } finally {
+                  queueing.finish([chapter.id]);
+                }
                 if (failed > 0) {
                   toast?.showError(failedText);
                 } else {
@@ -330,6 +351,7 @@ class DownloadStatusIcon extends HookConsumerWidget {
             },
           );
         } else {
+          if (sentTo?.onServer ?? false) return _waiting(context);
           if (isEnqueuing.value) {
             return IconButton(
               onPressed: null,

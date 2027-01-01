@@ -15,6 +15,7 @@ import 'package:kuchie/src/features/manga_book/widgets/chapter_actions/chapter_b
 import 'package:kuchie/src/features/offline/data/offline_dto_mappers.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
+import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,14 +30,11 @@ class _UnreachableBook extends MangaBookRepository {
         ),
       );
 
-  final puts = <({int id, ChapterChange patch})>[];
+  final batches = <ChapterBatch>[];
 
   @override
-  Future<void> putChapter({
-    required int chapterId,
-    required ChapterChange patch,
-  }) async {
-    puts.add((id: chapterId, patch: patch));
+  Future<void> modifyBulkChapters(ChapterBatch batch) async {
+    batches.add(batch);
     throw Exception('server unreachable');
   }
 }
@@ -87,6 +85,7 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
               home: Consumer(
                 builder: (context, widgetRef, child) {
                   ref = widgetRef;
@@ -115,8 +114,9 @@ void main() {
           expect(row.isBookmarked, isTrue, reason: 'chapter $id local');
           expect(row.bookmarkDirty, isTrue, reason: 'chapter $id dirty');
         }
-        expect([for (final p in book.puts) p.id], [1, 2]);
-        expect(book.puts.every((p) => p.patch.isBookmarked == true), isTrue);
+        final batch = book.batches.single;
+        expect(batch.ids, [1, 2]);
+        expect(batch.patch.isBookmarked, isTrue);
 
         await tester.pumpWidget(const SizedBox());
         container.dispose();

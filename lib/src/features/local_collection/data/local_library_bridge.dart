@@ -678,10 +678,18 @@ Future<void> markLocalSeriesRead(
         reference,
         series.title,
       );
-      for (final chapter in await services.sources.chapters(
-        selection.extension.id,
-        selection.manga,
-      )) {
+      // The list kept here is what the Library counts; a site asked again
+      // can take half a minute.
+      final listed =
+          await services.sources.savedChapters(
+            selection.extension.id,
+            selection.manga,
+          ) ??
+          await services.sources.chapters(
+            selection.extension.id,
+            selection.manga,
+          );
+      for (final chapter in listed) {
         ids.add(chapter.id);
       }
     } on Object {
@@ -697,6 +705,22 @@ Future<void> markLocalChaptersRead(
   LocalChapterRegistry registry,
   Iterable<int> ids, {
   required bool read,
+}) => _markLocalChapters(services, registry, ids, read: read);
+
+/// Bookmarks the numbered chapters, or takes their bookmarks off.
+Future<void> bookmarkLocalChapters(
+  LocalCollectionServices services,
+  LocalChapterRegistry registry,
+  Iterable<int> ids, {
+  required bool bookmarked,
+}) => _markLocalChapters(services, registry, ids, bookmarked: bookmarked);
+
+Future<void> _markLocalChapters(
+  LocalCollectionServices services,
+  LocalChapterRegistry registry,
+  Iterable<int> ids, {
+  bool? read,
+  bool? bookmarked,
 }) async {
   final bySeries = <String, Set<String>>{};
   for (final id in ids) {
@@ -704,22 +728,13 @@ Future<void> markLocalChaptersRead(
     if (ref != null) (bySeries[ref.seriesId] ??= {}).add(ref.chapterId);
   }
   for (final MapEntry(key: series, value: chapters) in bySeries.entries) {
-    await services.catalog.setChapterMarks(series, chapters, read: read);
+    await services.catalog.setChapterMarks(
+      series,
+      chapters,
+      read: read,
+      bookmarked: bookmarked,
+    );
   }
-}
-
-/// Bookmarks the numbered chapter, or takes the bookmark off.
-Future<void> bookmarkLocalChapter(
-  LocalCollectionServices services,
-  LocalChapterRegistry registry,
-  int id, {
-  required bool bookmarked,
-}) async {
-  final ref = registry[id];
-  if (ref == null) return;
-  await services.catalog.setChapterMarks(ref.seriesId, [
-    ref.chapterId,
-  ], bookmarked: bookmarked);
 }
 
 /// A series opened from Browse, not in the catalog yet, with the listing it

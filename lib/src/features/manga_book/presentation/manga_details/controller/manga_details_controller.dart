@@ -40,6 +40,7 @@ import 'scanlator_dedup.dart';
 import 'scanlator_propagation.dart';
 import 'series_chapters.dart';
 import 'series_details_loading.dart';
+import 'shown_marks.dart';
 
 part 'manga_details_controller.g.dart';
 
@@ -225,12 +226,17 @@ class MangaWithId extends _$MangaWithId {
 class MangaChapterList extends _$MangaChapterList {
   @override
   Future<List<ChapterDto>?> build({required int mangaId}) async {
+    final shown = ref.read(shownMarksProvider.notifier);
+    final since = shown.now;
     // Local mode: the extension's chapters with this iPhone's marks. An
     // imported file's are here in Server mode too.
     final here = pageFillsHere(ref, mangaId);
     if (here is bool ? here : await here) {
       final repo = ref.watch(mangaBookRepositoryProvider);
-      final chapters = await repo.getStoredChapterList(mangaId);
+      final chapters = shown.over(
+        await repo.getStoredChapterList(mangaId),
+        since,
+      );
       if (!ref.mounted) return chapters;
       if (chapters.isBlank && canBeServerId(mangaId)) {
         return state.value ?? chapters;
@@ -320,7 +326,7 @@ class MangaChapterList extends _$MangaChapterList {
         }),
       );
     }
-    return result;
+    return shown.over(result, since);
   }
 
   /// Whether the open series page shows a series the server never fetched the
@@ -342,10 +348,14 @@ class MangaChapterList extends _$MangaChapterList {
   /// on failure the saved list stays.
   Future<void> _checkSavedListing() async {
     if (!ref.mounted) return;
+    final shown = ref.read(shownMarksProvider.notifier);
+    final since = shown.now;
     final result = await AsyncValue.guard(
       () => ref.read(mangaBookRepositoryProvider).getChapterList(mangaId),
     );
-    if (ref.mounted && result.value != null) state = result;
+    if (ref.mounted && result.value != null) {
+      state = AsyncData(shown.over(result.value, since));
+    }
   }
 
   /// Shows a chapter as saved the moment its download finishes, before the
@@ -361,7 +371,17 @@ class MangaChapterList extends _$MangaChapterList {
     ]);
   }
 
+  /// Shows [marks] on this series' chapters before they are saved.
+  void showMarks(Map<int, ChapterMarks> marks) {
+    final chapters = state.value;
+    if (chapters == null) return;
+    final next = allWithMarks(chapters, marks);
+    if (!identical(next, chapters)) state = AsyncData(next);
+  }
+
   Future<void> refresh([bool onlineFetch = false]) async {
+    final shown = ref.read(shownMarksProvider.notifier);
+    final since = shown.now;
     if (answeredHere(ref.read, mangaId)) {
       final repo = ref.read(mangaBookRepositoryProvider);
       final before = state.value?.length;
@@ -391,7 +411,7 @@ class MangaChapterList extends _$MangaChapterList {
       }
       // Without the source fewer chapters may be known than are shown.
       if (!result.hasError && !(failed && (now ?? 0) < (before ?? 0))) {
-        state = result;
+        state = AsyncData(shown.over(result.value, since));
       }
       return;
     }
@@ -477,7 +497,7 @@ class MangaChapterList extends _$MangaChapterList {
     }
     // Keep current chapters visible when a refresh fails.
     if (result.hasError) return;
-    state = result;
+    state = AsyncData(shown.over(result.value, since));
     final chapters = result.value;
     if (chapters != null && fromServer) {
       // Mirror genuine server lists and reconcile chapters removed on the server; never mirror catalog echoes.

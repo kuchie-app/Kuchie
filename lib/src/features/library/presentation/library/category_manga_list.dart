@@ -201,13 +201,7 @@ class CategoryMangaList extends HookConsumerWidget {
       for (final id in picked) {
         List<int> cids;
         try {
-          cids =
-              combined[id] ??
-              <int>[
-                for (final c
-                    in await repo.getChapterList(id) ?? const <ChapterDto>[])
-                  c.id,
-              ];
+          cids = combined[id] ?? await _knownChapterIds(repo, id);
         } catch (_) {
           if (offlineDb == null) {
             allOk = false;
@@ -582,34 +576,35 @@ class CategoryMangaList extends HookConsumerWidget {
                   onEditCategories: files && !localMode
                       ? null
                       : () async {
-                    final selected = items
-                        .where((m) => selection.value.contains(m.id))
-                        .toList();
-                    if (selected.isEmpty) return;
-                    // This one saves every tap, and has only Close.
-                    final single = selected.length == 1 && !local;
-                    final saved = await showDialog<bool>(
-                      context: context,
-                      builder: (context) => single
-                          ? EditMangaCategoryDialog(
-                              mangaId: selected.first.id,
-                              title: selected.first.title,
-                            )
-                          : EditMangasCategoryDialog(mangas: selected),
-                      animationStyle: context.motionStyle,
-                    );
-                    if (!context.mounted || !(single || (saved ?? false))) {
-                      return;
-                    }
-                    clear();
-                    refresh();
-                  },
+                          final selected = items
+                              .where((m) => selection.value.contains(m.id))
+                              .toList();
+                          if (selected.isEmpty) return;
+                          // This one saves every tap, and has only Close.
+                          final single = selected.length == 1 && !local;
+                          final saved = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => single
+                                ? EditMangaCategoryDialog(
+                                    mangaId: selected.first.id,
+                                    title: selected.first.title,
+                                  )
+                                : EditMangasCategoryDialog(mangas: selected),
+                            animationStyle: context.motionStyle,
+                          );
+                          if (!context.mounted ||
+                              !(single || (saved ?? false))) {
+                            return;
+                          }
+                          clear();
+                          refresh();
+                        },
                   onCombine:
                       files && !localMode ||
                           selection.value.length < 2 &&
-                          !selection.value.any(
-                            ref.watch(sourceGroupsProvider).containsKey,
-                          )
+                              !selection.value.any(
+                                ref.watch(sourceGroupsProvider).containsKey,
+                              )
                       ? null
                       : () async {
                           final picked = [
@@ -634,11 +629,11 @@ class CategoryMangaList extends HookConsumerWidget {
                   onMigrate: files && !localMode
                       ? null
                       : () {
-                    final ids = selection.value.toList();
-                    if (ids.isEmpty) return;
-                    clear();
-                    startMigration(context, mangaIds: ids);
-                  },
+                          final ids = selection.value.toList();
+                          if (ids.isEmpty) return;
+                          clear();
+                          startMigration(context, mangaIds: ids);
+                        },
                 ),
           child: list,
         );
@@ -775,6 +770,17 @@ class _SelectionBar extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The chapters the server lists for series [mangaId]. Its site is asked only
+/// when the server has none yet: that takes seconds for every series picked.
+Future<List<int>> _knownChapterIds(
+  MangaBookRepository repo,
+  int mangaId,
+) async {
+  final stored = await repo.getStoredChapterList(mangaId);
+  final chapters = stored.isBlank ? await repo.getChapterList(mangaId) : stored;
+  return [for (final chapter in chapters ?? const <ChapterDto>[]) chapter.id];
 }
 
 /// The one chapter list of each combined series among [ids].

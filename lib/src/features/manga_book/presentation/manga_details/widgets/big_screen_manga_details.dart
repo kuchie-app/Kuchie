@@ -131,11 +131,6 @@ class BigScreenMangaDetails extends HookConsumerWidget {
       selectedChapters.value = selectedChapters.value.toggleKey(val.id, val);
     }
 
-    Future<void> barRefresh(bool online) async {
-      selectedChapters.value = {};
-      await onListRefresh(online);
-    }
-
     Future<void> openMenu(
       RelativeRect position,
       ChapterDto chapter,
@@ -294,7 +289,8 @@ class BigScreenMangaDetails extends HookConsumerWidget {
                               onSelectAll: () => selectedChapters.value = {
                                 for (final c in ordered) c.id: c,
                               },
-                              refresh: barRefresh,
+                              // What is stored changed, not the source.
+                              refresh: (_) => onListRefresh(false),
                               onSelect: (next, anchorId) {
                                 selectedChapters.value = next;
                                 anchor.value = anchorId;

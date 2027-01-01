@@ -42,10 +42,9 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
     final canDownload = ref
         .watch(settledAccountAccessProvider)
         .allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
-    Future<void> refresh([bool triggerAfterOption = true]) async {
-      selectedChapters.value = {};
-      if (triggerAfterOption) await afterOptionSelected();
-    }
+    void clear() => selectedChapters.value = {};
+    // The selection is gone by then; one made since stays.
+    Future<void> reload(bool _) => afterOptionSelected();
 
     final selected = selectedChapters.value.values.toList();
     final none = selected.isEmpty;
@@ -57,12 +56,13 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
       ref,
       chapters: selected,
       seriesUrl: seriesUrl,
-      refresh: refresh,
+      refresh: afterOptionSelected,
+      onShown: clear,
     );
 
     return SelectionActionBar(
       count: selected.length,
-      onClear: () => refresh(false),
+      onClear: clear,
       onSelectAll: onSelectAll,
       actions: [
         AppleGlassToolbarAction(
@@ -80,7 +80,8 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                   ref: ref,
                   chapters: selected,
                   isBookmarked: !allBookmarked,
-                  refresh: refresh,
+                  refresh: reload,
+                  onShown: clear,
                 ),
         ),
         if (chapterList case final all?)
@@ -96,7 +97,8 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                     ref: ref,
                     bulkList: all,
                     anchor: selected.last,
-                    refresh: refresh,
+                    refresh: reload,
+                    onShown: clear,
                   ),
           ),
         AppleGlassToolbarAction(
@@ -113,7 +115,8 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                   ref: ref,
                   chapters: selected,
                   isRead: !allRead,
-                  refresh: refresh,
+                  refresh: reload,
+                  onShown: clear,
                 ),
         ),
         AppleGlassToolbarAction(
@@ -129,7 +132,8 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
                   context: context,
                   ref: ref,
                   chapterIds: selectedChapters.value.keys.toList(),
-                  refresh: refresh,
+                  refresh: reload,
+                  onShown: clear,
                 ),
         ),
         if (more.isNotEmpty)

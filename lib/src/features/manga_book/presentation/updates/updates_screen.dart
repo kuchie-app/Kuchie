@@ -65,6 +65,7 @@ import '../../widgets/chapter_actions/multi_chapters_actions_bottom_app_bar.dart
 import '../../widgets/update_status_fab.dart';
 import '../../widgets/update_status_popup_menu.dart';
 import '../manga_details/controller/manga_details_controller.dart';
+import '../manga_details/controller/shown_marks.dart';
 import '../manga_details/widgets/chapter_selection_header.dart';
 import '../reader/controller/reader_controller.dart';
 import 'controller/combined_updates.dart';
@@ -846,6 +847,30 @@ class UpdatesScreen extends HookConsumerWidget {
       selectionAnchor.value = null;
       controller.refresh();
     }, []);
+    // The rows show an action's change already; only with a filter on may
+    // some of them have to go.
+    Future<void> afterAction() async {
+      if (context.mounted && ref.read(updatesHasActiveFiltersProvider)) {
+        resetList();
+      }
+    }
+
+    ref.listen(shownMarksProvider, (_, marks) {
+      bool changes(ChapterWithMangaDto row) =>
+          marks[row.id] != null && marksChange(row, marks[row.id]!);
+      if (!(controller.items?.any(changes) ?? false)) return;
+      controller.mapItems((row) {
+        if (!changes(row)) return row;
+        final mark = marks[row.id]!;
+        return row.copyWith(
+          user: row.user.copyWith(
+            isRead: mark.isRead,
+            lastPageRead: mark.lastPageRead,
+            isBookmarked: mark.isBookmarked,
+          ),
+        );
+      });
+    });
     // Local mode checks when Updates opens, unless a recent check stands,
     // and shows chapters as each source answers.
     final shownLocal = useRef(local);
@@ -1213,7 +1238,7 @@ class UpdatesScreen extends HookConsumerWidget {
                 },
                 loadSeriesChapters: (mangaId) =>
                     loadSeriesChapters(ref, mangaId),
-                refresh: (online) async => resetList(),
+                refresh: (_) => afterAction(),
                 onSelect: (next, anchorId) {
                   selectedChapters.value = next;
                   selectionAnchor.value = anchorId;
@@ -1281,7 +1306,7 @@ class UpdatesScreen extends HookConsumerWidget {
             ? null
             : MultiChaptersActionsBottomAppBar(
                 selectedChapters: selectedChapters,
-                afterOptionSelected: () async => resetList(),
+                afterOptionSelected: afterAction,
                 onSelectAll: selectShown,
               ),
         child: Column(

@@ -66,6 +66,7 @@ class ChapterSelectionHeader extends ConsumerWidget {
           chapters: selected,
           isRead: !allRead,
           refresh: refresh,
+          onShown: onClear,
         ),
       ),
       _HeaderAction(
@@ -80,6 +81,7 @@ class ChapterSelectionHeader extends ConsumerWidget {
           chapters: selected,
           isBookmarked: !allBookmarked,
           refresh: refresh,
+          onShown: onClear,
         ),
       ),
       if (!areImportedFiles(ref, selected))
@@ -91,6 +93,7 @@ class ChapterSelectionHeader extends ConsumerWidget {
             ref: ref,
             chapterIds: [for (final c in selected) c.id],
             refresh: refresh,
+            onShown: onClear,
           ),
         ),
     ];
@@ -104,6 +107,7 @@ class ChapterSelectionHeader extends ConsumerWidget {
           bulkList: bulk,
           anchor: anchor,
           refresh: refresh,
+          onShown: onClear,
         );
         return;
       }
@@ -138,6 +142,7 @@ class ChapterSelectionHeader extends ConsumerWidget {
         chapters: previous,
         isRead: true,
         refresh: refresh,
+        onShown: onClear,
       );
     }
 

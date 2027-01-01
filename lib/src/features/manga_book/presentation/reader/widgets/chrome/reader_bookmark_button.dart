@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../offline/data/offline_download_providers.dart';
-import '../../../manga_details/controller/series_chapters.dart';
+import '../../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../controller/reader_controller.dart';
 
 class ReaderBookmarkButton extends ConsumerWidget {
@@ -62,22 +62,17 @@ AppleGlassToolbarAction watchReaderBookmarkAction(
         ? FluentIcons.bookmark_24_filled
         : FluentIcons.bookmark_24_regular,
     onPressed: () async {
-      final chapter = ref.read(chapterProvider(chapterId: chapterId)).value;
-      await recordBookmark(
-        ref,
-        chapterId: chapterId,
-        isBookmarked: !isBookmarked,
-      );
-      // A combined list shows a bookmark any source's version has.
-      if (isBookmarked && chapter != null && context.mounted) {
-        for (final version in chapterVersions(ref, [chapter])) {
-          if (version.id == chapterId || !version.user.isBookmarked) continue;
-          await recordBookmark(
-            ref,
-            chapterId: version.id,
-            isBookmarked: false,
-          );
-        }
+      final open = chapterProvider(chapterId: chapterId);
+      if (ref.read(open).value case final chapter?) {
+        // The button turns with the tap; saving follows.
+        ref.read(open.notifier).showBookmark(!isBookmarked);
+        await toggleChapterBookmark(ref, chapter);
+      } else {
+        await recordBookmark(
+          ref,
+          chapterId: chapterId,
+          isBookmarked: !isBookmarked,
+        );
       }
       if (context.mounted) {
         final refreshed = ref.refresh(

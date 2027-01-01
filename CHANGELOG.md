@@ -66,6 +66,8 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
 
 ### Lists
+- Marking chapters read or unread, bookmarking and downloading show at once, in Local and Server mode, also for hundreds of chapters. Saving follows in one go; what could not be saved goes back with a notice. Undo and the reader's bookmark button answer at once too.
+- Marking whole series in the Library no longer asks every series' site for its chapters first.
 - Selecting several series uses one bar on every list. The heart follows Default category, asks once for all, and leaves out series already in the library.
 - Enter in Browse › Sources searches every enabled source.
 - On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.

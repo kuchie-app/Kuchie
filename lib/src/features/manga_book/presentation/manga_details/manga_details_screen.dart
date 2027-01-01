@@ -177,15 +177,16 @@ class MangaDetailsScreen extends HookConsumerWidget {
       );
     }, [mangaProvider, providerContainer]);
 
-    final chapterListRefresh = useCallback(
-      ([bool onlineFetch = false]) => Future.wait([
+    final chapterListRefresh = useCallback(([bool onlineFetch = false]) async {
+      // An action saved after the page closed.
+      if (!context.mounted) return;
+      await Future.wait([
         for (final id in sources?.mangaIds ?? [mangaId])
           ref
               .read(mangaChapterListProvider(mangaId: id).notifier)
               .refresh(onlineFetch),
-      ]),
-      [mangaId, sources],
-    );
+      ]);
+    }, [context, mangaId, sources]);
 
     final refresh = useCallback(([bool onlineFetch = false]) async {
       // Bulk callbacks may arrive after the screen has been disposed.
@@ -477,7 +478,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
                   context,
                   ref,
                   sources?.mangaIds ?? [mangaId],
-                  refresh: chapterListRefresh,
+                  refresh: (_) => chapterListRefresh(),
                 ),
               ),
             if (inLibrary)

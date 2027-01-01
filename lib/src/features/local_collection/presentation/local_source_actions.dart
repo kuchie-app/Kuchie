@@ -52,28 +52,55 @@ Future<void> openLocalSourceManga(
   await MangaRoute(mangaId: mangaId).push<void>(context);
 }
 
-/// Queues the numbered chapter [ref] for saving on this device, finding its
-/// source listing when the screen that numbered it did not have one.
-Future<void> enqueueLocalChapterRef(
+/// Queues the numbered chapters [refs] for saving on this device, finding
+/// the source listing of those the screen that numbered them did not have.
+/// Returns how many could not be queued.
+Future<int> enqueueLocalChapterRefs(
   LocalCollectionServices services,
-  LocalChapterRef ref,
+  Iterable<LocalChapterRef> refs,
 ) async {
-  if ((ref.extension, ref.manga, ref.chapter) case (
-    final extension?,
-    final manga?,
-    final chapter?,
-  )) {
-    return enqueueLocalChapterDownload(
-      services,
-      extension,
-      manga,
-      ref.seriesId,
-      chapter,
-    );
+  final listed = <LocalListedChapter>[];
+  final unlisted = <String, List<LocalChapterRef>>{};
+  for (final ref in refs) {
+    if ((ref.extension, ref.manga, ref.chapter) case (
+      final extension?,
+      final manga?,
+      final chapter?,
+    )) {
+      listed.add((
+        extension: extension,
+        manga: manga,
+        seriesId: ref.seriesId,
+        chapter: chapter,
+      ));
+    } else {
+      (unlisted[ref.seriesId] ??= []).add(ref);
+    }
   }
-  final series = await services.catalog.find(ref.seriesId);
+  var failed = await enqueueLocalChapters(services, listed);
+  // Each series is looked up once, however many of its chapters are asked.
+  for (final MapEntry(key: seriesId, value: refs) in unlisted.entries) {
+    try {
+      failed += await _enqueueUnlisted(services, seriesId, {
+        for (final ref in refs) ref.chapterId,
+      });
+    } catch (_) {
+      failed += refs.length;
+    }
+  }
+  return failed;
+}
+
+Future<int> _enqueueUnlisted(
+  LocalCollectionServices services,
+  String seriesId,
+  Set<String> chapterIds,
+) async {
+  final series = await services.catalog.find(seriesId);
   if (series == null) throw StateError('The series is no longer here.');
-  if (series.chapters.any((chapter) => chapter.id == ref.chapterId)) return;
+  final saved = {for (final chapter in series.chapters) chapter.id};
+  final wanted = chapterIds.difference(saved);
+  if (wanted.isEmpty) return 0;
   final reference = localSeriesReference(series);
   if (reference == null) throw StateError('The source is unavailable.');
   final selection = await services.sources.resolveSeries(
@@ -81,20 +108,36 @@ Future<void> enqueueLocalChapterRef(
     series.title,
   );
   final id = selection.extension.id;
-  LocalSourceChapter? find(List<LocalSourceChapter>? listed) =>
-      listed?.where((item) => item.id == ref.chapterId).firstOrNull;
+  final found = <String, LocalSourceChapter>{};
+  void look(List<LocalSourceChapter>? chapters) {
+    for (final chapter in chapters ?? const <LocalSourceChapter>[]) {
+      if (wanted.contains(chapter.id)) {
+        found.putIfAbsent(chapter.id, () => chapter);
+      }
+    }
+  }
+
   // The saved list first: a long one takes the site half a minute.
-  final chapter =
-      find(await services.sources.savedChapters(id, selection.manga)) ??
-      find(await services.sources.chapters(id, selection.manga));
-  if (chapter == null) throw StateError('The chapter is no longer listed.');
-  await enqueueLocalChapterDownload(
-    services,
-    selection.extension,
-    selection.manga,
-    series.id,
-    chapter,
-  );
+  look(await services.sources.savedChapters(id, selection.manga));
+  if (found.length < wanted.length) {
+    try {
+      look(await services.sources.chapters(id, selection.manga));
+    } catch (_) {
+      if (found.isEmpty) rethrow;
+    }
+  }
+  return wanted.length -
+      found.length +
+      await enqueueLocalChapters(services, [
+        for (final chapterId in wanted)
+          if (found[chapterId] case final chapter?)
+            (
+              extension: selection.extension,
+              manga: selection.manga,
+              seriesId: series.id,
+              chapter: chapter,
+            ),
+      ]);
 }
 
 /// Queues every chapter of [series] not yet saved on this device; returns
@@ -118,47 +161,77 @@ Future<int> enqueueLocalSeriesDownloads(
   final ordered = selection.extension.chaptersNewestFirst
       ? available.reversed
       : available;
-  var queued = 0;
-  for (final chapter in ordered) {
-    if (saved.contains(chapter.id)) continue;
-    await enqueueLocalChapterDownload(
-      services,
-      selection.extension,
-      selection.manga,
-      series.id,
-      chapter,
-    );
-    queued++;
-  }
-  return queued;
+  final wanted = <LocalListedChapter>[
+    for (final chapter in ordered)
+      if (!saved.contains(chapter.id))
+        (
+          extension: selection.extension,
+          manga: selection.manga,
+          seriesId: series.id,
+          chapter: chapter,
+        ),
+  ];
+  final failed = await enqueueLocalChapters(services, wanted);
+  if (failed > 0) throw StateError('$failed chapters could not be queued.');
+  return wanted.length;
 }
 
-/// Queues [chapter] of [manga] for saving on this device.
-Future<void> enqueueLocalChapterDownload(
-  LocalCollectionServices services,
+/// A chapter with the listing its source gave it.
+typedef LocalListedChapter = ({
   LocalExtension extension,
   LocalSourceManga manga,
   String seriesId,
   LocalSourceChapter chapter,
+});
+
+/// Queues [chapters] for saving on this device, all at once; returns how
+/// many could not be.
+Future<int> enqueueLocalChapters(
+  LocalCollectionServices services,
+  List<LocalListedChapter> chapters,
 ) async {
-  final locator = chapter.runtimeLocator;
-  final pages = locator == null
-      ? await services.sources.pages(extension.id, chapter)
-      : const <Uri>[];
-  await services.downloads.enqueue(
-    LocalDownloadRequest(
-      seriesId: seriesId,
-      title: manga.title,
-      chapterId: chapter.id,
-      chapterTitle: chapter.title,
-      source: services.sources.seriesReference(
-        manga,
-        sourceName: extension.name,
-      ),
-      pages: pages,
-      runtimeChapter: locator == null
-          ? null
-          : (sourceId: extension.id, locator: locator),
+  LocalDownloadRequest request(
+    LocalListedChapter item, {
+    List<Uri> pages = const [],
+  }) => LocalDownloadRequest(
+    seriesId: item.seriesId,
+    title: item.manga.title,
+    chapterId: item.chapter.id,
+    chapterTitle: item.chapter.title,
+    source: services.sources.seriesReference(
+      item.manga,
+      sourceName: item.extension.name,
     ),
+    pages: pages,
+    runtimeChapter: switch (item.chapter.runtimeLocator) {
+      final locator? => (sourceId: item.extension.id, locator: locator),
+      null => null,
+    },
   );
+
+  var failed = 0;
+  final ready = [
+    for (final item in chapters)
+      if (item.chapter.runtimeLocator != null) request(item),
+  ];
+  try {
+    await services.downloads.enqueueAll(ready);
+  } catch (_) {
+    failed += ready.length;
+  }
+  // These sources give a chapter's pages before it can wait in the queue.
+  for (final item in chapters) {
+    if (item.chapter.runtimeLocator != null) continue;
+    try {
+      await services.downloads.enqueue(
+        request(
+          item,
+          pages: await services.sources.pages(item.extension.id, item.chapter),
+        ),
+      );
+    } catch (_) {
+      failed++;
+    }
+  }
+  return failed;
 }

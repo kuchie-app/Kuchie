@@ -703,16 +703,19 @@ void main() {
     toast.undo!();
     await tester.pumpAndSettle();
 
-    final restored = {for (final c in book.putCalls) c.id: c.patch};
-    expect(restored.keys, containsAll([2, 3, 4]));
+    // Each goes back to its own place, those alike in one request.
+    final restored = {
+      for (final batch in book.batches.skip(1))
+        for (final id in batch.ids) id: batch.patch,
+    };
+    expect(restored.keys, unorderedEquals([2, 3, 4]));
     expect(restored[2]!.isRead, isFalse);
     expect(restored[2]!.lastPageRead, 4);
     expect(restored[3]!.isRead, isFalse);
     expect(restored[3]!.lastPageRead, 5);
     expect(restored[4]!.isRead, isFalse);
     expect(restored[4]!.lastPageRead, 0);
-    // A restore, not another inverted bulk write.
-    expect(book.batches, hasLength(1));
+    expect(book.putCalls, isEmpty);
     expect(tester.takeException(), isNull);
   });
 }

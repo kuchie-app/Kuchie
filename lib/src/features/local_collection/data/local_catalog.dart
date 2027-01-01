@@ -673,14 +673,16 @@ class LocalCatalog {
   }) async {
     if (!_journals(progress: progress)) return;
     final now = DateTime.now().millisecondsSinceEpoch;
-    for (final key in keys) {
-      await db.customStatement(_insertChange, [
-        kind.storedName,
-        key,
-        op.name,
-        now,
-      ]);
-    }
+    await db.batch((batch) {
+      for (final key in keys) {
+        batch.customStatement(_insertChange, [
+          kind.storedName,
+          key,
+          op.name,
+          now,
+        ]);
+      }
+    });
   }
 
   /// Every series. Kept between calls: after writes that noted their series
@@ -1737,31 +1739,34 @@ class LocalCatalog {
       final db = await _database;
       final ids = chapterIds.toSet();
       await db.transaction(() async {
-        for (final id in ids) {
-          await db.customStatement(
-            '''
+        // One trip to the database's isolate for all of them.
+        await db.batch((batch) {
+          for (final id in ids) {
+            batch.customStatement(
+              '''
           INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
           VALUES (?, ?, ?, ?)
           ON CONFLICT(series_id, chapter_id) DO UPDATE SET
             read = COALESCE(?, chapter_marks.read),
             bookmarked = COALESCE(?, chapter_marks.bookmarked)
           ''',
-            [
-              seriesId,
-              id,
-              read == true ? 1 : 0,
-              bookmarked == true ? 1 : 0,
-              read == null ? null : (read ? 1 : 0),
-              bookmarked == null ? null : (bookmarked ? 1 : 0),
-            ],
-          );
-          if (bookmarked != null) {
-            await db.customStatement(
-              'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
-              [bookmarked ? 1 : 0, seriesId, id],
+              [
+                seriesId,
+                id,
+                read == true ? 1 : 0,
+                bookmarked == true ? 1 : 0,
+                read == null ? null : (read ? 1 : 0),
+                bookmarked == null ? null : (bookmarked ? 1 : 0),
+              ],
             );
+            if (bookmarked != null) {
+              batch.customStatement(
+                'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
+                [bookmarked ? 1 : 0, seriesId, id],
+              );
+            }
           }
-        }
+        });
         await _journal(db, SyncRecordKind.chapterState, [
           for (final id in ids) chapterStateKey(seriesId, id),
         ]);

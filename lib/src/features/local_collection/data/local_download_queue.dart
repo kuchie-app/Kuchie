@@ -142,15 +142,33 @@ class LocalDownloadQueue extends ValueNotifier<List<LocalDownload>> {
     ];
   }
 
-  Future<void> enqueue(LocalDownloadRequest request) async {
+  Future<void> enqueue(LocalDownloadRequest request) => enqueueAll([request]);
+
+  /// Adds [requests] at once: the rows change together and the queue is
+  /// written once, not again in full for every chapter of hundreds.
+  Future<void> enqueueAll(Iterable<LocalDownloadRequest> requests) async {
     await load();
-    if (_find(request.seriesId, request.chapterId) != null) return;
-    final chapter = LocalDownload(request, LocalDownloadState.queued);
-    value = [...value, chapter];
+    final known = {
+      for (final item in value) (item.request.seriesId, item.request.chapterId),
+    };
+    final added = [
+      for (final request in requests)
+        if (known.add((request.seriesId, request.chapterId))) request,
+    ];
+    if (added.isEmpty) return;
+    value = [
+      ...value,
+      for (final request in added)
+        LocalDownload(request, LocalDownloadState.queued),
+    ];
     try {
       await _persist();
     } catch (_) {
-      value = value.where((item) => !identical(item, chapter)).toList();
+      final failed = Set<LocalDownloadRequest>.identity()..addAll(added);
+      value = [
+        for (final item in value)
+          if (!failed.contains(item.request)) item,
+      ];
       rethrow;
     }
     _start();

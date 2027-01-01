@@ -25,6 +25,28 @@ typedef ServerKeptChapter = ({
   String chapterTitle,
 });
 
+/// [chapters] as the queue saves them here, pages from the server.
+Future<List<LocalDownloadRequest>> keptChapterRequests(
+  LocalCollectionServices services,
+  List<ServerKeptChapter> chapters,
+) async {
+  final sources = {
+    for (final id in {for (final chapter in chapters) chapter.seriesId})
+      id: (await services.catalog.find(id))?.source,
+  };
+  return [
+    for (final chapter in chapters)
+      LocalDownloadRequest(
+        seriesId: chapter.seriesId,
+        title: chapter.seriesTitle,
+        chapterId: chapter.chapterId,
+        chapterTitle: chapter.chapterTitle,
+        pages: const [],
+        source: sources[chapter.seriesId],
+      ),
+  ];
+}
+
 /// Disconnect (design 3.6, PR 17): the server keeps its chapters, and the
 /// library here stays as it is. Only links, agreed state and queues go.
 class SyncDisconnect {
@@ -145,19 +167,9 @@ class SyncDisconnect {
   /// once the queue has finished them; a relaunch resumes the wait.
   Future<void> saveThenDisconnect(List<ServerKeptChapter> chapters) async {
     final services = await _services();
-    for (final chapter in chapters) {
-      final series = await services.catalog.find(chapter.seriesId);
-      await services.downloads.enqueue(
-        LocalDownloadRequest(
-          seriesId: chapter.seriesId,
-          title: chapter.seriesTitle,
-          chapterId: chapter.chapterId,
-          chapterTitle: chapter.chapterTitle,
-          pages: const [],
-          source: series?.source,
-        ),
-      );
-    }
+    await services.downloads.enqueueAll(
+      await keptChapterRequests(services, chapters),
+    );
     await _ref.read(syncStateStoreProvider).setDisconnectAfterSaving();
     await finishPendingDisconnect();
   }

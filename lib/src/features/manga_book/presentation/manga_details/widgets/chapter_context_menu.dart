@@ -46,6 +46,7 @@ Future<void> showChapterContextMenu({
   required List<ChapterDto> orderedChapters,
   required List<ChapterDto> bulkChapters,
   required AsyncCallback refresh,
+  VoidCallback? onShown,
   void Function()? refocus,
   bool updatesMenu = false,
   bool historyMenu = false,
@@ -366,6 +367,7 @@ Future<void> showChapterContextMenu({
           chapters: targets,
           isBookmarked: !allBookmarked,
           refresh: (_) => refresh(),
+          onShown: onShown,
         ),
         child: ChapterMenuRow(
           icon: allBookmarked
@@ -383,6 +385,7 @@ Future<void> showChapterContextMenu({
           chapters: targets,
           isRead: !allRead,
           refresh: (_) => refresh(),
+          onShown: onShown,
         ),
         child: ChapterMenuRow(
           icon: Icons.done_rounded,
@@ -397,6 +400,7 @@ Future<void> showChapterContextMenu({
           ref: ref,
           chapterIds: [for (final c in targets) c.id],
           refresh: (_) => refresh(),
+          onShown: onShown,
         ),
         child: ChapterMenuRow(
           icon: FluentIcons.cloud_arrow_down_24_regular,
@@ -444,7 +448,13 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
   required List<ChapterDto> chapters,
   required String? seriesUrl,
   required AsyncCallback refresh,
+  required VoidCallback onShown,
 }) {
+  Future<void> close() {
+    onShown();
+    return refresh();
+  }
+
   final single = chapters.singleOrNull;
   final someRead = chapters.any((chapter) => chapter.user.isRead.ifNull());
   final allRead = chapters.every((chapter) => chapter.user.isRead.ifNull());
@@ -459,6 +469,7 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
           chapters: chapters,
           isRead: false,
           refresh: (_) => refresh(),
+          onShown: onShown,
         ),
         child: ChapterMenuRow(
           icon: Icons.remove_done_rounded,
@@ -470,15 +481,17 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
       if (!files &&
           koSyncOnline(ref) &&
           (ref.read(koSyncStatusProvider).value?.isLoggedIn ?? false))
-        ..._koReaderItems(context, ref, single, refresh),
-      ?_deviceCopyItem(context, ref, single, refresh),
+        ..._koReaderItems(context, ref, single, close),
+      ?_deviceCopyItem(context, ref, single, close),
       ?_iphoneCopyItem(context, ref, single),
     ] else if (chapters.isNotEmpty &&
         !files &&
         ref.read(saveToIphoneAvailableProvider))
       PopupMenuItem(
         onTap: () async {
-          await saveChaptersToIphone(context, ref, chapters);
+          final saving = saveChaptersToIphone(context, ref, chapters);
+          onShown();
+          await saving;
           await refresh();
         },
         child: ChapterMenuRow(
@@ -496,7 +509,7 @@ List<PopupMenuEntry<void>> chapterSelectionMoreItems(
             ref: ref,
             chapters: chapters,
           );
-          if (deleted) await refresh();
+          if (deleted) await close();
         },
       ),
   ];

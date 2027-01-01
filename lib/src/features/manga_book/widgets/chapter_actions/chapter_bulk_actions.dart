@@ -26,6 +26,7 @@ import '../../../offline/data/offline_download_providers.dart';
 import '../../../offline/data/offline_repository.dart';
 import '../../../offline/data/offline_runtime_storage.dart';
 import '../../../offline/presentation/offline_action_confirmations.dart';
+import '../../../sync/data/sync_state_store.dart';
 import '../../../sync/presentation/save_to_iphone_actions.dart';
 import '../../../tracking/domain/track_progress_gate.dart';
 import '../../data/downloads/downloads_repository.dart';
@@ -33,19 +34,101 @@ import '../../data/manga_book/manga_book_repository.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
 import '../../domain/downloads/downloads_model.dart';
+import '../../presentation/downloads/controller/downloads_controller.dart';
 import '../../presentation/manga_details/controller/manga_details_controller.dart';
 import '../../presentation/manga_details/controller/resume_chapter.dart';
 import '../../presentation/manga_details/controller/scanlator_propagation.dart';
 import '../../presentation/manga_details/controller/series_chapters.dart';
+import '../../presentation/manga_details/controller/shown_marks.dart';
 
-typedef _ReadSnapshot = ({int id, bool isRead, int lastPageRead});
+/// Chapters that change together, by series.
+typedef _Chosen = Map<int, List<int>>;
 
+/// The chapters of [chosen] as their lists show them now, by id; [rows] are
+/// those the action was asked for.
+Map<int, ChapterDto> _rowsNow(
+  ProviderContainer container,
+  _Chosen chosen,
+  List<ChapterDto> rows,
+) {
+  final wanted = {for (final ids in chosen.values) ...ids};
+  return {
+    for (final row in rows)
+      if (wanted.contains(row.id)) row.id: row,
+    // A combined row also shows what was read in its other sources; the
+    // source's own list has the chapter as it is stored.
+    for (final mangaId in chosen.keys)
+      if (container.read(mangaChapterListProvider(mangaId: mangaId).exists))
+        for (final row
+            in container
+                    .read(mangaChapterListProvider(mangaId: mangaId))
+                    .value ??
+                const <ChapterDto>[])
+          if (wanted.contains(row.id)) row.id: row,
+  };
+}
+
+/// Shows [marks] on every list at once and then saves them with [save], so
+/// hundreds of chapters change with the tap and nobody waits for the device
+/// or the server. What was not saved goes back to how it was, with a notice.
+/// Completes with whether it was saved.
+Future<bool> _showThenSave(
+  ProviderContainer container, {
+  required _Chosen chosen,
+  required Map<int, ChapterMarks> before,
+  required Map<int, ChapterMarks> marks,
+  required String failedText,
+  required Future<bool> Function() save,
+}) async {
+  final shown = container.read(shownMarksProvider.notifier);
+  final toast = container.read(toastProvider);
+  final change = shown.show(chosen.keys, marks);
+  var saved = false;
+  try {
+    saved = await save();
+  } catch (error, stack) {
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stack),
+    );
+  }
+  if (saved) {
+    shown.saved(change);
+    _refreshSeries(container, chosen.keys);
+  } else {
+    shown.takeBack(change, chosen.keys, before);
+    toast?.showError(failedText);
+  }
+  return saved;
+}
+
+/// The server's own unread count of the series already open: the Library
+/// compares itself with it once the page closes. This iPhone's library
+/// reloads by itself.
+void _refreshSeries(ProviderContainer container, Iterable<int> mangaIds) {
+  for (final id in mangaIds) {
+    if (answeredHere(container.read, id)) continue;
+    final series = mangaWithIdProvider(mangaId: id);
+    if (container.read(series.exists)) container.invalidate(series);
+  }
+}
+
+_Chosen _bySeries(List<ChapterDto> chapters) {
+  final chosen = <int, List<int>>{};
+  for (final chapter in chapters) {
+    (chosen[chapter.mangaId] ??= []).add(chapter.id);
+  }
+  return chosen;
+}
+
+/// Marks [chapters] read or unread. The change shows at once; [onShown] then
+/// closes the selection, and [refresh] reads the lists again once it is saved.
 Future<void> markChaptersRead({
   required BuildContext context,
   required WidgetRef ref,
   required List<ChapterDto> chapters,
   required bool isRead,
   required AsyncValueSetter<bool> refresh,
+  VoidCallback? onShown,
   bool resetPosition = true,
   bool showUndoToast = true,
 }) async {
@@ -53,126 +136,182 @@ Future<void> markChaptersRead({
   final count = chapters.length;
   // Read in any source counts as read, so unread has to be so in all.
   if (!isRead) chapters = chapterVersions(ref, chapters);
-  // Local mode: this iPhone's marks.
-  if (answeredHere(ref.read, chapters.first.id)) {
-    final registry = ref.read(localChapterRegistryProvider);
-    final actions = ref.read(localLibraryActionsProvider);
-    final toast = ref.read(toastProvider);
-    final message = context.l10n.markedAsUnread(count);
-    final undoLabel = context.l10n.undo;
-    // Read before awaiting: the selection UI may be gone by then.
-    final containerRead = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read;
-    final services = await ref.read(localCollectionServicesProvider.future);
-    await markLocalChaptersRead(services, registry, [
-      for (final chapter in chapters) chapter.id,
-    ], read: isRead);
-    actions.changed?.call();
-    if (isRead) {
-      unawaited(
-        trackProgressForSeries(containerRead, [
-          for (final c in chapters) c.mangaId,
-        ]),
-      );
-    }
-    // More was cleared than the row tapped, so there is a way back.
-    if (chapters.length > count && showUndoToast) {
-      final read = [
-        for (final chapter in chapters)
-          if (chapter.user.isRead) chapter.id,
-      ];
-      toast?.showWithAction(
-        message,
-        actionLabel: undoLabel,
-        onAction: () => unawaited(
-          markLocalChaptersRead(
-            services,
-            registry,
-            read,
-            read: true,
-          ).then((_) => actions.changed?.call()),
-        ),
-      );
-    }
-    await refresh(true);
-    return;
-  }
-  // Undo must survive the selection UI (and its ref) clearing, so it runs off
-  // the container rather than this ref.
+  // The selection bar closes with the tap, so nothing below uses its ref or
+  // context after the first await.
   final container = ProviderScope.containerOf(context, listen: false);
-  final containerRead = container.read;
-  final expandedByManga = <int, List<int>>{
-    for (final mangaId in {for (final c in chapters) c.mangaId})
-      mangaId: expandIdsAcrossScanlators(
-        ref,
-        mangaId: mangaId,
-        chapterIds: [
-          for (final c in chapters)
-            if (c.mangaId == mangaId) c.id,
-        ],
-      ),
-  };
-  final idsForWrite = [for (final l in expandedByManga.values) ...l];
-  final snapshots = _captureReadSnapshots(
-    container,
-    expandedByManga: expandedByManga,
-    chapters: chapters,
-    isRead: isRead,
-    resetPosition: resetPosition,
-  );
   final toast = ref.read(toastProvider);
-  final markedMessage = isRead
+  final failedText = context.l10n.errorSomethingWentWrong;
+  final undoLabel = context.l10n.undo;
+  final message = isRead
       ? context.l10n.markedAsRead(count)
       : context.l10n.markedAsUnread(count);
-  final undoLabel = context.l10n.undo;
-  final ok = await recordReadState(
-    ref,
-    chapterIds: idsForWrite,
+  // Local mode: this iPhone's marks.
+  final here = answeredHere(ref.read, chapters.first.id);
+  var chosen = _bySeries(chapters);
+  if (!here) {
+    chosen = {
+      for (final MapEntry(key: mangaId, value: ids) in chosen.entries)
+        mangaId: expandIdsAcrossScanlators(
+          ref,
+          mangaId: mangaId,
+          chapterIds: ids,
+        ),
+    };
+  }
+  final ids = [for (final ids in chosen.values) ...ids];
+  final rows = _rowsNow(container, chosen, chapters);
+  final before = {for (final row in rows.values) row.id: marksOf(row)};
+  // This iPhone keeps the place in a chapter when only its mark changes.
+  final resets = resetPosition && !here;
+  final ChapterMarks mark = (
     isRead: isRead,
-    resetPosition: resetPosition,
+    lastPageRead: resets ? 0 : null,
+    isBookmarked: null,
   );
-  if (!ok && context.mounted && !ref.read(offlineActiveProvider)) {
-    ref.read(toastProvider)?.showError(context.l10n.errorSomethingWentWrong);
-  }
-  if (isRead) {
-    for (final entry in expandedByManga.entries) {
-      for (final id in entry.value) {
-        unawaited(maybeDeleteOnManualLocal(containerRead, chapterId: id));
-      }
-    }
-  }
-  if (ok && isRead) {
-    unawaited(
-      trackProgressForSeries(containerRead, [
-        for (final c in chapters) c.mangaId,
-      ]),
+  final Future<bool> Function() save;
+  if (here) {
+    final registry = ref.read(localChapterRegistryProvider);
+    final actions = ref.read(localLibraryActionsProvider);
+    save = () async {
+      final services = await container.read(
+        localCollectionServicesProvider.future,
+      );
+      await markLocalChaptersRead(services, registry, ids, read: isRead);
+      actions.changed?.call();
+      return true;
+    };
+  } else {
+    save = () => recordReadState(
+      ref,
+      chapterIds: ids,
+      isRead: isRead,
+      resetPosition: resetPosition,
     );
-    for (final entry in expandedByManga.entries) {
-      for (final id in entry.value) {
-        unawaited(
-          maybeDeleteOnManualServer(
-            containerRead,
-            mangaId: entry.key,
-            chapterId: id,
-          ),
-        );
-      }
-    }
   }
-  if (ok && showUndoToast && context.mounted) {
+  // Without the server the change waits on this device for the next sync.
+  final keepsUnsent = !here && ref.read(offlineActiveProvider);
+  var sent = false;
+  final saving = _showThenSave(
+    container,
+    chosen: chosen,
+    before: before,
+    marks: {for (final id in ids) id: mark},
+    failedText: failedText,
+    save: () async {
+      sent = await save();
+      return sent || keepsUnsent;
+    },
+  );
+  onShown?.call();
+  // Read on this iPhone more was cleared than the row tapped, so there is a
+  // way back; on the server there always is.
+  if (showUndoToast && (!here || !isRead && chapters.length > count)) {
+    final changed = {
+      for (final MapEntry(key: id, value: marks) in before.entries)
+        if (marks.isRead != isRead || resets && marks.lastPageRead != 0)
+          id: marks,
+    };
     toast?.showWithAction(
-      markedMessage,
+      message,
       actionLabel: undoLabel,
-      onAction: () {
-        unawaited(_restoreChapterReadStates(container, snapshots));
-        for (final mangaId in expandedByManga.keys) {
-          container.invalidate(mangaChapterListProvider(mangaId: mangaId));
-        }
-      },
+      onAction: () => unawaited(
+        _undoRead(
+          container,
+          chosen: chosen,
+          before: changed,
+          failedText: failedText,
+          after: saving,
+          here: here,
+          refresh: refresh,
+        ),
+      ),
     );
   }
+  final saved = await saving;
+  if (isRead && !here) {
+    unawaited(_deleteAfterMarkedRead(container, chosen, onServer: sent));
+  }
+  if (isRead && saved && (here || sent)) {
+    unawaited(trackProgressForSeries(container.read, chosen.keys));
+  }
+  await refresh(true);
+}
+
+/// Copies that go once their chapter is marked read, one series at a time.
+Future<void> _deleteAfterMarkedRead(
+  ProviderContainer container,
+  _Chosen chosen, {
+  required bool onServer,
+}) async {
+  for (final MapEntry(key: mangaId, value: ids) in chosen.entries) {
+    for (final id in ids) {
+      await maybeDeleteOnManualLocal(container.read, chapterId: id);
+    }
+    if (!onServer) continue;
+    await maybeDeleteOnManualServer(
+      container.read,
+      mangaId: mangaId,
+      chapterIds: ids,
+    );
+  }
+}
+
+/// Puts chapters back as [before] had them, which shows at once; saved only
+/// [after] the change it undoes, so the two can't cross.
+Future<void> _undoRead(
+  ProviderContainer container, {
+  required _Chosen chosen,
+  required Map<int, ChapterMarks> before,
+  required String failedText,
+  required Future<bool> after,
+  required bool here,
+  required AsyncValueSetter<bool> refresh,
+}) async {
+  if (before.isEmpty) return;
+  final undone = <int, List<int>>{
+    for (final MapEntry(key: mangaId, value: ids) in chosen.entries)
+      mangaId: [
+        for (final id in ids)
+          if (before.containsKey(id)) id,
+      ],
+  };
+  final now = {
+    for (final row in _rowsNow(container, undone, const []).values)
+      row.id: marksOf(row),
+  };
+  await _showThenSave(
+    container,
+    chosen: undone,
+    before: now,
+    marks: {
+      for (final MapEntry(key: id, value: marks) in before.entries)
+        id: (
+          isRead: marks.isRead,
+          lastPageRead: here ? null : marks.lastPageRead,
+          isBookmarked: null,
+        ),
+    },
+    failedText: failedText,
+    save: () async {
+      // Not saved: the chapters are already as they were.
+      if (!await after) return true;
+      if (here) {
+        final services = await container.read(
+          localCollectionServicesProvider.future,
+        );
+        final registry = container.read(localChapterRegistryProvider);
+        for (final read in const [true, false]) {
+          await markLocalChaptersRead(services, registry, [
+            for (final MapEntry(key: id, value: marks) in before.entries)
+              if (marks.isRead == read) id,
+          ], read: read);
+        }
+        container.read(localLibraryActionsProvider).changed?.call();
+        return true;
+      }
+      return _restoreChapterReadStates(container, before);
+    },
+  );
   await refresh(true);
 }
 
@@ -224,82 +363,60 @@ Future<void> resetReadingProgress(
   done.showToastOnError(toast);
 }
 
-/// Capture exact pre-write state so Undo restores it rather than inverting the requested action.
-List<_ReadSnapshot> _captureReadSnapshots(
-  ProviderContainer container, {
-  required Map<int, List<int>> expandedByManga,
-  required List<ChapterDto> chapters,
-  required bool isRead,
-  required bool resetPosition,
-}) {
-  final byId = <int, ChapterDto>{for (final c in chapters) c.id: c};
-  for (final mangaId in expandedByManga.keys) {
-    final all = container
-        .read(mangaChapterListProvider(mangaId: mangaId))
-        .value;
-    for (final c in all ?? const <ChapterDto>[]) {
-      byId.putIfAbsent(c.id, () => c);
-    }
-  }
-  return [
-    for (final id in [for (final l in expandedByManga.values) ...l])
-      if (byId[id] case final original?)
-        if (original.user.isRead.ifNull() != isRead ||
-            (resetPosition && original.user.lastPageRead != 0))
-          (
-            id: id,
-            isRead: original.user.isRead.ifNull(),
-            lastPageRead: original.user.lastPageRead,
-          ),
-  ];
-}
-
-/// Restore snapshots locally first, marked dirty for sync, then push to the server.
-Future<void> _restoreChapterReadStates(
+/// Restores [before] locally first, marked dirty for sync, then pushes it to
+/// the server: chapters that go back to the same place in one request.
+Future<bool> _restoreChapterReadStates(
   ProviderContainer container,
-  List<_ReadSnapshot> snapshots,
+  Map<int, ChapterMarks> before,
 ) async {
-  if (snapshots.isEmpty) return;
   final current = container
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
-  if (!current()) return;
+  if (!current()) return false;
   final offline = container.read(offlineActiveProvider);
   final db = offline ? container.read(offlineDatabaseProvider) : null;
   final repository = container.read(mangaBookRepositoryProvider);
-  await container.read(offlineRuntimeStorageProvider.notifier).track(() async {
-    for (final snapshot in snapshots) {
-      if (!current()) return;
-      if (db != null) {
-        await db.setChapterProgress(
-          snapshot.id,
-          lastPageRead: snapshot.lastPageRead,
-          isRead: snapshot.isRead,
-          manual: true,
-        );
+  final groups = <(bool, int), List<int>>{};
+  for (final MapEntry(key: id, value: marks) in before.entries) {
+    (groups[(marks.isRead ?? false, marks.lastPageRead ?? 0)] ??= []).add(id);
+  }
+  return container.read(offlineRuntimeStorageProvider.notifier).track(() async {
+    await db?.transaction(() async {
+      for (final MapEntry(key: (isRead, page), value: ids) in groups.entries) {
+        for (final id in ids) {
+          await db.setChapterProgress(
+            id,
+            lastPageRead: page,
+            isRead: isRead,
+            manual: true,
+          );
+        }
       }
-      if (!current()) return;
+    });
+    var sent = true;
+    for (final MapEntry(key: (isRead, page), value: ids) in groups.entries) {
+      if (!current()) return false;
       final result = await AsyncValue.guard(
-        () => repository.putChapter(
-          chapterId: snapshot.id,
-          patch: ChapterChange(
-            isRead: snapshot.isRead,
-            lastPageRead: snapshot.lastPageRead,
+        () => repository.modifyBulkChapters(
+          ChapterBatch(
+            ids: ids,
+            patch: ChapterChange(isRead: isRead, lastPageRead: page),
           ),
         ),
       );
-      if (!current()) return;
-      if (db != null && !result.hasError) {
-        await db.clearReadStateDirtyIfUnchanged(
-          snapshot.id,
-          isRead: snapshot.isRead,
-        );
-        await db.clearProgressDirtyIfUnchanged(
-          snapshot.id,
-          lastPageRead: snapshot.lastPageRead,
-        );
+      if (!current()) return false;
+      if (result.hasError) {
+        sent = false;
+        continue;
       }
+      await db?.transaction(() async {
+        for (final id in ids) {
+          await db.clearReadStateDirtyIfUnchanged(id, isRead: isRead);
+          await db.clearProgressDirtyIfUnchanged(id, lastPageRead: page);
+        }
+      });
     }
+    return sent || db != null;
   });
 }
 
@@ -319,54 +436,88 @@ Future<void> markPreviousAsRead({
   required List<ChapterDto> bulkList,
   required ChapterDto anchor,
   required AsyncValueSetter<bool> refresh,
+  VoidCallback? onShown,
 }) => markChaptersRead(
   context: context,
   ref: ref,
   chapters: previousChapters(bulkList, anchor),
   isRead: true,
   refresh: refresh,
+  onShown: onShown,
 );
 
+/// Bookmarks [chapters] or takes their bookmarks off, shown at once as
+/// [markChaptersRead] does.
 Future<void> setChaptersBookmark({
   required WidgetRef ref,
   required List<ChapterDto> chapters,
   required bool isBookmarked,
   required AsyncValueSetter<bool> refresh,
+  VoidCallback? onShown,
 }) async {
   if (chapters.isEmpty) return;
-  for (final chapter
-      in isBookmarked ? chapters : chapterVersions(ref, chapters)) {
-    await recordBookmark(
-      ref,
-      chapterId: chapter.id,
-      isBookmarked: isBookmarked,
-    );
-  }
+  final saving = _bookmark(ref, chapters, isBookmarked);
+  onShown?.call();
+  await saving;
   await refresh(true);
 }
 
-Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) async {
-  final bookmark = !chapter.user.isBookmarked;
-  final chapters = bookmark ? [chapter] : chapterVersions(ref, [chapter]);
+Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) =>
+    _bookmark(ref, [chapter], !chapter.user.isBookmarked);
+
+Future<void> _bookmark(
+  WidgetRef ref,
+  List<ChapterDto> chapters,
+  bool isBookmarked,
+) {
+  // A combined list shows a bookmark any source's version has.
+  if (!isBookmarked) chapters = chapterVersions(ref, chapters);
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  final chosen = _bySeries(chapters);
+  final ids = [for (final chapter in chapters) chapter.id];
+  final Future<bool> Function() save;
   // Local mode: this iPhone's marks.
-  if (answeredHere(ref.read, chapter.id)) {
+  if (answeredHere(ref.read, chapters.first.id)) {
     final registry = ref.read(localChapterRegistryProvider);
     final actions = ref.read(localLibraryActionsProvider);
-    final services = await ref.read(localCollectionServicesProvider.future);
-    for (final chapter in chapters) {
-      await bookmarkLocalChapter(
+    save = () async {
+      final services = await container.read(
+        localCollectionServicesProvider.future,
+      );
+      await bookmarkLocalChapters(
         services,
         registry,
-        chapter.id,
-        bookmarked: bookmark,
+        ids,
+        bookmarked: isBookmarked,
       );
-    }
-    actions.changed?.call();
-    return;
+      actions.changed?.call();
+      return true;
+    };
+  } else {
+    // Without the server the change waits on this device for the next sync.
+    final keepsUnsent = ref.read(offlineActiveProvider);
+    save = () async =>
+        await recordBookmarks(
+          ref,
+          chapterIds: ids,
+          isBookmarked: isBookmarked,
+        ) ||
+        keepsUnsent;
   }
-  for (final chapter in chapters) {
-    await recordBookmark(ref, chapterId: chapter.id, isBookmarked: bookmark);
-  }
+  return _showThenSave(
+    container,
+    chosen: chosen,
+    before: {
+      for (final row in _rowsNow(container, chosen, chapters).values)
+        row.id: marksOf(row),
+    },
+    marks: {
+      for (final id in ids)
+        id: (isRead: null, lastPageRead: null, isBookmarked: isBookmarked),
+    },
+    failedText: ref.context.l10n.errorSomethingWentWrong,
+    save: save,
+  );
 }
 
 Future<void> keepChapterOffline(WidgetRef ref, int chapterId) async {
@@ -407,6 +558,7 @@ Future<void> queueServerDownload({
   required WidgetRef ref,
   required List<int> chapterIds,
   required AsyncValueSetter<bool> refresh,
+  VoidCallback? onShown,
 }) async {
   if (chapterIds.isEmpty) return;
   if (chapterIds.length > kBulkDownloadConfirmThreshold &&
@@ -419,48 +571,81 @@ Future<void> queueServerDownload({
       )) {
     return;
   }
-  // Local mode: there is one place to save to, this iPhone.
-  if (ref.read(localLibraryActiveProvider)) {
-    if (!context.mounted) return;
-    final toast = ref.read(toastProvider);
-    final failedText = context.l10n.errorSomethingWentWrong;
-    final queuedText = context.l10n.queued;
-    final failed =
-        await ref
-            .read(localLibraryActionsProvider)
-            .downloadChapters
-            ?.call(chapterIds) ??
-        chapterIds.length;
-    if (failed > 0) {
-      toast?.showError(failedText);
-    } else {
-      toast?.show(queuedText);
-    }
-    await refresh(false);
-    return;
-  }
-  // On the server, this iPhone or both, as chosen in Sync.
   if (!context.mounted) return;
-  await downloadWhereChosen(
-    context,
-    ref,
-    chapterIds,
-    onServer: () async {
-      final result = await AsyncValue.guard(
-        () => ref
-            .read(downloadsRepositoryProvider)
-            .addChaptersBatchToDownloadQueue(chapterIds),
-      );
-      if (context.mounted) {
-        if (result.hasError) {
-          result.showToastOnError(ref.read(toastProvider));
-        } else {
-          ref.read(toastProvider)?.show(context.l10n.queued);
-        }
+  // The rows wait with the queue's clock from here on, and the selection bar
+  // closes: nothing below may need its context or ref.
+  final container = ProviderScope.containerOf(context, listen: false);
+  final toast = ref.read(toastProvider);
+  final failedText = context.l10n.errorSomethingWentWrong;
+  final queuedText = context.l10n.queued;
+  final local = ref.read(localLibraryActiveProvider);
+  final queueing = container.read(chaptersQueueingProvider.notifier)
+    ..start(
+      chapterIds,
+      // Local mode: there is one place to save to, this iPhone.
+      local ? DownloadsTarget.iphone : downloadsTargetOf(ref),
+    );
+  var onServer = false;
+  final Future<void> sending;
+  if (local) {
+    final download = ref.read(localLibraryActionsProvider).downloadChapters;
+    sending = () async {
+      final failed = await download?.call(chapterIds) ?? chapterIds.length;
+      if (failed > 0) {
+        toast?.showError(failedText);
+      } else {
+        toast?.show(queuedText);
       }
-    },
-  );
-  await refresh(false);
+    }();
+  } else {
+    // On the server, this iPhone or both, as chosen in Sync.
+    final downloads = ref.read(downloadsRepositoryProvider);
+    sending = downloadWhereChosen(
+      context,
+      ref,
+      chapterIds,
+      onServer: () async {
+        final result = await AsyncValue.guard(
+          () => downloads.addChaptersBatchToDownloadQueue(chapterIds),
+        );
+        if (result.hasError) {
+          result.showToastOnError(toast);
+          // Nothing waits there; a copy for this iPhone still might.
+          queueing.finish(chapterIds);
+        } else {
+          onServer = true;
+          toast?.show(queuedText);
+        }
+      },
+    );
+  }
+  onShown?.call();
+  try {
+    await sending;
+    if (onServer) unawaited(_untilListed(container, chapterIds));
+    await refresh(false);
+  } finally {
+    if (!onServer) queueing.finish(chapterIds);
+  }
+}
+
+/// Lets go of each chapter's clock once the server's queue lists it. The
+/// queue's feed may be cut off, or skip a chapter the server has already, so
+/// none is held for more than ten seconds.
+Future<void> _untilListed(ProviderContainer container, List<int> ids) async {
+  final queueing = container.read(chaptersQueueingProvider.notifier);
+  final waiting = ids.toSet();
+  final listed = Completer<void>();
+  final queue = container.listen(downloadsMapProvider, (_, queue) {
+    final found = waiting.where(queue.containsKey).toList();
+    if (found.isEmpty) return;
+    waiting.removeAll(found);
+    queueing.finish(found);
+    if (waiting.isEmpty && !listed.isCompleted) listed.complete();
+  }, fireImmediately: true);
+  await listed.future.timeout(const Duration(seconds: 10), onTimeout: () {});
+  queue.close();
+  queueing.finish(waiting);
 }
 
 /// Queues missing chapters, cancels queued downloads, and confirms deletion of server copies.

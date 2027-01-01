@@ -41,7 +41,17 @@ Future<void> showUpdatesChapterMenu({
   void Function()? refocus,
   VoidCallback? onRead,
 }) {
-  final actingOnSelection = selectedChapters.value.containsKey(chapter.id);
+  final selection = selectedChapters.value;
+  final actingOnSelection = selection.containsKey(chapter.id);
+  // A selection made since stays.
+  void close() {
+    if (!actingOnSelection || !identical(selectedChapters.value, selection)) {
+      return;
+    }
+    selectedChapters.value = {};
+    selectionAnchor.value = null;
+  }
+
   final mangaIds = actingOnSelection
       ? {for (final c in selectedChapters.value.values) c.mangaId}
       : {chapter.mangaId};
@@ -57,12 +67,10 @@ Future<void> showUpdatesChapterMenu({
     bulkChapters: orderedChapters,
     loadBulkChapters: () => loadSeriesChapters(ref, chapter.mangaId),
     refresh: () async {
-      if (actingOnSelection) {
-        selectedChapters.value = {};
-        selectionAnchor.value = null;
-      }
+      close();
       await refreshSeries(mangaIds);
     },
+    onShown: close,
     refocus: refocus,
     onRead: onRead,
     updatesMenu: true,

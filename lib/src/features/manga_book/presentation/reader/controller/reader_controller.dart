@@ -21,6 +21,7 @@ import '../../../../settings/presentation/koreader_sync/data/koreader_sync_repos
 import '../../../data/manga_book/manga_book_repository.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
+import '../../manga_details/controller/shown_marks.dart';
 import '../utils/reader_progress_queue.dart';
 
 part 'reader_controller.g.dart';
@@ -64,6 +65,19 @@ class Chapter extends _$Chapter {
         if (!ref.mounted || buildId != _buildId) return;
         state = AsyncData(chapter);
       },
+    );
+  }
+
+  /// Shows the bookmark on or off before it is saved.
+  void showBookmark(bool isBookmarked) {
+    final chapter = state.value;
+    if (chapter == null) return;
+    state = AsyncData(
+      withMarks(chapter, (
+        isRead: null,
+        lastPageRead: null,
+        isBookmarked: isBookmarked,
+      )),
     );
   }
 }

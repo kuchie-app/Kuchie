@@ -6,7 +6,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../utils/network/graphql_errors.dart';
 import '../../local_collection/data/local_collection_providers.dart';
-import '../../local_collection/data/local_download_queue.dart';
 import '../data/sync_state_store.dart';
 import 'extension_sync.dart';
 import 'save_to_iphone.dart';
@@ -250,19 +249,9 @@ class ServerMirror {
       if (chapters == null || chapters.isEmpty) return;
       final services = await _ref.read(localCollectionServicesProvider.future);
       attachServerPages(_ref, services.downloads);
-      for (final chapter in chapters) {
-        final series = await services.catalog.find(chapter.seriesId);
-        await services.downloads.enqueue(
-          LocalDownloadRequest(
-            seriesId: chapter.seriesId,
-            title: chapter.seriesTitle,
-            chapterId: chapter.chapterId,
-            chapterTitle: chapter.chapterTitle,
-            pages: const [],
-            source: series?.source,
-          ),
-        );
-      }
+      await services.downloads.enqueueAll(
+        await keptChapterRequests(services, chapters),
+      );
     } catch (_) {
       // Next time; the server keeps them meanwhile.
     }

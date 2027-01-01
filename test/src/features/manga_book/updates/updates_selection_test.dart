@@ -1,13 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/account/data/account_providers.dart';
+import 'package:kuchie/src/features/auth/data/auth_credentials_store.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
+import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:kuchie/src/features/manga_book/data/updates/server_updates_snapshot.dart';
 import 'package:kuchie/src/features/manga_book/data/updates/updates_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/updates/updates_filter.dart';
 import 'package:kuchie/src/features/manga_book/presentation/updates/updates_screen.dart';
+import 'package:kuchie/src/features/manga_book/presentation/updates/widgets/chapter_manga_grouped_tile.dart';
+import 'package:kuchie/src/features/manga_book/presentation/updates/widgets/chapter_manga_list_tile.dart';
+import 'package:kuchie/src/features/manga_book/presentation/updates/widgets/updates_grid_card.dart';
+import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/graphql/__generated__/schema.graphql.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
@@ -56,18 +66,23 @@ Fragment$ChapterWithMangaDto _chapter(int id, int mangaId, String title) =>
     );
 
 class _Server implements UpdatesRepository {
+  int asked = 0;
+
   @override
   Future<UpdatesPage?> getRecentChaptersPage({
     int pageNo = 0,
     UpdatesFilter filter = kNoUpdatesFilter,
-  }) async => (
-    nodes: [
-      _chapter(1, 1, 'Harbor'),
-      _chapter(2, 2, 'Lantern'),
-      _chapter(3, 3, 'Ferry'),
-    ],
-    hasNextPage: false,
-  );
+  }) async {
+    asked++;
+    return (
+      nodes: [
+        _chapter(1, 1, 'Harbor'),
+        _chapter(2, 2, 'Lantern'),
+        _chapter(3, 3, 'Ferry'),
+      ],
+      hasNextPage: false,
+    );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -85,7 +100,102 @@ class _NothingSaved extends ServerUpdatesSnapshot {
   ) async {}
 }
 
+/// Keeps a change until the test lets it through.
+class _Book extends MangaBookRepository {
+  _Book()
+    : super(
+        GraphQLClient(
+          link: HttpLink('http://localhost:0'),
+          cache: GraphQLCache(),
+        ),
+      );
+
+  final answer = Completer<void>();
+  List<int>? marked;
+
+  @override
+  Future<void> modifyBulkChapters(ChapterBatch batch) {
+    marked = batch.ids;
+    return answer.future;
+  }
+}
+
+class _Session extends AuthCredentialsStore {
+  @override
+  Future<AuthCredentialsState> build() async =>
+      const AuthCredentialsState.empty();
+}
+
 void main() {
+  testWidgets('chapters marked read dim with the tap, the list in place', (
+    tester,
+  ) async {
+    final toolbars = NativeToolbars(tester);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view
+      ..physicalSize = const Size(402, 874)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = _Server();
+    final book = _Book();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          settledAccountAccessProvider.overrideWithValue(legacyAccountAccess),
+          authCredentialsStoreProvider.overrideWith(_Session.new),
+          localLibraryActiveProvider.overrideWithValue(false),
+          offlineActiveProvider.overrideWithValue(false),
+          mangaBookRepositoryProvider.overrideWith((ref) => book),
+          updatesRepositoryProvider.overrideWithValue(server),
+          serverUpdatesSnapshotProvider.overrideWithValue(_NothingSaved()),
+          libraryLastUpdatedProvider.overrideWith((ref) async => null),
+          updateProgressSocketProvider.overrideWith(
+            (ref) => Stream.value(null),
+          ),
+          failedUpdateCountProvider.overrideWith((ref) async => 0),
+        ],
+        child: MaterialApp(
+          builder: (_, child) =>
+              AppleGlassScope(available: true, child: child!),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const UpdatesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    List<bool> read() => [
+      for (final widget in tester.allWidgets)
+        ?switch (widget) {
+          ChapterMangaListTile(:final chapterWithMangaDto) =>
+            chapterWithMangaDto.user.isRead,
+          ChapterMangaGroupedTile(:final head) => head.user.isRead,
+          UpdatesGridCard(:final group) => group.head.user.isRead,
+          _ => null,
+        },
+    ];
+    expect(read(), [false, false, false]);
+    final place = tester.getTopLeft(find.text('Lantern'));
+    await tester.longPress(find.text('Lantern'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    await toolbars.press('selection-all');
+    await toolbars.press('selection-read');
+    expect(book.answer.isCompleted, isFalse);
+    expect(read(), [true, true, true]);
+    expect(toolbars.has('selection-clear'), isFalse);
+
+    book.answer.complete();
+    await tester.pumpAndSettle();
+    expect(book.marked, [1, 2, 3]);
+    expect(read(), [true, true, true]);
+    expect(tester.getTopLeft(find.text('Lantern')), place);
+    expect(server.asked, 1, reason: 'the list is not loaded again');
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
   testWidgets('Select all picks what the list shows', (tester) async {
     final toolbars = NativeToolbars(tester);
     SharedPreferences.setMockInitialValues({});
