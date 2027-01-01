@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:connectivity_plus_linux_portal/connectivity_plus_linux_portal.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
@@ -87,6 +88,7 @@ import 'src/utils/theme/material_you.dart';
 import 'src/widgets/app_error_app.dart';
 import 'src/widgets/cover_cache/cover_cache.dart';
 import 'src/widgets/ios/apple_glass_capability.dart';
+import 'src/widgets/ios/scroll_edge_blur.dart';
 import 'src/widgets/kuchie_startup_splash.dart';
 
 // Native crash-log path; null on web or initialization failure.
@@ -413,6 +415,12 @@ Future<void> _startApp() async {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     _appRendered = true;
     _logBoot('first frame');
+    if (glassCapability != AppleGlassCapability.unsupported) {
+      SchedulerBinding.instance.scheduleTask(
+        ScrollEdgeBlur.warmUp,
+        Priority.idle,
+      );
+    }
     if (startupChild != null) {
       _setupDeepLinkListener(() => activeContainer);
     }
