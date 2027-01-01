@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../utils/extensions/custom_extensions.dart';
+import '../../utils/motion/motion_tier.dart';
+import '../../utils/motion/pop_on_change.dart';
 import '../../utils/motion/reduce_motion.dart';
 import 'apple_glass_capability.dart';
 import 'apple_glass_popover.dart';
@@ -150,6 +152,7 @@ class AppleGlassToolbarAction {
     this.width = 48,
     this.menu = const [],
     this.popup,
+    this.pops = false,
   }) : assert(fallbackIcon != null || fallback != null),
        assert(onPressed == null || menu.length == 0),
        assert(popup == null || (onPressed == null && menu.length == 0)),
@@ -175,6 +178,10 @@ class AppleGlassToolbarAction {
 
   /// Opens these beside the button, for entries [menu] can't show.
   final PopupMenuItemBuilder<void>? popup;
+
+  /// Springs from one [symbol] to the next, for a button that turns
+  /// something on and off.
+  final bool pops;
 
   bool get _enabled =>
       onPressed != null || popup != null || menu.any((item) => item.enabled);
@@ -231,7 +238,9 @@ class AppleGlassToolbarAction {
         ),
         null when menu.isNotEmpty => _AppleGlassToolbarFallbackMenu(this),
         null => IconButton(
-          icon: Icon(fallbackIcon),
+          icon: pops
+              ? PopOnChange(value: fallbackIcon, child: Icon(fallbackIcon))
+              : Icon(fallbackIcon),
           tooltip: label,
           color: color,
           onPressed: onPressed,
@@ -360,6 +369,7 @@ class AppleGlassToolbarButton extends StatelessWidget {
     this.menu = const [],
     this.allowParentScroll = false,
     this.wide = false,
+    this.pops = false,
   }) : assert(fallbackIcon != null || fallback != null);
 
   final String id;
@@ -383,6 +393,9 @@ class AppleGlassToolbarButton extends StatelessWidget {
   /// See [AppleGlassToolbar.wide].
   final bool wide;
 
+  /// See [AppleGlassToolbarAction.pops].
+  final bool pops;
+
   @override
   Widget build(BuildContext context) => AppleGlassToolbar(
     dark: dark,
@@ -403,6 +416,7 @@ class AppleGlassToolbarButton extends StatelessWidget {
         accessibilityValue: accessibilityValue,
         width: width,
         menu: menu,
+        pops: pops,
       ),
     ],
   );
@@ -511,6 +525,7 @@ class AppleGlassToolbar extends StatelessWidget {
         maxWidth: maxWidth,
         direction: Directionality.of(context),
         upright: upright,
+        moves: context.motionTier != MotionTier.off,
       ),
     );
   }
@@ -526,8 +541,11 @@ class _NativeGlassToolbar extends StatefulWidget {
     required this.maxWidth,
     required this.direction,
     required this.upright,
+    required this.moves,
   });
 
+  /// False without animations.
+  final bool moves;
   final List<AppleGlassToolbarAction> actions;
   final bool dark;
   final Color? shade;
@@ -564,6 +582,7 @@ class _NativeGlassToolbar extends StatefulWidget {
           if (action.menu.isNotEmpty)
             'menu': [for (final item in action.menu) item.toNative()],
           if (action.title != null && !upright) 'title': action.title,
+          if (action.pops && moves) 'pops': true,
           if (action.symbolLeading) 'symbolLeading': true,
           if (action.alignTitleLeading) 'alignTitleLeading': true,
           if (action.accessibilityValue != null)
@@ -652,6 +671,7 @@ class _NativeGlassToolbarState extends State<_NativeGlassToolbar> {
         previous.maxWidth != widget.maxWidth ||
         previous.direction != widget.direction ||
         previous.upright != widget.upright ||
+        previous.moves != widget.moves ||
         previous.actions.length != widget.actions.length ||
         widget.actions.asMap().entries.any(
           (entry) => !entry.value._matches(previous.actions[entry.key]),

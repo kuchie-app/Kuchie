@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/services.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,12 +57,14 @@ AppleGlassToolbarAction watchReaderBookmarkAction(
       fallbackIsBookmarked;
   return AppleGlassToolbarAction(
     id: 'reader-bookmark',
+    pops: true,
     symbol: isBookmarked ? 'bookmark.fill' : 'bookmark',
     label: isBookmarked ? context.l10n.removeBookmark : context.l10n.bookmark,
     fallbackIcon: isBookmarked
         ? FluentIcons.bookmark_24_filled
         : FluentIcons.bookmark_24_regular,
     onPressed: () async {
+      HapticFeedback.lightImpact().ignore();
       final open = chapterProvider(chapterId: chapterId);
       if (ref.read(open).value case final chapter?) {
         // The button turns with the tap; saving follows.

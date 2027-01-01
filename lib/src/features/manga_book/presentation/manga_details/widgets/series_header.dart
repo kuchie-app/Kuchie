@@ -8,6 +8,7 @@ import '../../../../../routes/navigation.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/copy_with_feedback.dart';
+import '../../../../../utils/motion/pop_on_change.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../utils/theme/brand.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
@@ -384,10 +385,13 @@ class SeriesHeaderPill extends HookWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    icon,
-                    size: 20,
-                    color: filled ? theme.onAccent : cs.primary,
+                  PopOnChange(
+                    value: icon,
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: filled ? theme.onAccent : cs.primary,
+                    ),
                   ),
                   SizedBox(width: filled ? 6 : 8),
                   Flexible(

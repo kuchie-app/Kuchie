@@ -17,6 +17,7 @@ import '../../../constants/enum.dart';
 import '../../../features/manga_book/domain/manga/manga_model.dart';
 import '../../../features/manga_book/presentation/manga_thumbnail_viewer/cover_viewer.dart';
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/motion/motion_tier.dart';
 import '../../../utils/theme/brand.dart';
 import '../../custom_circular_progress_indicator.dart';
 import '../../server_image.dart';
@@ -159,7 +160,14 @@ class MangaCoverGridTile extends StatefulWidget {
   State<MangaCoverGridTile> createState() => _MangaCoverGridTileState();
 }
 
-class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
+class _MangaCoverGridTileState extends State<MangaCoverGridTile>
+    with SingleTickerProviderStateMixin {
+  /// Made with the first touch: a cover nobody presses has nothing to run.
+  AnimationController? _press;
+
+  /// How small a cover gets under the finger.
+  static const _pressedScale = .96;
+
   var _hovered = false;
   var _focused = false;
   var _pointerFocused = false;
@@ -188,7 +196,30 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
   void dispose() {
     FocusManager.instance.removeHighlightModeListener(_onHighlightModeChanged);
     _focusNode.dispose();
+    _press?.dispose();
     super.dispose();
+  }
+
+  /// The cover gives way under the finger, so a touch is answered at once.
+  void _sink() {
+    if (context.motionTier == MotionTier.off) return;
+    (_press ??= AnimationController(vsync: this))
+      ..duration = context.motionDuration(const Duration(milliseconds: 100))
+      ..reverseDuration = context.motionDuration(
+        const Duration(milliseconds: 240),
+      )
+      ..forward();
+  }
+
+  void _rise() {
+    final press = _press;
+    if (press == null) return;
+    if (press.status == AnimationStatus.forward) {
+      // A quick tap is over as soon as it is known: show it all the same.
+      press.forward().whenComplete(press.reverse);
+    } else {
+      press.reverse();
+    }
   }
 
   void _onHighlightModeChanged(FocusHighlightMode mode) {
@@ -268,7 +299,12 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
         highlightColor: Colors.transparent,
         splashColor: Colors.transparent,
         focusColor: Colors.transparent,
-        onTapDown: (_) => setState(() => _pointerFocused = true),
+        onTapDown: (_) {
+          _sink();
+          setState(() => _pointerFocused = true);
+        },
+        onTapUp: (_) => _rise(),
+        onTapCancel: _rise,
         onHover: (hovered) => setState(() => _hovered = hovered),
         onFocusChange: (focused) => setState(() {
           _focused = focused;
@@ -284,60 +320,67 @@ class _MangaCoverGridTileState extends State<MangaCoverGridTile> {
           // Manga-less cards always set onPressed, so there is no default tap.
         },
         onLongPress: widget.onLongPress,
-        child: freeform
-            // Avoid vertical stretch; bottom-align variable covers within each aligned-grid row.
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment:
-                    widget.gridStyle == LibraryGridStyle.nonUniform
-                    ? MainAxisAlignment.end
-                    : MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  card,
-                  if (widget.titleBelow)
-                    _TitleBlock(
-                      title: _title,
-                      limitLines: widget.limitTitleLines,
-                      subtitle: widget.subtitle,
-                      subtitleSuffix: widget.subtitleSuffix,
-                      dimmed: widget.dimmed,
-                    ),
-                ],
-              )
-            : widget.titleBelow
-            ? LayoutBuilder(
-                builder: (context, constraints) {
-                  final textLines = _titleBlockHeight(
-                    context,
-                    widget.subtitle == null ? 2 : 3,
-                  );
-                  final cap = constraints.hasBoundedHeight
-                      ? constraints.maxHeight * _kMaxTitleShare
-                      : textLines;
-                  final blockHeight = widget.limitTitleLines
-                      ? min(textLines, cap)
-                      : cap;
-                  return Column(
-                    // A narrow cover must not shrink its card.
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: card),
-                      SizedBox(
-                        height: blockHeight,
-                        child: _TitleBlock(
-                          title: _title,
-                          limitLines: widget.limitTitleLines,
-                          subtitle: widget.subtitle,
-                          subtitleSuffix: widget.subtitleSuffix,
-                          dimmed: widget.dimmed,
-                        ),
+        child: ScaleTransition(
+          scale:
+              _press
+                  ?.drive(CurveTween(curve: Curves.easeOut))
+                  .drive(Tween(begin: 1, end: _pressedScale)) ??
+              kAlwaysCompleteAnimation,
+          child: freeform
+              // Avoid vertical stretch; bottom-align variable covers within each aligned-grid row.
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment:
+                      widget.gridStyle == LibraryGridStyle.nonUniform
+                      ? MainAxisAlignment.end
+                      : MainAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    card,
+                    if (widget.titleBelow)
+                      _TitleBlock(
+                        title: _title,
+                        limitLines: widget.limitTitleLines,
+                        subtitle: widget.subtitle,
+                        subtitleSuffix: widget.subtitleSuffix,
+                        dimmed: widget.dimmed,
                       ),
-                    ],
-                  );
-                },
-              )
-            : card,
+                  ],
+                )
+              : widget.titleBelow
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    final textLines = _titleBlockHeight(
+                      context,
+                      widget.subtitle == null ? 2 : 3,
+                    );
+                    final cap = constraints.hasBoundedHeight
+                        ? constraints.maxHeight * _kMaxTitleShare
+                        : textLines;
+                    final blockHeight = widget.limitTitleLines
+                        ? min(textLines, cap)
+                        : cap;
+                    return Column(
+                      // A narrow cover must not shrink its card.
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: card),
+                        SizedBox(
+                          height: blockHeight,
+                          child: _TitleBlock(
+                            title: _title,
+                            limitLines: widget.limitTitleLines,
+                            subtitle: widget.subtitle,
+                            subtitleSuffix: widget.subtitleSuffix,
+                            dimmed: widget.dimmed,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                )
+              : card,
+        ),
       ),
     );
   }

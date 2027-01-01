@@ -68,6 +68,7 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
   private var lyingDown: [NSLayoutConstraint] = []
   private var standing: [NSLayoutConstraint] = []
   private var menuDefinitions: [String: NSArray] = [:]
+  private var symbols: [String: String] = [:]
 
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: [String: Any]) {
     container = UIView(frame: frame)
@@ -79,7 +80,6 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
     surface.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(surface)
     chrome.translatesAutoresizingMaskIntoConstraints = false
-    container.addSubview(chrome)
     stack.alignment = .center
     stack.spacing = 4
     stack.translatesAutoresizingMaskIntoConstraints = false
@@ -89,11 +89,8 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
       surface.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -2),
       surface.topAnchor.constraint(equalTo: container.topAnchor, constant: 2),
       surface.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -2),
-      chrome.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
-      chrome.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
-      chrome.topAnchor.constraint(equalTo: surface.topAnchor),
-      chrome.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
     ])
+    placeChrome(in: container)
     lyingDown = [
       stack.leadingAnchor.constraint(equalTo: chrome.leadingAnchor),
       stack.trailingAnchor.constraint(equalTo: chrome.trailingAnchor),
@@ -127,19 +124,32 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
 
   func view() -> UIView { container }
 
+  /// Joined buttons sit inside their glass, which moves with the finger only for touches in it.
+  /// Buttons with glass of their own stay beside it.
+  private func placeChrome(in host: UIView) {
+    guard chrome.superview !== host else { return }
+    chrome.removeFromSuperview()
+    host.addSubview(chrome)
+    NSLayoutConstraint.activate([
+      chrome.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+      chrome.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+      chrome.topAnchor.constraint(equalTo: surface.topAnchor),
+      chrome.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+    ])
+  }
+
   private func update(_ configuration: [String: Any]) {
     guard let actions = configuration["actions"] as? [[String: Any]] else { return }
     let ids = actions.compactMap { $0["id"] as? String }
     guard actions.count == ids.count else { return }
     let joined = configuration["joined"] as? Bool == true && actions.count > 1
+    placeChrome(in: joined ? surface.contentView : container)
     if joined && surface.effect == nil {
-      if let shade = UIColor.kuchieARGB(configuration["shade"]) {
-        let glass = UIGlassEffect(style: .clear)
-        glass.tintColor = shade
-        surface.effect = glass
-      } else {
-        surface.effect = UIGlassEffect(style: .regular)
-      }
+      let shade = UIColor.kuchieARGB(configuration["shade"])
+      let glass = UIGlassEffect(style: shade == nil ? .regular : .clear)
+      glass.tintColor = shade
+      glass.isInteractive = true
+      surface.effect = glass
     } else if !joined && surface.effect != nil {
       surface.effect = nil
     }
@@ -244,6 +254,11 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         style.baseForegroundColor = .white.withAlphaComponent(0.35)
       }
       if button.configuration != style { button.configuration = style }
+      if let before = symbols.updateValue(symbol, forKey: ids[index]), before != symbol,
+        action["pops"] as? Bool == true
+      {
+        Self.pop(button)
+      }
       button.contentHorizontalAlignment = titleLeads ? .leading : .center
       button.isEnabled = enabled || keepsColour
       if keepsColour {
@@ -265,6 +280,16 @@ private final class AppleGlassToolbar: NSObject, FlutterPlatformView {
         button.menu = nil
       }
     }
+  }
+
+  /// The new symbol springs up, as the heart of a series does.
+  private static func pop(_ button: UIButton) {
+    button.layoutIfNeeded()
+    let spring = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.4)
+    spring.keyPath = "transform.scale"
+    spring.fromValue = 0.6
+    spring.toValue = 1
+    button.imageView?.layer.add(spring, forKey: "pop")
   }
 
   private static var pointSizes: [String: CGFloat] = [:]

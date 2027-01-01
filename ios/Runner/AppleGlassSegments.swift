@@ -58,21 +58,23 @@ final class AppleGlassSegmentsFactory: NSObject, FlutterPlatformViewFactory {
 
 @available(iOS 26.0, *)
 private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
+  private let container: SlidingContainer
+  private let glass: UIGlassEffect
   private let surface: UIVisualEffectView
   private let segments: SegmentScrollView
   private let channel: FlutterMethodChannel
 
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: [String: Any]) {
-    let glass = UIGlassEffect(style: .regular)
+    glass = UIGlassEffect(style: .regular)
     glass.isInteractive = true
     surface = UIVisualEffectView(effect: glass)
+    container = SlidingContainer(frame: frame, content: surface)
     segments = SegmentScrollView(
       scrollable: configuration["scrollable"] as? Bool == true,
       upright: configuration["upright"] as? Bool == true)
     self.channel = channel
     super.init()
 
-    surface.frame = frame
     surface.cornerConfiguration = .capsule()
     segments.translatesAutoresizingMaskIntoConstraints = false
     surface.contentView.addSubview(segments)
@@ -95,6 +97,11 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
         result(nil)
         return
       }
+      if call.method == "away" {
+        self?.slide(away: call.arguments as? Bool == true)
+        result(nil)
+        return
+      }
       guard call.method == "update" else {
         result(FlutterMethodNotImplemented)
         return
@@ -112,7 +119,20 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
     channel.setMethodCallHandler(nil)
   }
 
-  func view() -> UIView { surface }
+  func view() -> UIView { container }
+
+  /// Out of the way while a list scrolls on, and back. The system animates it, so Flutter draws
+  /// nothing for it; away, there is no glass left to draw either.
+  private func slide(away: Bool) {
+    UIView.animate(
+      springDuration: 0.34, bounce: 0,
+      options: [.beginFromCurrentState, .allowUserInteraction]
+    ) {
+      self.surface.effect = away ? nil : self.glass
+      self.segments.alpha = away ? 0 : 1
+      self.surface.transform = away ? CGAffineTransform(translationX: 0, y: -16) : .identity
+    }
+  }
 
   private func update(_ configuration: [String: Any]) {
     guard let labels = configuration["labels"] as? [String],
@@ -132,6 +152,29 @@ private final class AppleGlassSegmentTrack: NSObject, FlutterPlatformView {
       rtl: configuration["rtl"] as? Bool == true,
       reduceMotion: configuration["reduceMotion"] as? Bool == true
     )
+  }
+}
+
+/// Holds [content] at its own size, wherever its transform moves it.
+private final class SlidingContainer: UIView {
+  private let content: UIView
+
+  init(frame: CGRect, content: UIView) {
+    self.content = content
+    super.init(frame: frame)
+    isOpaque = false
+    addSubview(content)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    // Not its frame: that has no meaning while it is moved.
+    content.bounds = CGRect(origin: .zero, size: bounds.size)
+    content.center = CGPoint(x: bounds.midX, y: bounds.midY)
   }
 }
 

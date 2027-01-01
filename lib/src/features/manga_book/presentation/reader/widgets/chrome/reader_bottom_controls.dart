@@ -21,6 +21,7 @@ import '../../../../../../constants/enum.dart';
 import '../../../../../../routes/router_config.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/misc/toast/toast.dart';
+import '../../../../../../utils/motion/pop_on_change.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/platform/platform_runtime.dart';
 import '../../../../../../utils/theme/brand.dart';
@@ -500,7 +501,12 @@ class ReaderBottomDock extends ConsumerWidget {
         tooltip: action.label,
         color: action.color,
         onPressed: action.onPressed,
-        icon: Icon(action.fallbackIcon),
+        icon: action.pops
+            ? PopOnChange(
+                value: action.fallbackIcon,
+                child: Icon(action.fallbackIcon),
+              )
+            : Icon(action.fallbackIcon),
       );
       if (onBar) return plain;
       return AppleGlassToolbarButton(
@@ -508,6 +514,7 @@ class ReaderBottomDock extends ConsumerWidget {
         symbol: action.symbol,
         label: action.label,
         color: action.color,
+        pops: action.pops,
         onPressed: action.onPressed,
         dark: floating ? true : null,
         shade: floating ? ReaderOverlayColors.glassShade : null,

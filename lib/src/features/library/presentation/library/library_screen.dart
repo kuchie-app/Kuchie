@@ -9,7 +9,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -37,6 +37,7 @@ import '../../../../widgets/ios/side_bar.dart';
 import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/settling_loading_view.dart';
+import '../../../../widgets/shell/tab_bar_shrink.dart';
 import '../../../../widgets/shell/top_tabs.dart';
 import '../../../../widgets/shell/update_banner_state.dart';
 import '../../../../widgets/touch_tab_pager.dart';
@@ -1590,6 +1591,13 @@ class _GroupedLibraryStickySearch extends HookConsumerWidget {
   }
 }
 
+/// The category tabs make room while covers scroll on, but stay with a
+/// search, whose link is below them.
+ValueListenable<bool>? _libraryTabsAway(BuildContext context, WidgetRef ref) =>
+    _seeThroughLibraryBar(context) && ref.watch(libraryQueryProvider).isBlank
+    ? TabBarShrink.of(context)
+    : null;
+
 class _LibraryTabBar extends ConsumerWidget {
   const _LibraryTabBar({required this.sections, required this.byCategory});
 
@@ -1655,6 +1663,7 @@ class _LibraryTabBar extends ConsumerWidget {
         onSelected: controller.animateTo,
         // Follows the category pages while they are swiped.
         position: controller.animation,
+        away: _libraryTabsAway(context, ref),
         fallback: fallback,
         scrollable: true,
       ),
@@ -1895,7 +1904,7 @@ class _SliverFixedHeaderDelegate extends SliverPersistentHeaderDelegate {
 /// The library below a see-through title bar: banners and the category
 /// track float under the bar, and covers start below them at rest but
 /// scroll on behind all of it.
-class _SeeThroughLibraryBody extends StatefulWidget {
+class _SeeThroughLibraryBody extends ConsumerStatefulWidget {
   const _SeeThroughLibraryBody({
     required this.banners,
     required this.header,
@@ -1907,10 +1916,12 @@ class _SeeThroughLibraryBody extends StatefulWidget {
   final Widget body;
 
   @override
-  State<_SeeThroughLibraryBody> createState() => _SeeThroughLibraryBodyState();
+  ConsumerState<_SeeThroughLibraryBody> createState() =>
+      _SeeThroughLibraryBodyState();
 }
 
-class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
+class _SeeThroughLibraryBodyState
+    extends ConsumerState<_SeeThroughLibraryBody> {
   double _overlay = 0;
   double _banners = 0;
 
@@ -1925,13 +1936,13 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
 
   /// Full over the status bar, thinning out down to the middle of the
   /// category tabs (or just below the title's buttons, without them).
-  ({double height, double fade}) _blur(double bar) {
-    final tabs = _overlay - _banners;
+  double _blurHeight(double bar, {required bool tabsShown}) {
+    final tabs = tabsShown ? _overlay - _banners : 0;
     final toolbar = AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight;
     return ScrollUnderScaffold.blurOf(
       statusBar: MediaQuery.paddingOf(context).top,
       end: tabs > 0 ? bar + _banners + tabs / 2 : bar - toolbar / 2 + 32,
-    );
+    ).height;
   }
 
   @override
@@ -1962,19 +1973,23 @@ class _SeeThroughLibraryBodyState extends State<_SeeThroughLibraryBody> {
           top: 0,
           left: 0,
           right: 0,
-          height: _blur(bar).height,
           child: IgnorePointer(
-            child: ValueListenableBuilder<double>(
-              valueListenable: _covered,
-              builder: (context, covered, _) => covered < .02
-                  ? const SizedBox.shrink()
-                  : ScrollEdgeBlur(
-                      covered: covered,
-                      height: _blur(bar).height,
-                      fade: ScrollUnderScaffold.edgeFade,
-                      tint: context.theme.scaffoldBackgroundColor,
-                      tintStrength: .3,
-                    ),
+            child: HeaderBlurHeight(
+              away: _libraryTabsAway(context, ref),
+              shown: _blurHeight(bar, tabsShown: true),
+              without: _blurHeight(bar, tabsShown: false),
+              builder: (height) => ValueListenableBuilder<double>(
+                valueListenable: _covered,
+                builder: (context, covered, _) => covered < .02
+                    ? const SizedBox.shrink()
+                    : ScrollEdgeBlur(
+                        covered: covered,
+                        height: height,
+                        fade: ScrollUnderScaffold.edgeFade,
+                        tint: context.theme.scaffoldBackgroundColor,
+                        tintStrength: .3,
+                      ),
+              ),
             ),
           ),
         ),
