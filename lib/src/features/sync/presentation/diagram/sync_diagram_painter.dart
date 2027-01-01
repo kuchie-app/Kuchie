@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/diagram/sync_methods.dart';
 import '../../domain/diagram/sync_scene.dart';
+import 'fitted_label.dart';
 import 'sync_diagram_motion.dart';
 import 'sync_paths.dart';
 
@@ -372,22 +373,27 @@ class _Frame {
 
   // ---------- Node parts ----------
 
-  void _text(double x, double y, String text, Color color, [double size = 11]) {
+  /// [room] is how wide it may be: a count stays inside the device's screen.
+  void _text(
+    double x,
+    double y,
+    String text,
+    Color color, {
+    required double size,
+    required double room,
+  }) {
     if (text.isEmpty) return;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-          fontFeatures: const [FontFeature.tabularFigures()],
-          height: 1,
-        ),
+    final painter = fittedLabel(
+      text,
+      style: TextStyle(
+        color: color,
+        fontSize: size,
+        fontWeight: FontWeight.w700,
+        fontFeatures: const [FontFeature.tabularFigures()],
+        height: 1,
       ),
-      textDirection: TextDirection.ltr,
-      textScaler: TextScaler.noScaling,
-    )..layout();
+      width: room,
+    );
     painter.paint(
       canvas,
       Offset(x - painter.width / 2, y - painter.height / 2),
@@ -464,7 +470,8 @@ class _Frame {
         y + 21,
         screen.text,
         c.foreground,
-        screen.text.length > 5 ? 9.5 : 11,
+        size: screen.text.length > 5 ? 9.5 : 11,
+        room: w - 10,
       );
       final lit = scene.status == SyncStatusKind.local
           ? 6
@@ -500,7 +507,14 @@ class _Frame {
           final inner = _rr(x + 4, y + 4, w - 8, h - 8, 5);
           canvas.drawRRect(inner, _fill(_a(c.accent, .1)));
           _flash(inner, bump);
-          _text(center.dx, y + 19, screen.text, c.foreground, 11.5);
+          _text(
+            center.dx,
+            y + 19,
+            screen.text,
+            c.foreground,
+            size: 11.5,
+            room: w - 10,
+          );
           _bar(x + 12, y + 31, w - 24, screen.progress);
           _badge(x + w - 2, y + 2, index);
         case NodeKind.mac:
@@ -510,7 +524,14 @@ class _Frame {
           final inner = _rr(x + 4, y + 4, w - 8, h - 8, 4);
           canvas.drawRRect(inner, _fill(_a(c.accent, .1)));
           _flash(inner, bump);
-          _text(center.dx, y + 17, screen.text, c.foreground, 11.5);
+          _text(
+            center.dx,
+            y + 17,
+            screen.text,
+            c.foreground,
+            size: 11.5,
+            room: w - 10,
+          );
           _bar(x + 12, y + 28, w - 24, screen.progress);
           canvas.drawRRect(_rr(center.dx - 3, y + h, 6, 7, 1), _fill(c.node));
           canvas.drawRRect(
@@ -526,7 +547,14 @@ class _Frame {
           canvas.drawRRect(inner, _fill(_a(c.accent2, .1)));
           _flash(inner, bump);
           canvas.drawCircle(Offset(center.dx, y + 8), 2, _fill(c.node));
-          _text(center.dx, y + 26, screen.text, c.foreground, 10.5);
+          _text(
+            center.dx,
+            y + 26,
+            screen.text,
+            c.foreground,
+            size: 10.5,
+            room: w - 10,
+          );
           final lit = (screen.progress * 4).round();
           for (var i = 0; i < 4; i++) {
             canvas.drawRRect(
@@ -548,7 +576,14 @@ class _Frame {
               _fill(_a(c.node, .45)),
             );
           }
-          _text(center.dx, y + 50, screen.text, c.foreground, 11);
+          _text(
+            center.dx,
+            y + 50,
+            screen.text,
+            c.foreground,
+            size: 11,
+            room: w - 14,
+          );
           canvas.drawRRect(
             _rr(center.dx - 8, y + h - 9, 16, 3, 1.5),
             _fill(_a(c.node, .5)),

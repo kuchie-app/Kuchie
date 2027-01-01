@@ -111,7 +111,7 @@ class _CardSubtitle extends ConsumerWidget {
         text: '${browseGroupName(context.l10n, extension.lang.toLowerCase())} ',
         style: const TextStyle(fontWeight: FontWeight.w600),
         children: [
-          if (!access.allows(
+          if (access.denies(
             extension.isInstalled.ifNull()
                 ? Enum$UserPermission.UNINSTALL_EXTENSIONS
                 : Enum$UserPermission.INSTALL_EXTENSIONS,

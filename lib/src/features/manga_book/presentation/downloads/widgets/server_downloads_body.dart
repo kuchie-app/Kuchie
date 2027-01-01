@@ -45,14 +45,14 @@ class ServerDownloadsBody extends HookConsumerWidget {
 
   Widget _header(
     BuildContext context,
-    bool canDownload,
+    bool denied,
     bool manageAll,
     int downloadsCount,
     Widget? pausedStatus,
   ) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (!canDownload)
+      if (denied)
         ListTile(subtitle: Text(context.l10n.accountPermissionDenied)),
       ?pausedStatus,
       ListTile(
@@ -71,6 +71,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
     final endRoom = math.max(88.0, scrollBottomInset(context, extra: 8));
     final access = ref.watch(settledAccountAccessProvider);
     final canDownload = access.allows(Enum$UserPermission.DOWNLOAD_CHAPTERS);
+    final denied = access.denies(Enum$UserPermission.DOWNLOAD_CHAPTERS);
     final onlyMine = ref.watch(onlyMyDownloadsProvider).ifNull();
     final visibility = ref.watch(downloadsVisibilityProvider);
     // Single-user servers have no accounts to tell apart; they manage everything.
@@ -343,7 +344,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (!canDownload)
+                      if (denied)
                         ListTile(
                           subtitle: Text(context.l10n.accountPermissionDenied),
                         ),
@@ -419,7 +420,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                   children: [
                     _header(
                       context,
-                      canDownload,
+                      denied,
                       manageAll,
                       downloadsCount,
                       pausedStatus,
@@ -460,7 +461,7 @@ class ServerDownloadsBody extends HookConsumerWidget {
                 children: [
                   _header(
                     context,
-                    canDownload,
+                    denied,
                     manageAll,
                     downloadsCount,
                     pausedStatus,

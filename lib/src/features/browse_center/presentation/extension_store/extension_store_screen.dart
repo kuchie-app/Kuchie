@@ -48,9 +48,10 @@ class ExtensionStoreScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final canManage = ref
-        .watch(modeAccessProvider)
-        .allows(Enum$UserPermission.MANAGE_EXTENSION_STORES);
+    final access = ref.watch(modeAccessProvider);
+    const manage = Enum$UserPermission.MANAGE_EXTENSION_STORES;
+    final canManage = access.allows(manage);
+    final denied = access.denies(manage);
     final storeData = ref.watch(extensionStoreListProvider);
     // Asks every store for its extensions now, in both modes, then shows the
     // stores (a store can change its name). The old list stays meanwhile.
@@ -234,9 +235,9 @@ class ExtensionStoreScreen extends ConsumerWidget {
               return EmptyUnlessFilling.extensions(
                 child: Emoticons(
                   title: context.l10n.extensionStoresEmpty,
-                  subTitle: canManage
-                      ? null
-                      : context.l10n.accountPermissionDenied,
+                  subTitle: denied
+                      ? context.l10n.accountPermissionDenied
+                      : null,
                   button: TextButton.icon(
                     onPressed: () => launchUrlInWeb(
                       context,
@@ -253,7 +254,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
               return SettingsListView(
                 padding: settingsPagePadding(context),
                 children: [
-                  if (!canManage)
+                  if (denied)
                     SettingsGroupFooter(context.l10n.accountPermissionDenied),
                   ...iosStores(stores),
                   const SizedBox(height: 24),
@@ -270,7 +271,7 @@ class ExtensionStoreScreen extends ConsumerWidget {
                 ),
               ),
               children: [
-                if (!canManage)
+                if (denied)
                   ListTile(
                     subtitle: Text(context.l10n.accountPermissionDenied),
                   ),

@@ -151,6 +151,21 @@ class _Labels extends StatelessWidget {
   final SyncCopy? hubSub;
   final SyncCopy phoneSub;
 
+  /// A count gets smaller where it has to: an ellipsis would take its digits.
+  Widget _caption(String caption, TextStyle? style) =>
+      caption.contains(RegExp(r'\d'))
+      ? FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(caption, style: style, maxLines: 1),
+        )
+      : Text(
+          caption,
+          style: style,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -201,13 +216,7 @@ class _Labels extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (caption != null && node.kind != NodeKind.source)
-                      Text(
-                        text(caption),
-                        style: sub,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      _caption(text(caption), sub),
                   ],
                 ),
               );

@@ -49,9 +49,9 @@ class ExtensionListTile extends HookConsumerWidget {
       language: language,
       version: extension.versionName,
       restricted: isNsfwFromWarning(extension.contentWarning),
-      permissionLabel: access.allows(permission)
-          ? null
-          : context.l10n.accountPermissionDenied,
+      permissionLabel: access.denies(permission)
+          ? context.l10n.accountPermissionDenied
+          : null,
       onTap: () => openExtensionInfo(context, pkgName: extension.pkgName),
       icon: ServerImageWithCpi(
         url: extension.iconUrl,

@@ -14,6 +14,7 @@ import 'package:kuchie/src/features/account/data/server_account_capability.dart'
 import 'package:kuchie/src/features/account/domain/account_access.dart';
 import 'package:kuchie/src/features/account/presentation/account_code_dialog.dart';
 import 'package:kuchie/src/features/auth/data/auth_session_status.dart';
+import 'package:kuchie/src/features/settings/presentation/connection/connection_account_section.dart';
 import 'package:kuchie/src/features/settings/presentation/connection/inline_auth_section.dart';
 import 'package:kuchie/src/features/settings/presentation/server/widget/credential_popup/login_credentials_popup.dart';
 import 'package:kuchie/src/features/settings/widgets/settings_group_card/settings_group_card.dart';
@@ -115,6 +116,40 @@ void main() {
         );
         expect(tester.getTopLeft(find.text(row)).dx, above);
       }
+    },
+  );
+
+  testWidgets(
+    'signing in is one card with the method, and offered once',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+    }),
+    (tester) async {
+      await mount(tester, const ConnectionAccountSection());
+      final card = find.ancestor(
+        of: find.byType(ConnectionAuthTypeTile),
+        matching: find.byType(SettingsGroupCard),
+      );
+      for (final field in ['Username', 'Password']) {
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.widgetWithText(TextField, field),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: card, matching: find.text('Test connection')),
+        findsOneWidget,
+      );
+      expect(find.text('Sign in'), findsOneWidget);
+      // Signed in, the fields are gone.
+      await mount(tester, const ConnectionAccountSection(), stored: true);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Sign in'), findsNothing);
+      expect(find.text('Sign out'), findsOneWidget);
     },
   );
 

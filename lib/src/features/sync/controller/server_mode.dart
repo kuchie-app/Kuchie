@@ -273,6 +273,8 @@ class ServerAwayWatcher {
       unawaited(
         _ref.read(authModeReconcilerProvider).reconcile(authFailure: true),
       );
+    } else if (!away) {
+      unawaited(_ref.read(authModeReconcilerProvider).answered());
     }
     _retry?.cancel();
     if (away) {

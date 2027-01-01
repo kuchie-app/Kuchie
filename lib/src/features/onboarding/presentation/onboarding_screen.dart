@@ -40,6 +40,7 @@ import '../../account/domain/account_access.dart';
 import '../../account/presentation/account_code_dialog.dart';
 import '../../auth/data/auth_coordinator.dart';
 import '../../auth/data/auth_credentials_store.dart';
+import '../../auth/data/auth_recovery_target.dart';
 import '../../auth/data/custom_headers_store.dart';
 import '../../auth/data/ui_login_token_rejected.dart';
 import '../../auth/presentation/sign_in_action.dart';
@@ -881,7 +882,15 @@ class ServerStep extends HookConsumerWidget {
     Future<void> completeConnection() async {
       final base = resolvedUrl.value;
       if (base == null) return;
-      await host.finishSignIn(ref, () => adopt(base));
+      await host.finishSignIn(ref, () async {
+        await adopt(base);
+        // It asks for no sign-in: the last server's must not stay behind.
+        if (!context.mounted ||
+            (ref.read(authTypeKeyProvider) ?? AuthType.none) == AuthType.none) {
+          return;
+        }
+        await ref.read(authModeReconcilerProvider).dropSignIn();
+      });
       if (context.mounted) onSignedIn();
     }
 

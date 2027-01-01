@@ -30,9 +30,9 @@ class SourcePreferenceScreen extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canManage = ref
-        .watch(modeAccessProvider)
-        .allows(Enum$UserPermission.MANAGE_SOURCE_PREFERENCES);
+    final access = ref.watch(modeAccessProvider);
+    const manage = Enum$UserPermission.MANAGE_SOURCE_PREFERENCES;
+    final canManage = access.allows(manage);
     final source = ref.watch(sourceProvider(sourceId));
     final preferenceProvider = baseSourcePreferenceListProvider(sourceId);
     final networkPreferences = ref.watch(preferenceProvider);
@@ -106,7 +106,7 @@ class SourcePreferenceScreen extends HookConsumerWidget {
                             ],
                           ),
                         ),
-                        if (!canManage)
+                        if (access.denies(manage))
                           SettingsGroupFooter(
                             context.l10n.accountPermissionDenied,
                           ),

@@ -8,6 +8,7 @@ import '../../../utils/motion/motion_tier.dart';
 import '../../../utils/theme/brand.dart';
 import '../../local_collection/presentation/local_ui.dart';
 import '../../settings/widgets/settings_group_card/settings_group_card.dart';
+import 'diagram/fitted_label.dart';
 import 'sync_step_list.dart';
 
 /// What the stage shows while connecting to a server.
@@ -570,19 +571,17 @@ class _StagePainter extends CustomPainter {
       ..drawRRect(body.deflate(1.5), _stroke(colors.frame, 3));
     final text = label == null
         ? null
-        : (TextPainter(
-            text: TextSpan(
-              text: label,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: colors.ink,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+        : fittedLabel(
+            label,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: colors.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-            textDirection: TextDirection.ltr,
+            width: size.width - 10,
             textScaler: textScaler.clamp(maxScaleFactor: 1.2),
-          )..layout(maxWidth: size.width - 6));
+          );
     const barHeight = 3.0;
     const between = 3.0;
     final height =

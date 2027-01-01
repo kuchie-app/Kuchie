@@ -12,6 +12,7 @@ import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kuchie/src/constants/db_keys.dart';
 import 'package:kuchie/src/constants/enum.dart';
 import 'package:kuchie/src/features/account/presentation/account_session_host.dart';
 import 'package:kuchie/src/features/auth/data/auth_coordinator.dart';
@@ -104,7 +105,11 @@ void main() {
         'before ${needsLogin ? 'sign-in' : 'Next'} adopts the server',
         (tester) async {
           FlutterSecureStorage.setMockInitialValues({});
-          SharedPreferences.setMockInitialValues({'onboarding.step': 1});
+          SharedPreferences.setMockInitialValues({
+            'onboarding.step': 1,
+            // The server before this one had a login.
+            DBKeys.authType.name: AuthType.uiLogin.index,
+          });
           final sp = await SharedPreferences.getInstance();
           await tester.binding.setSurfaceSize(const Size(1080, 2400));
           addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -284,9 +289,7 @@ void main() {
             );
             expect(
               tester
-                  .widget<TextField>(
-                    find.widgetWithText(TextField, 'Username'),
-                  )
+                  .widget<TextField>(find.widgetWithText(TextField, 'Username'))
                   .controller!
                   .text,
               'reader',
@@ -317,6 +320,10 @@ void main() {
             'http://192.168.2.4:4568',
           );
           expect(sp.getInt('onboarding.step'), 2);
+          expect(
+            active.read(authTypeKeyProvider),
+            needsLogin ? AuthType.uiLogin : AuthType.none,
+          );
           expect(find.text("You're all set"), findsOneWidget);
           expect(aboutCalls, 1);
           expect(authCalls, 1);

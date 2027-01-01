@@ -42,6 +42,8 @@ void main() {
     expect(user.allows(Enum$UserPermission.DOWNLOAD_CHAPTERS), isTrue);
     expect(user.allows(Enum$UserPermission.MANAGE_SETTINGS), isFalse);
     expect(user.canManageUsers, isFalse);
+    expect(user.denies(Enum$UserPermission.DOWNLOAD_CHAPTERS), isFalse);
+    expect(user.denies(Enum$UserPermission.MANAGE_SETTINGS), isTrue);
 
     final admin = AccountAccess(
       capability: AccountCapability.supported,
@@ -63,6 +65,11 @@ void main() {
       user: account(roles: [Enum$UserRole.ADMIN]),
     );
     expect(unknown.allows(Enum$UserPermission.DOWNLOAD_CHAPTERS), isFalse);
+    expect(
+      unknown.denies(Enum$UserPermission.DOWNLOAD_CHAPTERS),
+      isFalse,
+      reason: 'not known yet is not a no',
+    );
     expect(unknown.canManageUsers, isFalse);
     expect(unknown.canEditRoles, isFalse);
 

@@ -43,11 +43,15 @@ class _Server implements SuwayomiReachabilityProbe {
 /// Counts how often Kuchie looked up how to sign in again.
 class _Reconciler extends Fake implements AuthModeReconciler {
   int asked = 0;
+  int answers = 0;
 
   @override
   Future<void> reconcile({bool authFailure = false}) async {
     if (authFailure) asked++;
   }
+
+  @override
+  Future<void> answered() async => answers++;
 }
 
 void main() {
@@ -135,6 +139,7 @@ void main() {
         unawaited(watcher().check());
         async.flushMicrotasks();
         expect((onServer(), signIn.asked), (false, 1));
+        expect(signIn.answers, 0);
         expect(container.read(serverModeProvider.notifier).byAnswer, isTrue);
         container.dispose();
       });
