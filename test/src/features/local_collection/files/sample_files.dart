@@ -17,10 +17,13 @@ Uint8List picture(int shade) => image.encodePng(
   ),
 );
 
+/// When every sample was made, so that the same contents make the same file.
+final _made = DateTime.utc(2020).millisecondsSinceEpoch ~/ 1000;
+
 File zip(String path, Map<String, List<int>> entries) {
   final contents = Archive();
   for (final MapEntry(:key, :value) in entries.entries) {
-    contents.addFile(ArchiveFile.bytes(key, value));
+    contents.addFile(ArchiveFile.bytes(key, value)..lastModTime = _made);
   }
   return File(path)..writeAsBytesSync(ZipEncoder().encode(contents));
 }
@@ -28,7 +31,7 @@ File zip(String path, Map<String, List<int>> entries) {
 File tar(String path, Map<String, List<int>> entries) {
   final contents = Archive();
   for (final MapEntry(:key, :value) in entries.entries) {
-    contents.addFile(ArchiveFile.bytes(key, value));
+    contents.addFile(ArchiveFile.bytes(key, value)..lastModTime = _made);
   }
   return File(path)..writeAsBytesSync(TarEncoder().encode(contents));
 }
@@ -80,27 +83,16 @@ Uint8List rar(Map<String, List<int>> entries, {bool encrypted = false}) {
   return output.takeBytes();
 }
 
-/// Makes a 7z with the system's bsdtar.
-File sevenZip(String path, Map<String, List<int>> entries) {
-  final folder = Directory('$path.files')..createSync();
-  for (final MapEntry(:key, :value) in entries.entries) {
-    File(p.join(folder.path, key))
-      ..createSync(recursive: true)
-      ..writeAsBytesSync(value);
-  }
-  final result = Process.runSync('bsdtar', [
-    '--format',
-    '7zip',
-    '-cf',
-    path,
-    '-C',
-    folder.path,
-    ...entries.keys,
-  ]);
-  if (result.exitCode != 0) throw StateError('${result.stderr}');
-  folder.deleteSync(recursive: true);
-  return File(path);
-}
+/// A 7z of b/10.png, b/2.png and b/1.png, each its [picture], and b/notes.txt.
+/// Made with `bsdtar --format 7zip`, which not every machine has.
+final Uint8List sevenZip = base64.decode(
+  'N3q8ryccAAMM94/ZAQEAAAAAAAAiAAAAAAAAAFvaREIARJQFxHon9vfuiY5QkIizqtVQIJYzd/'
+  'L5Gy/Sixp8YD8/O5mGScNRak3mDj1+HSoiN+ilanlzcSTqqRJTPUOlm1yiZtIKMUfDlI+WBHrW'
+  '77HXsjUlFRaSIO84yP/8LcwAAACBMweuD9Ocyz1AwJDTQ8Th+ehR1Xf4DWb7tfxdB9N1iIpD0b'
+  'a4bNrxS1FXEJRzaI4GhihsXNb24sXrbyG46+0qdn0nb+TVz8dAygP1Co3oQ/ezOiXFliS5WJzT'
+  'C0ju23gYZhJU4s4q5gmVaHic0MYtLXhxW18AY4gHe/iT9jVHv0yD6q5PD1mJSVPFUlhFOk2BuB'
+  'cTSn/0yd//VA4AABcGYQEJgKAABwsBAAEjAwEBBV0AAIAADIEHCgEFnS/0AAA=',
+);
 
 File epub(
   String path, {

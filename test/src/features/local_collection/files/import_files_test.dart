@@ -85,7 +85,7 @@ void main() {
 
     test('CBZ', () async => reads(zip(at('a.cbz'), pages)));
     test('CBT', () async => reads(tar(at('a.cbt'), pages)));
-    test('CB7', () async => reads(sevenZip(at('a.cb7'), pages)));
+    test('CB7', () async => reads(write('a.cb7', sevenZip)));
     test('CBR', () async => reads(write('a.cbr', rar(pages))));
     test(
       'an archive with the wrong extension',
