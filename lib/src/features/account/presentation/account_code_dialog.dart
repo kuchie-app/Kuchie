@@ -1,13 +1,39 @@
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:gap/gap.dart';
 import 'package:graphql/client.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/extensions/custom_extensions.dart';
+import '../../../utils/motion/reduce_motion.dart';
 import '../../../utils/network/graphql_errors.dart';
 import '../../../widgets/popup_widgets/app_dialog.dart';
+import '../data/account_actions.dart';
 
 enum AccountCodeMode { registration, recovery }
+
+/// Signs in with a code from the server's owner: a new account or a new
+/// password. True once the server took it.
+Future<bool> redeemAccountCode(
+  BuildContext context,
+  WidgetRef ref,
+  AccountCodeMode mode,
+) async {
+  final redeem = ref.read(accountActionsProvider).redeemCode;
+  var completed = false;
+  await showDialog<void>(
+    context: context,
+    builder: (_) => AccountCodeDialog(
+      mode: mode,
+      onSubmit: ({required code, username, required password}) async {
+        await redeem(code: code, username: username, password: password);
+        completed = true;
+      },
+    ),
+    animationStyle: context.motionStyle,
+  );
+  return completed;
+}
 
 class AccountCodeDialog extends HookWidget {
   const AccountCodeDialog({

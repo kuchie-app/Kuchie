@@ -18,7 +18,8 @@ import 'package:material_ui/material_ui.dart';
 import 'constants/app_constants.dart';
 import 'constants/app_sizes.dart';
 import 'constants/app_theme.dart';
-import 'features/auth/presentation/reauth_banner.dart';
+import 'features/auth/data/auth_state.dart';
+import 'features/auth/presentation/sign_in_again.dart';
 import 'features/local_collection/data/local_collection_platform.dart';
 import 'features/local_collection/data/local_download_lifecycle.dart';
 import 'features/notifications/controller/notifications_controller.dart';
@@ -75,6 +76,8 @@ class KuchieApp extends HookConsumerWidget {
     );
     final routes = ref.watch(routerConfigProvider);
     final serverEnabled = ref.watch(serverCollectionRuntimeEnabledProvider);
+    // The sign-in sheet shows by itself that it works, over a page that stays.
+    final covered = sessionChanging && !ref.watch(signInSheetOpenProvider);
 
     // Asked first, before anything that comes back talks to the network.
     useEffect(() {
@@ -216,11 +219,14 @@ class KuchieApp extends HookConsumerWidget {
                             const LocalDownloadLifecycleHost(),
                             ReadingWidgetHost(enabled: !sessionChanging),
                             Offstage(
-                              offstage: sessionChanging,
+                              offstage: covered,
                               child: TickerMode(
-                                enabled: !sessionChanging,
-                                child: ReauthBannerHost(
-                                  enabled: serverEnabled,
+                                enabled: !covered,
+                                child: SignInAgainHost(
+                                  // Signed out, the server's screens are gone.
+                                  enabled:
+                                      serverEnabled ||
+                                      ref.watch(needsReauthProvider),
                                   child: kIsWeb
                                       ? _WebTitleBridge(
                                           routes: routes,
@@ -234,7 +240,7 @@ class KuchieApp extends HookConsumerWidget {
                                 ),
                               ),
                             ),
-                            if (sessionChanging)
+                            if (covered)
                               const Scaffold(
                                 body: Center(
                                   child: CircularProgressIndicator(),

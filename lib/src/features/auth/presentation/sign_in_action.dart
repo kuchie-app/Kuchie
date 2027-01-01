@@ -29,56 +29,65 @@ Future<void> performSignIn(
   required String password,
 }) {
   resetCredentialWriteFailure();
-  return ref.read(backgroundDownloadControllerProvider).changeIdentity(() async {
-    final store = ref.read(authCredentialsStoreProvider.notifier);
+  // Not [ref]: its page may close before the server answers, and the sign-in
+  // would stop halfway.
+  final container = ProviderScope.containerOf(ref.context, listen: false);
+  return container.read(backgroundDownloadControllerProvider).changeIdentity(
+    () async {
+      final store = container.read(authCredentialsStoreProvider.notifier);
 
-    final coordinator = ref.read(authCoordinatorProvider.notifier);
-    switch (authType) {
-      case AuthType.basic:
-        await coordinator.loginBasic(
-          serverBaseUrl: serverBaseUrl,
-          username: username,
-          password: password,
-        );
-      case AuthType.simpleLogin:
-        await coordinator.loginSimple(
-          serverBaseUrl: serverBaseUrl,
-          username: username,
-          password: password,
-        );
-      case AuthType.uiLogin:
-        await coordinator.loginUi(
-          gqlClient: ref.read(unauthenticatedGraphQlClientProvider),
-          username: username,
-          password: password,
-          serverBaseUrl: serverBaseUrl,
-        );
-      case AuthType.none:
-        final status = await ref
-            .read(unauthenticatedGraphQlClientProvider)
-            .query$ServerSignInStatus(
-              Options$Query$ServerSignInStatus(
-                fetchPolicy: FetchPolicy.noCache,
-              ),
-            )
-            .getData((data) => data.settings);
-        if (status == null) {
-          throw StateError('Could not verify anonymous access');
-    }
-    }
-    if (authType != AuthType.uiLogin) await store.clearUiLoginTokens();
-    if (authType != AuthType.simpleLogin) await store.clearSimpleLoginCookie();
-    if (authType != AuthType.basic) await store.clearBasicCredentials();
-    ref.read(authUsernameProvider.notifier).update(username);
-    ref.read(authTypeKeyProvider.notifier).update(authType);
-    ref.read(authRecoveryTargetProvider.notifier).set(null);
-    ref.read(needsReauthProvider.notifier).set(false);
-    // Sign-in remains active in memory even when it cannot be saved for next launch.
-    if (credentialWriteFailedThisRun) {
-      final context = rootNavigatorKey.currentContext;
-      if (context != null && context.mounted) {
-        ref.read(toastProvider)?.show(context.l10n.authCredentialsNotSaved);
+      final coordinator = container.read(authCoordinatorProvider.notifier);
+      switch (authType) {
+        case AuthType.basic:
+          await coordinator.loginBasic(
+            serverBaseUrl: serverBaseUrl,
+            username: username,
+            password: password,
+          );
+        case AuthType.simpleLogin:
+          await coordinator.loginSimple(
+            serverBaseUrl: serverBaseUrl,
+            username: username,
+            password: password,
+          );
+        case AuthType.uiLogin:
+          await coordinator.loginUi(
+            gqlClient: container.read(unauthenticatedGraphQlClientProvider),
+            username: username,
+            password: password,
+            serverBaseUrl: serverBaseUrl,
+          );
+        case AuthType.none:
+          final status = await container
+              .read(unauthenticatedGraphQlClientProvider)
+              .query$ServerSignInStatus(
+                Options$Query$ServerSignInStatus(
+                  fetchPolicy: FetchPolicy.noCache,
+                ),
+              )
+              .getData((data) => data.settings);
+          if (status == null) {
+            throw StateError('Could not verify anonymous access');
+          }
       }
-    }
-  });
+      if (authType != AuthType.uiLogin) await store.clearUiLoginTokens();
+      if (authType != AuthType.simpleLogin) {
+        await store.clearSimpleLoginCookie();
+      }
+      if (authType != AuthType.basic) await store.clearBasicCredentials();
+      container.read(authUsernameProvider.notifier).update(username);
+      container.read(authTypeKeyProvider.notifier).update(authType);
+      container.read(authRecoveryTargetProvider.notifier).set(null);
+      container.read(needsReauthProvider.notifier).set(false);
+      // Sign-in remains active in memory even when it cannot be saved for next launch.
+      if (credentialWriteFailedThisRun) {
+        final context = rootNavigatorKey.currentContext;
+        if (context != null && context.mounted) {
+          container
+              .read(toastProvider)
+              ?.show(context.l10n.authCredentialsNotSaved);
+        }
+      }
+    },
+  );
 }

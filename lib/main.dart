@@ -57,6 +57,7 @@ import 'src/features/settings/data/server_connection/hosted_base_uri.dart';
 import 'src/features/settings/data/server_connection/server_port.dart';
 import 'src/features/settings/data/server_connection/server_url.dart';
 import 'src/features/storage/data/app_storage.dart';
+import 'src/features/sync/controller/server_mode.dart';
 import 'src/features/tracking/data/tracker_oauth.dart';
 import 'src/features/tracking/data/tracker_oauth_browser_stub.dart'
     if (dart.library.js_interop) 'src/features/tracking/data/tracker_oauth_browser_web.dart';
@@ -367,6 +368,9 @@ Future<void> _startApp() async {
     if (!current() || activeContainer != retained) return;
     retained.invalidate(backgroundDownloadControllerProvider);
     startServerServices(retained);
+    if (supportsLocalCollection) {
+      unawaited(retained.read(serverAwayWatcherProvider).signedIn());
+    }
   }
 
   final glassCapability = await appleGlassSupport;

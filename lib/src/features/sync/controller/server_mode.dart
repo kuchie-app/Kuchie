@@ -4,6 +4,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../../auth/data/auth_recovery_target.dart';
+import '../../auth/data/auth_state.dart';
 import '../../offline/data/server_reachability.dart';
 import '../../onboarding/data/onboarding_complete.dart';
 import '../data/suwayomi/suwayomi_reachability.dart';
@@ -12,10 +14,12 @@ import '../domain/sync_method.dart';
 
 /// Whether the app shows the Suwayomi server's own screens, as Kuchie
 /// 1.2.1's Server collection did (Kuchie 2.1): a server is connected, sync
-/// isn't turned off, and the server answers. Otherwise the Local library,
-/// which keeps what the reader chose to keep on this iPhone.
+/// isn't turned off, and the server answers and takes the login. Otherwise
+/// the Local library, which keeps what the reader chose to keep on this
+/// iPhone.
 class ServerMode extends Notifier<bool> {
-  /// The server didn't answer the last check: away from home.
+  /// The server didn't answer the last check, or refused the login: away from
+  /// home, or signed out.
   bool _away = false;
 
   bool get away => _away;
@@ -164,6 +168,15 @@ final serverReturnsProvider = NotifierProvider<ServerReturns, int>(
   ServerReturns.new,
 );
 
+/// What keeps the server's screens from showing anything.
+enum _Away {
+  /// No answer.
+  silent,
+
+  /// An answer, but the saved login no longer counts.
+  refused,
+}
+
 /// Checks whether the server answers while a server is wanted: when Kuchie
 /// opens or comes back, when the network changes or a request goes
 /// unanswered, and again and again while it stays silent, so the app falls
@@ -188,6 +201,7 @@ class ServerAwayWatcher {
   AppLifecycleListener? _lifecycle;
   ProviderSubscription<bool>? _unreachable;
   ProviderSubscription<int>? _unanswered;
+  ProviderSubscription<bool>? _refused;
   Timer? _retry;
 
   /// Runs for a minute after a check let failed requests be asked again, so
@@ -211,6 +225,9 @@ class ServerAwayWatcher {
     _unreachable ??= _ref.listen(serverUnreachableProvider, (_, unreachable) {
       if (unreachable) unawaited(check());
     });
+    _refused ??= _ref.listen(needsReauthProvider, (_, refused) {
+      if (refused) unawaited(check());
+    });
     // Once it is known to be silent, the retries ask.
     _unanswered ??= _ref.listen(unansweredRequestsProvider, (_, _) {
       if (!_ref.read(serverModeProvider.notifier).away) unawaited(check());
@@ -230,11 +247,13 @@ class ServerAwayWatcher {
   Future<bool> _check() async {
     final mode = _ref.read(serverModeProvider.notifier);
     _slept = false;
-    var away = await _silent();
-    if (away && !mode.away) {
-      await Future<void>.delayed(confirmAfter);
-      away = await _silent();
+    var found = await _ask();
+    if (found != null && !mode.away) {
+      // A refusal is an answer: nothing to wait for.
+      if (found == _Away.silent) await Future<void>.delayed(confirmAfter);
+      found = await _ask();
     }
+    final away = found != null;
     if (away && _slept) {
       // Back already: ask again. Still hidden: coming back asks.
       return WidgetsBinding.instance.lifecycleState ==
@@ -250,6 +269,11 @@ class ServerAwayWatcher {
       _ref.read(serverUnreachableProvider.notifier).set(false);
     }
     mode.setAway(away);
+    if (found == _Away.refused) {
+      unawaited(
+        _ref.read(authModeReconcilerProvider).reconcile(authFailure: true),
+      );
+    }
     _retry?.cancel();
     if (away) {
       final wait = _retries[_misses.clamp(0, _retries.length - 1)];
@@ -262,15 +286,22 @@ class ServerAwayWatcher {
     return !away;
   }
 
-  /// A login problem is the server's to show; only silence means away.
-  Future<bool> _silent() async {
+  /// The reader signed in: the server's screens come back now. A check that
+  /// was under way still asked with the old login.
+  Future<void> signedIn() async {
+    if (!await check()) await check();
+  }
+
+  /// Null while the server's screens have something to show.
+  Future<_Away?> _ask() async {
     try {
-      final reachability = await _ref
-          .read(suwayomiReachabilityProvider)
-          .probe();
-      return reachability is SuwayomiUnreachable;
+      return switch (await _ref.read(suwayomiReachabilityProvider).probe()) {
+        SuwayomiUnreachable() => _Away.silent,
+        SuwayomiAuthFailed() => _Away.refused,
+        SuwayomiReachable() || SuwayomiIdentityChanged() => null,
+      };
     } catch (_) {
-      return true;
+      return _Away.silent;
     }
   }
 
@@ -279,6 +310,7 @@ class ServerAwayWatcher {
     _askedAgain?.cancel();
     _unreachable?.close();
     _unanswered?.close();
+    _refused?.close();
     _lifecycle?.dispose();
     unawaited(_network?.cancel());
   }

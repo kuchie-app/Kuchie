@@ -868,6 +868,8 @@ const _sources = <String>[
   'Wrong password. Try again.',
   'This PDF has a password. Enter it to open.',
   '{{count}} files only on this iPhone',
+  'Your session on {{host}} has ended.',
+  '{{host}} no longer accepts the saved password.',
 ];
 
 /// The Indonesian of each text with values, to confirm a match by its shape;
@@ -1735,6 +1737,8 @@ const _indonesian = <String>[
   '',
   '',
   '{{count}} file hanya di iPhone',
+  'Sesi di {{host}} sudah berakhir.',
+  '{{host}} tidak lagi menerima kata sandi yang tersimpan.',
 ];
 
 const _translations = <String, List<String>>{
@@ -2601,6 +2605,8 @@ const _translations = <String, List<String>>{
     'كلمة المرور خاطئة. حاول مرة أخرى.',
     'ملف PDF هذا محمي بكلمة مرور. أدخلها لفتحه.',
     '{{count}} ملفات فقط على هذا iPhone',
+    'انتهت جلستك على {{host}}.',
+    'لم يعد {{host}} يقبل كلمة المرور المحفوظة.',
   ],
   'bg': [
     'Брой източници',
@@ -3465,6 +3471,8 @@ const _translations = <String, List<String>>{
     'Грешна парола. Опитайте отново.',
     'Този PDF има парола. Въведете я, за да го отворите.',
     '{{count}} файла само на този iPhone',
+    'Сесията ви в {{host}} приключи.',
+    '{{host}} вече не приема запазената парола.',
   ],
   'bn': [
     'সূত্রের সংখ্যা',
@@ -4329,6 +4337,8 @@ const _translations = <String, List<String>>{
     'ভুল পাসওয়ার্ড। আবার চেষ্টা করুন।',
     'এই PDF-এ পাসওয়ার্ড আছে। খুলতে সেটি লিখুন।',
     '{{count}}টি ফাইল শুধুমাত্র এই iPhone এ',
+    '{{host}}-এ আপনার সেশন শেষ হয়েছে।',
+    '{{host}} আর সংরক্ষিত পাসওয়ার্ড গ্রহণ করছে না।',
   ],
   'ca': [
     'Nombre de fonts',
@@ -5193,6 +5203,8 @@ const _translations = <String, List<String>>{
     'Contrasenya incorrecta. Torna-ho a provar.',
     'Aquest PDF té contrasenya. Introdueix-la per obrir-lo.',
     '{{count}} fitxers només en aquest iPhone',
+    'La sessió a {{host}} ha acabat.',
+    '{{host}} ja no accepta la contrasenya desada.',
   ],
   'cs': [
     'Počet zdrojů',
@@ -6057,6 +6069,8 @@ const _translations = <String, List<String>>{
     'Nesprávné heslo. Zkuste to znovu.',
     'Toto PDF má heslo. Zadejte ho pro otevření.',
     'Soubory jen na tomto iPhone: {{count}}',
+    'Vaše relace na {{host}} skončila.',
+    '{{host}} už nepřijímá uložené heslo.',
   ],
   'da': [
     'Antal kilder',
@@ -6921,6 +6935,8 @@ const _translations = <String, List<String>>{
     'Forkert adgangskode. Prøv igen.',
     'Denne PDF har en adgangskode. Indtast den for at åbne.',
     '{{count}} filer kun på denne iPhone',
+    'Din session på {{host}} er udløbet.',
+    '{{host}} accepterer ikke længere den gemte adgangskode.',
   ],
   'de': [
     'Anzahl der Quellen',
@@ -7785,6 +7801,8 @@ const _translations = <String, List<String>>{
     'Falsches Passwort. Versuche es erneut.',
     'Dieses PDF hat ein Passwort. Gib es zum Öffnen ein.',
     '{{count}} Dateien nur auf diesem iPhone',
+    'Ihre Sitzung bei {{host}} ist abgelaufen.',
+    '{{host}} akzeptiert das gespeicherte Passwort nicht mehr.',
   ],
   'el': [
     'Αριθμός πηγών',
@@ -8649,6 +8667,8 @@ const _translations = <String, List<String>>{
     'Λάθος κωδικός. Δοκιμάστε ξανά.',
     'Αυτό το PDF έχει κωδικό. Πληκτρολογήστε τον για άνοιγμα.',
     '{{count}} αρχεία μόνο σε αυτό το iPhone',
+    'Η συνεδρία σας στο {{host}} έληξε.',
+    'Το {{host}} δεν δέχεται πλέον τον αποθηκευμένο κωδικό.',
   ],
   'es': [
     'Número de fuentes',
@@ -9513,6 +9533,8 @@ const _translations = <String, List<String>>{
     'Contraseña incorrecta. Inténtalo de nuevo.',
     'Este PDF tiene contraseña. Escríbela para abrirlo.',
     '{{count}} archivos solo en este iPhone',
+    'Tu sesión en {{host}} ha terminado.',
+    '{{host}} ya no acepta la contraseña guardada.',
   ],
   'fa': [
     'تعداد منابع',
@@ -10377,6 +10399,8 @@ const _translations = <String, List<String>>{
     'رمز اشتباه است. دوباره تلاش کنید.',
     'این PDF رمز دارد. برای باز کردن آن را وارد کنید.',
     '{{count}} فایل فقط در این iPhone',
+    'نشست شما در {{host}} پایان یافته است.',
+    '{{host}} دیگر گذرواژهٔ ذخیره‌شده را نمی‌پذیرد.',
   ],
   'fi': [
     'Lähteiden määrä',
@@ -11241,6 +11265,8 @@ const _translations = <String, List<String>>{
     'Väärä salasana. Yritä uudelleen.',
     'Tässä PDF:ssä on salasana. Avaa se antamalla salasana.',
     '{{count}} tiedostoa vain tässä iPhone:ssa',
+    'Istuntosi palvelimella {{host}} on päättynyt.',
+    '{{host}} ei enää hyväksy tallennettua salasanaa.',
   ],
   'fil': [
     'Bilang ng mga mapagkukunan',
@@ -12105,6 +12131,8 @@ const _translations = <String, List<String>>{
     'Maling password. Subukan ulit.',
     'May password ang PDF na ito. Ilagay ito para mabuksan.',
     '{{count}} file lang sa iPhone na ito',
+    'Natapos na ang session mo sa {{host}}.',
+    'Hindi na tinatanggap ng {{host}} ang naka-save na password.',
   ],
   'fr': [
     'Nombre de sources',
@@ -12969,6 +12997,8 @@ const _translations = <String, List<String>>{
     'Mot de passe incorrect. Réessayez.',
     'Ce PDF a un mot de passe. Saisissez-le pour l\'ouvrir.',
     '{{count}} fichiers uniquement sur ce iPhone',
+    'Votre session sur {{host}} a expiré.',
+    '{{host}} n’accepte plus le mot de passe enregistré.',
   ],
   'he': [
     'מספר מקורות',
@@ -13833,6 +13863,8 @@ const _translations = <String, List<String>>{
     'סיסמה שגויה. יש לנסות שוב.',
     'לקובץ PDF זה יש סיסמה. יש להזין אותה כדי לפתוח.',
     '{{count}} קבצים רק ב-iPhone הזה',
+    'ההפעלה שלך ב-{{host}} הסתיימה.',
+    '{{host}} כבר לא מקבל את הסיסמה השמורה.',
   ],
   'hi': [
     'स्रोतों की संख्या',
@@ -14697,6 +14729,8 @@ const _translations = <String, List<String>>{
     'ग़लत पासवर्ड। फिर से कोशिश करें।',
     'इस PDF में पासवर्ड है। खोलने के लिए दर्ज करें।',
     '{{count}} फ़ाइलें केवल इस iPhone पर',
+    '{{host}} पर आपका सत्र समाप्त हो गया है।',
+    '{{host}} अब सहेजा गया पासवर्ड स्वीकार नहीं करता।',
   ],
   'hr': [
     'Broj izvora',
@@ -15561,6 +15595,8 @@ const _translations = <String, List<String>>{
     'Pogrešna lozinka. Pokušajte ponovno.',
     'Ovaj PDF ima lozinku. Unesite je za otvaranje.',
     'Datoteke samo na ovom iPhone: {{count}}',
+    'Vaša sesija na {{host}} je istekla.',
+    '{{host}} više ne prihvaća spremljenu lozinku.',
   ],
   'hu': [
     'Források száma',
@@ -16425,6 +16461,8 @@ const _translations = <String, List<String>>{
     'Hibás jelszó. Próbáld újra.',
     'Ennek a PDF-nek jelszava van. Add meg a megnyitáshoz.',
     'Csak ezen a iPhone eszközön lévő fájlok: {{count}}',
+    'A munkamenete lejárt itt: {{host}}.',
+    '{{host}} már nem fogadja el a mentett jelszót.',
   ],
   'it': [
     'Numero di fonti',
@@ -17289,6 +17327,8 @@ const _translations = <String, List<String>>{
     'Password errata. Riprova.',
     'Questo PDF ha una password. Inseriscila per aprirlo.',
     '{{count}} file solo su questo iPhone',
+    'La tua sessione su {{host}} è terminata.',
+    '{{host}} non accetta più la password salvata.',
   ],
   'ja': [
     'ソース数',
@@ -18153,6 +18193,8 @@ const _translations = <String, List<String>>{
     'パスワードが違います。もう一度お試しください。',
     'この PDF にはパスワードがあります。入力して開いてください。',
     'このiPhoneのみに{{count}}ファイル',
+    '{{host}} のセッションが終了しました。',
+    '{{host}} は保存済みのパスワードを受け付けなくなりました。',
   ],
   'ko': [
     '소스 수',
@@ -19017,6 +19059,8 @@ const _translations = <String, List<String>>{
     '비밀번호가 틀렸습니다. 다시 시도하세요.',
     '이 PDF에는 비밀번호가 있습니다. 입력하면 열립니다.',
     '이 iPhone에만 있는 파일 {{count}}개',
+    '{{host}} 세션이 종료되었습니다.',
+    '{{host}}에서 저장된 비밀번호를 더 이상 받지 않습니다.',
   ],
   'ms': [
     'Bilangan sumber',
@@ -19881,6 +19925,8 @@ const _translations = <String, List<String>>{
     'Kata laluan salah. Cuba lagi.',
     'PDF ini ada kata laluan. Masukkan untuk membukanya.',
     '{{count}} fail hanya pada iPhone ini',
+    'Sesi anda di {{host}} telah tamat.',
+    '{{host}} tidak lagi menerima kata laluan yang disimpan.',
   ],
   'nb': [
     'Antall kilder',
@@ -20745,6 +20791,8 @@ const _translations = <String, List<String>>{
     'Feil passord. Prøv igjen.',
     'Denne PDF-en har et passord. Skriv det inn for å åpne.',
     '{{count}} filer kun på denne iPhone',
+    'Økten din på {{host}} er utløpt.',
+    '{{host}} godtar ikke lenger det lagrede passordet.',
   ],
   'nl': [
     'Aantal bronnen',
@@ -21609,6 +21657,8 @@ const _translations = <String, List<String>>{
     'Verkeerd wachtwoord. Probeer opnieuw.',
     'Deze PDF heeft een wachtwoord. Voer het in om te openen.',
     '{{count}} bestanden alleen op deze iPhone',
+    'Uw sessie op {{host}} is verlopen.',
+    '{{host}} accepteert het opgeslagen wachtwoord niet meer.',
   ],
   'pl': [
     'Liczba źródeł',
@@ -22473,6 +22523,8 @@ const _translations = <String, List<String>>{
     'Błędne hasło. Spróbuj ponownie.',
     'Ten PDF ma hasło. Wpisz je, aby otworzyć.',
     'Pliki tylko w tym iPhone: {{count}}',
+    'Twoja sesja na {{host}} wygasła.',
+    '{{host}} nie przyjmuje już zapisanego hasła.',
   ],
   'pt': [
     'Número de fontes',
@@ -23337,6 +23389,8 @@ const _translations = <String, List<String>>{
     'Senha incorreta. Tente de novo.',
     'Este PDF tem senha. Digite-a para abrir.',
     '{{count}} arquivos apenas neste iPhone',
+    'Sua sessão em {{host}} terminou.',
+    '{{host}} não aceita mais a senha salva.',
   ],
   'pt_BR': [
     'Número de fontes',
@@ -24201,6 +24255,8 @@ const _translations = <String, List<String>>{
     'Senha incorreta. Tente de novo.',
     'Este PDF tem senha. Digite-a para abrir.',
     '{{count}} arquivos apenas neste iPhone',
+    'Sua sessão em {{host}} terminou.',
+    '{{host}} não aceita mais a senha salva.',
   ],
   'pt_PT': [
     'Número de fontes',
@@ -25065,6 +25121,8 @@ const _translations = <String, List<String>>{
     'Palavra-passe errada. Tente novamente.',
     'Este PDF tem palavra-passe. Introduza-a para abrir.',
     '{{count}} ficheiros apenas neste iPhone',
+    'A sua sessão em {{host}} terminou.',
+    '{{host}} já não aceita a palavra-passe guardada.',
   ],
   'ro': [
     'Numărul de surse',
@@ -25929,6 +25987,8 @@ const _translations = <String, List<String>>{
     'Parolă greșită. Încearcă din nou.',
     'Acest PDF are parolă. Introdu-o pentru a-l deschide.',
     '{{count}} fișiere numai pe acest iPhone',
+    'Sesiunea dvs. pe {{host}} s-a încheiat.',
+    '{{host}} nu mai acceptă parola salvată.',
   ],
   'ru': [
     'Количество источников',
@@ -26793,6 +26853,8 @@ const _translations = <String, List<String>>{
     'Неверный пароль. Попробуйте ещё раз.',
     'У этого PDF есть пароль. Введите его, чтобы открыть.',
     'Файлов только на этом iPhone: {{count}}',
+    'Ваш сеанс на {{host}} завершён.',
+    '{{host}} больше не принимает сохранённый пароль.',
   ],
   'sk': [
     'Počet zdrojov',
@@ -27657,6 +27719,8 @@ const _translations = <String, List<String>>{
     'Nesprávne heslo. Skúste to znova.',
     'Toto PDF má heslo. Zadajte ho na otvorenie.',
     'Súbory iba na tomto iPhone: {{count}}',
+    'Vaša relácia na {{host}} sa skončila.',
+    '{{host}} už neprijíma uložené heslo.',
   ],
   'sr': [
     'Број извора',
@@ -28521,6 +28585,8 @@ const _translations = <String, List<String>>{
     'Погрешна лозинка. Покушајте поново.',
     'Овај PDF има лозинку. Унесите је да га отворите.',
     'Датотеке само на овом iPhone: {{count}}',
+    'Ваша сесија на {{host}} је истекла.',
+    '{{host}} више не прихвата сачувану лозинку.',
   ],
   'sv': [
     'Antal källor',
@@ -29385,6 +29451,8 @@ const _translations = <String, List<String>>{
     'Fel lösenord. Försök igen.',
     'Den här PDF-filen har ett lösenord. Ange det för att öppna.',
     '{{count}} filer endast på denna iPhone',
+    'Din session på {{host}} har gått ut.',
+    '{{host}} godtar inte längre det sparade lösenordet.',
   ],
   'ta': [
     'ஆதாரங்களின் எண்ணிக்கை',
@@ -30249,6 +30317,8 @@ const _translations = <String, List<String>>{
     'தவறான கடவுச்சொல். மீண்டும் முயலவும்.',
     'இந்த PDF க்குக் கடவுச்சொல் உள்ளது. திறக்க அதை உள்ளிடவும்.',
     'இந்த iPhone இல் மட்டுமே {{count}} கோப்புகள்',
+    '{{host}} இல் உங்கள் அமர்வு முடிந்துவிட்டது.',
+    'சேமித்த கடவுச்சொல்லை {{host}} இனி ஏற்காது.',
   ],
   'th': [
     'จำนวนแหล่งที่มา',
@@ -31113,6 +31183,8 @@ const _translations = <String, List<String>>{
     'รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง',
     'PDF นี้มีรหัสผ่าน ป้อนรหัสผ่านเพื่อเปิด',
     '{{count}} ไฟล์เฉพาะใน iPhone นี้เท่านั้น',
+    'เซสชันของคุณบน {{host}} สิ้นสุดแล้ว',
+    '{{host}} ไม่ยอมรับรหัสผ่านที่บันทึกไว้อีกต่อไป',
   ],
   'tr': [
     'Kaynak sayısı',
@@ -31977,6 +32049,8 @@ const _translations = <String, List<String>>{
     'Yanlış parola. Tekrar deneyin.',
     'Bu PDF\'in parolası var. Açmak için girin.',
     '{{count}} dosya yalnızca bu iPhone\'te',
+    '{{host}} üzerindeki oturumunuz sona erdi.',
+    '{{host}} artık kayıtlı parolayı kabul etmiyor.',
   ],
   'uk': [
     'Кількість джерел',
@@ -32841,6 +32915,8 @@ const _translations = <String, List<String>>{
     'Неправильний пароль. Спробуйте ще раз.',
     'Цей PDF має пароль. Введіть його, щоб відкрити.',
     'Файлів тільки на цьому iPhone: {{count}}',
+    'Ваш сеанс на {{host}} завершено.',
+    '{{host}} більше не приймає збережений пароль.',
   ],
   'ur': [
     'ذرائع کی تعداد',
@@ -33705,6 +33781,8 @@ const _translations = <String, List<String>>{
     'غلط پاس ورڈ۔ دوبارہ کوشش کریں۔',
     'اس PDF میں پاس ورڈ ہے۔ کھولنے کے لیے درج کریں۔',
     '{{count}} فائلیں صرف اس iPhone پر',
+    '{{host}} پر آپ کا سیشن ختم ہو گیا ہے۔',
+    '{{host}} اب محفوظ کردہ پاس ورڈ قبول نہیں کرتا۔',
   ],
   'vi': [
     'Số lượng nguồn',
@@ -34569,6 +34647,8 @@ const _translations = <String, List<String>>{
     'Sai mật khẩu. Hãy thử lại.',
     'PDF này có mật khẩu. Nhập mật khẩu để mở.',
     '{{count}} tệp chỉ có trên iPhone này',
+    'Phiên của bạn trên {{host}} đã kết thúc.',
+    '{{host}} không còn chấp nhận mật khẩu đã lưu.',
   ],
   'zh': [
     '图源数量',
@@ -35433,6 +35513,8 @@ const _translations = <String, List<String>>{
     '密码错误，请重试。',
     '此 PDF 有密码，请输入以打开。',
     '{{count}} 个文件仅在这台 iPhone 上',
+    '你在 {{host}} 的会话已结束。',
+    '{{host}} 不再接受已保存的密码。',
   ],
   'zh_Hant': [
     '漫畫來源數量',
@@ -36297,5 +36379,7 @@ const _translations = <String, List<String>>{
     '密碼錯誤，請重試。',
     '此 PDF 有密碼，請輸入以開啟。',
     '{{count}} 個檔案僅在這臺 iPhone 上',
+    '你在 {{host}} 的工作階段已結束。',
+    '{{host}} 不再接受已儲存的密碼。',
   ],
 };

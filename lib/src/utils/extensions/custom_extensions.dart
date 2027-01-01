@@ -16,6 +16,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../abstracts/locale_enum.dart';
 import '../../features/local_collection/data/local_library_bridge.dart';
+import '../../features/sync/data/suwayomi/suwayomi_reachability.dart'
+    show isSyncAuthFailure;
 import '../../l10n/generated/app_localizations.dart';
 import '../../widgets/custom_circular_progress_indicator.dart';
 import '../../widgets/emoticons.dart';

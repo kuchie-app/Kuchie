@@ -4,6 +4,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/auth/data/auth_recovery_target.dart';
+import 'package:kuchie/src/features/auth/data/auth_state.dart';
 import 'package:kuchie/src/features/offline/data/server_reachability.dart';
 import 'package:kuchie/src/features/onboarding/data/onboarding_complete.dart';
 import 'package:kuchie/src/features/sync/controller/server_mode.dart';
@@ -19,10 +21,15 @@ class _Server implements SuwayomiReachabilityProbe {
   int asked = 0;
   Completer<void>? slow;
 
+  /// It answers, but no longer takes the saved login.
+  bool refuses = false;
+
   @override
   Future<SuwayomiReachability> probe() async {
     asked++;
+    final refused = refuses;
     await slow?.future;
+    if (refused) return const SuwayomiAuthFailed('http://server');
     final answered = answers.length > 1 ? answers.removeAt(0) : answers.single;
     return answered
         ? const SuwayomiReachable('http://server', 'id')
@@ -33,9 +40,20 @@ class _Server implements SuwayomiReachabilityProbe {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Counts how often Kuchie looked up how to sign in again.
+class _Reconciler extends Fake implements AuthModeReconciler {
+  int asked = 0;
+
+  @override
+  Future<void> reconcile({bool authFailure = false}) async {
+    if (authFailure) asked++;
+  }
+}
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late _Server server;
+  late _Reconciler signIn;
   late ProviderContainer container;
 
   setUp(() async {
@@ -45,10 +63,12 @@ void main() {
     await store.setMethod(SyncMethod.suwayomi);
     await store.setServerUi(true);
     server = _Server();
+    signIn = _Reconciler();
     container = ProviderContainer(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         suwayomiReachabilityProvider.overrideWithValue(server),
+        authModeReconcilerProvider.overrideWithValue(signIn),
       ],
     );
     container.read(onboardingCompleteProvider.notifier).update(true);
@@ -105,6 +125,86 @@ void main() {
       server.answers = [true];
       async.elapse(const Duration(minutes: 3));
       expect(returns, 1);
+    });
+  });
+
+  group('a login the server no longer takes', () {
+    test('has this iPhone\'s copy shown at once, and asks to sign in', () {
+      fakeAsync((async) {
+        server.refuses = true;
+        unawaited(watcher().check());
+        async.flushMicrotasks();
+        expect((onServer(), signIn.asked), (false, 1));
+        expect(container.read(serverModeProvider.notifier).byAnswer, isTrue);
+        container.dispose();
+      });
+    });
+
+    test('refused once only switches nothing', () {
+      fakeAsync((async) {
+        final shown = <bool>[];
+        container.listen(serverModeProvider, (_, next) => shown.add(next));
+        server.refuses = true;
+        unawaited(watcher().check());
+        // The token was just being renewed.
+        server.refuses = false;
+        async.elapse(const Duration(seconds: 5));
+        expect(shown, isEmpty);
+        expect(signIn.asked, 0);
+      });
+    });
+
+    test('is found by the request it fails', () {
+      fakeAsync((async) {
+        watcher().start();
+        async.elapse(const Duration(seconds: 1));
+        expect(onServer(), isTrue);
+        server.refuses = true;
+        container.read(needsReauthProvider.notifier).set(true);
+        async.elapse(const Duration(seconds: 1));
+        expect(onServer(), isFalse);
+        container.dispose();
+      });
+    });
+
+    test('brings the server back at once after signing in, also when a check '
+        'with the old login was under way', () {
+      fakeAsync((async) {
+        var returns = 0;
+        container.listen(serverReturnsProvider, (_, _) => returns++);
+        server.refuses = true;
+        unawaited(watcher().check());
+        // Long signed out: asked once a minute by now.
+        async.elapse(const Duration(minutes: 10));
+        expect(onServer(), isFalse);
+        final old = server.slow = Completer();
+        unawaited(watcher().check());
+        async.flushMicrotasks();
+        server
+          ..slow = null
+          ..refuses = false;
+        unawaited(watcher().signedIn());
+        old.complete();
+        async.elapse(const Duration(seconds: 2));
+        expect((onServer(), returns), (true, 1));
+        container.dispose();
+      });
+    });
+
+    test('leaves an open chapter alone until it closes', () {
+      fakeAsync((async) {
+        final close = container
+            .read(serverModeProvider.notifier)
+            .readerOpened();
+        server.refuses = true;
+        unawaited(watcher().check());
+        async.elapse(const Duration(seconds: 1));
+        expect(onServer(), isTrue);
+        close();
+        async.elapse(const Duration(seconds: 1));
+        expect(onServer(), isFalse);
+        container.dispose();
+      });
     });
   });
 

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../features/auth/presentation/sign_in_again.dart';
 import '../features/sync/controller/series_sides.dart';
 import '../features/sync/controller/server_mode.dart';
 import '../features/sync/controller/sync_scheduler.dart';
@@ -199,10 +200,15 @@ class ModePages {
     return false;
   }
 
+  /// The sheet to sign in again asks the same over either side.
+  bool _stays(Route<dynamic> route) => route.settings == signInAgainRoute;
+
   /// Closes the routes on top of the page that is open while they are [such].
   void _close(bool Function(Route<dynamic> route) such) {
     for (final navigator in _navigators.toList()) {
-      navigator.popUntil((route) => route.isFirst || !such(route));
+      navigator.popUntil(
+        (route) => route.isFirst || _stays(route) || !such(route),
+      );
     }
   }
 
@@ -216,7 +222,7 @@ class ModePages {
           in shell?.route.branches ?? const <StatefulShellBranch>[])
         branch.navigatorKey.currentState,
     ]) {
-      navigator?.popUntil((route) => route.settings is Page);
+      navigator?.popUntil((route) => route.settings is Page || _stays(route));
     }
   }
 }

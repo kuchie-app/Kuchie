@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/local_collection/data/local_collection_platform.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
@@ -19,6 +20,7 @@ import 'package:kuchie/src/features/sync/domain/sync_method.dart';
 import 'package:kuchie/src/features/sync/domain/sync_status.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/utils/extensions/custom_extensions.dart';
+import 'package:kuchie/src/widgets/server_unauthorized_view.dart';
 import 'package:kuchie/src/widgets/server_unreachable_view.dart';
 import 'package:kuchie/src/widgets/settling_loading_view.dart';
 import 'package:material_ui/material_ui.dart';
@@ -464,6 +466,80 @@ void main() {
       await tester.pump();
       expect(find.byType(ServerUnreachableView), findsOneWidget);
       expect(answers, 1);
+    });
+  });
+
+  group('a page of a server that refused the login', () {
+    late NotifierProvider<_Mode, bool> here;
+    late WidgetRef app;
+
+    Future<_Watcher> show(WidgetTester tester, {required bool copy}) async {
+      final watcher = _Watcher();
+      here = NotifierProvider<_Mode, bool>(_Mode.new);
+      final page = FutureProvider.autoDispose<String>(
+        (ref) async => throw OperationException(
+          graphqlErrors: const [GraphQLError(message: 'Unauthorized')],
+        ),
+        retry: (_, _) => null,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localCopyStandsByProvider.overrideWith((ref) => !ref.watch(here)),
+            localLibraryActiveProvider.overrideWith((ref) => ref.watch(here)),
+            serverAwayWatcherProvider.overrideWithValue(watcher),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  app = ref;
+                  return ref
+                      .watch(page)
+                      .showUiWhenData(
+                        context,
+                        Text.new,
+                        refresh: () => ref.invalidate(page),
+                      );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      app.read(here.notifier).set(copy);
+      await tester.pump();
+      await tester.pump();
+      return watcher;
+    }
+
+    testWidgets('never shows a lock before the copy takes its place', (
+      tester,
+    ) async {
+      final watcher = await show(tester, copy: false);
+      expect(watcher.asked, 1);
+      app.read(here.notifier).set(true);
+      watcher.answer.complete(false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(ServerUnauthorizedView), findsNothing);
+      expect(find.byType(SettlingLoadingView), findsOneWidget);
+    });
+
+    testWidgets('nor when the copy took over before the refusal came', (
+      tester,
+    ) async {
+      final watcher = await show(tester, copy: true);
+      // A slow phone takes a while to read its copy.
+      await tester.pump(const Duration(seconds: 8));
+      expect(find.byType(ServerUnauthorizedView), findsNothing);
+      expect(find.byType(SettlingLoadingView), findsOneWidget);
+      expect(watcher.asked, 0);
+      // It never loads for good.
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byType(ServerUnauthorizedView), findsOneWidget);
     });
   });
 

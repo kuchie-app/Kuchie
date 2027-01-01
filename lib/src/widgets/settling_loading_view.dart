@@ -5,11 +5,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/local_collection/data/local_collection_platform.dart';
+import '../features/local_collection/data/local_library_bridge.dart';
 import '../features/local_collection/presentation/local_ui.dart';
 import '../features/sync/controller/server_mode.dart';
 import '../features/sync/controller/sync_settling.dart';
 import '../features/sync/data/suwayomi/suwayomi_reachability.dart'
-    show isSyncConnectionError;
+    show isSyncAuthFailure, isSyncConnectionError;
 import '../utils/extensions/custom_extensions.dart';
 import '../utils/misc/readable_error.dart';
 import 'custom_circular_progress_indicator.dart';
@@ -159,8 +160,8 @@ class EmptyUnlessFilling extends ConsumerWidget {
 
 /// [child] tells of an error. While a sync runs and the error may only mean
 /// "not here yet", this loads instead and asks again by itself. So it does
-/// while a server that didn't answer is asked once more: if it stays silent,
-/// this iPhone's copy takes the page's place.
+/// while a server that didn't answer, or refused the login, is asked once more:
+/// if that stays so, this iPhone's copy takes the page's place.
 class ErrorUnlessSyncing extends ConsumerStatefulWidget {
   const ErrorUnlessSyncing({
     super.key,
@@ -192,6 +193,7 @@ class _ErrorUnlessSyncingState extends ConsumerState<ErrorUnlessSyncing> {
   bool _last = false;
   bool _waiting = false;
   bool _serverAsked = false;
+  bool _asking = false;
 
   @override
   void initState() {
@@ -207,18 +209,41 @@ class _ErrorUnlessSyncingState extends ConsumerState<ErrorUnlessSyncing> {
 
   /// Loads on during the first check only; later ones just tell the app.
   void _askServer() {
-    if (!isSyncConnectionError(widget.error) ||
-        !ref.read(localCopyStandsByProvider)) {
+    final refused = isSyncAuthFailure(widget.error);
+    if (!refused && !isSyncConnectionError(widget.error)) return;
+    if (!ref.read(localCopyStandsByProvider)) {
+      // This iPhone's copy took over before the server refused this page.
+      if (refused && !_serverAsked && ref.read(localLibraryActiveProvider)) {
+        _serverAsked = true;
+        _awaitCopy();
+      }
       return;
     }
-    final first = _waiting = !_serverAsked;
+    // It failed once more during that first check.
+    if (_asking) return;
+    final first = _asking = _waiting = !_serverAsked;
     _serverAsked = true;
     unawaited(
       ref.read(serverAwayWatcherProvider).check().then((answers) {
+        _asking = false;
         if (!first || !mounted || !_waiting) return;
-        answers ? _askLast() : setState(() => _waiting = false);
+        if (answers) return _askLast();
+        if (ref.read(localCopyStandsByProvider)) {
+          return setState(() => _waiting = false);
+        }
+        _awaitCopy();
       }),
     );
+  }
+
+  /// This iPhone's copy takes the page's place once it is read, which ends
+  /// this. The timer is only for a copy that never comes.
+  void _awaitCopy() {
+    _waiting = true;
+    _timer?.cancel();
+    _timer = Timer(const Duration(seconds: 10), () {
+      if (mounted) setState(() => _waiting = false);
+    });
   }
 
   @override

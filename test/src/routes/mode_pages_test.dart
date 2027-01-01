@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/auth/presentation/sign_in_again.dart';
 import 'package:kuchie/src/features/sync/controller/series_sides.dart';
 import 'package:kuchie/src/features/sync/controller/server_mode.dart';
 import 'package:kuchie/src/features/sync/controller/sync_scheduler.dart';
@@ -247,6 +248,34 @@ void main() {
       await show(tester, server: false);
       expect(find.text('/history 1'), findsOneWidget);
       expect(find.text('Dialog'), findsNothing);
+    });
+
+    testWidgets('the sheet to sign in again stays over every page', (
+      tester,
+    ) async {
+      for (final location in ['/history', '/manga/7', '/global-search']) {
+        await pumpApp(tester);
+        await open(tester, location);
+        unawaited(
+          showModalBottomSheet<void>(
+            context: root.currentContext!,
+            routeSettings: signInAgainRoute,
+            builder: (_) => const Column(
+              children: [Text('Sign in again'), TextField(autofocus: true)],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        bool typing() => tester
+            .state<EditableTextState>(find.byType(EditableText))
+            .widget
+            .focusNode
+            .hasPrimaryFocus;
+        expect(typing(), isTrue);
+        await show(tester, server: false);
+        expect(find.text('Sign in again'), findsOneWidget, reason: location);
+        expect(typing(), isTrue, reason: 'the keyboard stays, $location');
+      }
     });
 
     testWidgets("Browse stays on the tab of its own that is open", (

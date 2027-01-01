@@ -57,6 +57,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - While a sync runs, pages show that they are loading instead of an error. A sync that breaks off keeps what came in and goes on from there.
 - After disconnecting from a server, History shows covers as they arrive, without a pull to refresh.
 - When the server stops answering, Kuchie goes on with this device's copy and returns to the server once it answers.
+- When the server's sign-in runs out, Kuchie goes on with this device's copy as well, without a locked page. A new sheet asks for the password, with the name filled in; close it to sign in later.
 - On the Connection page, Signed in and Sign out stand in a card like the other rows.
 - The question mark on the Sync page explains how it works in a sheet, and the page under it stays as it is. Without a sync running, its drawing rests on devices with little memory.
 

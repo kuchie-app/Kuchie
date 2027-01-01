@@ -371,6 +371,10 @@ class SettingsTextFieldRow extends StatelessWidget {
     this.minLines,
     this.maxLines = 1,
     this.enabled = true,
+    this.focusNode,
+    this.autofocus = false,
+    this.autofillHints = const [],
+    this.textInputAction,
   });
 
   final TextEditingController controller;
@@ -385,6 +389,12 @@ class SettingsTextFieldRow extends StatelessWidget {
   final int? minLines;
   final int? maxLines;
   final bool enabled;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  /// What the phone's password manager may fill in here.
+  final Iterable<String> autofillHints;
+  final TextInputAction? textInputAction;
 
   @override
   Widget build(BuildContext context) {
@@ -393,6 +403,14 @@ class SettingsTextFieldRow extends StatelessWidget {
       key: fieldKey,
       controller: controller,
       enabled: enabled,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      autofillHints: autofillHints,
+      textInputAction: textInputAction,
+      // iOS's smart punctuation turns ' " and -- into other marks, which a
+      // password or key doesn't have.
+      smartQuotesType: SmartQuotesType.disabled,
+      smartDashesType: SmartDashesType.disabled,
       obscureText: obscure,
       keyboardType: keyboardType,
       autocorrect: false,

@@ -57,9 +57,12 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
         final unwrapped = error is OperationMessageException
             ? error.exception
             : error;
-        // During a sync, what isn't here yet loads instead of failing.
+        // During a sync, what isn't here yet loads instead of failing. So does
+        // a refused login, until this iPhone's copy takes over.
         Widget unlessSyncing(Widget view) =>
-            refresh == null || !isNotReadyYet(error, syncing: true)
+            refresh == null ||
+                !(isNotReadyYet(error, syncing: true) ||
+                    isSyncAuthFailure(error))
             ? view
             : ErrorUnlessSyncing(
                 error: error,
@@ -104,12 +107,14 @@ extension AsyncValueExtensions<T> on AsyncValue<T> {
             lower.contains('http 403')) {
           return AppUtils.wrapOn(
             wrapper,
-            ServerUnauthorizedView(
-              message: showGenericError || message.isBlank
-                  ? context.l10n.serverSignedOutSubtitle
-                  : message,
-              onRetry: refresh,
-              offlineEscape: offlineEscapeHatch,
+            unlessSyncing(
+              ServerUnauthorizedView(
+                message: showGenericError || message.isBlank
+                    ? context.l10n.serverSignedOutSubtitle
+                    : message,
+                onRetry: refresh,
+                offlineEscape: offlineEscapeHatch,
+              ),
             ),
           );
         }
