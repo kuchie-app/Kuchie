@@ -4,6 +4,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
@@ -276,19 +277,22 @@ class MangaDescription extends HookConsumerWidget {
       () => GlobalKey<PopupMenuButtonState<String>>(),
     );
     final webSources = webViewSources(ref, manga.id);
-    // Shown on the button while categories load or a change is saved.
+    // Shown on the button when what the tap opens isn't loaded yet.
     final libraryBusy = useState(false);
+    final libraryTapped = useRef(false);
     Future<void> toggleLibrary() async {
-      if (libraryBusy.value) return;
-      libraryBusy.value = true;
-      final val = await AsyncValue.guard(() async {
-        if (inLibrary) {
-          await editLibraryCategories();
-        } else {
-          await addMangaToLibrary();
+      if (libraryTapped.value) return;
+      libraryTapped.value = true;
+      final loading = Timer(const Duration(milliseconds: 200), () {
+        if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+          libraryBusy.value = true;
         }
-        await refresh();
       });
+      final val = await AsyncValue.guard(
+        inLibrary ? editLibraryCategories : addMangaToLibrary,
+      );
+      loading.cancel();
+      libraryTapped.value = false;
       if (!context.mounted) return;
       libraryBusy.value = false;
       val.showToastOnError(ref.read(toastProvider));
@@ -564,9 +568,6 @@ class MangaDescription extends HookConsumerWidget {
                       ),
                       label: inLibrary
                           ? context.l10n.inLibrary
-                          : context.l10n.add,
-                      semanticLabel: inLibrary
-                          ? null
                           : context.l10n.addToLibrary,
                       horizontal: compactGlass,
                       onPressed: toggleLibrary,

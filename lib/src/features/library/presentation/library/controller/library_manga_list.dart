@@ -36,6 +36,9 @@ final _localLists = Expando<bool>();
 void markLibrarySide(List<Object?> list, {required bool local}) =>
     _localLists[list] = local;
 
+/// Whether [list] came from this iPhone's catalog.
+bool ofLocalLibrary(List<Object?> list) => _localLists[list] ?? false;
+
 bool _ofOtherSide(AsyncValue<List<Object?>?> list, {required bool local}) {
   final rows = list.value;
   return rows != null && (_localLists[rows] ?? local) != local;

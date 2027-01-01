@@ -67,12 +67,14 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 ### Appearance
 - The Custom theme uses exactly the colour you pick. Before, it was only a hint: white came out blue, and red pink. Where a colour can't be read on the page, such as white on white, only texts and icons take the nearest shade that can.
 - A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
-- On iPhones with Liquid Glass, the floating tab bar gets a little smaller while a list scrolls down and grows back when it scrolls up. The row of tabs below the title, in the Library and Browse, steps aside with it. Both stay with Animations off.
+- On iPhones with Liquid Glass, the floating tab bar gets a little smaller while a list scrolls down and grows back when it scrolls up. It stays large with Animations off.
 - Covers give way under the finger. The heart of a series and the reader's bookmark spring up with a light tick, and glass buttons that stand together react to the finger like single ones.
 
 ### Lists
 - On iPhone and iPad, lists, pages and the back swipe follow the finger as soon as in iOS's own apps. Before, it had to move more than twice as far first. Taps, sliders and pinch to zoom work as before.
 - Marking chapters read or unread, bookmarking and downloading show at once, in Local and Server mode, also for hundreds of chapters. Saving follows in one go; what could not be saved goes back with a notice. Undo and the reader's bookmark button answer at once too.
+- Add to library, its categories and removing a series answer at once, in Local and Server mode. What could not be saved goes back with a notice.
+- Continue reading follows a chapter you read again: with 23 as the furthest, going back to chapter 3 offers chapter 3, and 4 once it is finished.
 - Marking whole series in the Library no longer asks every series' site for its chapters first.
 - Scrolling a source or a series, and reading, take less work: bars and glass buttons are no longer drawn again at every step, covers are lighter, and the diagnostics log is written in the background. Everything looks the same.
 - While many chapters download to the device, the Library is no longer read again after each one, so scrolling stays smooth.

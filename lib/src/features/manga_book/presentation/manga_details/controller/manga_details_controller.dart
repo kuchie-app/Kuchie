@@ -49,6 +49,10 @@ class MangaWithId extends _$MangaWithId {
   // Reject replies from builds superseded by a newer read.
   int _buildId = 0;
 
+  /// Shown while it is being saved, and what to go back to if that fails.
+  LibraryPlace? _choosing;
+  LibraryPlace? _saved;
+
   @override
   Future<MangaDto?> build({required int mangaId}) async {
     // A Local track record change shows here at once.
@@ -70,7 +74,7 @@ class MangaWithId extends _$MangaWithId {
       // Opened from the Library: its copy fills the page at once.
       if ((device, _knownManga()) case (final local?, final known?)) {
         state = AsyncData(
-          known.copyWith(thumbnailUrl: local.listedCoverUrl(mangaId)),
+          _placed(known.copyWith(thumbnailUrl: local.listedCoverUrl(mangaId))),
         );
       }
       final manga = await repository.getManga(mangaId: mangaId);
@@ -95,7 +99,7 @@ class MangaWithId extends _$MangaWithId {
           );
         }
       }
-      return manga;
+      return _placed(manga);
     }
     // The same for a Local series once the server is back; it can't be asked.
     if (!canBeServerId(mangaId)) return ref.mounted ? state.value : null;
@@ -105,7 +109,7 @@ class MangaWithId extends _$MangaWithId {
     if (!current()) return null;
     // Opened from the Library: its copy fills the page while the server
     // answers.
-    if (_knownManga() case final known?) state = AsyncData(known);
+    if (_knownManga() case final known?) state = AsyncData(_placed(known));
     // Capture before await; the provider may be disposed while fetching.
     final sync = ref.read(offlineSyncProvider);
     // Ordered against push acks: captured before the fetch goes out.
@@ -143,7 +147,7 @@ class MangaWithId extends _$MangaWithId {
             },
       onServerAnswer: (server) {
         if (!current() || buildId != _buildId) return;
-        state = AsyncData(trackers.withOwnRecords(server));
+        state = AsyncData(_placed(trackers.withOwnRecords(server)));
         if (server.user.inLibrary) {
           unawaited(
             sync?.syncManga(server, fetchedAtGen: fetchGen) ?? Future.value(),
@@ -161,7 +165,7 @@ class MangaWithId extends _$MangaWithId {
         sync?.syncManga(manga, fetchedAtGen: fetchGen) ?? Future.value(),
       );
     }
-    return manga == null ? null : trackers.withOwnRecords(manga);
+    return manga == null ? null : _placed(trackers.withOwnRecords(manga));
   }
 
   MangaDto? _knownManga() {
@@ -211,15 +215,64 @@ class MangaWithId extends _$MangaWithId {
     );
   }
 
-  /// Shows a library change before the server confirms it; the next refetch
-  /// replaces it with the server's answer.
-  void showInLibrary(bool inLibrary) {
+  /// The categories the series is in, or null while that isn't known.
+  Set<int>? get categories => switch ((_choosing, state.value)) {
+    (final place?, _) => place.categories,
+    (_, final manga?) => {for (final node in manga.categories.nodes) node.id},
+    _ => null,
+  };
+
+  /// Shows a library change before it is saved. Answers asked for meanwhile
+  /// don't know it yet and show it too, until [libraryPlaceSaved].
+  void showLibraryPlace(LibraryPlace place) {
     final manga = state.value;
-    if (manga == null || manga.user.inLibrary == inLibrary) return;
-    state = AsyncData(
-      manga.copyWith(user: manga.user.copyWith(inLibrary: inLibrary)),
+    if (manga == null) return;
+    _saved ??= LibraryPlace(
+      inLibrary: manga.user.inLibrary,
+      categories: categories,
+    );
+    _choosing = place;
+    state = AsyncData(_placed(manga));
+  }
+
+  /// [place] was saved, or else not and the page goes back. One chosen after
+  /// it stays shown.
+  void libraryPlaceSaved(LibraryPlace place, {required bool saved}) {
+    if (_choosing == null) return ref.invalidateSelf();
+    if (saved) _saved = place;
+    if (!identical(_choosing, place)) return;
+    final manga = state.value;
+    _choosing = _saved;
+    if (manga != null) state = AsyncData(_placed(manga));
+    _choosing = _saved = null;
+    ref.invalidateSelf();
+  }
+
+  MangaDto? _placed(MangaDto? manga) {
+    final place = _choosing;
+    if (manga == null || place == null) return manga;
+    return manga.copyWith(
+      user: manga.user.copyWith(inLibrary: place.inLibrary),
+      categories: switch (place.categories) {
+        final ids? => Fragment$MangaDto$categories(
+          nodes: [
+            for (final id in ids) Fragment$MangaDto$categories$nodes(id: id),
+          ],
+        ),
+        null => manga.categories,
+      },
     );
   }
+}
+
+/// Whether a series is in the library and in which categories, null when the
+/// server may file it by itself. Each one is a choice of its own, so never
+/// const.
+final class LibraryPlace {
+  LibraryPlace({required this.inLibrary, this.categories});
+
+  final bool inLibrary;
+  final Set<int>? categories;
 }
 
 @riverpod

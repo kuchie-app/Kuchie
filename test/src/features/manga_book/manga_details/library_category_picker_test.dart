@@ -78,8 +78,10 @@ class _AlwaysAsk extends LibraryDefaultCategory {
 
 class _OpenSeries extends MangaWithId {
   @override
-  Future<MangaDto?> build({required int mangaId}) async =>
-      _manga(inLibrary: false);
+  Future<MangaDto?> build({required int mangaId}) async {
+    final server = ref.read(mangaBookRepositoryProvider) as _Repo;
+    return _manga(inLibrary: server.addedToLibrary.contains(mangaId));
+  }
 }
 
 MangaDto _manga({required bool inLibrary}) {

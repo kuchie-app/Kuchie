@@ -8,13 +8,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show
-        Factory,
-        ValueListenable,
-        defaultTargetPlatform,
-        kIsWeb,
-        listEquals,
-        setEquals;
+    show Factory, defaultTargetPlatform, kIsWeb, listEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,12 +37,7 @@ class AppleGlassSegments extends StatelessWidget
     this.margin = 16,
     this.hug,
     this.upright = false,
-    this.away,
   });
-
-  /// Slides the control away while true, under the bar above it. It keeps its
-  /// room, and lets touches through to what shows there.
-  final ValueListenable<bool>? away;
 
   /// One below the other as [symbols] alone, 48pt each; [labels] are read
   /// aloud.
@@ -120,7 +109,6 @@ class AppleGlassSegments extends StatelessWidget
           direction: Directionality.of(context),
           reduceMotion: MediaQuery.disableAnimationsOf(context),
           selectedColor: selectedColor,
-          away: away,
         ),
       ),
     );
@@ -192,10 +180,7 @@ class _NativeSegments extends StatefulWidget {
     required this.direction,
     required this.reduceMotion,
     required this.selectedColor,
-    required this.away,
   });
-
-  final ValueListenable<bool>? away;
 
   final bool upright;
 
@@ -242,10 +227,7 @@ class _NativeSegmentsState extends State<_NativeSegments> {
   void initState() {
     super.initState();
     widget.position?.addListener(_onPosition);
-    widget.away?.addListener(_onAway);
   }
-
-  void _onAway() => unawaited(_invoke('away', widget.away?.value ?? false));
 
   /// Moves the native selection with the swipe, one message per change.
   void _onPosition() {
@@ -279,7 +261,6 @@ class _NativeSegmentsState extends State<_NativeSegments> {
         }
       });
     unawaited(_updateNative());
-    if (widget.away?.value ?? false) _onAway();
   }
 
   Future<void> _updateNative() => _invoke('update', widget.configuration);
@@ -290,11 +271,6 @@ class _NativeSegmentsState extends State<_NativeSegments> {
     if (oldWidget.position != widget.position) {
       oldWidget.position?.removeListener(_onPosition);
       widget.position?.addListener(_onPosition);
-    }
-    if (oldWidget.away != widget.away) {
-      oldWidget.away?.removeListener(_onAway);
-      widget.away?.addListener(_onAway);
-      _onAway();
     }
     if (oldWidget.selectedIndex != widget.selectedIndex ||
         oldWidget.dark != widget.dark ||
@@ -313,28 +289,21 @@ class _NativeSegmentsState extends State<_NativeSegments> {
   @override
   void dispose() {
     widget.position?.removeListener(_onPosition);
-    widget.away?.removeListener(_onAway);
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    // The same widgets either way: others would make the native view anew.
-    valueListenable: widget.away ?? const AlwaysStoppedAnimation(false),
-    builder: (context, away, child) =>
-        IgnorePointer(ignoring: away, child: child),
-    child: RouteGlassView(
-      child: UiKitView(
-        viewType: _viewType,
-        layoutDirection: widget.direction,
-        creationParams: widget.configuration,
-        creationParamsCodec: const StandardMessageCodec(),
-        onPlatformViewCreated: _onCreated,
-        gestureRecognizers: {
-          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-        },
-      ),
+  Widget build(BuildContext context) => RouteGlassView(
+    child: UiKitView(
+      viewType: _viewType,
+      layoutDirection: widget.direction,
+      creationParams: widget.configuration,
+      creationParamsCodec: const StandardMessageCodec(),
+      onPlatformViewCreated: _onCreated,
+      gestureRecognizers: {
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
     ),
   );
 }

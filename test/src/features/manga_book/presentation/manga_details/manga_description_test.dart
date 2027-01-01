@@ -51,7 +51,6 @@ void main() {
   ) async {
     var edits = 0;
     var adds = 0;
-    var refreshes = 0;
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
     await tester.pumpWidget(
@@ -76,9 +75,7 @@ void main() {
                   adds++;
                 },
                 onMigrate: () async {},
-                refresh: () async {
-                  refreshes++;
-                },
+                refresh: () async {},
               ),
             ),
           ),
@@ -92,7 +89,6 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(edits, 1);
     expect(adds, 0);
-    expect(refreshes, 1);
     expect(find.text('In library'), findsOneWidget);
   });
 
@@ -154,31 +150,32 @@ void main() {
       matching: find.byType(type),
     );
 
-    testWidgets('reach from one margin to the other, with short names', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
+    testWidgets('reach from one margin to the other', (tester) async {
       await pump(tester, inLibrary: false);
-      expect(tester.getTopLeft(inRow(Icon).first).dx, 16);
-      expect(tester.getTopRight(inRow(Text).last).dx, 402 - 16);
-      expect(find.text('Add'), findsOneWidget);
-      // Said in full to someone who hears the page.
-      expect(find.bySemanticsLabel('Add to library'), findsOneWidget);
+      expect(tester.getTopLeft(inRow(Icon).first).dx, closeTo(16, 1));
+      expect(tester.getTopRight(inRow(Text).last).dx, closeTo(402 - 16, 1));
+      expect(find.text('Add to library'), findsOneWidget);
 
       // Longer, and the test's letters are wide: everything is a bit smaller.
       await pump(tester, inLibrary: true);
       expect(tester.getTopLeft(inRow(Icon).first).dx, closeTo(16, 1));
       expect(find.text('In library'), findsOneWidget);
-      semantics.dispose();
     });
 
     testWidgets('get smaller instead of cut when their names are long', (
       tester,
     ) async {
-      for (final locale in const [Locale('id'), Locale('de'), Locale('ta')]) {
+      for (final (locale, inLibrary) in const [
+        (Locale('id'), true),
+        (Locale('id'), false),
+        (Locale('de'), true),
+        (Locale('de'), false),
+        (Locale('ta'), true),
+        (Locale('ta'), false),
+      ]) {
         await pump(
           tester,
-          inLibrary: true,
+          inLibrary: inLibrary,
           width: 320,
           textScale: 1.6,
           locale: locale,

@@ -98,6 +98,42 @@ void main() {
     expect(resumeChapter(chapters)?.id, 8);
   });
 
+  group('chapters read before, up to part of 23', () {
+    List<ChapterDto> chapters(ChapterDto again) => [
+      for (var i = 1; i <= 25; i++)
+        if (i == again.id)
+          again
+        else if (i < 23)
+          _chapter(i, read: true, page: 19, readAt: i)
+        else
+          _chapter(i, page: i == 23 ? 5 : 0, readAt: i == 23 ? 23 : 0),
+    ];
+
+    test('reading 3 again resumes 3', () {
+      final again = _chapter(3, read: true, page: 7, readAt: 100);
+      expect(resumeChapter(chapters(again))?.id, 3);
+    });
+
+    test('3 finished again goes on with 4', () {
+      final again = _chapter(3, read: true, page: 19, readAt: 100);
+      expect(resumeChapter(chapters(again))?.id, 4);
+    });
+
+    test('marking 3 as read again is not reading it', () {
+      final marked = _chapter(3, read: true, readAt: 100);
+      expect(resumeChapter(chapters(marked))?.id, 23);
+    });
+  });
+
+  test('scrolling back at the end of the newest one read goes on', () {
+    final chapters = [
+      _chapter(1, read: true, page: 19, readAt: 1),
+      _chapter(2, read: true, page: 18, readAt: 2),
+      _chapter(3),
+    ];
+    expect(resumeChapter(chapters)?.id, 3);
+  });
+
   test('nothing read yet falls back to the first unread chapter', () {
     final first = _chapter(1);
     expect(resumeChapter([first, _chapter(2)], fallback: first)?.id, 1);

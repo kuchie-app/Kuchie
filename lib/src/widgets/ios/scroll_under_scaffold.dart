@@ -1,9 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
-import '../../utils/motion/motion_tier.dart';
 import 'apple_glass_capability.dart';
 import 'apple_glass_floating_header.dart';
 import 'scroll_edge_blur.dart';
@@ -25,7 +23,6 @@ class ScrollUnderScaffold extends StatefulWidget {
     required this.appBar,
     required this.body,
     this.header,
-    this.headerAway,
     this.scrollUnder = true,
     this.bottomNavigationBar,
     this.floatingActionButton,
@@ -41,10 +38,6 @@ class ScrollUnderScaffold extends StatefulWidget {
   /// Tabs floating below the bar, over the content and above the blur;
   /// the body learns their room from [AppleGlassFloatingHeader.insetOf].
   final PreferredSizeWidget? header;
-
-  /// True while [header] has stepped aside: the blur then ends below the
-  /// title, as on a page without tabs.
-  final ValueListenable<bool>? headerAway;
 
   /// False keeps a plain [Scaffold], with the body below the bar, for a
   /// layout whose content can't start under it.
@@ -188,44 +181,39 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
               top: 0,
               left: 0,
               right: 0,
+              height: blurHeight,
               child: IgnorePointer(
-                child: HeaderBlurHeight(
-                  away: header == null || !glass ? null : widget.headerAway,
-                  shown: blurHeight,
-                  without: statusBar + toolbar / 2 + _titleHalfHeight + 8,
-                  builder: (blurHeight) => ValueListenableBuilder<double>(
-                    valueListenable: _covered,
-                    builder: (context, covered, _) {
-                      // Built only while content is under the bar, so a
-                      // resting page pays nothing for it.
-                      if (covered < .02) return const SizedBox.shrink();
-                      if (!glass) {
-                        final solid = surface.withValues(alpha: covered);
-                        return DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                solid,
-                                solid,
-                                surface.withValues(alpha: 0),
-                              ],
-                              stops: [0, (blurHeight - fade) / blurHeight, 1],
-                            ),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _covered,
+                  builder: (context, covered, _) {
+                    // Built only while content is under the bar, so a
+                    // resting page pays nothing for it.
+                    if (covered < .02) return const SizedBox.shrink();
+                    if (!glass) {
+                      final solid = surface.withValues(alpha: covered);
+                      return DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              solid,
+                              solid,
+                              surface.withValues(alpha: 0),
+                            ],
+                            stops: [0, (blurHeight - fade) / blurHeight, 1],
                           ),
-                          child: SizedBox(height: blurHeight),
-                        );
-                      }
-                      return ScrollEdgeBlur(
-                        covered: covered,
-                        height: blurHeight,
-                        fade: fade,
-                        tint: surface,
-                        tintStrength: .3,
+                        ),
                       );
-                    },
-                  ),
+                    }
+                    return ScrollEdgeBlur(
+                      covered: covered,
+                      height: blurHeight,
+                      fade: fade,
+                      tint: surface,
+                      tintStrength: .3,
+                    );
+                  },
                 ),
               ),
             ),
@@ -234,38 +222,6 @@ class _ScrollUnderScaffoldState extends State<ScrollUnderScaffold> {
               Positioned(top: barBottom, left: 0, right: 0, child: header),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// How far down a blur reaches: to [shown] with a row of tabs over it, or to
-/// [without] while [away] says the row has stepped aside.
-class HeaderBlurHeight extends StatelessWidget {
-  const HeaderBlurHeight({
-    super.key,
-    required this.away,
-    required this.shown,
-    required this.without,
-    required this.builder,
-  });
-
-  final ValueListenable<bool>? away;
-  final double shown;
-  final double without;
-  final Widget Function(double height) builder;
-
-  @override
-  Widget build(BuildContext context) {
-    final away = this.away;
-    if (away == null) return builder(shown);
-    return ValueListenableBuilder(
-      valueListenable: away,
-      builder: (context, away, _) => TweenAnimationBuilder(
-        tween: Tween<double>(end: away ? without : shown),
-        duration: context.motionDuration(const Duration(milliseconds: 260)),
-        curve: Curves.easeOutCubic,
-        builder: (context, height, _) => builder(height),
       ),
     );
   }

@@ -14,7 +14,6 @@ class MangaActionButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.label,
-    this.semanticLabel,
     this.onPressed,
     this.active = false,
     this.horizontal = false,
@@ -23,9 +22,6 @@ class MangaActionButton extends StatelessWidget {
   /// [IconTheme] supplies the icon colour and 20dp size, including for non-Icon widgets.
   final Widget icon;
   final String label;
-
-  /// Says in full what a short [label] does.
-  final String? semanticLabel;
   final VoidCallback? onPressed;
 
   final bool active;
@@ -47,7 +43,6 @@ class MangaActionButton extends StatelessWidget {
     );
     final text = Text(
       label,
-      semanticsLabel: semanticLabel,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(fontSize: horizontal ? 13 : 12, color: color),

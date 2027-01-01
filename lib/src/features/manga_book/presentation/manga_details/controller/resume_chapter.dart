@@ -2,6 +2,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../domain/chapter/chapter_model.dart';
+import '../../../domain/chapter/chapter_resume.dart';
 import '../../../domain/chapter/merged_chapters.dart';
 import '../../updates/widgets/updates_row_actions.dart';
 import 'manga_details_controller.dart';
@@ -85,6 +86,8 @@ bool chapterStarted(ChapterDto chapter) =>
 
 /// The chapter with the latest read time (not the highest number) while it is
 /// unfinished, else the first unread chapter after it, else that same chapter.
+/// Going through chapters read before, it stays with the one being read again
+/// and goes on with the one after it.
 /// [fallback] is for a series not read yet, or started over: its read times
 /// stay in History. Taken off the history no time is left, so the furthest
 /// chapter with a page kept is the one.
@@ -110,13 +113,37 @@ ChapterDto? resumeChapter(List<ChapterDto>? chapters, {ChapterDto? fallback}) {
     return latest ?? fallback;
   }
   if (!latest.user.isRead) return latest;
-  ChapterDto? next;
+  ChapterDto? following;
+  ChapterDto? unread;
   for (final chapter in chapters) {
+    if (chapter.sourceOrder <= latest.sourceOrder) continue;
+    if (following == null || chapter.sourceOrder < following.sourceOrder) {
+      following = chapter;
+    }
     if (!chapter.user.isRead &&
-        chapter.sourceOrder > latest.sourceOrder &&
-        (next == null || chapter.sourceOrder < next.sourceOrder)) {
-      next = chapter;
+        (unread == null || chapter.sourceOrder < unread.sourceOrder)) {
+      unread = chapter;
     }
   }
-  return next ?? latest;
+  // Scrolling back a little at the end of the newest one read is not reading
+  // it again: the chapter after it is still unread.
+  if (following != null && following.user.isRead) {
+    if (_partWay(latest)) return latest;
+    if (_readThrough(latest) && _readThrough(following)) return following;
+  }
+  return unread ?? latest;
 }
+
+bool _partWay(ChapterDto chapter) =>
+    chapter.pageCount > 0 &&
+    chapterResumePage(
+          isRead: chapter.user.isRead,
+          lastPageRead: chapter.user.lastPageRead,
+          pageCount: chapter.pageCount,
+        ) !=
+        null;
+
+/// Read in the reader, not only marked as read, which keeps no page.
+bool _readThrough(ChapterDto chapter) =>
+    chapter.user.lastPageRead > 0 &&
+    (int.tryParse(chapter.user.lastReadAt) ?? 0) > 0;

@@ -167,15 +167,15 @@ class MangaDetailsScreen extends HookConsumerWidget {
     // Capture the container so deferred invalidations survive screen disposal.
     final providerContainer = ProviderScope.containerOf(context, listen: false);
 
-    final mangaRefresh = useCallback(([bool onlineFetch = false]) async {
-      await ref.read(mangaProvider.notifier).refresh();
-      // Screen may be disposed during the refresh → don't invalidate a dead ref.
-      if (!context.mounted) return;
-      // Defer invalidation past the frame; an await may resume during build.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => providerContainer.invalidate(categoryControllerProvider),
-      );
-    }, [mangaProvider, providerContainer]);
+    // Kept ready for the heart, whose picker opens with the tap. Whatever
+    // changes the categories has them loaded again.
+    ref.listen(categoryControllerProvider, (_, _) {});
+
+    final mangaRefresh = useCallback(
+      ([bool onlineFetch = false]) =>
+          ref.read(mangaProvider.notifier).refresh(),
+      [mangaProvider],
+    );
 
     final chapterListRefresh = useCallback(([bool onlineFetch = false]) async {
       // An action saved after the page closed.
@@ -492,14 +492,8 @@ class MangaDetailsScreen extends HookConsumerWidget {
                 symbol: 'trash',
                 fallbackIcon: FluentIcons.delete_24_regular,
                 destructive: true,
-                onSelected: () async {
-                  final toast = ref.read(toastProvider);
-                  final removed = await AsyncValue.guard(
-                    () => removeFromLibraryAsked(context, mangaId),
-                  );
-                  removed.showToastOnError(toast);
-                  await mangaRefresh();
-                },
+                onSelected: () =>
+                    unawaited(removeFromLibraryAsked(context, mangaId)),
               ),
             if (data != null)
               AppleGlassToolbarMenuItem(

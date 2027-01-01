@@ -1,11 +1,10 @@
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 /// Makes the floating tab bar small while the reader goes on through a list,
 /// and large again as soon as they turn back or reach the top.
 ///
-/// It only says so through [small]: the lists keep their room and are not
+/// It only says so through [small]: the lists keep their room and nothing is
 /// built again, so a scroll costs the same as without it.
 class TabBarShrink extends StatefulWidget {
   const TabBarShrink({
@@ -24,11 +23,6 @@ class TabBarShrink extends StatefulWidget {
   /// What is open, such as its address: another page starts with a large bar.
   final Object page;
   final Widget child;
-
-  /// True while the bar is small, for what steps aside with it, such as the
-  /// row of tabs under a page's title. Null where the bar does not float.
-  static ValueListenable<bool>? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_TabBarShrinkScope>()?.small;
 
   /// How far a list goes one way before the bar answers.
   static const reach = 12.0;
@@ -112,16 +106,7 @@ class _TabBarShrinkState extends State<TabBarShrink> {
         onNotification: _onLaidOut,
         child: NotificationListener<ScrollNotification>(
           onNotification: _onScroll,
-          child: _TabBarShrinkScope(small: widget.small, child: widget.child),
+          child: widget.child,
         ),
       );
-}
-
-class _TabBarShrinkScope extends InheritedWidget {
-  const _TabBarShrinkScope({required this.small, required super.child});
-
-  final ValueListenable<bool> small;
-
-  @override
-  bool updateShouldNotify(_TabBarShrinkScope old) => old.small != small;
 }

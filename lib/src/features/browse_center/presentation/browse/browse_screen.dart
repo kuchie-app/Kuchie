@@ -24,7 +24,6 @@ import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/ios/apple_page_title.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/search_field.dart';
-import '../../../../widgets/shell/tab_bar_shrink.dart';
 import '../../../../widgets/touch_tab_pager.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../migration/controller/bulk_migration_providers.dart';
@@ -198,8 +197,6 @@ class BrowseScreen extends HookConsumerWidget {
     final extensionUpdates = phone
         ? ref.watch(extensionUpdateBadgeCountProvider).value ?? 0
         : 0;
-    // The tabs make room while a list scrolls on, but stay with a search.
-    final tabsAway = phoneSearch ? null : TabBarShrink.of(context);
     final PreferredSizeWidget tabBar = desktop
         ? _BrowseDesktopSwitchBar(
             controller: tabController,
@@ -226,7 +223,6 @@ class BrowseScreen extends HookConsumerWidget {
             onSelected: tabController.animateTo,
             // Follows the pages while they are swiped.
             position: tabController.animation,
-            away: tabsAway,
             fallback: materialTabs,
           )
         : materialTabs;
@@ -246,7 +242,6 @@ class BrowseScreen extends HookConsumerWidget {
     final scaffold = ScrollUnderScaffold(
       scrollUnder: floatingTabs,
       header: floatingTabs ? tabBar : null,
-      headerAway: tabsAway,
       appBar: topBar
           ? null
           : AppBar(

@@ -270,9 +270,21 @@ class SourceMangaDisplayView extends HookConsumerWidget {
       if (addInFlight.value) return;
       addInFlight.value = true;
       addBusy.value = true;
+      void showInLibrary(bool inLibrary) => controller.mapItems(
+        (m) => m.id == manga.id
+            ? m.copyWith(user: m.user.copyWith(inLibrary: inLibrary))
+            : m,
+      );
       try {
         final result = await AsyncValue.guard(
-          () => addMangaToLibraryWithCategory(ref, context, manga),
+          () => addMangaToLibraryWithCategory(
+            ref,
+            context,
+            manga,
+            onUndone: () {
+              if (context.mounted) showInLibrary(false);
+            },
+          ),
         );
         if (!context.mounted) return;
         if (result.hasError) {
@@ -280,13 +292,7 @@ class SourceMangaDisplayView extends HookConsumerWidget {
           return;
         }
         // The add flow reports success, so no library refetch is needed here.
-        if (result.value == true) {
-          controller.mapItems(
-            (m) => m.id == manga.id
-                ? m.copyWith(user: m.user.copyWith(inLibrary: true))
-                : m,
-          );
-        }
+        if (result.value == true) showInLibrary(true);
       } finally {
         addInFlight.value = false;
         if (context.mounted) addBusy.value = false;
