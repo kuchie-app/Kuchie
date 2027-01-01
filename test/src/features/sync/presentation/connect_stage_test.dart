@@ -27,8 +27,42 @@ void main() {
     test('leaves out the total rather than get too small to read', () {
       String shown(String text) => label(text).text!.toPlainText();
       expect(shown('1/2'), '1/2');
-      expect(shown('12345/67890'), '12345');
+      expect(shown('123/67890'), '123');
+      expect(shown('12345/67890'), '12K');
+      expect(shown('1234567/9999999'), '1M');
     });
+  });
+
+  test('a short count is never more than the count', () {
+    expect(
+      {
+        for (final text in [
+          '9999',
+          '12345',
+          '999999',
+          '1999999',
+          '+12345678',
+          '9999999999',
+          '123456789012345678',
+          '82%',
+          '...',
+          '',
+        ])
+          text: shortCount(text),
+      },
+      {
+        '9999': '9999',
+        '12345': '12K',
+        '999999': '999K',
+        '1999999': '1M',
+        '+12345678': '+12M',
+        '9999999999': '9B',
+        '123456789012345678': '123456T',
+        '82%': '82%',
+        '...': '...',
+        '': '',
+      },
+    );
   });
 
   for (final tier in [MotionTier.full, MotionTier.off]) {

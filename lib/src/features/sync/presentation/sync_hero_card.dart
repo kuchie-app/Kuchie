@@ -508,10 +508,9 @@ class _StatusPillState extends State<_StatusPill>
       const SizedBox(width: 4),
       if (widget.bare)
         Flexible(
+          // Goes on below rather than lose the end of a count.
           child: Text(
             widget.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),

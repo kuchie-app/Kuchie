@@ -60,7 +60,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - When the server's sign-in runs out, Kuchie goes on with this device's copy as well, without a locked page. A new sheet asks for the password, with the name filled in; close it to sign in later.
 - On the Connection page, the sign-in stands in one card with the other account rows: name, password and Test connection, with one Sign in button. Signed in and Sign out stand in cards too.
 - Going from a server with a sign-in to one without no longer locks extensions, downloads and source settings as “no permission”. Covers from that server are also kept between launches again; they loaded anew each time. Phones already in this state mend themselves once the server answers.
-- Large counts, such as 937/937, stay on one line inside the devices in the Sync drawings.
+- Counts on the Sync pages are never broken or cut off, up to millions of series, on the smallest iPhone and with large text. Inside the small devices in the drawings, a count that would get too small to read is shortened, such as 12K.
 - The question mark on the Sync page explains how it works in a sheet, and the page under it stays as it is. Without a sync running, its drawing rests on devices with little memory.
 
 ### Appearance

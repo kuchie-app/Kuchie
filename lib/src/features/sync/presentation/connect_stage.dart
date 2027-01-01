@@ -287,14 +287,18 @@ class ConnectBars extends HookWidget {
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              '${part.$1} ${part.$2}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: scheme.onSurface.withValues(alpha: .82),
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            Flexible(
+                              child: Text(
+                                '${part.$1} ${part.$2}',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: scheme.onSurface.withValues(
+                                    alpha: .82,
+                                  ),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
