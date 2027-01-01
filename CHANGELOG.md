@@ -68,6 +68,9 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - The question mark on the Sync page explains how it works in a sheet, and the page under it stays as it is. Without a sync running, its drawing rests on devices with little memory.
 
 ### Appearance
+- Filters, sorting, settings while reading and other panels have a new look: one solid dark grey (light grey with white cards in the light theme) instead of glass that took on the page's colours, with their rows on cards. Tabs, buttons and menus stay glass.
+- In the Library's filters, every filter shows Any, Yes and No side by side, Reset stands there only while a filter is on, and Display shows each layout as a small drawing. The panel keeps its height between tabs.
+- While the reader's settings are open, the page stays as bright as it is and the bars make way, so a change shows at once.
 - The Custom theme uses exactly the colour you pick. Before, it was only a hint: white came out blue, and red pink. Where a colour can't be read on the page, such as white on white, only texts and icons take the nearest shade that can.
 - A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
 - On iPhones with Liquid Glass, the floating tab bar gets a little smaller while a list scrolls down and grows back when it scrolls up. It stays large with Animations off.

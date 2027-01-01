@@ -10,10 +10,10 @@ import '../../utils/device_name.dart';
 import '../../utils/extensions/custom_extensions.dart';
 import '../../utils/misc/toast/toast.dart';
 import '../../utils/platform/platform_runtime.dart';
-import '../../widgets/app_bottom_sheet.dart';
 import '../../widgets/compact_switch.dart';
 import '../../widgets/desktop/desktop_top_bar.dart';
 import '../../widgets/ios/scroll_under_scaffold.dart';
+import '../../widgets/panel/panel_sheet.dart';
 import '../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../local_collection/presentation/local_ui.dart';
 import '../settings/presentation/incognito/incognito_mode.dart';
@@ -23,9 +23,9 @@ import 'app_security.dart';
 const _chevron = SettingsChevron();
 
 void openSecuritySettings(BuildContext context) => unawaited(
-  detailNavigator(context).push(
-    AppPageRoute<void>(builder: (_) => const SecuritySettingsScreen()),
-  ),
+  detailNavigator(
+    context,
+  ).push(AppPageRoute<void>(builder: (_) => const SecuritySettingsScreen())),
 );
 
 /// A settings page with Kuchie's grouped rows.
@@ -98,22 +98,14 @@ class SecuritySettingsScreen extends ConsumerWidget {
 
   Future<void> _chooseDelay(BuildContext context) async {
     final security = AppSecurityPreferences.instance;
-    final chosen = await showAppBottomSheet<AppLockDelay>(
+    final chosen = await showPanelChoice<AppLockDelay>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: sheet.l10n.appLockDelay),
-          for (final delay in AppLockDelay.values)
-            ListTile(
-              title: Text(_delayLabel(sheet, delay)),
-              trailing: security.lockDelay.value == delay
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, delay),
-            ),
-        ],
-      ),
+      title: context.l10n.appLockDelay,
+      options: [
+        for (final delay in AppLockDelay.values)
+          (delay, _delayLabel(context, delay)),
+      ],
+      current: security.lockDelay.value,
     );
     if (chosen != null) await security.setLockDelay(chosen);
   }

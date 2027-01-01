@@ -108,10 +108,9 @@ class TrackSheetContent extends ConsumerWidget {
       children: [
         AppSheetHeader(
           title: context.l10n.tracking,
-          trailing: TrackRoundButton(
+          trailing: AppSheetHeaderButton(
             icon: FluentIcons.settings_24_regular,
             tooltip: context.l10n.manageTrackers,
-            size: 44,
             onPressed: () {
               Navigator.of(context).pop();
               const TrackingSettingsRoute().push(context);

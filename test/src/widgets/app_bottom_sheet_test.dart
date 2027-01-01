@@ -4,15 +4,54 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, you can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/controller/source_manga_controller.dart';
 import 'package:kuchie/src/features/browse_center/presentation/source_manga_list/widgets/source_manga_filter.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/widgets/app_bottom_sheet.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  for (final (brightness, glass, covers) in [
+    (Brightness.light, true, 1),
+    (Brightness.dark, true, 0),
+    (Brightness.light, false, 0),
+  ]) {
+    testWidgets(
+      'a ${brightness.name} panel over ${glass ? 'glass' : 'plain'} bars '
+      'takes $covers covers against their shadow',
+      (tester) async {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform_views,
+          (_) async => null,
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform_views,
+            null,
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            builder: (_, child) =>
+                AppleGlassScope(available: glass, child: child!),
+            home: const Scaffold(
+              body: AppSheetSurface(child: AppSheetHeader(title: 'Filters')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(UiKitView), findsNWidgets(covers));
+        expect(find.text('Filters'), findsOneWidget);
+      },
+      variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+    );
+  }
+
   testWidgets('sheet covers the tab shell and closes without leaving the tab', (
     tester,
   ) async {

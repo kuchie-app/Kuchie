@@ -23,6 +23,8 @@ import '../../../../../../utils/misc/toast/toast.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/cover_cache/cover_cache.dart';
 import '../../../../../../widgets/in_app_web_view.dart';
+import '../../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../../widgets/server_image.dart';
 import '../../../../../auth/data/auth_credentials_store.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
@@ -142,6 +144,7 @@ Future<void> showReaderImageActionsSheet({
   return showAppBottomSheet<void>(
     context: context,
     isScrollControlled: extraPageIndex != null,
+    toBottomEdge: true,
     constraints: extraPageIndex != null
         ? BoxConstraints(maxWidth: 640, maxHeight: context.height * 0.85)
         : null,
@@ -417,37 +420,23 @@ class _PageActionsSheet extends StatelessWidget {
   final List<List<_PageAction>> rows;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetHeader(title: title),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Column(
-              children: [
-                for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) ...[
-                  if (rowIndex > 0)
-                    const Divider(height: 16, indent: 12, endIndent: 12),
-                  for (final action in rows[rowIndex])
-                    ListTile(
-                      key: action.key,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      leading: Icon(action.icon, size: 22),
-                      title: Text(action.label),
-                      onTap: action.onTap,
-                    ),
-                ],
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => PanelSheet(
+    title: title,
+    children: [
+      for (final actions in rows)
+        PanelCard(
+          children: [
+            for (final action in actions)
+              PanelRow(
+                key: action.key,
+                icon: action.icon,
+                title: action.label,
+                onTap: action.onTap,
+              ),
+          ],
         ),
-      ],
-    );
-  }
+    ],
+  );
 }
 
 class _PageAction {

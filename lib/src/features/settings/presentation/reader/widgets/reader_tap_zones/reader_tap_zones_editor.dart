@@ -3,7 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/enum.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../manga_book/presentation/reader/utils/tap_zones.dart';
 import '../reader_navigation_layout_tile/reader_navigation_layout_tile.dart';
 import '../reader_paged_prefs/reader_paged_prefs.dart';
@@ -13,9 +14,16 @@ import '../reader_tap_invert/reader_tap_invert.dart';
 /// Tap zones for one viewer, as pictures to choose from. Settings and the
 /// reader's own sheet both show it.
 class ReaderTapZonesEditor extends ConsumerWidget {
-  const ReaderTapZonesEditor({super.key, required this.longStrip});
+  const ReaderTapZonesEditor({
+    super.key,
+    required this.longStrip,
+    this.panel = false,
+  });
 
   final bool longStrip;
+
+  /// On the reader's panel, with its rows.
+  final bool panel;
 
   /// "Default" first, as it is the initial choice; it works as Off.
   static const _layouts = [
@@ -97,13 +105,31 @@ class ReaderTapZonesEditor extends ConsumerWidget {
           ),
         ),
         if (layoutNow != ReaderNavigationLayout.disabled)
-          ReaderChoiceChips<TapInvert>(
-            label: context.l10n.readerSectionTapInvert,
-            values: TapInvert.values,
-            selected: invertNow,
-            labelOf: (value) => value.toLocale(context),
-            onSelected: setInvert,
-          ),
+          if (panel)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: PanelCard(
+                children: [
+                  PanelMenuRow<TapInvert>(
+                    title: context.l10n.readerSectionTapInvert,
+                    options: [
+                      for (final value in TapInvert.values)
+                        (value, value.toLocale(context)),
+                    ],
+                    value: invertNow,
+                    onChanged: setInvert,
+                  ),
+                ],
+              ),
+            )
+          else
+            ReaderChoiceChips<TapInvert>(
+              label: context.l10n.readerSectionTapInvert,
+              values: TapInvert.values,
+              selected: invertNow,
+              labelOf: (value) => value.toLocale(context),
+              onSelected: setInvert,
+            ),
       ],
     );
   }
@@ -115,18 +141,9 @@ class ReaderTapZonesSheet extends StatelessWidget {
   final bool longStrip;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppSheetHeader(title: context.l10n.readerSectionTapZones),
-          ReaderTapZonesEditor(longStrip: longStrip),
-        ],
-      ),
-    ),
+  Widget build(BuildContext context) => PanelSheet(
+    title: context.l10n.readerSectionTapZones,
+    children: [ReaderTapZonesEditor(longStrip: longStrip, panel: true)],
   );
 }
 

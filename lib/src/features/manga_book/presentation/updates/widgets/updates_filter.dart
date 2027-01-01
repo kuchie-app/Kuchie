@@ -4,92 +4,90 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../utils/motion/reduce_motion.dart';
-import '../../../../../widgets/app_bottom_sheet.dart';
-import '../../../../../widgets/ios/apple_glass_segments.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../widgets/panel/panel_sheet.dart';
+import '../controller/updates_filter_controller.dart';
+import '../controller/updates_grouping_controller.dart';
 import 'updates_filter_content.dart';
 
-class UpdatesFilterSheet extends StatelessWidget {
+/// Filter and Display of Updates on a phone.
+class UpdatesFilterSheet extends ConsumerWidget {
   const UpdatesFilterSheet({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      animationDuration: context.reduceMotion
-          ? Duration.zero
-          : kTabScrollDuration,
-      child: _UpdatesFilterBody(),
-    );
-  }
-}
-
-class _UpdatesFilterBody extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final controller = DefaultTabController.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final labels = [l10n.filter, l10n.display];
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.65;
-    final tabs = <Widget>[
-      const SingleChildScrollView(
-        key: PageStorageKey('updates-filters'),
-        padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: UpdatesFilterSegments(),
-      ),
-      const SingleChildScrollView(
-        key: PageStorageKey('updates-display'),
-        padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: UpdatesGroupingSegment(),
-      ),
-    ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    final filtering = ref.watch(updatesHasActiveFiltersProvider);
+    final grouping =
+        ref.watch(updatesGroupingModeProvider) ?? UpdatesGroupingMode.collapsed;
+    return PanelTabs(
+      title: l10n.updates,
+      trailingOf: (tab) =>
+          tab == 0 && filtering ? const UpdatesFilterResetButton() : null,
+      labels: [l10n.filter, l10n.display],
       children: [
-        ListenableBuilder(
-          listenable: controller,
-          builder: (context, _) => AppSheetHeader(
-            title: l10n.updates,
-            trailing: controller.index == 0
-                ? const UpdatesFilterResetButton()
-                : null,
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: ListenableBuilder(
-            listenable: controller,
-            builder: (context, _) => AppleGlassSegments(
-              labels: labels,
-              selectedIndex: controller.index,
-              onSelected: controller.animateTo,
-              fallback: TabBar(
-                tabAlignment: TabAlignment.fill,
-                tabs: [for (final label in labels) Tab(text: label)],
-              ),
+        PanelScroll(
+          children: [
+            PanelCard(
+              children: [
+                PanelFilterRow(
+                  title: l10n.filterShortDownloaded,
+                  provider: updatesFilterDownloadedProvider,
+                  onChanged: ref
+                      .read(updatesFilterDownloadedProvider.notifier)
+                      .update,
+                ),
+                PanelFilterRow(
+                  title: l10n.filterHeaderReadStatus,
+                  provider: updatesFilterUnreadProvider,
+                  onChanged: ref
+                      .read(updatesFilterUnreadProvider.notifier)
+                      .update,
+                  yes: l10n.filterOptionUnread,
+                  no: l10n.filterOptionRead,
+                ),
+                PanelFilterRow(
+                  title: l10n.filterShortStarted,
+                  provider: updatesFilterStartedProvider,
+                  onChanged: ref
+                      .read(updatesFilterStartedProvider.notifier)
+                      .update,
+                ),
+                PanelFilterRow(
+                  title: l10n.filterShortBookmarked,
+                  provider: updatesFilterBookmarkedProvider,
+                  onChanged: ref
+                      .read(updatesFilterBookmarkedProvider.notifier)
+                      .update,
+                ),
+              ],
             ),
-          ),
+          ],
         ),
-        Flexible(
-          child: AnimatedBuilder(
-            animation: controller,
-            builder: (context, _) {
-              final content = ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxHeight),
-                child: tabs[controller.index],
-              );
-              if (context.reduceMotion) return content;
-              return AnimatedSize(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeInOut,
-                alignment: Alignment.topCenter,
-                child: content,
-              );
-            },
-          ),
+        PanelScroll(
+          children: [
+            PanelHeading(l10n.updatesGroupingLabel),
+            PanelCard(
+              children: [
+                for (final mode in const [
+                  UpdatesGroupingMode.collapsed,
+                  UpdatesGroupingMode.expanded,
+                  UpdatesGroupingMode.disabled,
+                ])
+                  PanelCheckRow(
+                    title: mode.toLocale(context),
+                    chosen: mode == grouping,
+                    onTap: () => ref
+                        .read(updatesGroupingModeProvider.notifier)
+                        .update(mode),
+                  ),
+              ],
+            ),
+          ],
         ),
       ],
     );

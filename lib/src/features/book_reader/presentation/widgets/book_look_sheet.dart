@@ -9,8 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../constants/enum.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/app_bottom_sheet.dart';
+import '../../../../widgets/panel/panel_rows.dart';
+import '../../../../widgets/panel/panel_sheet.dart';
 import '../../../local_collection/presentation/local_ui.dart';
-import '../../../settings/presentation/reader/widgets/reader_setting_tiles.dart';
 import '../../domain/book_look.dart';
 import '../book_look_providers.dart';
 
@@ -19,6 +20,7 @@ import '../book_look_providers.dart';
 Future<void> showBookLook(BuildContext context) => showAppBottomSheet<void>(
   context: context,
   barrierColor: Colors.transparent,
+  toBottomEdge: true,
   builder: (_) => const _BookLookSheet(),
 );
 
@@ -36,78 +38,89 @@ class _BookLookSheet extends ConsumerWidget {
             BookLook.maxFontSize,
           ),
         );
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  tooltip: localText(context, 'Smaller text', 'Perkecil teks'),
-                  onPressed: look.fontSize > BookLook.minFontSize
-                      ? () => size(-1)
-                      : null,
-                  icon: const Icon(FluentIcons.font_decrease_24_regular),
-                ),
-                Text('${look.fontSize}', style: context.textTheme.titleMedium),
-                IconButton(
-                  tooltip: localText(context, 'Larger text', 'Perbesar teks'),
-                  onPressed: look.fontSize < BookLook.maxFontSize
-                      ? () => size(1)
-                      : null,
-                  icon: const Icon(FluentIcons.font_increase_24_regular),
-                ),
-              ],
-            ),
-          ),
-          ReaderSettingSegments<BookFont>(
-            values: BookFont.values,
-            selected: look.font,
-            labelOf: (font) => switch (font) {
-              BookFont.book => localText(context, 'Book', 'Buku'),
-              BookFont.serif => 'Serif',
-              BookFont.sans => 'Sans',
-            },
-            onSelected: ref.read(bookFontProvider.notifier).update,
-          ),
-          ReaderSettingSegments<BookSpacing>(
-            values: BookSpacing.values,
-            selected: look.spacing,
-            labelOf: (spacing) => switch (spacing) {
-              BookSpacing.tight => localText(context, 'Tight', 'Rapat'),
-              BookSpacing.normal => localText(context, 'Normal', 'Sedang'),
-              BookSpacing.wide => localText(context, 'Wide', 'Lega'),
-            },
-            onSelected: ref.read(bookSpacingProvider.notifier).update,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                for (final paper in BookPaper.values)
-                  _PaperButton(
-                    paper: paper,
-                    selected: paper == look.paper,
-                    onSelected: () =>
-                        ref.read(bookPaperProvider.notifier).update(paper),
+    return PanelSheet(
+      title: context.l10n.migrateReaderSettings,
+      children: [
+        PanelCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton(
+                    tooltip: localText(
+                      context,
+                      'Smaller text',
+                      'Perkecil teks',
+                    ),
+                    onPressed: look.fontSize > BookLook.minFontSize
+                        ? () => size(-1)
+                        : null,
+                    icon: const Icon(FluentIcons.font_decrease_24_regular),
                   ),
-              ],
+                  Text(
+                    '${look.fontSize}',
+                    style: context.textTheme.titleMedium,
+                  ),
+                  IconButton(
+                    tooltip: localText(context, 'Larger text', 'Perbesar teks'),
+                    onPressed: look.fontSize < BookLook.maxFontSize
+                        ? () => size(1)
+                        : null,
+                    icon: const Icon(FluentIcons.font_increase_24_regular),
+                  ),
+                ],
+              ),
             ),
-          ),
-          ReaderSettingSegments<bool>(
-            values: const [false, true],
-            selected: look.scroll,
-            labelOf: (scroll) => scroll
-                ? localText(context, 'Scroll', 'Gulir')
-                : localText(context, 'Pages', 'Halaman'),
-            onSelected: ref.read(bookScrollProvider.notifier).update,
-          ),
-        ],
-      ),
+            PanelSegmentRow<BookFont>(
+              options: [
+                (BookFont.book, localText(context, 'Book', 'Buku')),
+                (BookFont.serif, 'Serif'),
+                (BookFont.sans, 'Sans'),
+              ],
+              value: look.font,
+              onChanged: ref.read(bookFontProvider.notifier).update,
+            ),
+            PanelSegmentRow<BookSpacing>(
+              options: [
+                (BookSpacing.tight, localText(context, 'Tight', 'Rapat')),
+                (BookSpacing.normal, localText(context, 'Normal', 'Sedang')),
+                (BookSpacing.wide, localText(context, 'Wide', 'Lega')),
+              ],
+              value: look.spacing,
+              onChanged: ref.read(bookSpacingProvider.notifier).update,
+            ),
+          ],
+        ),
+        PanelCard(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (final paper in BookPaper.values)
+                    _PaperButton(
+                      paper: paper,
+                      selected: paper == look.paper,
+                      onSelected: () =>
+                          ref.read(bookPaperProvider.notifier).update(paper),
+                    ),
+                ],
+              ),
+            ),
+            PanelSegmentRow<bool>(
+              options: [
+                (false, localText(context, 'Pages', 'Halaman')),
+                (true, localText(context, 'Scroll', 'Gulir')),
+              ],
+              value: look.scroll,
+              onChanged: ref.read(bookScrollProvider.notifier).update,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

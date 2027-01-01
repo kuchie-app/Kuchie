@@ -22,6 +22,8 @@ import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../../widgets/faq_card.dart';
 import '../../../../../widgets/ios/scroll_under_scaffold.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../widgets/search_field.dart';
 import '../../../../../widgets/settings_list_view.dart';
 import '../../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -143,46 +145,36 @@ class AiTranslateScreen extends HookConsumerWidget {
         normalizeBaseUrl(baseUrl.text).isNotEmpty && key.text.trim().isNotEmpty;
 
     Future<void> chooseProvider() async {
-      final chosen = await showAppBottomSheet<AiProvider>(
+      final chosen = await showPanelSheet<AiProvider>(
         context: context,
-        builder: (sheet) => SingleChildScrollView(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.paddingOf(sheet).bottom + 8,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+        title: localText(context, 'Service', 'Layanan'),
+        cards: (sheet) => [
+          PanelCard(
             children: [
-              AppSheetHeader(title: localText(sheet, 'Service', 'Layanan')),
               for (final option in aiProviders)
-                ListTile(
-                  title: Text(
-                    option == AiProvider.custom
-                        ? localText(
-                            sheet,
-                            'Other (OpenAI-compatible)',
-                            'Lainnya (kompatibel OpenAI)',
-                          )
-                        : option.name,
-                  ),
+                PanelCheckRow(
+                  title: option == AiProvider.custom
+                      ? localText(
+                          sheet,
+                          'Other (OpenAI-compatible)',
+                          'Lainnya (kompatibel OpenAI)',
+                        )
+                      : option.name,
                   subtitle: option.baseUrl.isEmpty
-                      ? Text(
-                          localText(
-                            sheet,
-                            'Any service with /chat/completions: Ollama, '
-                                'LM Studio, Together and more',
-                            'Layanan apa pun dengan /chat/completions: '
-                                'Ollama, LM Studio, Together dan lainnya',
-                          ),
+                      ? localText(
+                          sheet,
+                          'Any service with /chat/completions: Ollama, '
+                              'LM Studio, Together and more',
+                          'Layanan apa pun dengan /chat/completions: '
+                              'Ollama, LM Studio, Together dan lainnya',
                         )
                       : null,
-                  trailing: option.id == provider.value.id
-                      ? const Icon(FluentIcons.checkmark_24_regular)
-                      : null,
+                  chosen: option.id == provider.value.id,
                   onTap: () => Navigator.pop(sheet, option),
                 ),
             ],
           ),
-        ),
+        ],
       );
       if (chosen == null || chosen.id == provider.value.id) return;
       provider.value = chosen;
@@ -213,6 +205,7 @@ class AiTranslateScreen extends HookConsumerWidget {
       if (list.isEmpty || !context.mounted) return;
       final chosen = await showAppBottomSheet<String>(
         context: context,
+        toBottomEdge: true,
         builder: (sheet) =>
             _ModelSheet(models: list, current: model.text.trim()),
       );
@@ -870,19 +863,19 @@ class _ModelSheet extends HookWidget {
                       ),
                     ),
                   )
-                : ListView.builder(
+                : PanelScroll(
                     shrinkWrap: true,
-                    padding: EdgeInsets.only(
-                      bottom: MediaQuery.paddingOf(context).bottom + 8,
-                    ),
-                    itemCount: shown.length,
-                    itemBuilder: (_, i) => ListTile(
-                      title: Text(shown[i]),
-                      trailing: shown[i] == current
-                          ? const Icon(FluentIcons.checkmark_24_regular)
-                          : null,
-                      onTap: () => Navigator.pop(context, shown[i]),
-                    ),
+                    topPadding: 4,
+                    slivers: [
+                      SliverPanelCard(
+                        itemCount: shown.length,
+                        itemBuilder: (_, i) => PanelCheckRow(
+                          title: shown[i],
+                          chosen: shown[i] == current,
+                          onTap: () => Navigator.pop(context, shown[i]),
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ],

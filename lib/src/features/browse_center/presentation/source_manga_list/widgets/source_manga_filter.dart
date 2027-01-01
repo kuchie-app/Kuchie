@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
 import '../../../domain/filter/filter_model.dart';
 import '../controller/source_filter_changes.dart';
 import '../controller/source_manga_controller.dart';
@@ -86,7 +87,6 @@ class SourceMangaFilter extends HookConsumerWidget {
         filter: filters[filterIndex],
         currentChanges: filterChangeMap.value[filterIndex] ?? const [],
         inSheet: inSheet,
-        fieldPath: '$filterIndex',
         onChanged: (changes) {
           filterChangeMap.value = {
             ...filterChangeMap.value,
@@ -99,19 +99,40 @@ class SourceMangaFilter extends HookConsumerWidget {
       );
     }
 
+    final sections = inSheet
+        ? [
+            if (hasSavedSearches) PanelCard(children: [filterAt(0)]),
+            for (final section in _sectionsOf(filters))
+              Column(
+                key: ValueKey((section.rows.firstOrNull, section.name)),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (section.name case final name?) PanelHeading(name),
+                  PanelCard(
+                    children: [
+                      for (final row in section.rows)
+                        filterAt(hasSavedSearches ? row + 1 : row),
+                    ],
+                  ),
+                ],
+              ),
+          ]
+        : null;
+    final rowCount = sections?.length ?? filterCount;
+
     Widget list({Widget? header, Widget? footer}) => ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
       child: ListView.builder(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: inSheet ? const EdgeInsets.fromLTRB(8, 4, 8, 12) : null,
+        padding: inSheet ? const EdgeInsets.only(top: 4) : null,
         itemBuilder: (_, index) {
           if (header != null && index == 0) return header;
           final filterIndex = header == null ? index : index - 1;
-          if (footer != null && filterIndex == filterCount) return footer;
-          return filterAt(filterIndex);
+          if (footer != null && filterIndex == rowCount) return footer;
+          return sections?[filterIndex] ?? filterAt(filterIndex);
         },
         itemCount:
-            filterCount + (header == null ? 0 : 1) + (footer == null ? 0 : 1),
+            rowCount + (header == null ? 0 : 1) + (footer == null ? 0 : 1),
       ),
     );
 
@@ -162,4 +183,35 @@ class SourceMangaFilter extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// Which filters share a card: a name or a line in the source's own list
+/// starts the next one.
+List<({String? name, List<int> rows})> _sectionsOf(List<Filter> filters) {
+  final sections = <({String? name, List<int> rows})>[];
+  String? name;
+  var rows = <int>[];
+  void close() {
+    if (rows.isNotEmpty || name != null) {
+      sections.add((name: name, rows: rows));
+    }
+    name = null;
+    rows = [];
+  }
+
+  for (final (index, filter) in filters.indexed) {
+    switch (filter) {
+      case FilterSeparator():
+        close();
+      case FilterHeader(name: final title):
+        if (title.isBlank) continue;
+        // Two notes in a row stand under each other.
+        if (rows.isNotEmpty) close();
+        name = name == null ? title : '$name\n$title';
+      default:
+        rows.add(index);
+    }
+  }
+  close();
+  return sections;
 }

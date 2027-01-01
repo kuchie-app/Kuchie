@@ -7,9 +7,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/motion/reduce_motion.dart';
-import '../utils/platform/platform_runtime.dart';
-import 'ios/apple_glass_capability.dart';
 import 'ios/apple_glass_surface.dart';
+import 'panel/panel_theme.dart';
 
 Future<T?> showAppBottomSheet<T>({
   required BuildContext context,
@@ -19,6 +18,7 @@ Future<T?> showAppBottomSheet<T>({
   bool isDismissible = true,
   bool enableDrag = true,
   bool showDragHandle = true,
+  bool toBottomEdge = false,
   Color? backgroundColor,
   BoxConstraints? constraints,
   Color? barrierColor,
@@ -42,71 +42,83 @@ Future<T?> showAppBottomSheet<T>({
     child: AppSheetSurface(
       backgroundColor: backgroundColor,
       showDragHandle: enableDrag && showDragHandle,
+      toBottomEdge: toBottomEdge,
       child: Builder(builder: builder),
     ),
   ),
 );
 
+/// A solid panel from one side of the screen to the other, in the same grey
+/// over every page: what lies under it never shows through.
 class AppSheetSurface extends StatelessWidget {
   const AppSheetSurface({
     super.key,
     required this.child,
     this.showDragHandle = true,
+    this.toBottomEdge = false,
+    this.rounded = true,
     this.backgroundColor,
   });
 
   final Widget child;
   final bool showDragHandle;
+
+  /// [child] scrolls on under the home indicator and keeps its own room there
+  /// (a PanelScroll does).
+  final bool toBottomEdge;
+
+  /// Off for a panel in a drawer, which has straight edges.
+  final bool rounded;
   final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
-    final glass = supportsAppleGlass(context);
-    final theme = Theme.of(context);
+    final theme = panelTheme(Theme.of(context));
     final colors = theme.colorScheme;
-    final content = Material(
-      color: glass
-          ? Colors.transparent
-          : backgroundColor ??
-                (isAndroidRuntime
-                    ? colors.surfaceContainerLow
-                    : colors.surface),
-      borderRadius: glass
-          ? const BorderRadius.all(Radius.circular(AppleGlassSurface.radius))
-          : const BorderRadius.vertical(top: Radius.circular(28)),
-      clipBehavior: Clip.antiAlias,
-      child: SafeArea(
-        top: false,
-        minimum: EdgeInsets.only(bottom: glass ? 8 : 0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showDragHandle)
-              ExcludeSemantics(
-                child: Center(
-                  heightFactor: 4,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.onSurfaceVariant.withValues(alpha: 0.55),
-                      borderRadius: const BorderRadius.all(Radius.circular(2)),
+    final ios = theme.platform == TargetPlatform.iOS;
+    final panel = Theme(
+      data: theme,
+      child: Material(
+        color: backgroundColor ?? colors.surface,
+        // Sets a panel off from a page that isn't dimmed.
+        elevation: rounded ? 12 : 0,
+        shadowColor: colors.shadow.withValues(alpha: .5),
+        borderRadius: !rounded
+            ? null
+            : BorderRadius.vertical(top: Radius.circular(ios ? 34 : 28)),
+        clipBehavior: rounded ? Clip.antiAlias : Clip.none,
+        child: SafeArea(
+          top: false,
+          bottom: !toBottomEdge,
+          minimum: EdgeInsets.only(bottom: ios && !toBottomEdge ? 8 : 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showDragHandle)
+                ExcludeSemantics(
+                  child: Center(
+                    heightFactor: 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.onSurfaceVariant.withValues(alpha: 0.55),
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(3),
+                        ),
+                      ),
+                      child: const SizedBox(width: 36, height: 5),
                     ),
-                    child: const SizedBox(width: 34, height: 4),
                   ),
-                ),
-              )
-            else
-              const SizedBox(height: 8),
-            Flexible(child: child),
-          ],
+                )
+              else
+                const SizedBox(height: 8),
+              Flexible(child: child),
+            ],
+          ),
         ),
       ),
     );
-    if (!glass) return content;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-      child: AppleGlassSurface(child: content),
-    );
+    return AppleGlassCover(child: panel);
   }
 }
 
@@ -117,6 +129,7 @@ class AppSheetHeader extends StatelessWidget {
     this.trailing,
     this.showClose = true,
     this.onClose,
+    this.onBack,
   });
 
   final String title;
@@ -124,20 +137,41 @@ class AppSheetHeader extends StatelessWidget {
   final bool showClose;
   final VoidCallback? onClose;
 
+  /// Set on a page inside the panel, such as the list of sources to filter
+  /// by: shows the arrow that leads back.
+  final VoidCallback? onBack;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 2, 12, 8),
+      padding: EdgeInsetsDirectional.fromSTEB(
+        onBack == null ? 20 : 8,
+        2,
+        16,
+        8,
+      ),
       child: Row(
         children: [
+          if (onBack != null)
+            IconButton(
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              icon: const BackButtonIcon(),
+              color: theme.colorScheme.onSurface,
+              onPressed: onBack,
+            ),
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(
-                title,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+              // As in iOS's own bars, the largest text sizes stop here, or the
+              // title alone fills a small iPhone.
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.6,
+                child: Text(
+                  title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
@@ -145,19 +179,48 @@ class AppSheetHeader extends StatelessWidget {
           if (trailing != null) ...[const SizedBox(width: 8), trailing!],
           if (showClose) ...[
             const SizedBox(width: 8),
-            IconButton(
+            AppSheetHeaderButton(
               tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              icon: const Icon(Icons.close_rounded, size: 20),
+              icon: Icons.close_rounded,
               onPressed: onClose ?? () => Navigator.of(context).maybePop(),
-              style: IconButton.styleFrom(
-                minimumSize: const Size.square(44),
-                backgroundColor: theme.colorScheme.onSurface.withValues(
-                  alpha: 0.08,
-                ),
-              ),
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// The round close button of a sheet, and any button beside it.
+class AppSheetHeaderButton extends StatelessWidget {
+  const AppSheetHeaderButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PanelColors.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final light = scheme.brightness == Brightness.light;
+    return IconButton(
+      tooltip: tooltip,
+      icon: Icon(icon, size: 20),
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(44),
+        foregroundColor: scheme.onSurface,
+        backgroundColor: light ? colors.card : colors.track,
+        side: BorderSide(
+          color: colors.hairline.withValues(alpha: light ? .06 : .16),
+          width: .5,
+        ),
       ),
     );
   }

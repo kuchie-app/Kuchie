@@ -141,10 +141,14 @@ class SettingsValue extends StatelessWidget {
     super.key,
     this.menu = false,
     this.maxWidth = 170,
+    this.style,
   });
 
   final String value;
   final bool menu;
+
+  /// Grey unless given, such as for a filter that is on.
+  final TextStyle? style;
 
   /// The widest the text gets; see [fitting].
   final double maxWidth;
@@ -187,7 +191,7 @@ class SettingsValue extends StatelessWidget {
     );
     final shown = measure(
       value,
-      theme.textTheme.labelSmall?.copyWith(fontSize: _size),
+      theme.textTheme.labelSmall?.copyWith(fontSize: size),
       (painter) => painter.width,
     );
     const gap = 16;
@@ -196,15 +200,15 @@ class SettingsValue extends StatelessWidget {
             word +
             gap +
             math.min(fitting(rowWidth), shown) +
-            _arrow +
+            arrow +
             end <=
         rowWidth;
   }
 
-  static const _size = 16.0;
+  static const size = 16.0;
 
   /// The arrow after the value, with the gap before it.
-  static const _arrow = 24.0;
+  static const arrow = 24.0;
 
   @override
   Widget build(BuildContext context) {
@@ -218,7 +222,7 @@ class SettingsValue extends StatelessWidget {
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: grey, fontSize: _size),
+            style: style ?? TextStyle(color: grey, fontSize: size),
           ),
         ),
         const SizedBox(width: 6),
@@ -559,6 +563,12 @@ abstract interface class SettingsTintedRow {
   Color? get tint;
 }
 
+/// A row whose text starts past something of its own at the edge, such as a
+/// small icon.
+abstract interface class SettingsIndentedRow {
+  double get textStart;
+}
+
 class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
   const SettingsGroupRow({
     super.key,
@@ -593,6 +603,7 @@ class SettingsGroupRow extends StatelessWidget implements SettingsTintedRow {
 
   /// Where the text starts, so the line above the next row starts there too.
   static double textStart(BuildContext context, Widget row) => switch (row) {
+    SettingsIndentedRow(:final textStart) => textStart,
     SettingsHighlightTarget(:final child) => textStart(context, child),
     SettingsTintedRow(tint: _?) when settingsUseIOSGroups(context) =>
       16 + SettingsIconTile.size + 14,
@@ -711,13 +722,21 @@ class SettingsImageRow extends StatelessWidget {
 }
 
 class SettingsGroupCard extends StatelessWidget {
-  const SettingsGroupCard({super.key, required this.children, this.inset});
+  const SettingsGroupCard({
+    super.key,
+    required this.children,
+    this.inset,
+    this.radius = 26,
+  });
 
   final List<Widget> children;
 
   /// Room at each side. Null is a settings page's own; a page that already has
   /// side margins passes 0.
   final double? inset;
+
+  /// How round the group is on iOS.
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -776,7 +795,9 @@ class SettingsGroupCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         // iOS groups: rounder, and no outline.
         shape: ios
-            ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(26))
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(radius),
+              )
             : null,
         child: ios
             // iOS: a grey press that fades on release, no ripple.

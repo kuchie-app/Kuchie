@@ -464,6 +464,7 @@ void _openLibraryOrganizer(BuildContext context) {
   } else {
     showAppBottomSheet<void>(
       context: context,
+      toBottomEdge: true,
       builder: (_) => const LibraryMangaOrganizer(inSheet: true),
     );
   }

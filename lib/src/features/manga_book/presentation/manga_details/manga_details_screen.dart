@@ -396,6 +396,7 @@ class MangaDetailsScreen extends HookConsumerWidget {
               );
           void openChapterFilters() => showAppBottomSheet<void>(
             context: context,
+            toBottomEdge: true,
             builder: (_) =>
                 MangaChapterOrganizer(mangaId: mangaId, inSheet: true),
           );

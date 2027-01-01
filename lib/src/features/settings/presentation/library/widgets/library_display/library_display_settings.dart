@@ -23,6 +23,8 @@ import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../../widgets/manga_cover/widgets/manga_badges.dart';
+import '../../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../../security/security_settings_screen.dart';
@@ -87,23 +89,14 @@ class _DisplayModeTile extends ConsumerWidget {
     WidgetRef ref,
     DisplayMode current,
   ) async {
-    final chosen = await showAppBottomSheet<DisplayMode>(
+    final chosen = await showPanelChoice<DisplayMode>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: sheet.l10n.displayMode),
-          for (final mode in DisplayMode.libraryDisplayList)
-            ListTile(
-              title: Text(mode.toLibraryLocale(sheet)),
-              trailing: mode == current
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, mode),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: context.l10n.displayMode,
+      options: [
+        for (final mode in DisplayMode.libraryDisplayList)
+          (mode, mode.toLibraryLocale(context)),
+      ],
+      current: current,
     );
     if (chosen != null) {
       ref.read(libraryDisplayModeProvider.notifier).update(chosen);
@@ -414,6 +407,7 @@ class _BadgesTile extends ConsumerWidget {
             ).push(AppPageRoute<void>(builder: (_) => const _BadgesPage()))
           : () => showAppBottomSheet<void>(
               context: context,
+              toBottomEdge: true,
               builder: (_) => const _BadgesSheet(),
             ),
     );
@@ -432,62 +426,51 @@ class _BadgesSheet extends ConsumerWidget {
     final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
     final onDevice = onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull();
     final sources = ref.watch(sourcesBadgeProvider).ifNull();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    return PanelSheet(
+      title: context.l10n.badges,
+      trailing: MangaBadgePreview(
+        unread: unreadMode.isVisible,
+        unreadAsDot: unreadMode == UnreadBadgeMode.dot,
+        downloaded: downloaded,
+        onDevice: onDevice,
+        sources: sources,
+      ),
       children: [
-        AppSheetHeader(
-          title: context.l10n.badges,
-          trailing: MangaBadgePreview(
-            unread: unreadMode.isVisible,
-            unreadAsDot: unreadMode == UnreadBadgeMode.dot,
-            downloaded: downloaded,
-            onDevice: onDevice,
-            sources: sources,
-          ),
-        ),
-        CheckboxListTile(
-          title: Text(context.l10n.unread),
-          subtitle: Text(context.l10n.badgeUnreadSubtitle),
-          value: unreadMode.isVisible,
-          onChanged: (on) => ref
-              .read(unreadBadgeStyleProvider.notifier)
-              .update(
-                on ?? false
-                    ? (unreadMode.isVisible
-                          ? unreadMode
-                          : UnreadBadgeMode.count)
-                    : UnreadBadgeMode.hidden,
-              ),
-        ),
-        CheckboxListTile(
-          title: Text(context.l10n.downloaded),
-          subtitle: Text(context.l10n.badgeDownloadedSubtitle),
-          value: downloaded,
-          onChanged: (on) =>
-              ref.read(downloadedBadgeProvider.notifier).update(on ?? false),
-        ),
-        if (onDeviceShown)
-          CheckboxListTile(
-            title: Text(context.l10n.onDevice),
-            subtitle: Text(context.l10n.badgeOnDeviceSubtitle),
-            value: onDevice,
-            onChanged: (on) =>
-                ref.read(onDeviceBadgeProvider.notifier).update(on ?? false),
-          ),
-        CheckboxListTile(
-          title: Text(LibraryBadge.sources.toLocale(context)),
-          subtitle: Text(
-            localText(
-              context,
-              'How many sources a combined series has',
-              'Berapa source yang digabung dalam satu seri',
+        PanelCard(
+          children: [
+            PanelSwitchRow(
+              title: context.l10n.unread,
+              subtitle: context.l10n.badgeUnreadSubtitle,
+              value: unreadMode.isVisible,
+              onChanged: (on) => ref
+                  .read(unreadBadgeStyleProvider.notifier)
+                  .update(on ? UnreadBadgeMode.count : UnreadBadgeMode.hidden),
             ),
-          ),
-          value: sources,
-          onChanged: (on) =>
-              ref.read(sourcesBadgeProvider.notifier).update(on ?? false),
+            PanelSwitchRow(
+              title: context.l10n.downloaded,
+              subtitle: context.l10n.badgeDownloadedSubtitle,
+              value: downloaded,
+              onChanged: ref.read(downloadedBadgeProvider.notifier).update,
+            ),
+            if (onDeviceShown)
+              PanelSwitchRow(
+                title: context.l10n.onDevice,
+                subtitle: context.l10n.badgeOnDeviceSubtitle,
+                value: onDevice,
+                onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
+              ),
+            PanelSwitchRow(
+              title: LibraryBadge.sources.toLocale(context),
+              subtitle: localText(
+                context,
+                'How many sources a combined series has',
+                'Berapa source yang digabung dalam satu seri',
+              ),
+              value: sources,
+              onChanged: ref.read(sourcesBadgeProvider.notifier).update,
+            ),
+          ],
         ),
-        SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
       ],
     );
   }

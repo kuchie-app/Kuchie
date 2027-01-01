@@ -1,4 +1,4 @@
-// Copyright (c) 2022 Contributors to the Suwayomi project
+// Copyright (c) 2026 Contributors to the Suwayomi project
 //
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -11,101 +11,86 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
 import '../controller/category_library_options.dart';
 import '../controller/library_controller.dart';
 
-class LibraryMangaSortTile extends ConsumerWidget {
-  const LibraryMangaSortTile({
-    super.key,
-    required this.sortType,
-  });
-  final MangaSort sortType;
+const List<MangaSort> librarySortDisplayOrder = [
+  MangaSort.alphabetical,
+  MangaSort.rating,
+  MangaSort.totalChapters,
+  MangaSort.lastRead,
+  MangaSort.lastUpdate,
+  MangaSort.unread,
+  MangaSort.lastChapterDate,
+  MangaSort.lastUpdated,
+  MangaSort.dateAdded,
+  MangaSort.trackerScore,
+  MangaSort.random,
+];
+
+class LibraryMangaSortList extends ConsumerWidget {
+  const LibraryMangaSortList({super.key, required this.hasTrackers});
+
+  final bool hasTrackers;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(useCategoryLibraryOptionsProvider) &&
-        !categorySortModes.containsKey(sortType)) {
-      return const SizedBox.shrink();
-    }
-    final sortedBy = ref.watch(activeLibraryOptionsProvider).sort;
-    final sortedDirection =
-        ref.watch(activeLibraryOptionsProvider).ascending.ifNull(true);
-    final isSelected = sortType == sortedBy;
-    final primary = context.theme.colorScheme.primary;
-
-    // Selecting Random again re-rolls; its comparator ignores sort direction.
-    if (sortType == MangaSort.random) {
-      final seed = ref.watch(librarySortRandomSeedProvider) ??
-          DBKeys.librarySortRandomSeed.initial;
-      return _CompactSortRow(
-        label: sortType.toLocale(context),
-        leading: isSelected
-            ? Icon(FluentIcons.arrow_shuffle_24_regular, color: primary)
-            : null,
-        onTap: isSelected
-            ? () => ref
-                .read(librarySortRandomSeedProvider.notifier)
-                .update(seed + 1)
-            : () =>
-                ref.read(activeLibraryOptionsProvider.notifier).sort(sortType),
-      );
-    }
-
-    return _CompactSortRow(
-      label: sortType.toLocale(context),
-      leading: isSelected
-          ? Icon(
-              sortedDirection
-                  ? FluentIcons.arrow_sort_up_24_regular
-                  : FluentIcons.arrow_sort_down_24_regular,
-              color: primary,
-            )
-          : null,
-      onTap: () {
-        if (isSelected) {
-          ref
-              .read(activeLibraryOptionsProvider.notifier)
-              .ascending(!sortedDirection);
-        } else {
-          ref.read(activeLibraryOptionsProvider.notifier).sort(sortType);
-        }
-      },
+    final perCategory = ref.watch(useCategoryLibraryOptionsProvider);
+    return PanelScroll(
+      key: const PageStorageKey('library-sort'),
+      children: [
+        PanelCard(
+          children: [
+            for (final sort in librarySortDisplayOrder)
+              if ((sort != MangaSort.trackerScore || hasTrackers) &&
+                  (!perCategory || categorySortModes.containsKey(sort)))
+                LibraryMangaSortTile(sortType: sort),
+          ],
+        ),
+      ],
     );
   }
 }
 
-class _CompactSortRow extends StatelessWidget {
-  const _CompactSortRow({
-    required this.label,
-    required this.onTap,
-    this.leading,
-  });
-  final String label;
-  final VoidCallback onTap;
-  final Widget? leading;
+class LibraryMangaSortTile extends ConsumerWidget {
+  const LibraryMangaSortTile({super.key, required this.sortType});
+
+  final MangaSort sortType;
 
   @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: leading ?? const SizedBox.shrink(),
-            ),
-            const SizedBox(width: 24),
-            Expanded(
-              child: Text(
-                label,
-                style: context.theme.textTheme.bodyMedium,
-              ),
-            ),
-          ],
-        ),
-      ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final options = ref.watch(activeLibraryOptionsProvider);
+    final notifier = ref.read(activeLibraryOptionsProvider.notifier);
+    final ascending = options.ascending.ifNull(true);
+    final chosen = sortType == options.sort;
+    final random = sortType == MangaSort.random;
+    return PanelCheckRow(
+      title: sortType.toLocale(context),
+      chosen: chosen,
+      mark: random
+          ? FluentIcons.arrow_shuffle_24_regular
+          : ascending
+          ? FluentIcons.arrow_up_20_regular
+          : FluentIcons.arrow_down_20_regular,
+      markLabel: random
+          ? null
+          : ascending
+          ? context.l10n.opdsSortAscending
+          : context.l10n.opdsSortDescending,
+      onTap: () {
+        if (!chosen) {
+          notifier.sort(sortType);
+        } else if (random) {
+          // Selecting Random again re-rolls; its comparator ignores sort direction.
+          final seed =
+              ref.read(librarySortRandomSeedProvider) ??
+              DBKeys.librarySortRandomSeed.initial;
+          ref.read(librarySortRandomSeedProvider.notifier).update(seed + 1);
+        } else {
+          notifier.ascending(!ascending);
+        }
+      },
     );
   }
 }

@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../utils/extensions/custom_extensions.dart';
-import '../../../widgets/app_bottom_sheet.dart';
 import '../../../widgets/emoticons.dart';
 import '../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../widgets/kuchie_face.dart';
+import '../../../widgets/panel/panel_sheet.dart';
 import '../../../widgets/search_field.dart';
 import '../../../widgets/selection_action_bar.dart';
 import '../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -122,23 +122,11 @@ class _ManageStorageScreenState extends State<ManageStorageScreen> {
   }
 
   Future<void> _chooseOrder() async {
-    final chosen = await showAppBottomSheet<_Order>(
+    final chosen = await showPanelChoice<_Order>(
       context: context,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetHeader(title: localText(sheet, 'Sort by', 'Urutkan')),
-          for (final order in _Order.values)
-            ListTile(
-              title: Text(_orderLabel(order)),
-              trailing: _order == order
-                  ? const Icon(FluentIcons.checkmark_24_regular)
-                  : null,
-              onTap: () => Navigator.pop(sheet, order),
-            ),
-          SizedBox(height: MediaQuery.paddingOf(sheet).bottom),
-        ],
-      ),
+      title: localText(context, 'Sort by', 'Urutkan'),
+      options: [for (final order in _Order.values) (order, _orderLabel(order))],
+      current: _order,
     );
     if (chosen != null && mounted) setState(() => _order = chosen);
   }

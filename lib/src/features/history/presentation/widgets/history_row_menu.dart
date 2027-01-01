@@ -13,7 +13,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
-import '../../../../widgets/app_bottom_sheet.dart';
+import '../../../../widgets/panel/panel_rows.dart';
+import '../../../../widgets/panel/panel_sheet.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
@@ -205,158 +206,133 @@ Future<void> showHistoryActionsSheet({
     await action();
   }
 
-  return showAppBottomSheet<void>(
+  return showPanelSheet<void>(
     context: context,
-    builder: (sheetContext) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetHeader(title: item.manga.title),
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.only(bottom: 8),
-            children: [
-              ListTile(
-                leading: const Icon(FluentIcons.book_open_24_regular),
-                title: Text(context.l10n.viewManga),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await MangaRoute(mangaId: item.mangaId).push(context);
-                  await afterSheet(() => refreshHistory(ref));
-                },
-              ),
-              if (!inLibrary)
-                ListTile(
-                  leading: const Icon(FluentIcons.heart_24_regular),
-                  title: Text(context.l10n.addToLibrary),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    await afterSheet(() async {
-                      await addHistorySeriesToLibrary(
-                        ref,
-                        context,
-                        item.mangaId,
-                      );
-                      await refreshHistory(ref);
-                    });
-                  },
-                ),
-              ListTile(
-                leading: Icon(
-                  bookmarked
-                      ? FluentIcons.bookmark_24_filled
-                      : FluentIcons.bookmark_24_regular,
-                ),
-                title: Text(
-                  bookmarked
-                      ? context.l10n.removeBookmark
-                      : context.l10n.bookmark,
-                ),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await afterSheet(() async {
-                    await toggleChapterBookmark(ref, item);
-                    await refreshHistory(ref);
-                  });
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.done_rounded),
-                title: Text(
-                  read ? context.l10n.markAsUnread : context.l10n.markAsRead,
-                ),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await afterSheet(
-                    () => markChaptersRead(
-                      context: context,
-                      ref: ref,
-                      chapters: [item],
-                      isRead: !read,
-                      refresh: (_) => refreshHistory(ref),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(
-                  FluentIcons.text_bullet_list_checkmark_20_regular,
-                ),
-                title: Text(context.l10n.markPreviousAsRead),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await afterSheet(
-                    () => _markHistoryPreviousAsRead(ref, context, item),
-                  );
-                },
-              ),
-              if (hasBrowserTarget)
-                ListTile(
-                  leading: const Icon(FluentIcons.globe_24_regular),
-                  title: Text(context.l10n.openInBrowser),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    openChapterInBrowser(context, ref, item, null);
-                  },
-                ),
-              // Only removing a copy already on the device; downloads go
-              // through the server.
-              if (offlineEnabled && onDevice)
-                ListTile(
-                  leading: Icon(
-                    onDevice
-                        ? FluentIcons.checkmark_circle_24_filled
-                        : FluentIcons.arrow_circle_down_24_regular,
-                  ),
-                  title: Text(
-                    onDevice
-                        ? context.l10n.removeFromDevice
-                        : context.l10n.keepOffline,
-                  ),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    await afterSheet(() async {
-                      if (onDevice) {
-                        await removeChapterFromDevice(ref, item.id);
-                      } else {
-                        try {
-                          await keepChapterOffline(ref, item.id);
-                        } catch (_) {
-                          if (context.mounted) {
-                            ref
-                                .read(toastProvider)
-                                ?.showError(
-                                  context.l10n.errorSomethingWentWrong,
-                                );
-                          }
-                        }
-                      }
-                      await refreshHistory(ref);
-                    });
-                  },
-                ),
-              if (!downloaded)
-                ListTile(
-                  leading: const Icon(FluentIcons.cloud_arrow_down_24_regular),
-                  title: Text(context.l10n.download),
-                  enabled: canDownload,
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    await afterSheet(
-                      () => queueServerDownload(
-                        context: context,
-                        ref: ref,
-                        chapterIds: [item.id],
-                        refresh: (_) => refreshHistory(ref),
-                      ),
-                    );
-                  },
-                ),
-            ],
+    title: item.manga.title,
+    cards: (sheetContext) => [
+      PanelCard(
+        children: [
+          PanelRow(
+            icon: FluentIcons.book_open_24_regular,
+            title: context.l10n.viewManga,
+            onTap: () async {
+              Navigator.pop(sheetContext);
+              await MangaRoute(mangaId: item.mangaId).push(context);
+              await afterSheet(() => refreshHistory(ref));
+            },
           ),
-        ),
-      ],
-    ),
+          if (!inLibrary)
+            PanelRow(
+              icon: FluentIcons.heart_24_regular,
+              title: context.l10n.addToLibrary,
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                await afterSheet(() async {
+                  await addHistorySeriesToLibrary(ref, context, item.mangaId);
+                  await refreshHistory(ref);
+                });
+              },
+            ),
+          PanelRow(
+            icon: bookmarked
+                ? FluentIcons.bookmark_24_filled
+                : FluentIcons.bookmark_24_regular,
+            title: bookmarked
+                ? context.l10n.removeBookmark
+                : context.l10n.bookmark,
+            onTap: () async {
+              Navigator.pop(sheetContext);
+              await afterSheet(() async {
+                await toggleChapterBookmark(ref, item);
+                await refreshHistory(ref);
+              });
+            },
+          ),
+          PanelRow(
+            icon: Icons.done_rounded,
+            title: read ? context.l10n.markAsUnread : context.l10n.markAsRead,
+            onTap: () async {
+              Navigator.pop(sheetContext);
+              await afterSheet(
+                () => markChaptersRead(
+                  context: context,
+                  ref: ref,
+                  chapters: [item],
+                  isRead: !read,
+                  refresh: (_) => refreshHistory(ref),
+                ),
+              );
+            },
+          ),
+          PanelRow(
+            icon: FluentIcons.text_bullet_list_checkmark_20_regular,
+            title: context.l10n.markPreviousAsRead,
+            onTap: () async {
+              Navigator.pop(sheetContext);
+              await afterSheet(
+                () => _markHistoryPreviousAsRead(ref, context, item),
+              );
+            },
+          ),
+          if (hasBrowserTarget)
+            PanelRow(
+              icon: FluentIcons.globe_24_regular,
+              title: context.l10n.openInBrowser,
+              onTap: () {
+                Navigator.pop(sheetContext);
+                openChapterInBrowser(context, ref, item, null);
+              },
+            ),
+          // Only removing a copy already on the device; downloads go
+          // through the server.
+          if (offlineEnabled && onDevice)
+            PanelRow(
+              icon: onDevice
+                  ? FluentIcons.checkmark_circle_24_filled
+                  : FluentIcons.arrow_circle_down_24_regular,
+              title: onDevice
+                  ? context.l10n.removeFromDevice
+                  : context.l10n.keepOffline,
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                await afterSheet(() async {
+                  if (onDevice) {
+                    await removeChapterFromDevice(ref, item.id);
+                  } else {
+                    try {
+                      await keepChapterOffline(ref, item.id);
+                    } catch (_) {
+                      if (context.mounted) {
+                        ref
+                            .read(toastProvider)
+                            ?.showError(context.l10n.errorSomethingWentWrong);
+                      }
+                    }
+                  }
+                  await refreshHistory(ref);
+                });
+              },
+            ),
+          if (!downloaded)
+            PanelRow(
+              icon: FluentIcons.cloud_arrow_down_24_regular,
+              title: context.l10n.download,
+              enabled: canDownload,
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                await afterSheet(
+                  () => queueServerDownload(
+                    context: context,
+                    ref: ref,
+                    chapterIds: [item.id],
+                    refresh: (_) => refreshHistory(ref),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    ],
   );
 }
 
@@ -378,75 +354,64 @@ Future<void> _showLocalHistorySheet({
     ref.invalidate(localHistoryIndexProvider);
   }
 
-  await showAppBottomSheet<void>(
+  await showPanelSheet<void>(
     context: context,
-    builder: (sheetContext) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSheetHeader(title: item.manga.title),
-        Flexible(
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.only(bottom: 8),
-            children: [
-              ListTile(
-                leading: const Icon(FluentIcons.play_24_regular),
-                title: Text(context.l10n.resume),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  navigateHistoryItemToReader(context, ref, item);
-                },
-              ),
-              ListTile(
-                leading: const Icon(FluentIcons.book_open_24_regular),
-                title: Text(context.l10n.viewManga),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  unawaited(MangaRoute(mangaId: item.mangaId).push(context));
-                },
-              ),
-              ListTile(
-                leading: Icon(
-                  bookmarked
-                      ? FluentIcons.bookmark_24_filled
-                      : FluentIcons.bookmark_24_regular,
-                ),
-                title: Text(
-                  bookmarked
-                      ? context.l10n.removeBookmark
-                      : context.l10n.bookmark,
-                ),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await services.catalog.setChapterMarks(entry.book.id, [
-                    entry.chapter.id,
-                  ], bookmarked: !bookmarked);
-                  await changed();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.done_rounded),
-                title: Text(context.l10n.markAsRead),
-                onTap: () async {
-                  Navigator.pop(sheetContext);
-                  await services.catalog.setChapterMarks(entry.book.id, [
-                    entry.chapter.id,
-                  ], read: true);
-                  await changed();
-                },
-              ),
-              ListTile(
-                leading: const Icon(FluentIcons.delete_24_regular),
-                title: Text(context.l10n.delete),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  unawaited(forgetHistoryItems(ref, [item]));
-                },
-              ),
-            ],
+    title: item.manga.title,
+    cards: (sheetContext) => [
+      PanelCard(
+        children: [
+          PanelRow(
+            icon: FluentIcons.play_24_regular,
+            title: context.l10n.resume,
+            onTap: () {
+              Navigator.pop(sheetContext);
+              navigateHistoryItemToReader(context, ref, item);
+            },
           ),
-        ),
-      ],
-    ),
+          PanelRow(
+            icon: FluentIcons.book_open_24_regular,
+            title: context.l10n.viewManga,
+            onTap: () {
+              Navigator.pop(sheetContext);
+              unawaited(MangaRoute(mangaId: item.mangaId).push(context));
+            },
+          ),
+          PanelRow(
+            icon: bookmarked
+                ? FluentIcons.bookmark_24_filled
+                : FluentIcons.bookmark_24_regular,
+            title: bookmarked
+                ? context.l10n.removeBookmark
+                : context.l10n.bookmark,
+            onTap: () async {
+              Navigator.pop(sheetContext);
+              await services.catalog.setChapterMarks(entry.book.id, [
+                entry.chapter.id,
+              ], bookmarked: !bookmarked);
+              await changed();
+            },
+          ),
+          PanelRow(
+            icon: Icons.done_rounded,
+            title: context.l10n.markAsRead,
+            onTap: () async {
+              Navigator.pop(sheetContext);
+              await services.catalog.setChapterMarks(entry.book.id, [
+                entry.chapter.id,
+              ], read: true);
+              await changed();
+            },
+          ),
+          PanelRow(
+            icon: FluentIcons.delete_24_regular,
+            title: context.l10n.delete,
+            onTap: () {
+              Navigator.pop(sheetContext);
+              unawaited(forgetHistoryItems(ref, [item]));
+            },
+          ),
+        ],
+      ),
+    ],
   );
 }

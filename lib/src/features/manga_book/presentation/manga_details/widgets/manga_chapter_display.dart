@@ -9,33 +9,32 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/db_keys.dart';
 import '../../../../../constants/enum.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
 import '../controller/manga_details_controller.dart';
 
 class MangaChapterDisplay extends ConsumerWidget {
-  const MangaChapterDisplay({super.key, this.inSheet = false});
-
-  final bool inSheet;
+  const MangaChapterDisplay({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ChapterDisplay display =
+    final display =
         ref.watch(mangaChapterDisplayModeProvider) ??
         DBKeys.chapterDisplay.initial;
-    return RadioGroup<ChapterDisplay>(
-      groupValue: display,
-      onChanged: (value) =>
-          ref.read(mangaChapterDisplayModeProvider.notifier).update(value),
-      child: ListView(
-        padding: inSheet ? const EdgeInsets.fromLTRB(8, 8, 8, 12) : null,
-        children: [
-          if (!inSheet) const Divider(height: .5),
-          for (final ChapterDisplay mode in ChapterDisplay.values)
-            RadioListTile<ChapterDisplay>(
-              title: Text(mode.toLocale(context)),
-              value: mode,
-            ),
-        ],
-      ),
+    return PanelScroll(
+      children: [
+        PanelCard(
+          children: [
+            for (final mode in ChapterDisplay.values)
+              PanelCheckRow(
+                title: mode.toLocale(context),
+                chosen: mode == display,
+                onTap: () => ref
+                    .read(mangaChapterDisplayModeProvider.notifier)
+                    .update(mode),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

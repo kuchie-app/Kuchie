@@ -8,15 +8,14 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
-import '../../../../../widgets/ios/apple_glass_segments.dart';
-import '../../../../../widgets/touch_tab_pager.dart';
+import '../../../../../widgets/panel/panel_sheet.dart';
 import '../controller/series_chapters.dart';
 import 'manga_chapter_display.dart';
 import 'manga_chapter_filter.dart';
 import 'manga_chapter_sort.dart';
 
+/// Filter, Sort and Display of a title's chapters.
 class MangaChapterOrganizer extends ConsumerWidget {
   const MangaChapterOrganizer({
     super.key,
@@ -28,60 +27,26 @@ class MangaChapterOrganizer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final labels = [
-      context.l10n.filter,
-      context.l10n.sort,
-      context.l10n.display,
-    ];
-    final tabs = TabBar(
-      tabAlignment: TabAlignment.fill,
-      tabs: [for (final label in labels) Tab(text: label)],
-    );
-    final body = TouchTabPager(
+    final l10n = context.l10n;
+    final tabs = PanelTabs(
+      title: inSheet ? l10n.includeChapters : null,
+      labels: [l10n.filter, l10n.sort, l10n.display],
       children: [
         // Scanlators belong to a source: the one shown, or the first.
         MangaChapterFilter(
           mangaId: ref.watch(pickedSourceProvider(mangaId))?.mangaId ?? mangaId,
-          inSheet: inSheet,
         ),
-        MangaChapterSort(mangaId: mangaId, inSheet: inSheet),
-        MangaChapterDisplay(inSheet: inSheet),
+        MangaChapterSort(mangaId: mangaId),
+        const MangaChapterDisplay(),
       ],
     );
-    return DefaultTabController(
-      length: labels.length,
-      animationDuration: context.reduceMotion
-          ? Duration.zero
-          : kTabScrollDuration,
-      child: inSheet
-          ? FractionallySizedBox(
-              heightFactor: 0.72,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppSheetHeader(title: context.l10n.includeChapters),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Builder(
-                      builder: (context) {
-                        final controller = DefaultTabController.of(context);
-                        return ListenableBuilder(
-                          listenable: controller,
-                          builder: (context, _) => AppleGlassSegments(
-                            labels: labels,
-                            selectedIndex: controller.index,
-                            onSelected: controller.animateTo,
-                            fallback: tabs,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  Expanded(child: body),
-                ],
-              ),
-            )
-          : Scaffold(appBar: tabs, body: body),
-    );
+    return inSheet
+        ? tabs
+        : AppSheetSurface(
+            rounded: false,
+            showDragHandle: false,
+            toBottomEdge: true,
+            child: tabs,
+          );
   }
 }

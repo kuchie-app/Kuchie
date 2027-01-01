@@ -32,13 +32,14 @@ import '../../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../../widgets/ios/apple_glass_surface.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../../../widgets/ios/side_bar.dart';
+import '../../../../../../widgets/panel/panel_rows.dart';
+import '../../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../../widgets/popup_widgets/app_dialog.dart';
 import '../../../../../../widgets/popup_widgets/radio_list_popup.dart';
 import '../../../../../settings/presentation/reader/reader_settings_screen.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_left_handed_seekbar_tile/reader_left_handed_seekbar_tile.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
-import '../../../../../settings/presentation/reader/widgets/reader_padding_slider/reader_padding_slider.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_paged_prefs/reader_paged_prefs.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_tap_zones/reader_tap_zones_editor.dart';
 import '../../../../../settings/presentation/reader/widgets/reader_toolbar/reader_toolbar_prefs.dart';
@@ -62,6 +63,7 @@ import 'apple_glass_reader_slider.dart';
 import 'chrome_extents.dart';
 import 'reader_bookmark_button.dart';
 import 'reader_chapter_link.dart';
+import 'reader_panel_rows.dart';
 import 'reader_side_seekbar.dart';
 
 /// The reader's bottom toolbar: the seek bar and the buttons chosen in
@@ -324,21 +326,29 @@ class ReaderBottomControls extends ConsumerWidget {
             button,
             onPressed: () => showAppBottomSheet<void>(
               context: context,
+              toBottomEdge: true,
               builder: (_) => ReaderTapZonesSheet(longStrip: !paged),
             ),
           );
         case ReaderToolbarButton.sidePadding:
           return action(
             button,
-            onPressed: () => showAppBottomSheet<void>(
+            // The page behind keeps its colours: it follows the slider.
+            onPressed: () => showPanelSheet<void>(
               context: context,
-              builder: (sheet) => SafeArea(
-                top: false,
-                child: ReaderSidePaddingSlider(
-                  longStrip: !paged,
-                  landscape: sheet.isLandscape,
+              title: context.l10n.sidePadding,
+              barrierColor: Colors.transparent,
+              cards: (sheet) => [
+                PanelCard(
+                  children: [
+                    ReaderSidePaddingRow(
+                      titled: false,
+                      longStrip: !paged,
+                      landscape: sheet.isLandscape,
+                    ),
+                  ],
                 ),
-              ),
+              ],
             ),
           );
         case ReaderToolbarButton.translation:

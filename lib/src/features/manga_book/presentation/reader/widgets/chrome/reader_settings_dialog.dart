@@ -8,10 +8,8 @@ import 'package:flutter_hooks/flutter_hooks.dart' hide useTabController;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:material_hooks/material_hooks.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
-import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
 import '../../../../../../widgets/ios/apple_glass_segments.dart';
 import '../../../../../../widgets/touch_tab_pager.dart';
@@ -22,57 +20,8 @@ import 'tabs/custom_filter_tab.dart';
 import 'tabs/general_tab.dart';
 import 'tabs/reading_mode_tab.dart';
 
-part 'reader_settings_dialog.g.dart';
-
-typedef ReaderSettingsPreviewState = ({Color scrim, bool chromeHidden});
-
-/// Live-preview state driven by the sheet's tab: the Custom-filter tab clears
-/// the scrim and hides the chrome so the page shows.
-@riverpod
-class ReaderSettingsPreview extends _$ReaderSettingsPreview {
-  static const ReaderSettingsPreviewState _shown = (
-    scrim: Colors.black54,
-    chromeHidden: false,
-  );
-  static const ReaderSettingsPreviewState _pageVisible = (
-    scrim: Colors.transparent,
-    chromeHidden: true,
-  );
-
-  @override
-  ReaderSettingsPreviewState build() => _shown;
-
-  void onTabChanged(int index) => state = index == 2 ? _pageVisible : _shown;
-}
-
-/// Keep the modal barrier blocking gestures even when its colour is transparent.
-class _ReaderSettingsSheetRoute<T> extends ModalBottomSheetRoute<T> {
-  _ReaderSettingsSheetRoute({
-    required super.builder,
-    required super.capturedThemes,
-    required super.barrierLabel,
-    super.sheetAnimationStyle,
-  }) : super(
-         isScrollControlled: true,
-         useSafeArea: true,
-         backgroundColor: Colors.transparent,
-         elevation: 0,
-         showDragHandle: false,
-       );
-
-  Color _barrierColor = Colors.black54;
-
-  @override
-  Color get barrierColor => _barrierColor;
-
-  set barrierColor(Color value) {
-    if (value == _barrierColor) return;
-    _barrierColor = value;
-    changedInternalState();
-  }
-}
-
-/// Restore preview state once on every dismiss path through Future.whenComplete.
+/// The bars make way while this is open and the page keeps its colours, so a
+/// change shows on it at once.
 Future<void> showReaderSettingsSheet({
   required BuildContext context,
   required WidgetRef ref,
@@ -80,38 +29,15 @@ Future<void> showReaderSettingsSheet({
   String? localSeriesId,
   ReaderFormatMetadata? localFormat,
   required ValueNotifier<bool> visibility,
+  bool? barsVisible,
   ValueChanged<bool>? onKoReaderSync,
 }) {
-  final navigator = Navigator.of(context);
-  final route = _ReaderSettingsSheetRoute<void>(
-    barrierLabel: MaterialLocalizations.of(context).scrimLabel,
-    capturedThemes: InheritedTheme.capture(
-      from: context,
-      to: navigator.context,
-    ),
-    sheetAnimationStyle: context.motionStyle,
-    builder: (_) => ReaderSettingsDialog(
-      mangaId: mangaId,
-      localSeriesId: localSeriesId,
-      localFormat: localFormat,
-      onKoReaderSync: onKoReaderSync,
-    ),
-  );
+  // [barsVisible] is from the panel this one was opened from, which has
+  // already put them away.
+  final wasVisible = barsVisible ?? visibility.value;
+  visibility.value = false;
 
-  final wasVisible = visibility.value;
-  final subscription = ref.listenManual(readerSettingsPreviewProvider, (
-    _,
-    next,
-  ) {
-    route.barrierColor = next.scrim;
-    visibility.value = next.chromeHidden ? false : wasVisible;
-  });
-
-  var dismissed = false;
   void dismiss() {
-    if (dismissed) return;
-    dismissed = true;
-    subscription.close();
     // Clear global drafts even after disposal so the next reader cannot inherit them.
     final brightnessDraft = readerBrightnessPreview.value;
     final colorDraft = readerColorFilterPreview.value;
@@ -131,13 +57,23 @@ Future<void> showReaderSettingsSheet({
     }
     if (colorDraft != null) model.setColorFilterValue(colorDraft);
     visibility.value = wasVisible;
-    ref.invalidate(readerSettingsPreviewProvider);
   }
 
-  return navigator.push(route).whenComplete(dismiss);
+  return showAppBottomSheet<void>(
+    context: context,
+    useRootNavigator: false,
+    barrierColor: Colors.transparent,
+    toBottomEdge: true,
+    builder: (_) => ReaderSettingsDialog(
+      mangaId: mangaId,
+      localSeriesId: localSeriesId,
+      localFormat: localFormat,
+      onKoReaderSync: onKoReaderSync,
+    ),
+  ).whenComplete(dismiss);
 }
 
-class ReaderSettingsDialog extends HookConsumerWidget {
+class ReaderSettingsDialog extends HookWidget {
   const ReaderSettingsDialog({
     super.key,
     required this.mangaId,
@@ -152,15 +88,8 @@ class ReaderSettingsDialog extends HookConsumerWidget {
   final ValueChanged<bool>? onKoReaderSync;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final tabController = useTabController(initialLength: 3);
-    useEffect(() {
-      void onTab() => ref
-          .read(readerSettingsPreviewProvider.notifier)
-          .onTabChanged(tabController.index);
-      tabController.addListener(onTab);
-      return () => tabController.removeListener(onTab);
-    }, [tabController]);
 
     final labels = [
       context.l10n.readerMode,
@@ -175,45 +104,39 @@ class ReaderSettingsDialog extends HookConsumerWidget {
     );
 
     return FractionallySizedBox(
-      heightFactor: context.isLandscape ? 0.88 : 0.7,
-      child: AppSheetSurface(
-        child: Column(
-          children: [
-            AppSheetHeader(title: context.l10n.migrateReaderSettings),
-            AnimatedBuilder(
-              animation: tabController,
-              builder: (context, _) => AppleGlassSegments(
-                labels: labels,
-                selectedIndex: tabController.index,
-                onSelected: tabController.animateTo,
-                fallback: tabs,
-                scrollable: true,
-              ),
+      heightFactor: context.isLandscape ? 0.88 : 0.63,
+      child: Column(
+        children: [
+          AppSheetHeader(title: context.l10n.migrateReaderSettings),
+          AnimatedBuilder(
+            animation: tabController,
+            builder: (context, _) => AppleGlassSegments(
+              labels: labels,
+              selectedIndex: tabController.index,
+              onSelected: tabController.animateTo,
+              fallback: tabs,
+              scrollable: true,
             ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: TouchTabPager(
-                controller: tabController,
-                children: [
-                  ReadingModeTab(
-                    mangaId: mangaId,
-                    localSeriesId: localSeriesId,
-                    localFormat: localFormat,
-                  ),
-                  GeneralTab(
-                    mangaId: mangaId,
-                    localSeriesId: localSeriesId,
-                    onKoReaderSync: onKoReaderSync,
-                  ),
-                  CustomFilterTab(
-                    mangaId: mangaId,
-                    localSeriesId: localSeriesId,
-                  ),
-                ],
-              ),
+          ),
+          Expanded(
+            child: TouchTabPager(
+              controller: tabController,
+              children: [
+                ReadingModeTab(
+                  mangaId: mangaId,
+                  localSeriesId: localSeriesId,
+                  localFormat: localFormat,
+                ),
+                GeneralTab(
+                  mangaId: mangaId,
+                  localSeriesId: localSeriesId,
+                  onKoReaderSync: onKoReaderSync,
+                ),
+                CustomFilterTab(mangaId: mangaId, localSeriesId: localSeriesId),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

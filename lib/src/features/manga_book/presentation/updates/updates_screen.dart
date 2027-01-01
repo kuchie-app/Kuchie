@@ -1204,6 +1204,7 @@ class UpdatesScreen extends HookConsumerWidget {
               color: hasActiveFilters ? scheme.primary : null,
               onPressed: () => showAppBottomSheet<void>(
                 context: context,
+                toBottomEdge: true,
                 builder: (_) => const UpdatesFilterSheet(),
               ),
             ),

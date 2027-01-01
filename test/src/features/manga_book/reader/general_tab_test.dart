@@ -85,24 +85,29 @@ void main() {
   ProviderContainer container(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(GeneralTab)));
 
-  testWidgets('background chips render Black/Gray/White/Auto and write the '
+  testWidgets('background colours run Black/Gray/White/Auto and write the '
       'global provider', (tester) async {
+    final semantics = tester.ensureSemantics();
     await pumpTab(tester);
 
-    double dx(String text) => tester.getTopLeft(find.text(text)).dx;
+    double dx(String label) =>
+        tester.getTopLeft(find.bySemanticsLabel(label)).dx;
     expect(dx('Black'), lessThan(dx('Gray')));
     expect(dx('Gray'), lessThan(dx('White')));
     expect(dx('White'), lessThan(dx('Auto')));
 
     // Default black.
-    final blackChip = find.widgetWithText(FilterChip, 'Black');
-    expect(tester.widget<FilterChip>(blackChip).selected, isTrue);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Black')),
+      isSemantics(isSelected: true, isButton: true),
+    );
 
-    await tester.tap(find.text('Gray'));
+    await tester.tap(find.bySemanticsLabel('Gray'));
     await tester.pumpAndSettle();
     expect(
       container(tester).read(readerBackgroundColorKeyProvider),
       ReaderBackgroundColor.gray,
     );
+    semantics.dispose();
   });
 }

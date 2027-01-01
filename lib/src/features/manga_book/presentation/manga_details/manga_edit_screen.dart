@@ -20,11 +20,12 @@ import '../../../../graphql/__generated__/schema.graphql.dart';
 import '../../../../routes/navigation.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../utils/misc/toast/toast.dart';
-import '../../../../widgets/app_bottom_sheet.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/faq_card.dart';
 import '../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../widgets/panel/panel_rows.dart';
+import '../../../../widgets/panel/panel_sheet.dart';
 import '../../../../widgets/popup_widgets/confirm_action.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
@@ -568,51 +569,31 @@ class _StatusField extends StatelessWidget {
     final shown = MangaStatus.fromJson(value.name);
     final edited = value != sourceValue;
     Future<void> pick() async {
-      final next = await showAppBottomSheet<Enum$MangaStatus>(
+      final next = await showPanelSheet<Enum$MangaStatus>(
         context: context,
-        builder: (context) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppSheetHeader(title: l10n.mangaEditStatus),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: 8),
-                children: [
-                  for (final status in MangaStatus.values)
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                      ),
-                      leading: Icon(status.icon, size: 22),
-                      title: Text(status.toLocale(context)),
-                      subtitle: status.title == sourceValue.name
-                          ? Text(
-                              l10n.mangaEditFromSource(
-                                status.toLocale(context),
-                              ),
-                            )
-                          : null,
-                      trailing: status == shown
-                          ? Icon(
-                              FluentIcons.checkmark_24_regular,
-                              color: context.colorScheme.primary,
-                            )
-                          : null,
-                      onTap: () => Navigator.pop(
-                        context,
-                        Enum$MangaStatus.values.firstWhere(
-                          (s) => s.name == status.title,
-                          orElse: () => Enum$MangaStatus.UNKNOWN,
-                        ),
-                      ),
+        title: l10n.mangaEditStatus,
+        cards: (sheet) => [
+          PanelCard(
+            children: [
+              for (final status in MangaStatus.values)
+                PanelCheckRow(
+                  icon: status.icon,
+                  title: status.toLocale(context),
+                  subtitle: status.title == sourceValue.name
+                      ? l10n.mangaEditFromSource(status.toLocale(context))
+                      : null,
+                  chosen: status == shown,
+                  onTap: () => Navigator.pop(
+                    sheet,
+                    Enum$MangaStatus.values.firstWhere(
+                      (s) => s.name == status.title,
+                      orElse: () => Enum$MangaStatus.UNKNOWN,
                     ),
-                ],
-              ),
-            ),
-          ],
-        ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       );
       if (next != null) onChanged(next);
     }
@@ -884,37 +865,35 @@ class _CoverEditor extends ConsumerWidget {
     }
 
     Future<void> openMenu() async {
-      final choice = await showAppBottomSheet<int>(
+      final choice = await showPanelSheet<int>(
         context: context,
-        builder: (context) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppSheetHeader(title: l10n.mangaEditChangeCover),
-            for (final (index, icon, label) in [
-              (
-                0,
-                FluentIcons.image_multiple_24_regular,
-                l10n.mangaEditCoverPhotos,
-              ),
-              (1, FluentIcons.folder_24_regular, l10n.mangaEditCoverFiles),
-              (2, FluentIcons.search_24_regular, l10n.mangaEditCoverSearch),
-              if (showsCustom)
+        title: l10n.mangaEditChangeCover,
+        cards: (sheet) => [
+          PanelCard(
+            children: [
+              for (final (index, icon, label) in [
                 (
-                  3,
-                  FluentIcons.arrow_reset_24_regular,
-                  l10n.mangaEditCoverOriginal,
+                  0,
+                  FluentIcons.image_multiple_24_regular,
+                  l10n.mangaEditCoverPhotos,
                 ),
-            ])
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-                leading: Icon(icon, size: 22),
-                title: Text(label),
-                onTap: () => Navigator.pop(context, index),
-              ),
-            SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
-          ],
-        ),
+                (1, FluentIcons.folder_24_regular, l10n.mangaEditCoverFiles),
+                (2, FluentIcons.search_24_regular, l10n.mangaEditCoverSearch),
+                if (showsCustom)
+                  (
+                    3,
+                    FluentIcons.arrow_reset_24_regular,
+                    l10n.mangaEditCoverOriginal,
+                  ),
+              ])
+                PanelRow(
+                  icon: icon,
+                  title: label,
+                  onTap: () => Navigator.pop(sheet, index),
+                ),
+            ],
+          ),
+        ],
       );
       if (!context.mounted) return;
       switch (choice) {
