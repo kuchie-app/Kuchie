@@ -32,6 +32,21 @@ enum AppleSymbols {
     return image
   }
 
+  /// [name] as a tab bar draws it, for a line [height] points high. Nil when there is no such icon.
+  static func png(_ name: String, height: Double, scale: Double) -> Data? {
+    let size = UIImage.SymbolConfiguration(
+      pointSize: height * 0.75, weight: .medium, scale: .large)
+    guard
+      let symbol = image(name)?.applyingSymbolConfiguration(size)?
+        .withTintColor(.black, renderingMode: .alwaysOriginal)
+    else { return nil }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = scale
+    return UIGraphicsImageRenderer(size: symbol.size, format: format).pngData { _ in
+      symbol.draw(at: .zero)
+    }
+  }
+
   /// Loads [names] and draws them in the sizes of glass buttons, away from the main thread: an
   /// icon seen for the first time holds the screen for a moment, and pages show many at once.
   static func warm(_ names: [String]) {
@@ -85,6 +100,19 @@ final class AppleLiquidGlassTabBarFactory: NSObject, FlutterPlatformViewFactory 
       case "warmSymbols":
         AppleSymbols.warm(call.arguments as? [String] ?? [])
         result(nil)
+      case "symbolImage":
+        // A tab's icon for Flutter to draw.
+        guard
+          let arguments = call.arguments as? [String: Any],
+          let name = arguments["name"] as? String,
+          let size = arguments["size"] as? Double,
+          let scale = arguments["scale"] as? Double,
+          let png = AppleSymbols.png(name, height: size, scale: scale)
+        else {
+          result(nil)
+          return
+        }
+        result(FlutterStandardTypedData(bytes: png))
       case "lowPowerMode":
         // Animations go light while the battery saver is on.
         result(ProcessInfo.processInfo.isLowPowerModeEnabled)

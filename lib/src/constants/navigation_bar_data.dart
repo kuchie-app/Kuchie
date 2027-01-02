@@ -104,7 +104,7 @@ class NavigationBarData {
     NavMotion.updates => 'bolt.fill',
     NavMotion.history => 'clock.fill',
     NavMotion.browse => 'safari',
-    NavMotion.downloads => 'arrow.down.circle',
+    NavMotion.downloads => 'tray.and.arrow.down.fill',
     NavMotion.more => 'gearshape.fill',
   };
 

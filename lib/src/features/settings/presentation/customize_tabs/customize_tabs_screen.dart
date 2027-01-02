@@ -7,9 +7,12 @@ import '../../../../routes/router_config.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/compact_switch.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
+import '../../../../widgets/ios/apple_glass_capability.dart';
+import '../../../../widgets/ios/apple_symbol_icon.dart';
 import '../../../../widgets/ios/scroll_under_scaffold.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../../widgets/shell/nav_tabs_preference.dart';
+import '../../../../widgets/shrink_to_fit.dart';
 import '../../widgets/settings_group_card/settings_group_card.dart';
 
 /// Opens Customize tabs. Downloads is a tab in both modes, off by default.
@@ -136,7 +139,7 @@ class CustomizeTabsScreen extends ConsumerWidget {
               8,
             ).onDesktopPageLine(context),
             child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(28),
@@ -155,18 +158,31 @@ class CustomizeTabsScreen extends ConsumerWidget {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(tab.data.icon, size: 22),
+                                _TabIcon(tab),
                                 const SizedBox(height: 3),
-                                Text(
-                                  tab.data.label(context),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.textTheme.labelSmall,
+                                Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    // A line of full height, so a smaller
+                                    // label leaves its icon in the row.
+                                    Text(
+                                      '',
+                                      style: context.textTheme.labelSmall,
+                                    ),
+                                    ShrinkToFit(
+                                      child: Text(
+                                        tab.data.label(context),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.textTheme.labelSmall,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           ),
-                          if (!tabs.labels) Icon(tab.data.icon, size: 22),
+                          if (!tabs.labels) _TabIcon(tab),
                         ],
                       ),
                     ),
@@ -187,4 +203,16 @@ class CustomizeTabsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The icon [tab] has in the bar of this device.
+class _TabIcon extends StatelessWidget {
+  const _TabIcon(this.tab);
+
+  final AppTab tab;
+
+  @override
+  Widget build(BuildContext context) => supportsAppleGlass(context)
+      ? AppleSymbolIcon(tab.data.symbol, fallback: tab.data.icon)
+      : Icon(tab.data.icon, size: 22);
 }

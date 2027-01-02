@@ -65,12 +65,17 @@ class SeriesHeader extends ConsumerWidget {
     super.key,
     required this.manga,
     required this.onLibraryPressed,
+    this.libraryBurst,
     this.onSourcePressed,
     this.belowStatus,
   });
 
   final MangaDto manga;
   final VoidCallback onLibraryPressed;
+
+  /// How long the heart waits to burst after the reader added the series; null
+  /// when it doesn't.
+  final Duration? libraryBurst;
 
   /// Opens the source by tapping its name.
   final VoidCallback? onSourcePressed;
@@ -127,6 +132,8 @@ class SeriesHeader extends ConsumerWidget {
             icon: inLibrary
                 ? FluentIcons.heart_24_filled
                 : FluentIcons.heart_24_regular,
+            burst: libraryBurst != null,
+            burstAfter: libraryBurst ?? Duration.zero,
             label: libraryLabel,
             onPressed: onLibraryPressed,
           );
@@ -308,9 +315,15 @@ class SeriesHeaderPill extends HookWidget {
     required this.label,
     required this.onPressed,
     this.filled = false,
+    this.burst,
+    this.burstAfter = Duration.zero,
   });
 
   final IconData icon;
+
+  /// As [PopOnChange.burst] of [icon].
+  final bool? burst;
+  final Duration burstAfter;
   final String label;
   final VoidCallback onPressed;
   final bool filled;
@@ -369,7 +382,6 @@ class SeriesHeaderPill extends HookWidget {
         child: Material(
           color: Colors.transparent,
           borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
             onFocusChange: (value) => focused.value = value,
@@ -377,7 +389,8 @@ class SeriesHeaderPill extends HookWidget {
             onHighlightChanged: (value) => pressed.value = value,
             borderRadius: radius,
             child: Ink(
-              color: fill,
+              // Rounded itself and not cut, so the heart's burst can leave it.
+              decoration: BoxDecoration(color: fill, borderRadius: radius),
               padding: EdgeInsets.symmetric(
                 horizontal: filled ? 22 : 20,
                 vertical: filled ? 12 : 11,
@@ -385,12 +398,16 @@ class SeriesHeaderPill extends HookWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  PopOnChange(
-                    value: icon,
-                    child: Icon(
-                      icon,
+                  IconTheme.merge(
+                    data: IconThemeData(
                       size: 20,
                       color: filled ? theme.onAccent : cs.primary,
+                    ),
+                    child: PopOnChange(
+                      value: icon,
+                      burst: burst,
+                      burstAfter: burstAfter,
+                      child: Icon(icon),
                     ),
                   ),
                   SizedBox(width: filled ? 6 : 8),

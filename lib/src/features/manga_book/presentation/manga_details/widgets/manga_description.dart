@@ -280,9 +280,13 @@ class MangaDescription extends HookConsumerWidget {
     // Shown on the button when what the tap opens isn't loaded yet.
     final libraryBusy = useState(false);
     final libraryTapped = useRef(false);
+    // Since the tap that adds the series; null when the page only hears that
+    // it was added.
+    final addTapped = useRef<Stopwatch?>(null);
     Future<void> toggleLibrary() async {
       if (libraryTapped.value) return;
       libraryTapped.value = true;
+      addTapped.value = inLibrary ? null : (Stopwatch()..start());
       final loading = Timer(const Duration(milliseconds: 200), () {
         if (context.mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
           libraryBusy.value = true;
@@ -297,6 +301,16 @@ class MangaDescription extends HookConsumerWidget {
       libraryBusy.value = false;
       val.showToastOnError(ref.read(toastProvider));
     }
+
+    // The heart's. Nobody chooses a category sooner than this, and that
+    // choice covers the button until it has closed.
+    final libraryBurst = switch (addTapped.value) {
+      final tapped? when inLibrary =>
+        tapped.elapsedMilliseconds > 300
+            ? const Duration(milliseconds: 260)
+            : Duration.zero,
+      _ => null,
+    };
 
     final prediction = ref.watch(mangaNextUpdateProvider(mangaId: manga.id));
     final soonDays = manga.status == Enum$MangaStatus.COMPLETED
@@ -477,6 +491,7 @@ class MangaDescription extends HookConsumerWidget {
               manga: manga,
               onSourcePressed: openSource,
               belowStatus: soonWidget,
+              libraryBurst: libraryBurst,
               onLibraryPressed: toggleLibrary,
             ),
           )
@@ -523,6 +538,7 @@ class MangaDescription extends HookConsumerWidget {
                   manga: manga,
                   onSourcePressed: openSource,
                   belowStatus: soonWidget,
+                  libraryBurst: libraryBurst,
                   onLibraryPressed: toggleLibrary,
                 )
               else
@@ -553,6 +569,8 @@ class MangaDescription extends HookConsumerWidget {
                       active: inLibrary,
                       icon: PopOnChange(
                         value: libraryBusy.value ? null : inLibrary,
+                        burst: libraryBurst != null,
+                        burstAfter: libraryBurst ?? Duration.zero,
                         child: libraryBusy.value
                             ? const SizedBox.square(
                                 dimension: 20,

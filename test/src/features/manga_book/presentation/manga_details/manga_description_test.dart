@@ -1,3 +1,4 @@
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -14,6 +15,7 @@ import 'package:kuchie/src/features/manga_book/presentation/manga_details/widget
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
+import 'package:kuchie/src/utils/motion/pop_on_change.dart';
 import 'package:kuchie/src/widgets/ios/apple_glass_capability.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -203,6 +205,90 @@ void main() {
         }
       }
     });
+  });
+
+  group('the heart bursts once the reader adds the series', () {
+    late StateSetter change;
+    late bool inLibrary;
+
+    Future<void> pump(WidgetTester tester, double width) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      inLibrary = false;
+      SharedPreferences.setMockInitialValues({});
+      final preferences = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(preferences),
+            mangaNextUpdateProvider(mangaId: 1).overrideWith((ref) => null),
+            mangaWithIdProvider(
+              mangaId: 1,
+            ).overrideWith(() => _ThisManga(testManga())),
+            offlineEnabledProvider.overrideWithValue(false),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    change = setState;
+                    final manga = testManga();
+                    return MangaDescription(
+                      manga: manga.copyWith(
+                        user: manga.user.copyWith(inLibrary: inLibrary),
+                      ),
+                      editLibraryCategories: () async {},
+                      addMangaToLibrary: () async =>
+                          setState(() => inLibrary = true),
+                      onMigrate: () async {},
+                      refresh: () async {},
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder burst() => find.byWidgetPredicate(
+      (widget) => widget is PopOnChange && widget.burst == true,
+    );
+
+    for (final width in [402.0, 1200.0]) {
+      testWidgets('$width wide', (tester) async {
+        await pump(tester, width);
+        expect(burst(), findsNothing);
+        await tester.tap(find.text('Add to library'));
+        await tester.pump();
+        expect(burst(), findsOneWidget);
+        expect(
+          find.descendant(
+            of: burst(),
+            matching: find.byIcon(FluentIcons.heart_24_filled),
+          ),
+          findsOneWidget,
+        );
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('$width wide: not when the page only hears of it', (
+        tester,
+      ) async {
+        await pump(tester, width);
+        change(() => inLibrary = true);
+        await tester.pump();
+        expect(find.byIcon(FluentIcons.heart_24_filled), findsOneWidget);
+        expect(burst(), findsNothing);
+        await tester.pumpAndSettle();
+      });
+    }
   });
 
   testWidgets('a long title stops at two lines', (tester) async {
