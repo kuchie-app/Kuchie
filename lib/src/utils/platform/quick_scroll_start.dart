@@ -19,6 +19,7 @@ const double kIosDragSlop = 10;
 /// A touch keeps 18 for its drags too when something would lose to the list:
 /// - two fingers: a pinch needs 18 itself;
 /// - a zoomed page, which is panned before the list around it moves;
+/// - a handle that drags a row to another place, which waits for 18 as well;
 /// - a slider: its drag joins as part of a team and can't be set from here.
 class QuickDragArena extends GestureArenaManager {
   static const _quick = DeviceGestureSettings(touchSlop: kIosDragSlop);
@@ -42,6 +43,9 @@ class QuickDragArena extends GestureArenaManager {
   bool _losesToAList(GestureArenaMember member) => switch (member) {
     ScaleGestureRecognizer(:final gestureSettings) =>
       (gestureSettings?.touchSlop ?? kTouchSlop) < kIosDragSlop,
+    // One that starts after a hold lets the list go first anyway.
+    DelayedMultiDragGestureRecognizer() => false,
+    MultiDragGestureRecognizer() => true,
     GestureRecognizer() => false,
     // A team.
     _ => true,

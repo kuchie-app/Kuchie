@@ -161,4 +161,77 @@ void main() {
     expect(list.offset, 305);
     await finger.up();
   }, variant: iOS);
+
+  for (final (:name, :inSheet) in [
+    (name: 'a list', inSheet: false),
+    (name: 'a panel', inSheet: true),
+  ]) {
+    testWidgets('a handle in $name moves its row, not the list', (
+      tester,
+    ) async {
+      final rows = [for (var i = 0; i < 30; i++) i];
+      final offsets = <double>{};
+      final reorderable = NotificationListener<ScrollUpdateNotification>(
+        onNotification: (moved) {
+          offsets.add(moved.metrics.pixels);
+          return false;
+        },
+        child: StatefulBuilder(
+          builder: (context, setState) => ReorderableListView.builder(
+            buildDefaultDragHandles: false,
+            onReorderItem: (from, to) =>
+                setState(() => rows.insert(to, rows.removeAt(from))),
+            itemCount: rows.length,
+            itemBuilder: (context, index) => ListTile(
+              key: ValueKey(rows[index]),
+              title: Text('Row ${rows[index]}'),
+              trailing: ReorderableDragStartListener(
+                index: index,
+                child: Icon(Icons.drag_handle, key: Key('${rows[index]}')),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const AppScrollBehavior(),
+          home: Scaffold(
+            body: inSheet
+                ? Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () => showModalBottomSheet<void>(
+                        context: context,
+                        builder: (_) => reorderable,
+                      ),
+                      child: const Text('Open'),
+                    ),
+                  )
+                : reorderable,
+          ),
+        ),
+      );
+      if (inSheet) {
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+      }
+      // Down, towards closing the panel, and up.
+      for (final (row, step, order) in [
+        (1, 4.0, [0, 2, 3, 1]),
+        (3, -4.0, [3, 0, 2, 1]),
+      ]) {
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byKey(Key('$row'))),
+        );
+        for (var moved = 0.0; moved < 125; moved += step.abs()) {
+          await finger.moveBy(Offset(0, step));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(rows.take(4), order);
+      }
+      expect(offsets, isEmpty);
+    }, variant: TargetPlatformVariant.mobile());
+  }
 }
