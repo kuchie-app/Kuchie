@@ -1,6 +1,7 @@
 // The views shared by the server and Local collections render from plain
 // data, so both collections show the same rows.
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/browse_center/presentation/source/widgets/source_list_tile.dart';
 import 'package:kuchie/src/features/history/presentation/widgets/history_item_tile.dart';
@@ -100,6 +101,20 @@ void main() {
     expect(find.text('Latest'), findsNothing);
     await _pump(tester, row(latest: () {}));
     expect(find.text('Latest'), findsOneWidget);
+  });
+
+  testWidgets('the pin is the same grey, filled once pinned', (tester) async {
+    for (final pinned in [true, false]) {
+      await _pump(tester, SourcePinButton(pinned: pinned, onPressed: () {}));
+      final icon = find.byIcon(
+        pinned ? FluentIcons.pin_24_filled : FluentIcons.pin_24_regular,
+      );
+      final cs = Theme.of(tester.element(icon)).colorScheme;
+      expect(
+        IconTheme.of(tester.element(icon)).color,
+        cs.onSurface.withValues(alpha: .55),
+      );
+    }
   });
 
   testWidgets('history row: reading time, day, and a remove button', (

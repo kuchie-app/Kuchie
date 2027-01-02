@@ -22,6 +22,7 @@ import '../../../domain/source/source_model.dart';
 import '../../browse/browse_section_grid.dart';
 import '../controller/source_controller.dart';
 import 'source_context_menu.dart';
+import 'source_list_tile.dart';
 
 class SourceCard extends HookConsumerWidget {
   const SourceCard({super.key, required this.source});
@@ -196,13 +197,8 @@ class _CardPinButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pinned = source.isPinned;
-    return IconButton(
-      tooltip: pinned ? context.l10n.unpinSource : context.l10n.pinSource,
-      icon: Icon(
-        pinned ? FluentIcons.pin_24_filled : FluentIcons.pin_24_regular,
-      ),
-      color: pinned ? context.theme.colorScheme.primary : null,
+    return SourcePinButton(
+      pinned: source.isPinned,
       onPressed: () => toggleSourcePin(context, source),
     );
   }

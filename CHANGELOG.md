@@ -98,7 +98,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Enter in Browse › Sources searches every enabled source.
 - On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.
 - Texts that were still English are translated in all languages.
-- Browse › Sources: the arrows beside Pinned let you drag your pinned sources into the order you want, right in the list, until you tap Done. Search asks them in that order too. Last used stands above them, and sources and extensions in several languages are called Multi instead of All.
+- Browse › Sources: the arrows beside Pinned let you drag your pinned sources into the order you want, right in the list, until you tap Done. Search asks them in that order too. Last used stands above them, and sources and extensions in several languages are called Multi instead of All. Pins are grey now, and Latest has its own icon instead of the one of Updates.
 - Sources, Extensions and Migrate have the handle the Library has: hold it at the right edge to jump through a long list, also with more than a thousand extensions.
 - Customize tabs: switching Labels no longer moves the page up and down.
 - “No search results” stands at the same height in Sources, Extensions and Migrate. With the keyboard open, messages like it are in the middle of the room above it instead of under the title.

@@ -135,7 +135,7 @@ class SourceListTileView extends StatelessWidget {
                   ? IconButton(
                       onPressed: open,
                       tooltip: context.l10n.latest,
-                      icon: const Icon(FluentIcons.news_24_regular),
+                      icon: const Icon(FluentIcons.sparkle_24_regular),
                     )
                   : TextButton(
                       onPressed: open,
@@ -171,7 +171,8 @@ class SourceListTileView extends StatelessWidget {
   }
 }
 
-/// Pin toggle used by [SourceListTileView].
+/// Pin toggle of a source, in a row and on a card. Grey either way: a pinned
+/// one is filled.
 class SourcePinButton extends StatelessWidget {
   const SourcePinButton({
     super.key,
@@ -186,7 +187,7 @@ class SourcePinButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: pinned ? context.l10n.unpinSource : context.l10n.pinSource,
     icon: Icon(pinned ? FluentIcons.pin_24_filled : FluentIcons.pin_24_regular),
-    color: pinned ? context.theme.colorScheme.primary : null,
+    color: context.theme.colorScheme.onSurface.withValues(alpha: .55),
     onPressed: onPressed,
   );
 }
