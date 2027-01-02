@@ -1,0 +1,42 @@
+name: Announce release
+
+# Posts a release in Discord as soon as it is published. Drafts and pre-releases are left
+# out. Needs the repository secret DISCORD_RELEASE_WEBHOOK, the address of a webhook of
+# the announcement channel.
+#
+# GitHub doesn't start this for a release that another workflow published. Run it from the
+# Actions tab for that one, or to see the text first.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release, for example v1.0.0
+        required: true
+      post:
+        description: Post it in Discord (off only shows the text here)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  discord:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Post in Discord
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          ONLY_SHOW: ${{ github.event_name == 'workflow_dispatch' && !inputs.post }}
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" |
+            python3 tool/discord/announce_release.py $([ "$ONLY_SHOW" = true ] && echo --dry-run)
