@@ -53,6 +53,8 @@ class _RenderSliverJumpList extends RenderSliverList {
     final first = firstChild;
     final last = lastChild;
     if (first == null || last == null) return null;
+    // A row that was just replaced, as by a search, has no height yet.
+    if (!last.hasSize) return null;
     final start = childScrollOffset(first);
     final lastStart = childScrollOffset(last);
     if (start == null || lastStart == null) return null;

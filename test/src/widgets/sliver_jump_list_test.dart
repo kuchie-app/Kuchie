@@ -162,4 +162,54 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('${groups - 1}.1').hitTestable(), findsOne);
   });
+
+  testWidgets('a search replaces the rows, near the top and far down', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final all = [for (var i = 0; i < 2000; i++) 'row $i'];
+    Future<void> show(List<String> names) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CustomScrollView(
+            controller: controller,
+            slivers: [
+              SliverJumpList.builder(
+                itemCount: names.length,
+                itemBuilder: (_, index) => SizedBox(
+                  // Keyed as the rows of Browse are: another row, another key.
+                  key: ValueKey(names[index]),
+                  height: 72,
+                  child: Text(names[index]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final offset in [0.0, 300.0, 72.0 * 1500]) {
+      await show(all);
+      controller.jumpTo(offset);
+      await tester.pump();
+      await show(all.reversed.toList());
+      expect(find.textContaining('row'), findsWidgets);
+      await show([
+        for (final name in all)
+          if (name.endsWith('7')) name,
+      ]);
+      expect(find.textContaining('row'), findsWidgets);
+      await show(['row 12', 'row 1200']);
+      expect(tester.getTopLeft(find.text('row 12')).dy, 0);
+      expect(tester.getTopLeft(find.text('row 1200')).dy, 72);
+      await show(all);
+      expect(tester.getTopLeft(find.text('row 0')).dy, 0);
+      expect(tester.getTopLeft(find.text('row 5')).dy, 360);
+    }
+  });
 }
