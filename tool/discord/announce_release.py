@@ -131,6 +131,8 @@ def main():
     dry_run = parser.parse_args().dry_run
 
     release = json.load(sys.stdin)
+    if "tag_name" not in release:
+        sys.exit("There is no published release with this tag, nothing sent.")
     if release["draft"] or release["prerelease"]:
         sys.exit(f"{release['tag_name']} is a draft or a pre-release, nothing sent.")
     text = message(release)
