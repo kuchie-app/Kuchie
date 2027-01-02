@@ -13,73 +13,90 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/lifted_reorder_proxy.dart';
 import '../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
 import '../../../../../widgets/panel/panel_rows.dart';
+import '../../../../settings/widgets/settings_group_card/settings_group_card.dart';
 
+/// Every badge choice. The Library's own panel and the settings both show
+/// this, so they always offer the same.
 class LibraryMangaBadges extends ConsumerWidget {
-  const LibraryMangaBadges({super.key});
+  const LibraryMangaBadges({super.key, this.titled = true})
+    : onSettingsPage = false;
+
+  /// With the cards and headings of a settings page, which is titled itself.
+  const LibraryMangaBadges.settingsPage({super.key})
+    : titled = false,
+      onSettingsPage = true;
+
+  /// Whether "Badges" stands above the first card.
+  final bool titled;
+  final bool onSettingsPage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final badges = [
+      PanelMenuRow<UnreadBadgeMode>(
+        title: l10n.unreadBadgeMode,
+        options: [
+          for (final mode in UnreadBadgeMode.values)
+            (mode, mode.toLocale(context)),
+        ],
+        value: ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count,
+        onChanged: ref.read(unreadBadgeStyleProvider.notifier).update,
+      ),
+      PanelPreferenceSwitch(
+        title: l10n.downloaded,
+        provider: downloadedBadgeProvider,
+        onChanged: ref.read(downloadedBadgeProvider.notifier).update,
+      ),
+      // Only with a server or sync: otherwise every saved title is on device.
+      if (ref.watch(onDeviceBadgeMeaningfulProvider))
+        PanelPreferenceSwitch(
+          title: l10n.onDevice,
+          provider: onDeviceBadgeProvider,
+          onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
+        ),
+      PanelPreferenceSwitch(
+        title: l10n.readProgressBar,
+        provider: readProgressBarProvider,
+        onChanged: ref.read(readProgressBarProvider.notifier).update,
+      ),
+      PanelPreferenceSwitch(
+        title: l10n.continueReadingButton,
+        provider: showContinueReadingButtonProvider,
+        onChanged: ref.read(showContinueReadingButtonProvider.notifier).update,
+      ),
+      PanelPreferenceSwitch(
+        title: LibraryBadge.sources.toLocale(context),
+        provider: sourcesBadgeProvider,
+        onChanged: ref.read(sourcesBadgeProvider.notifier).update,
+      ),
+      PanelPreferenceSwitch(
+        title: l10n.sourceBadge,
+        provider: sourceBadgeProvider,
+        onChanged: ref.read(sourceBadgeProvider.notifier).update,
+      ),
+      PanelPreferenceSwitch(
+        title: l10n.languageBadge,
+        provider: languageBadgeProvider,
+        onChanged: ref.read(languageBadgeProvider.notifier).update,
+      ),
+    ];
+    const layout = [BadgeLayoutList()];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PanelHeading(l10n.badges),
-        PanelCard(
-          children: [
-            PanelMenuRow<UnreadBadgeMode>(
-              title: l10n.unreadBadgeMode,
-              options: [
-                for (final mode in UnreadBadgeMode.values)
-                  (mode, mode.toLocale(context)),
-              ],
-              value:
-                  ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count,
-              onChanged: ref.read(unreadBadgeStyleProvider.notifier).update,
-            ),
-            PanelPreferenceSwitch(
-              title: l10n.downloaded,
-              provider: downloadedBadgeProvider,
-              onChanged: ref.read(downloadedBadgeProvider.notifier).update,
-            ),
-            // Only with a server or sync: otherwise every saved title is on device.
-            if (ref.watch(onDeviceBadgeMeaningfulProvider))
-              PanelPreferenceSwitch(
-                title: l10n.onDevice,
-                provider: onDeviceBadgeProvider,
-                onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
-              ),
-            PanelPreferenceSwitch(
-              title: l10n.readProgressBar,
-              provider: readProgressBarProvider,
-              onChanged: ref.read(readProgressBarProvider.notifier).update,
-            ),
-            PanelPreferenceSwitch(
-              title: l10n.continueReadingButton,
-              provider: showContinueReadingButtonProvider,
-              onChanged: ref
-                  .read(showContinueReadingButtonProvider.notifier)
-                  .update,
-            ),
-            PanelPreferenceSwitch(
-              title: LibraryBadge.sources.toLocale(context),
-              provider: sourcesBadgeProvider,
-              onChanged: ref.read(sourcesBadgeProvider.notifier).update,
-            ),
-            PanelPreferenceSwitch(
-              title: l10n.sourceBadge,
-              provider: sourceBadgeProvider,
-              onChanged: ref.read(sourceBadgeProvider.notifier).update,
-            ),
-            PanelPreferenceSwitch(
-              title: l10n.languageBadge,
-              provider: languageBadgeProvider,
-              onChanged: ref.read(languageBadgeProvider.notifier).update,
-            ),
-          ],
-        ),
-        PanelHeading(l10n.badgeLayout, hint: l10n.badgeLayoutHint),
-        const PanelCard(children: [BadgeLayoutList()]),
-      ],
+      children: onSettingsPage
+          ? [
+              SettingsGroupCard(children: badges),
+              SettingsGroupHeading(label: l10n.badgeLayout),
+              const SettingsGroupCard(children: layout),
+              SettingsGroupFooter(l10n.badgeLayoutHint),
+            ]
+          : [
+              if (titled) PanelHeading(l10n.badges),
+              PanelCard(children: badges),
+              PanelHeading(l10n.badgeLayout, hint: l10n.badgeLayoutHint),
+              const PanelCard(children: layout),
+            ],
     );
   }
 }

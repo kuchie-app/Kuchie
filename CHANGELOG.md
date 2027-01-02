@@ -2,6 +2,27 @@
 
 All notable changes to Kuchie are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Page bookmarks
+- The reader's bookmark button bookmarks the page on screen, as many per chapter as you like. It used to bookmark the whole chapter; those bookmarks stay as they are.
+- A chapter can still be bookmarked itself, beside its pages: from the chapter list as before, with a switch on top of the reader's Bookmarks panel, or with a toolbar button of its own (off at first).
+- Bookmarked pages show as small marks on the page slider. Tap one to go there; a button then brings you back to where you were reading.
+- Hold the bookmark button for all bookmarks of the series by chapter, with a small picture of each page. Edit takes them off.
+- In the chapter list a ribbon before the name means the chapter is bookmarked; bookmarked pages are on the line below. Taking one off leaves the other. In the grid and Updates an outlined ribbon means only pages are.
+- Works in Local and Server mode, without a connection too. Sync, backups and moving a series to another source keep the pages.
+
+### Fixes
+- On iPhone and iPad, Search my network looks again as soon as Local Network access is allowed. Before, it could end with "wasn't found" while iOS was still asking.
+- Search my network waits long enough for a server on the default port when its first answer gets lost on the Wi-Fi.
+- Find, beside the LAN address in the server settings, uses the same search. It gave each device only 50 ms before.
+- Badges in the settings offers every choice of the Library's own panel: the unread badge as a count or plain, read progress bar, Continue reading button, source icon, language, and the badge layout. Its sample cover shows them too.
+- On an iPhone on its side, the reader's bottom left button, such as the bookmark, takes its taps again. The edge for swiping back covered it.
+- In Local mode's History, the menu of a chapter read online knows that it is bookmarked. It always offered Bookmark before.
+- Changing the reading mode while reading stays on the page, also in a chapter read on into. Going between webtoon and single pages went back to where the chapter was opened, and saved that as your progress.
+- Advanced in the reader's settings works after changing the reading mode there, and the bars come back when the panel closes.
+- In webtoon mode, a jump to a page that is already on screen lands on it, also when a page above finishes loading at that very moment. Before, it could stop partway into the page.
+
 ## [2.7.0] - 2027-01-02
 
 Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPhone Duo, new Keiyoushi extensions that work again, and lighter reading on small iPhones.

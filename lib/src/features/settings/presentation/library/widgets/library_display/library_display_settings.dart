@@ -17,17 +17,17 @@ import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/motion_tier.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../widgets/app_bottom_sheet.dart';
-import '../../../../../../widgets/compact_switch.dart';
 import '../../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../../widgets/ios/ios_settings_group_scope.dart';
 import '../../../../../../widgets/manga_cover/grid/cover_grid_columns.dart';
+import '../../../../../../widgets/manga_cover/grid/manga_cover_grid_tile.dart';
 import '../../../../../../widgets/manga_cover/providers/manga_cover_providers.dart';
+import '../../../../../../widgets/manga_cover/widgets/continue_reading_button.dart';
 import '../../../../../../widgets/manga_cover/widgets/manga_badges.dart';
 import '../../../../../../widgets/newest_switcher_layout.dart';
-import '../../../../../../widgets/panel/panel_rows.dart';
 import '../../../../../../widgets/panel/panel_sheet.dart';
 import '../../../../../library/presentation/library/controller/library_controller.dart';
-import '../../../../../local_collection/presentation/local_ui.dart';
+import '../../../../../library/presentation/library/widgets/library_manga_badges.dart';
 import '../../../../../security/security_settings_screen.dart';
 import '../../../../search/settings_search_registry.dart';
 import '../../../../widgets/settings_group_card/settings_group_card.dart';
@@ -365,22 +365,15 @@ class _IOSStepper extends HookWidget {
   }
 }
 
-/// The badges most people change: the two counts, and the on-device mark
-/// when a server or sync is involved.
-/// The library's display sheet keeps the rest (source, language, order).
-class _BadgesTile extends ConsumerWidget {
+/// Opens every badge choice, the same ones as the Library's own panel.
+class _BadgesTile extends StatelessWidget {
   const _BadgesTile({this.icon});
 
   final IconData? icon;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final unreadMode =
-        ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
-    final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
-    final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
-    final onDevice = onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull();
-    final sources = ref.watch(sourcesBadgeProvider).ifNull();
+  Widget build(BuildContext context) {
+    final ios = IOSSettingsGroupScope.of(context);
     // The preview beside the title already shows which badges are on.
     return ListTile(
       leading: _leading(context, icon),
@@ -388,216 +381,169 @@ class _BadgesTile extends ConsumerWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          MangaBadgePreview(
-            unread: unreadMode.isVisible,
-            unreadAsDot: unreadMode == UnreadBadgeMode.dot,
-            downloaded: downloaded,
-            onDevice: onDevice,
-            sources: sources,
-          ),
+          const _BadgesInRow(),
           const SizedBox(width: 8),
-          if (IOSSettingsGroupScope.of(context))
-            const SettingsChevron()
-          else
-            const RowChevron(),
+          if (ios) const SettingsChevron() else const RowChevron(),
         ],
       ),
       // iOS: its own page with a cover that shows the badges.
-      onTap: IOSSettingsGroupScope.of(context)
+      onTap: ios
           ? () => detailNavigator(
               context,
             ).push(AppPageRoute<void>(builder: (_) => const _BadgesPage()))
           : () => showAppBottomSheet<void>(
               context: context,
               toBottomEdge: true,
-              builder: (_) => const _BadgesSheet(),
+              builder: (sheet) => PanelSheet(
+                title: sheet.l10n.badges,
+                trailing: const _BadgesInRow(),
+                children: const [LibraryMangaBadges(titled: false)],
+              ),
             ),
     );
   }
 }
 
-class _BadgesSheet extends ConsumerWidget {
-  const _BadgesSheet();
+/// The badges beside a title, smaller once all of them would squeeze it.
+class _BadgesInRow extends StatelessWidget {
+  const _BadgesInRow();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final unreadMode =
-        ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
-    final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
-    // Only with a server or sync: otherwise every saved title is on device.
-    final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
-    final onDevice = onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull();
-    final sources = ref.watch(sourcesBadgeProvider).ifNull();
-    return PanelSheet(
-      title: context.l10n.badges,
-      trailing: MangaBadgePreview(
-        unread: unreadMode.isVisible,
-        unreadAsDot: unreadMode == UnreadBadgeMode.dot,
-        downloaded: downloaded,
-        onDevice: onDevice,
-        sources: sources,
-      ),
-      children: [
-        PanelCard(
-          children: [
-            PanelSwitchRow(
-              title: context.l10n.unread,
-              subtitle: context.l10n.badgeUnreadSubtitle,
-              value: unreadMode.isVisible,
-              onChanged: (on) => ref
-                  .read(unreadBadgeStyleProvider.notifier)
-                  .update(on ? UnreadBadgeMode.count : UnreadBadgeMode.hidden),
-            ),
-            PanelSwitchRow(
-              title: context.l10n.downloaded,
-              subtitle: context.l10n.badgeDownloadedSubtitle,
-              value: downloaded,
-              onChanged: ref.read(downloadedBadgeProvider.notifier).update,
-            ),
-            if (onDeviceShown)
-              PanelSwitchRow(
-                title: context.l10n.onDevice,
-                subtitle: context.l10n.badgeOnDeviceSubtitle,
-                value: onDevice,
-                onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
-              ),
-            PanelSwitchRow(
-              title: LibraryBadge.sources.toLocale(context),
-              subtitle: localText(
-                context,
-                'How many sources a combined series has',
-                'Berapa source yang digabung dalam satu seri',
-              ),
-              value: sources,
-              onChanged: ref.read(sourcesBadgeProvider.notifier).update,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 150),
+    child: const FittedBox(fit: BoxFit.scaleDown, child: MangaBadgePreview()),
+  );
 }
 
-/// iOS: the badges as a page, with a cover that shows them; each badge
-/// springs in when it is turned on.
-/// About a library cover on a phone, two to a row (the mockup's own).
-const double _previewCoverWidth = 150;
-
-class _BadgesPage extends ConsumerWidget {
+/// iOS: the badges as a page, with a cover that shows them.
+class _BadgesPage extends StatelessWidget {
   const _BadgesPage();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final unreadMode =
-        ref.watch(unreadBadgeStyleProvider) ?? UnreadBadgeMode.count;
-    final downloaded = ref.watch(downloadedBadgeProvider).ifNull(true);
-    // Only with a server or sync: otherwise every saved title is on device.
-    final onDeviceShown = ref.watch(onDeviceBadgeMeaningfulProvider);
-    final onDevice = onDeviceShown && ref.watch(onDeviceBadgeProvider).ifNull();
-    final sources = ref.watch(sourcesBadgeProvider).ifNull();
-    final colors = context.theme.colorScheme;
-    final key = '${unreadMode.isVisible}$downloaded$onDevice$sources';
-    return SettingsListPage(
-      title: context.l10n.badges,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 0).onDesktopPageLine(context),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.theme.cardTheme.color ?? colors.surfaceContainer,
-              borderRadius: BorderRadius.circular(26),
+  Widget build(BuildContext context) => SettingsListPage(
+    title: context.l10n.badges,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          0,
+        ).onDesktopPageLine(context),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color:
+                context.theme.cardTheme.color ??
+                context.theme.colorScheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(26),
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 22),
+            child: Center(
+              child: ExcludeSemantics(
+                child: RepaintBoundary(child: _BadgesCover()),
+              ),
             ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 26),
+      const LibraryMangaBadges.settingsPage(),
+    ],
+  );
+}
+
+/// About a library cover on a phone, two to a row (the mockup's own).
+const double _previewCoverWidth = 150;
+
+/// A library cover at its real size with the badges, progress line and
+/// Continue button where covers carry them. Each springs in when turned on.
+class _BadgesCover extends ConsumerWidget {
+  const _BadgesCover();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final duration = context.motionDuration(const Duration(milliseconds: 420));
+    final curve = context.motionCurve(Curves.elasticOut);
+
+    Widget spring(Alignment corner, Widget child) => AnimatedSwitcher(
+      layoutBuilder: newestSwitcherLayout,
+      duration: duration,
+      switchInCurve: curve,
+      transitionBuilder: (child, animation) =>
+          ScaleTransition(alignment: corner, scale: animation, child: child),
+      child: child,
+    );
+
+    Widget corner(BadgeSide side) {
+      final samples = MangaBadgeSamples.on(ref, side);
+      return spring(
+        side == BadgeSide.left ? Alignment.topLeft : Alignment.topRight,
+        samples.badges.isEmpty
+            ? const SizedBox.shrink()
+            : KeyedSubtree(key: ValueKey(samples.look), child: samples),
+      );
+    }
+
+    return Container(
+      width: _previewCoverWidth,
+      height: _previewCoverWidth * 3 / 2,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: context.theme.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 22),
-              child: Center(
-                child: ExcludeSemantics(
-                  child: RepaintBoundary(
-                    // A library cover at its real size, badges at theirs and
-                    // where covers carry them: what the library will show.
-                    child: Container(
-                      width: _previewCoverWidth,
-                      height: _previewCoverWidth * 3 / 2,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      alignment: AlignmentDirectional.topStart,
-                      padding: kCoverBadgeInsets,
-                      child: AnimatedSwitcher(
-                        layoutBuilder: newestSwitcherLayout,
-                        duration: context.motionDuration(
-                          const Duration(milliseconds: 420),
-                        ),
-                        switchInCurve: context.motionCurve(Curves.elasticOut),
-                        transitionBuilder: (child, animation) =>
-                            ScaleTransition(
-                              alignment: Alignment.topLeft,
-                              scale: animation,
-                              child: child,
-                            ),
-                        child: KeyedSubtree(
-                          key: ValueKey(key),
-                          child: MangaBadgePreview(
-                            unread: unreadMode.isVisible,
-                            unreadAsDot: unreadMode == UnreadBadgeMode.dot,
-                            downloaded: downloaded,
-                            onDevice: onDevice,
-                            sources: sources,
-                          ),
-                        ),
-                      ),
-                    ),
+              padding: kCoverBadgeInsets,
+              // Both corners shrink together once all badges are too wide.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: _previewCoverWidth - kCoverBadgeInsets.horizontal,
+                    minHeight: 1,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    // Corners are left and right in every language.
+                    textDirection: TextDirection.ltr,
+                    children: [corner(BadgeSide.left), corner(BadgeSide.right)],
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 26),
-        SettingsGroupCard(
-          children: [
-            CompactSwitchListTile(
-              title: Text(context.l10n.unread),
-              subtitle: Text(context.l10n.badgeUnreadSubtitle),
-              value: unreadMode.isVisible,
-              onChanged: (on) => ref
-                  .read(unreadBadgeStyleProvider.notifier)
-                  .update(
-                    on
-                        ? (unreadMode.isVisible
-                              ? unreadMode
-                              : UnreadBadgeMode.count)
-                        : UnreadBadgeMode.hidden,
-                  ),
+          Positioned(
+            right: 6,
+            bottom: 6,
+            child: spring(
+              Alignment.bottomRight,
+              ref.watch(showContinueReadingButtonProvider).ifNull()
+                  ? IgnorePointer(
+                      child: ContinueReadingButton(onPressed: () {}),
+                    )
+                  : const SizedBox.shrink(),
             ),
-            CompactSwitchListTile(
-              title: Text(context.l10n.downloaded),
-              subtitle: Text(context.l10n.badgeDownloadedSubtitle),
-              value: downloaded,
-              onChanged: ref.read(downloadedBadgeProvider.notifier).update,
+          ),
+          if (ref.watch(readProgressBarProvider).ifNull())
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: coverReadLine(context, .6),
             ),
-            if (onDeviceShown)
-              CompactSwitchListTile(
-                title: Text(context.l10n.onDevice),
-                subtitle: Text(context.l10n.badgeOnDeviceSubtitle),
-                value: onDevice,
-                onChanged: ref.read(onDeviceBadgeProvider.notifier).update,
-              ),
-            CompactSwitchListTile(
-              title: Text(LibraryBadge.sources.toLocale(context)),
-              subtitle: Text(
-                localText(
-                  context,
-                  'How many sources a combined series has',
-                  'Berapa source yang digabung dalam satu seri',
-                ),
-              ),
-              value: sources,
-              onChanged: ref.read(sourcesBadgeProvider.notifier).update,
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

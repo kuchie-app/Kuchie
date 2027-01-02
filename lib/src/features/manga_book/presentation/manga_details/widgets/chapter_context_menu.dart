@@ -20,6 +20,7 @@ import '../../../../offline/presentation/offline_action_confirmations.dart';
 import '../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../../../../sync/controller/save_to_iphone.dart';
 import '../../../../sync/presentation/save_to_iphone_actions.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../reader/utils/koreader_progress_actions.dart';
@@ -80,7 +81,7 @@ Future<void> showChapterContextMenu({
 
   List<PopupMenuEntry<void>> buildSingleItems() {
     final read = chapter.user.isRead.ifNull();
-    final bookmarked = chapter.user.isBookmarked.ifNull();
+    final bookmarked = chapter.isChapterBookmarked;
     final canDownload = canDownloadChapters(ref);
     final downloaded = chapter.user.isDownloaded.ifNull();
     final index = orderedChapters.indexWhere((c) => c.id == chapter.id);
@@ -349,7 +350,7 @@ Future<void> showChapterContextMenu({
 
   List<PopupMenuEntry<void>> buildSelectionItems() {
     final allRead = targets.every((c) => c.user.isRead.ifNull());
-    final allBookmarked = targets.every((c) => c.user.isBookmarked.ifNull());
+    final allBookmarked = targets.every((c) => c.isChapterBookmarked);
     final files = areImportedFiles(ref, targets);
     final canDownload = canDownloadChapters(ref) && !files;
     return [

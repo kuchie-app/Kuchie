@@ -57,6 +57,7 @@ import '../../../settings/presentation/syncyomi/syncyomi_sync.dart';
 import '../../../sync/presentation/sync_settings_screen.dart';
 import '../../data/updates/server_updates_snapshot.dart';
 import '../../data/updates/updates_repository.dart';
+import '../../domain/chapter/chapter_bookmarks.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/updates/updates_grouping.dart';
@@ -868,8 +869,11 @@ class UpdatesScreen extends HookConsumerWidget {
           user: row.user.copyWith(
             isRead: mark.isRead,
             lastPageRead: mark.lastPageRead,
-            isBookmarked: mark.isBookmarked,
+            isBookmarked: mark.bookmarks?.isNotEmpty,
           ),
+          meta: mark.bookmarks == null
+              ? null
+              : row.rowMetaWithPages(encodeBookmarks(mark.bookmarks!)),
         );
       });
     });
@@ -900,7 +904,7 @@ class UpdatesScreen extends HookConsumerWidget {
       next,
     ) {
       if (!local || identical(previous, next)) return;
-      final rows = {for (final item in next) item.id: item.user};
+      final rows = {for (final item in next) item.id: item};
       if (previous == null ||
           !const SetEquality<int>().equals({
             for (final item in previous) item.id,
@@ -909,15 +913,16 @@ class UpdatesScreen extends HookConsumerWidget {
       }
       // Only marks changed: the list stays where it is.
       controller.mapItems((row) {
-        final user = rows[row.id];
-        return user == null
+        final item = rows[row.id];
+        return item == null
             ? row
             : row.copyWith(
                 user: row.user.copyWith(
-                  isRead: user.isRead,
-                  isBookmarked: user.isBookmarked,
-                  isDownloaded: user.isDownloaded,
+                  isRead: item.user.isRead,
+                  isBookmarked: item.user.isBookmarked,
+                  isDownloaded: item.user.isDownloaded,
                 ),
+                meta: row.rowMetaWithPages(item.bookmarkPagesKept),
               );
       });
     });

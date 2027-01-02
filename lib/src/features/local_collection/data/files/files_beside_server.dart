@@ -110,6 +110,21 @@ class FilesBesideServerRepository extends MangaBookRepository {
   }
 
   @override
+  Future<Set<int>> changeBookmarks({
+    required int chapterId,
+    Set<int> add = const {},
+    Set<int> remove = const {},
+  }) => _isFile(chapterId)
+      ? files.changeBookmarks(chapterId: chapterId, add: add, remove: remove)
+      : super.changeBookmarks(chapterId: chapterId, add: add, remove: remove);
+
+  @override
+  Future<void> deleteBookmarkPages(List<int> chapterIds) async {
+    final (here: _, :there) = _split(chapterIds);
+    if (there.isNotEmpty) await super.deleteBookmarkPages(there);
+  }
+
+  @override
   Future<void> deleteChapters(List<int> chapterIds) async {
     final (:here, :there) = _split(chapterIds);
     if (here.isNotEmpty) await files.deleteChapters(here);

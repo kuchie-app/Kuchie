@@ -15,6 +15,7 @@ part 'reader_toolbar_prefs.g.dart';
 /// order here is free to change.
 enum ReaderToolbarButton {
   bookmark(FluentIcons.bookmark_24_regular, 'bookmark'),
+  bookmarkChapter(Icons.collections_bookmark_outlined, 'bookmark.square'),
   chapters(FluentIcons.text_number_list_ltr_24_regular, 'list.number'),
   previousChapter(FluentIcons.previous_24_regular, 'chevron.left'),
   nextChapter(FluentIcons.next_24_regular, 'chevron.right'),
@@ -61,6 +62,11 @@ enum ReaderToolbarButton {
     final l10n = context.l10n;
     return switch (this) {
       ReaderToolbarButton.bookmark => l10n.bookmark,
+      ReaderToolbarButton.bookmarkChapter => localText(
+        context,
+        'Bookmark this chapter',
+        'Tandai chapter ini',
+      ),
       ReaderToolbarButton.chapters => l10n.includeChapters,
       ReaderToolbarButton.previousChapter => l10n.hotkeyReaderPrevChapter,
       ReaderToolbarButton.nextChapter => l10n.hotkeyReaderNextChapter,
@@ -341,6 +347,24 @@ class ReaderToolbarLayout {
       return gap + row.indexOf(slot) * (gap + kReaderToolbarButtonSize);
     }
     return slot % kReaderToolbarColumns * _step(width);
+  }
+
+  /// Where something [wanted] wide fits in the middle of the free stretch
+  /// between two buttons of [row], or null where none is wide enough.
+  double? roomBetween(int row, double width, double wanted) {
+    final edges = [
+      for (final slot in buttons.keys)
+        if (rowOf(slot) == row) leftOf(slot, width),
+    ]..sort();
+    double? left;
+    var widest = wanted;
+    for (final (index, edge) in edges.indexed.skip(1)) {
+      final start = edges[index - 1] + kReaderToolbarButtonSize;
+      if (edge - start < widest) continue;
+      widest = edge - start;
+      left = start + (widest - wanted) / 2;
+    }
+    return left;
   }
 
   /// Left edge and width of the seek bar, which reaches to its neighbours.

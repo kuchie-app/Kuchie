@@ -28,7 +28,14 @@ class ReaderSideSeekBar extends StatelessWidget {
     required this.onNextChapter,
     this.short = false,
     this.atLeft = false,
+    this.marks = const [],
+    this.onMark,
   });
+
+  /// The bookmarked pages, drawn on the bar. A tap on one calls [onMark]
+  /// instead of [onChanged].
+  final List<int> marks;
+  final ValueChanged<int>? onMark;
 
   static const double width = 56;
 
@@ -101,10 +108,14 @@ class ReaderSideSeekBar extends StatelessWidget {
       reversed: false,
       shade: ReaderOverlayColors.glassShade,
       onChanged: onChanged,
+      marks: marks,
+      onMark: onMark,
       fallback: BrandPageSeekBar(
         currentValue: currentIndex,
         maxValue: pageCount,
         onChanged: onChanged,
+        marks: marks,
+        onMark: onMark,
         axis: Axis.vertical,
         capsuleColor: navSurface,
       ),

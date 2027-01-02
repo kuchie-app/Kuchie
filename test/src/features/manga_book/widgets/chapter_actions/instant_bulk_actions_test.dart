@@ -18,6 +18,7 @@ import 'package:kuchie/src/features/local_collection/data/local_catalog.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/data/downloads/downloads_repository.dart';
 import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter_batch/chapter_batch_model.dart';
@@ -100,7 +101,11 @@ class _SlowServer extends MangaBookRepository {
     final ChapterMarks marks = (
       isRead: batch.patch.isRead,
       lastPageRead: batch.patch.lastPageRead,
-      isBookmarked: batch.patch.isBookmarked,
+      bookmarks: switch (batch.patch.isBookmarked) {
+        true => const {wholeChapter},
+        false => const {},
+        null => null,
+      },
     );
     stored = [
       for (final chapter in stored)

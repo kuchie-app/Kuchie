@@ -9,6 +9,7 @@ import '../../../graphql/__generated__/schema.graphql.dart';
 import '../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../library/domain/category/graphql/__generated__/fragment.graphql.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -153,7 +154,10 @@ ChapterDto offlineChapterToDto(OfflineChapter c) => Fragment$ChapterDto(
   uploadDate: c.uploadDate ?? '0',
   url: '',
   scanlator: c.scanlator,
-  meta: const <Fragment$ChapterDto$meta>[],
+  meta: [
+    if (c.bookmarkPages case final pages? when c.isBookmarked)
+      Fragment$ChapterDto$meta(key: bookmarkPagesMetaKey, value: pages),
+  ],
 );
 
 // A positive mangaCount keeps the synthetic category through nonZeroCategoryList filtering.

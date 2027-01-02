@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kuchie/src/features/onboarding/data/server_discovery.dart';
 
@@ -77,5 +80,56 @@ void main() {
     );
 
     expect(waits, isEmpty);
+  });
+
+  test('a search that ran while the prompt was up starts again', () async {
+    var calls = 0;
+    final result = await retryWhileLocalNetworkPrompt<bool>(
+      () async {
+        // Each search outlasts the patience; only the one after the answer
+        // can find the server.
+        clock = clock.add(const Duration(seconds: 25));
+        return ++calls == 2;
+      },
+      succeeded: (ok) => ok,
+      promptAnswered: () async => calls == 1,
+      wait: wait,
+      now: () => clock,
+    );
+
+    expect(result, isTrue);
+    expect(calls, 2);
+    expect(waits, isEmpty);
+  });
+
+  testWidgets('the prompt is noticed until it is answered', (tester) async {
+    void to(AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+    to(AppLifecycleState.resumed);
+    final prompt = SystemPromptWatch();
+    addTearDown(prompt.dispose);
+
+    expect(await prompt.answered(), isFalse);
+
+    to(AppLifecycleState.inactive);
+    bool? answered;
+    unawaited(prompt.answered().then((value) => answered = value));
+    await tester.pump(const Duration(seconds: 30));
+    expect(answered, isNull, reason: 'the prompt is still up');
+
+    to(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(answered, isTrue);
+    expect(await prompt.answered(), isFalse, reason: 'told once');
+  });
+
+  testWidgets('leaving the page ends the wait for an answer', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final prompt = SystemPromptWatch();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    final answer = prompt.answered();
+    prompt.dispose();
+    expect(await answer, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 }

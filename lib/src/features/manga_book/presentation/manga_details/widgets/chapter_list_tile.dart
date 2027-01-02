@@ -22,6 +22,7 @@ import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/web_route_link.dart';
 import '../../../../sync/presentation/save_to_iphone_actions.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/chapter_resume.dart';
 import '../../../domain/downloads/downloads_model.dart';
@@ -116,7 +117,7 @@ class ChapterListTile extends HookConsumerWidget {
         ref.watch(mangaChapterDisplayModeProvider) ==
         ChapterDisplay.chapterNumber;
     final read = chapter.user.isRead.ifNull();
-    final bookmarked = chapter.user.isBookmarked.ifNull();
+    final bookmarked = chapter.isChapterBookmarked;
     final downloaded = chapter.user.isDownloaded.ifNull();
     final swipeLeft =
         ref.watch(chapterSwipeToLeftProvider) ??
@@ -140,6 +141,7 @@ class ChapterListTile extends HookConsumerWidget {
       scanlator: chapterSourceLabel(context, ref, manga.id, chapter),
       isRead: read,
       isBookmarked: bookmarked,
+      bookmarkedPages: chapter.bookmarkedPages,
       lastPageRead: chapter.user.lastPageRead.getValueOnNullOrNegative(),
       pageCount: chapter.pageCount,
       isBook: chapter.isBook,
@@ -196,7 +198,8 @@ class ChapterListTile extends HookConsumerWidget {
         ChapterDisplay.chapterNumber;
     final read = chapter.user.isRead.ifNull();
     final readColor = cs.onSurface.withValues(alpha: 0.38);
-    final bookmarked = chapter.user.isBookmarked.ifNull();
+    final bookmarked = chapter.isChapterBookmarked;
+    final pagesBookmarked = chapter.onlyPagesBookmarked;
     final hovered = useState(false);
     final popping = useState(false);
     final optionsFocus = useMemoized(FocusNode.new);
@@ -340,7 +343,7 @@ class ChapterListTile extends HookConsumerWidget {
                                       ),
                                     ),
                                   )
-                                : showHoverActions
+                                : pagesBookmarked || showHoverActions
                                 ? AnimatedScale(
                                     scale: popping.value ? 1.35 : 1.0,
                                     duration: const Duration(milliseconds: 180),
@@ -351,7 +354,9 @@ class ChapterListTile extends HookConsumerWidget {
                                       onPressed: toggleBookmark,
                                       icon: Icon(
                                         FluentIcons.bookmark_24_regular,
-                                        color: cs.onSurfaceVariant,
+                                        color: pagesBookmarked
+                                            ? cs.primary
+                                            : cs.onSurfaceVariant,
                                       ),
                                     ),
                                   )
@@ -485,6 +490,7 @@ class ChapterRowView extends StatelessWidget {
     this.date,
     this.scanlator,
     this.extra,
+    this.bookmarkedPages = const [],
     this.lastPageRead = 0,
     this.pageCount = 0,
     this.isBook = false,
@@ -512,6 +518,9 @@ class ChapterRowView extends StatelessWidget {
 
   /// Last subtitle part, e.g. download progress or a page count.
   final String? extra;
+
+  /// Zero-based pages with a bookmark of their own, at the end of the line.
+  final List<int> bookmarkedPages;
 
   /// Zero-based page the reader stopped on; shown while unread.
   final int lastPageRead;
@@ -570,6 +579,27 @@ class ChapterRowView extends StatelessWidget {
         TextSpan(text: scanlator, style: dim),
       if (extra case final extra? when extra.isNotEmpty)
         TextSpan(text: extra, style: dim),
+      if (bookmarkedPages.isNotEmpty)
+        TextSpan(
+          style: TextStyle(
+            color: isRead ? readColor : context.theme.colorScheme.primary,
+            fontWeight: FontWeight.w600,
+          ),
+          children: [
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 3),
+                child: Icon(
+                  FluentIcons.bookmark_24_filled,
+                  color: isRead ? readColor : context.theme.colorScheme.primary,
+                  size: 13,
+                ),
+              ),
+            ),
+            TextSpan(text: bookmarkPagesText(bookmarkedPages)),
+          ],
+        ),
     ];
     final row = WebRouteLink(
       location: linkLocation,

@@ -98,26 +98,24 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     required this.chapter,
     required this.chapterPages,
     required this.readerScanlatorGroup,
-    this.saveOnExit,
     this.scrollDirection = Axis.vertical,
     this.reverse = false,
     this.showReaderLayoutAnimation = false,
     this.effectiveReaderMode = ReaderMode.webtoon,
     this.openAtEnd = false,
+    this.openAt,
   });
 
   final MangaDto manga;
   final ChapterDto chapter;
   final ChapterPagesDto chapterPages;
   final String readerScanlatorGroup;
-
-  /// Filled with what saves the page when the reader closes.
-  final ObjectRef<Future<void> Function()?>? saveOnExit;
   final Axis scrollDirection;
   final bool reverse;
   final bool showReaderLayoutAnimation;
   final ReaderMode effectiveReaderMode;
   final bool openAtEnd;
+  final int? openAt;
 
   /// Injectable edge-overscroll cooldown because widget tests cannot advance wall-clock time.
   @visibleForTesting
@@ -181,6 +179,7 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       chapter: chapter,
       chapterPages: chapterPages,
       openAtEnd: openAtEnd,
+      openAt: openAt,
     );
     final currentChapterPageIndex = useValueNotifier(initialChapterPageIndex);
 
@@ -284,7 +283,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       loaded: loadedRef,
       openedChapterId: chapter.id,
       openedPage: initialChapterPageIndex,
-      saveOnExit: saveOnExit,
     );
     useEffect(
       () {

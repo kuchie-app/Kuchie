@@ -47,6 +47,7 @@ import '../utils/koreader_progress_actions.dart';
 import '../utils/last_page_swipe_utils.dart';
 import '../utils/reader_initial_page.dart';
 import '../utils/reader_mode_kind.dart';
+import '../utils/reader_session.dart';
 import 'chrome/reader_chrome.dart';
 import 'chrome/reader_page_actions_sheet.dart';
 import 'chrome/reader_quick_settings_sheet.dart';
@@ -215,7 +216,9 @@ class ReaderWrapper extends HookConsumerWidget {
     final localSync = ref.watch(
       localKoSyncProgressProvider(chapterId: chapter.id),
     );
-    final handledSync = useRef(<int>{});
+    final session = ReaderSession.maybeOf(context);
+    final ownOffers = useRef(<int>{}).value;
+    final offeredElsewhere = session?.offeredElsewhere ?? ownOffers;
     final recentPages = ref.watch(recentChapterPagesProvider);
     useListenable(recentPages.arrived);
     final conflict = chapterPages.syncConflict ?? recentPages.late[chapter.id];
@@ -225,10 +228,10 @@ class ReaderWrapper extends HookConsumerWidget {
       if ((conflict == null &&
               localConflict == null &&
               pulledChapter == null) ||
-          handledSync.value.contains(chapter.id)) {
+          offeredElsewhere.contains(chapter.id)) {
         return null;
       }
-      handledSync.value.add(chapter.id);
+      offeredElsewhere.add(chapter.id);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
         if (conflict == null &&
@@ -257,7 +260,10 @@ class ReaderWrapper extends HookConsumerWidget {
     }, [chapter.id, conflict, localConflict, pulledChapter]);
     // Another device has read on since the chapter was left here: go there,
     // unless the page was turned meanwhile.
-    final openedAt = useRef((chapter.id, currentIndex)).value;
+    final shownFirst = useRef((chapter.id, currentIndex)).value;
+    final openedAt = session == null
+        ? shownFirst
+        : session.openedAt ??= shownFirst;
     final elsewhere = recentPages.elsewhere[chapter.id];
     useEffect(() {
       if (elsewhere == null) return null;
@@ -308,9 +314,15 @@ class ReaderWrapper extends HookConsumerWidget {
         DBKeys.lastPageSwipeEnabled.initial;
 
     final sessionVisibility = ref.watch(readerChromeVisibleProvider);
-    final visibility = useState(
+    final ownVisibility = useState(
       sessionVisibility ?? ref.read(readerInitialOverlayProvider).ifNull(),
     );
+    // One for all reading modes: a panel that is open while the mode changes
+    // brings the bars back when it closes.
+    final visibility = session == null
+        ? ownVisibility
+        : session.barsVisible ??= ValueNotifier(ownVisibility.value);
+    useListenable(visibility);
     final utilsBarExpanded = useState(false);
 
     // The edge closes the reader only where the reader's settings allow it.
@@ -635,6 +647,19 @@ class ReaderWrapper extends HookConsumerWidget {
       pushPreviousChapter(openAtEnd: true);
     }, [nextPrevChapterPair, manga.id, resolvedReaderMode]);
 
+    void syncKoReader(bool push) => unawaited(
+      syncKoReaderChapter(
+        context: context,
+        ref: ref,
+        chapter: chapter,
+        push: push,
+        pageCount: chapterPages.pages.length,
+        currentPage: currentIndex,
+        onJump: onChanged,
+      ),
+    );
+    session?.syncKoReader = syncKoReader;
+
     // Keep a managed focus node to restore focus after settings dismissal.
     final readerFocusNode = useFocusNode(debugLabel: 'reader-scroll');
     useEffect(() {
@@ -876,6 +901,7 @@ class ReaderWrapper extends HookConsumerWidget {
                 chapter: chapter,
                 chapterPages: chapterPages,
                 currentIndex: currentIndex,
+                spreadPageIndexes: spreadPageIndexes,
                 totalPageCount: totalPageCount,
                 visibility: visibility,
                 utilsBarExpanded: utilsBarExpanded,
@@ -895,22 +921,15 @@ class ReaderWrapper extends HookConsumerWidget {
                 onChanged: onChanged,
                 onOpenSettings: () async {
                   await showReaderQuickSettings(
-                    context: context,
-                    ref: ref,
+                    // The panel outlives this reading mode when it picks
+                    // another.
+                    context: session?.context ?? context,
+                    ref: session?.ref ?? ref,
                     mangaId: manga.id,
                     visibility: visibility,
                     page: chapterPages.pages.elementAtOrNull(currentIndex),
-                    onKoReaderSync: (push) => unawaited(
-                      syncKoReaderChapter(
-                        context: context,
-                        ref: ref,
-                        chapter: chapter,
-                        push: push,
-                        pageCount: chapterPages.pages.length,
-                        currentPage: currentIndex,
-                        onJump: onChanged,
-                      ),
-                    ),
+                    onKoReaderSync: (push) =>
+                        (session?.syncKoReader ?? syncKoReader)(push),
                   );
                   // The reader may have been closed while the sheet was open —
                   // the focus node is disposed by then, so guard before using it.

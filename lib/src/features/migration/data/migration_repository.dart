@@ -18,6 +18,7 @@ import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/__generated__/query.graphql.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/manga/source_group.dart';
@@ -307,6 +308,7 @@ class MigrationRepositoryImpl implements MigrationRepository {
               isRead: c.user.isRead,
               isBookmarked: c.user.isBookmarked,
               lastPageRead: c.user.lastPageRead,
+              bookmarks: c.bookmarks,
             );
 
             final matchResult = matchChapterState(
@@ -316,7 +318,17 @@ class MigrationRepositoryImpl implements MigrationRepository {
             // Unmatched chapter state must block source deletion.
             final int unmatchedState = matchResult.unmatchedState;
 
+            final withPages = [
+              for (final patch in matchResult.patches)
+                if (patch.addBookmarks.isNotEmpty) patch,
+            ];
             final chapterUpdates = matchResult.patches
+                .where(
+                  (p) =>
+                      p.isRead != null ||
+                      p.isBookmarked != null ||
+                      p.lastPageRead != null,
+                )
                 .map(
                   (p) => Input$UpdateChapterInput(
                     id: p.id,
@@ -357,6 +369,17 @@ class MigrationRepositoryImpl implements MigrationRepository {
                   );
                   hardFailure = true;
                 }
+              }
+            }
+
+            for (final patch in withPages) {
+              try {
+                await MangaBookRepository(
+                  client,
+                ).changeBookmarks(chapterId: patch.id, add: patch.addBookmarks);
+              } catch (e) {
+                warnings.add('Failed to migrate bookmarks of ${patch.id}: $e');
+                hardFailure = true;
               }
             }
 

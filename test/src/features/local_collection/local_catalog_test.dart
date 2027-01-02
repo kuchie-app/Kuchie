@@ -77,11 +77,7 @@ void main() {
     await catalog.createCategory('New');
     final ids = [for (var n = 0; n < 3000; n++) 'series-$n'];
     for (final id in ids) {
-      await catalog.setInLibrary(
-        seriesId: id,
-        title: id,
-        inLibrary: true,
-      );
+      await catalog.setInLibrary(seriesId: id, title: id, inLibrary: true);
     }
     await catalog.setCategories(ids.first, ['Old']);
     final watch = Stopwatch()..start();
@@ -729,8 +725,8 @@ void main() {
       catalog = LocalCatalog(Directory(p.join(workspace.path, 'catalog')));
 
       final marks = await catalog.chapterMarks(saved.id);
-      expect(marks['online-2'], (read: true, bookmarked: true));
-      expect(marks[savedId], (read: true, bookmarked: true));
+      expect(marks['online-2'], (read: true, bookmarked: true, pages: null));
+      expect(marks[savedId], (read: true, bookmarked: true, pages: null));
       // A saved chapter's own bookmark stays in sync for backups.
       expect(
         (await catalog.find(saved.id))!.chapters.single.bookmarked,
@@ -741,6 +737,7 @@ void main() {
       expect((await catalog.chapterMarks(saved.id))['online-2'], (
         read: false,
         bookmarked: true,
+        pages: null,
       ));
     },
   );
@@ -776,9 +773,13 @@ void main() {
           (series, key): value,
     };
     expect(marks, each);
-    expect(marks[(saved.id, savedId)], (read: false, bookmarked: true));
+    expect(marks[(saved.id, savedId)], (
+      read: false,
+      bookmarked: true,
+      pages: null,
+    ));
     expect(await catalog.marksOf([('one', chapters[3])]), {
-      ('one', chapters[3]): (read: true, bookmarked: false),
+      ('one', chapters[3]): (read: true, bookmarked: false, pages: null),
     });
     expect(await catalog.marksOf(const []), isEmpty);
   });

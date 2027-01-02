@@ -19,9 +19,9 @@ import '../../../../offline/data/server_reachability.dart';
 import '../../../../settings/presentation/koreader_sync/data/graphql/__generated__/koreader_sync.graphql.dart';
 import '../../../../settings/presentation/koreader_sync/data/koreader_sync_repository.dart';
 import '../../../data/manga_book/manga_book_repository.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter_page/chapter_page_model.dart';
-import '../../manga_details/controller/shown_marks.dart';
 import '../utils/reader_progress_queue.dart';
 import 'recent_chapter_pages.dart';
 
@@ -69,17 +69,10 @@ class Chapter extends _$Chapter {
     );
   }
 
-  /// Shows the bookmark on or off before it is saved.
-  void showBookmark(bool isBookmarked) {
+  /// Shows what is bookmarked before it is saved.
+  void showBookmarks(Set<int> bookmarks) {
     final chapter = state.value;
-    if (chapter == null) return;
-    state = AsyncData(
-      withMarks(chapter, (
-        isRead: null,
-        lastPageRead: null,
-        isBookmarked: isBookmarked,
-      )),
-    );
+    if (chapter != null) state = AsyncData(chapter.withBookmarks(bookmarks));
   }
 }
 

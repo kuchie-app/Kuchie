@@ -7,7 +7,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show Factory, defaultTargetPlatform, kIsWeb;
+    show Factory, defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,7 +30,14 @@ class AppleGlassReaderSlider extends StatelessWidget {
     this.shade,
     this.vertical = false,
     this.percent = false,
+    this.marks = const [],
+    this.onMark,
   });
+
+  /// The bookmarked pages, drawn on the bar. A tap on one calls [onMark]
+  /// instead of [onChanged].
+  final List<int> marks;
+  final ValueChanged<int>? onMark;
 
   /// Reads as percents of a book, from 0, instead of page numbers.
   final bool percent;
@@ -64,6 +71,8 @@ class AppleGlassReaderSlider extends StatelessWidget {
       shade: shade,
       vertical: vertical,
       percent: percent,
+      marks: onMark == null ? const [] : marks,
+      onMark: onMark,
     );
   }
 }
@@ -78,8 +87,12 @@ class _NativeReaderSlider extends StatefulWidget {
     required this.shade,
     required this.vertical,
     required this.percent,
+    required this.marks,
+    required this.onMark,
   });
 
+  final List<int> marks;
+  final ValueChanged<int>? onMark;
   final bool percent;
   final bool vertical;
   final int index;
@@ -105,6 +118,7 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
     if (widget.shade != null) 'shade': widget.shade!.toARGB32(),
     if (widget.vertical) 'vertical': true,
     if (widget.percent) 'percent': true,
+    if (widget.marks.isNotEmpty) 'marks': widget.marks,
     'tint': _trackColor(Theme.of(context).colorScheme).toARGB32(),
   };
 
@@ -124,10 +138,14 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
     if (!mounted) return;
     _channel = MethodChannel('$_viewType/$id')
       ..setMethodCallHandler((call) async {
-        if (call.method != 'seek') throw MissingPluginException();
+        if (call.method != 'seek' && call.method != 'mark') {
+          throw MissingPluginException();
+        }
         final index = call.arguments;
         if (mounted && index is int && index >= 0 && index < widget.count) {
-          widget.onChanged(index);
+          call.method == 'mark'
+              ? widget.onMark?.call(index)
+              : widget.onChanged(index);
         }
       });
     _update();
@@ -142,7 +160,8 @@ class _NativeReaderSliderState extends State<_NativeReaderSlider> {
     if (widget.index != oldWidget.index ||
         widget.count != oldWidget.count ||
         widget.reversed != oldWidget.reversed ||
-        widget.locale != oldWidget.locale) {
+        widget.locale != oldWidget.locale ||
+        !listEquals(widget.marks, oldWidget.marks)) {
       _update();
     }
   }

@@ -20,6 +20,7 @@ import '../../library/presentation/library/controller/library_manga_list.dart';
 import '../../local_collection/data/local_library_bridge.dart';
 import '../../manga_book/data/downloads/downloads_repository.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/presentation/downloads/controller/downloads_controller.dart';
 import '../../offline/data/background/background_download_controller_shim.dart';
@@ -318,6 +319,7 @@ ChapterState migrationChapterState(ChapterDto c) => ChapterState(
   isRead: c.user.isRead,
   isBookmarked: c.user.isBookmarked,
   lastPageRead: c.user.lastPageRead,
+  bookmarks: c.bookmarks,
 );
 
 /// Holds a container across navigation; the screen owns the runner lifetime.

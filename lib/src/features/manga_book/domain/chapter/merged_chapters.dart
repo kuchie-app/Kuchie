@@ -7,6 +7,7 @@
 import 'package:collection/collection.dart';
 
 import '../manga/source_group.dart';
+import 'chapter_bookmarks.dart';
 import 'chapter_model.dart';
 import 'chapter_name_number.dart';
 import 'graphql/__generated__/fragment.graphql.dart';
@@ -236,6 +237,10 @@ ChapterDto _shown(
   required int order,
 }) {
   var lastReadAt = row.user.lastReadAt;
+  // Its own bookmarked pages, or else another source's.
+  final pages = row.bookmarkedPages.isNotEmpty
+      ? row
+      : versions.firstWhereOrNull((v) => v.bookmarkedPages.isNotEmpty);
   for (final version in versions) {
     if ((int.tryParse(version.user.lastReadAt) ?? 0) >
         (int.tryParse(lastReadAt) ?? 0)) {
@@ -249,8 +254,16 @@ ChapterDto _shown(
         : row.chapterNumber,
     sourceOrder: order,
     meta: [
-      ...row.meta,
-      Fragment$ChapterDto$meta(key: mergedChapterMetaKey, value: 'true'),
+      for (final entry in row.meta)
+        if (entry.key != bookmarkPagesMetaKey) entry,
+      for (final entry in pages?.meta ?? const <Fragment$ChapterDto$meta>[])
+        if (entry.key == bookmarkPagesMetaKey) entry,
+      Fragment$ChapterDto$meta(
+        key: mergedChapterMetaKey,
+        value: versions.any((version) => version.isChapterBookmarked)
+            ? mergedChapterBookmarked
+            : 'true',
+      ),
     ],
     user: row.user.copyWith(
       isRead: versions.any((version) => version.user.isRead),

@@ -4,8 +4,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:network_info_plus/network_info_plus.dart';
 
@@ -13,6 +15,19 @@ import 'server_resolver.dart';
 
 // 4567 is Suwayomi's default; 4568-4570 cover alternate local ports.
 const List<int> kSuwayomiScanPorts = [4567, 4568, 4569, 4570];
+
+/// How long to wait for an answer on the default port. An open port answers
+/// within milliseconds, but a question lost on the Wi-Fi is asked again only
+/// after a second, so this leaves room for one repeat.
+const Duration kDefaultPortTimeout = Duration(milliseconds: 1500);
+
+/// How long to wait on the other ports, without room for a repeat: that keeps
+/// the whole search at about eight seconds.
+const Duration kOtherPortTimeout = Duration(milliseconds: 800);
+
+/// Whether something listens on [port] of [host], waiting at most [timeout].
+typedef PortProbe =
+    Future<bool> Function(String host, int port, Duration timeout);
 
 class DiscoveredServer {
   const DiscoveredServer({required this.url, this.name, this.version});
@@ -44,9 +59,11 @@ List<String> subnetHosts(String ip) {
 
 /// Confirms TCP responders with at most 8 confirmations in flight; returns IP/port-sorted servers.
 /// Returns empty without a Wi-Fi IP; batches of 128 TCP probes stay below mobile socket limits.
+/// Every device is tried on the first port before any on the next, so only that
+/// round waits for [kDefaultPortTimeout].
 Future<List<DiscoveredServer>> discoverServersOnLan({
   Future<String?> Function()? wifiIp,
-  Future<bool> Function(String host, int port)? ping,
+  PortProbe? ping,
   ServerConfirmer? confirm,
   List<int> ports = kSuwayomiScanPorts,
   int batchSize = 128,
@@ -56,8 +73,8 @@ Future<List<DiscoveredServer>> discoverServersOnLan({
 
   final doPing = ping ?? _ping;
   final targets = <(String, int)>[
-    for (final host in subnetHosts(ip))
-      for (final port in ports) (host, port),
+    for (final port in ports)
+      for (final host in subnetHosts(ip)) (host, port),
   ];
 
   final open = <String>[];
@@ -69,7 +86,13 @@ Future<List<DiscoveredServer>> discoverServersOnLan({
     final results = await Future.wait(
       batch.map(
         (t) async =>
-            (await doPing(t.$1, t.$2)) ? 'http://${t.$1}:${t.$2}' : null,
+            await doPing(
+              t.$1,
+              t.$2,
+              t.$2 == ports.first ? kDefaultPortTimeout : kOtherPortTimeout,
+            )
+            ? 'http://${t.$1}:${t.$2}'
+            : null,
       ),
     );
     open.addAll(results.whereType<String>());
@@ -140,13 +163,9 @@ int _byHostThenPort(DiscoveredServer a, DiscoveredServer b) {
   return a.port.compareTo(b.port);
 }
 
-Future<bool> _ping(String host, int port) async {
+Future<bool> _ping(String host, int port, Duration timeout) async {
   try {
-    final socket = await Socket.connect(
-      host,
-      port,
-      timeout: const Duration(milliseconds: 1000),
-    );
+    final socket = await Socket.connect(host, port, timeout: timeout);
     socket.destroy();
     return true;
   } catch (_) {
@@ -219,25 +238,89 @@ bool _isPrivateV4(String ip) {
 /// local address, and connections fail while that prompt is up. Runs
 /// [attempt] again until it [succeeded], [patience] runs out or
 /// [keepWaiting] says to stop, so allowing access goes on to connect
-/// instead of failing.
+/// instead of failing. When [promptAnswered] says that the prompt was up during
+/// an attempt, that attempt doesn't count: it runs again with new patience.
 Future<T> retryWhileLocalNetworkPrompt<T>(
   Future<T> Function() attempt, {
   required bool Function(T result) succeeded,
   Duration patience = const Duration(seconds: 20),
   Duration interval = const Duration(seconds: 2),
   bool Function()? keepWaiting,
+  Future<bool> Function()? promptAnswered,
   Future<void> Function(Duration)? wait,
   DateTime Function()? now,
 }) async {
   final clock = now ?? DateTime.now;
-  final until = clock().add(patience);
+  var until = clock().add(patience);
   while (true) {
     final result = await attempt();
-    if (succeeded(result) ||
-        !(keepWaiting?.call() ?? true) ||
-        !clock().add(interval).isBefore(until)) {
-      return result;
+    if (succeeded(result)) return result;
+    final answered = await promptAnswered?.call() ?? false;
+    if (!(keepWaiting?.call() ?? true)) return result;
+    if (answered) {
+      until = clock().add(patience);
+      continue;
     }
+    if (!clock().add(interval).isBefore(until)) return result;
     await (wait ?? Future<void>.delayed)(interval);
+  }
+}
+
+/// Runs [scan]. On iOS it runs again once the Local Network prompt that came up
+/// meanwhile is answered, and until [patience] runs out.
+Future<List<DiscoveredServer>> scanThroughLocalNetworkPrompt(
+  Future<List<DiscoveredServer>> Function() scan, {
+  required Duration patience,
+  required bool Function() keepWaiting,
+}) async {
+  if (!Platform.isIOS) return scan();
+  final prompt = SystemPromptWatch();
+  try {
+    return await retryWhileLocalNetworkPrompt(
+      scan,
+      succeeded: (servers) => servers.isNotEmpty,
+      patience: patience,
+      keepWaiting: keepWaiting,
+      promptAnswered: prompt.answered,
+    );
+  } finally {
+    prompt.dispose();
+  }
+}
+
+/// Notices a system prompt over the app: it makes the app inactive until it is
+/// answered.
+class SystemPromptWatch {
+  SystemPromptWatch() {
+    _lifecycle = AppLifecycleListener(
+      onInactive: () => _open ??= Completer<void>(),
+      onResume: () {
+        _answered = true;
+        _close();
+      },
+    );
+  }
+
+  late final AppLifecycleListener _lifecycle;
+  Completer<void>? _open;
+  bool _answered = false;
+
+  /// Waits for an open prompt, then says whether one was answered since the
+  /// last call.
+  Future<bool> answered() async {
+    await _open?.future;
+    final answered = _answered;
+    _answered = false;
+    return answered;
+  }
+
+  void dispose() {
+    _lifecycle.dispose();
+    _close();
+  }
+
+  void _close() {
+    _open?.complete();
+    _open = null;
   }
 }

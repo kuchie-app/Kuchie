@@ -58,6 +58,7 @@ class ReaderRoute extends GoRouteData with $ReaderRoute {
     this.readerScanlatorGroup,
     this.showReaderLayoutAnimation = false,
     this.openAtEnd = false,
+    this.openAt,
   });
   final int mangaId;
   final int chapterId;
@@ -66,6 +67,9 @@ class ReaderRoute extends GoRouteData with $ReaderRoute {
   final String? readerScanlatorGroup;
   final bool showReaderLayoutAnimation;
   final bool openAtEnd;
+
+  /// The page to open at, counted from 0, whatever was read.
+  final int? openAt;
 
   static final $parentNavigatorKey = _quickOpenNavigatorKey;
 
@@ -80,6 +84,7 @@ class ReaderRoute extends GoRouteData with $ReaderRoute {
         readerScanlatorGroup: readerScanlatorGroup,
         showReaderLayoutAnimation: showReaderLayoutAnimation,
         openAtEnd: openAtEnd,
+        openAt: openAt,
       ),
     ),
   );

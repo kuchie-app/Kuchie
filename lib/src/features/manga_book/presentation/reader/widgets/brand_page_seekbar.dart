@@ -7,11 +7,13 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../constants/app_sizes.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/platform/platform_runtime.dart';
+import '../bookmarks/bookmark_marks.dart';
 
 class BrandPageSeekBar extends StatelessWidget {
   const BrandPageSeekBar({
@@ -23,7 +25,14 @@ class BrandPageSeekBar extends StatelessWidget {
     this.inverted = false,
     this.capsuleColor,
     this.percent = false,
+    this.marks = const [],
+    this.onMark,
   });
+
+  /// The bookmarked pages, drawn on the bar. A tap on one calls [onMark]
+  /// instead of [onChanged].
+  final List<int> marks;
+  final ValueChanged<int>? onMark;
 
   /// Reads as percents of a book, from 0, instead of page numbers.
   final bool percent;
@@ -52,6 +61,20 @@ class BrandPageSeekBar extends StatelessWidget {
     onChanged((frac * lastIndex).round());
   }
 
+  int? _markAt(Offset local, Size size) {
+    if (marks.isEmpty || onMark == null) return null;
+    final lastIndex = max(maxValue - 1, 1);
+    final horizontal = axis == Axis.horizontal;
+    final length = horizontal ? size.width : size.height;
+    return bookmarkAt(
+      horizontal ? local.dx : local.dy,
+      pages: marks,
+      current: currentValue,
+      positionOf: (page) =>
+          length * (inverted ? 1 - page / lastIndex : page / lastIndex),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // No pages means clamp(1, 0) would throw.
@@ -66,7 +89,18 @@ class BrandPageSeekBar extends StatelessWidget {
         final size = constraints.biggest;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (d) => _seek(d.localPosition, size),
+          // A mark waits for the finger to leave: it may start to slide.
+          onTapDown: (d) {
+            if (_markAt(d.localPosition, size) == null) {
+              _seek(d.localPosition, size);
+            }
+          },
+          onTapUp: marks.isEmpty
+              ? null
+              : (d) {
+                  final mark = _markAt(d.localPosition, size);
+                  if (mark != null) onMark?.call(mark);
+                },
           onHorizontalDragUpdate: axis == Axis.horizontal
               ? (d) => _seek(d.localPosition, size)
               : null,
@@ -81,6 +115,8 @@ class BrandPageSeekBar extends StatelessWidget {
               inverted: inverted,
               scheme: cs,
               count: maxValue,
+              marks: marks,
+              current: currentValue,
             ),
           ),
         );
@@ -153,8 +189,12 @@ class _SeekPainter extends CustomPainter {
     required this.inverted,
     required this.scheme,
     required this.count,
+    required this.marks,
+    required this.current,
   });
 
+  final List<int> marks;
+  final int current;
   final Axis axis;
   final double position;
   final bool inverted;
@@ -232,6 +272,16 @@ class _SeekPainter extends CustomPainter {
         ..strokeWidth = mkt
         ..strokeCap = StrokeCap.round,
     );
+    if (marks.isEmpty) return;
+    final last = max(count - 1, 1);
+    paintBookmarkMarks(
+      canvas,
+      pages: marks,
+      current: current,
+      centerOf: (page) =>
+          along(length * (inverted ? 1 - page / last : page / last)),
+      accent: scheme.primary,
+    );
   }
 
   @override
@@ -240,5 +290,7 @@ class _SeekPainter extends CustomPainter {
       old.inverted != inverted ||
       old.axis != axis ||
       old.scheme != scheme ||
-      old.count != count;
+      old.count != count ||
+      old.current != current ||
+      !listEquals(old.marks, marks);
 }

@@ -4,20 +4,22 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../../../../sync/data/sync_state_store.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'manga_details_controller.dart';
 
 /// What to change of a chapter; null leaves a mark as it is.
-typedef ChapterMarks = ({bool? isRead, int? lastPageRead, bool? isBookmarked});
+typedef ChapterMarks = ({bool? isRead, int? lastPageRead, Set<int>? bookmarks});
 
 ChapterMarks marksOf(ChapterDto chapter) => (
   isRead: chapter.user.isRead,
   lastPageRead: chapter.user.lastPageRead,
-  isBookmarked: chapter.user.isBookmarked,
+  bookmarks: chapter.bookmarks,
 );
 
 /// Whether [marks] would change [chapter].
@@ -25,20 +27,21 @@ bool marksChange(ChapterDto chapter, ChapterMarks marks) {
   final user = chapter.user;
   return (marks.isRead ?? user.isRead) != user.isRead ||
       (marks.lastPageRead ?? user.lastPageRead) != user.lastPageRead ||
-      (marks.isBookmarked ?? user.isBookmarked) != user.isBookmarked;
+      marks.bookmarks != null && !setEquals(marks.bookmarks, chapter.bookmarks);
 }
 
 /// [chapter] with [marks] on it; itself when they change nothing.
-ChapterDto withMarks(ChapterDto chapter, ChapterMarks? marks) =>
-    marks == null || !marksChange(chapter, marks)
-    ? chapter
-    : chapter.copyWith(
-        user: chapter.user.copyWith(
-          isRead: marks.isRead,
-          lastPageRead: marks.lastPageRead,
-          isBookmarked: marks.isBookmarked,
-        ),
-      );
+ChapterDto withMarks(ChapterDto chapter, ChapterMarks? marks) {
+  if (marks == null || !marksChange(chapter, marks)) return chapter;
+  final bookmarks = marks.bookmarks;
+  if (bookmarks != null) chapter = chapter.withBookmarks(bookmarks);
+  return chapter.copyWith(
+    user: chapter.user.copyWith(
+      isRead: marks.isRead,
+      lastPageRead: marks.lastPageRead,
+    ),
+  );
+}
 
 /// [chapters] with each one's [marks] on; the same list when nothing changes.
 List<ChapterDto> allWithMarks(

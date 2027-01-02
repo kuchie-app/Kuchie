@@ -21,6 +21,7 @@ import '../../../local_collection/data/local_library_bridge.dart';
 import '../../../local_collection/data/local_manga_book_repository.dart';
 import '../../../offline/data/offline_database.dart';
 import '../../../offline/data/offline_repository.dart';
+import '../../domain/chapter/chapter_bookmarks.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../domain/chapter_batch/chapter_batch_model.dart';
@@ -216,6 +217,72 @@ class MangaBookRepository {
         ),
       )
       // Throw on failure so offline callers keep the change pending.
+      .getData((data) {});
+
+  /// Bookmarks the pages [add] of a chapter and takes the bookmarks of
+  /// [remove] off, on top of what the server has by now, so pages bookmarked
+  /// on another device stay. [wholeChapter] stands for the chapter itself.
+  /// Returns what is bookmarked of it then.
+  Future<Set<int>> changeBookmarks({
+    required int chapterId,
+    Set<int> add = const {},
+    Set<int> remove = const {},
+  }) async {
+    final chapter = await getChapter(chapterId: chapterId);
+    if (chapter == null) throw StateError('The server sent no chapter.');
+    final now = {...chapter.bookmarks.difference(remove), ...add};
+    final bookmarked = now.isNotEmpty;
+    Future<void> setFlag() async {
+      if (bookmarked == chapter.user.isBookmarked) return;
+      await putChapter(
+        chapterId: chapterId,
+        patch: ChapterChange(isBookmarked: bookmarked),
+      );
+    }
+
+    // Broken off in between, the chapter never looks bookmarked as a whole.
+    if (!bookmarked) await setFlag();
+    final pages = encodeBookmarks(now);
+    if (pages == null) {
+      if (chapter.hasBookmarkPages) await deleteBookmarkPages([chapterId]);
+    } else {
+      await client
+          .mutate$SetChapterMeta(
+            Options$Mutation$SetChapterMeta(
+              variables: Variables$Mutation$SetChapterMeta(
+                input: Input$SetChapterMetaInput(
+                  meta: Input$ChapterMetaTypeInput(
+                    chapterId: chapterId,
+                    key: bookmarkPagesMetaKey,
+                    value: pages,
+                  ),
+                ),
+              ),
+            ),
+          )
+          .getData((data) {});
+    }
+    if (bookmarked) await setFlag();
+    return now;
+  }
+
+  /// Forgets which pages of [chapterIds] are bookmarked; their own bookmarks
+  /// are not touched.
+  Future<void> deleteBookmarkPages(List<int> chapterIds) => client
+      .mutate$DeleteChapterMetas(
+        Options$Mutation$DeleteChapterMetas(
+          variables: Variables$Mutation$DeleteChapterMetas(
+            input: Input$DeleteChapterMetasInput(
+              items: [
+                Input$DeleteChapterMetasItemInput(
+                  chapterIds: chapterIds,
+                  keys: [bookmarkPagesMetaKey],
+                ),
+              ],
+            ),
+          ),
+        ),
+      )
       .getData((data) {});
 
   Future<void> patchMangaMeta({

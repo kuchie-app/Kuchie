@@ -1139,7 +1139,6 @@ class ServerStep extends HookConsumerWidget {
       state.value = _TestState.searching;
       errorDetail.value = null;
 
-      List<DiscoveredServer> found;
       Future<List<DiscoveredServer>> scan() async {
         try {
           return await ref.read(lanServerScanProvider)();
@@ -1149,14 +1148,12 @@ class ServerStep extends HookConsumerWidget {
       }
 
       // The first scan may run while iOS asks for Local Network permission.
-      found = Platform.isIOS
-          ? await retryWhileLocalNetworkPrompt(
-              scan,
-              succeeded: (servers) => servers.isNotEmpty,
-              keepWaiting: () =>
-                  context.mounted && state.value == _TestState.searching,
-            )
-          : await scan();
+      final found = await scanThroughLocalNetworkPrompt(
+        scan,
+        patience: const Duration(seconds: 20),
+        keepWaiting: () =>
+            context.mounted && state.value == _TestState.searching,
+      );
       if (!context.mounted) return;
       if (found.isEmpty) {
         errorDetail.value = Platform.isIOS

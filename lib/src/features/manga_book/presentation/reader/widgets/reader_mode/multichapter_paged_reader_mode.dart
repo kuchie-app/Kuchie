@@ -54,26 +54,24 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
     required this.chapter,
     required this.chapterPages,
     required this.readerScanlatorGroup,
-    this.saveOnExit,
     this.reverse = false,
     this.scrollDirection = Axis.horizontal,
     this.showReaderLayoutAnimation = false,
     this.effectiveReaderMode,
     this.openAtEnd = false,
+    this.openAt,
   });
 
   final MangaDto manga;
   final ChapterDto chapter;
   final ChapterPagesDto chapterPages;
   final String readerScanlatorGroup;
-
-  /// Filled with what saves the page when the reader closes.
-  final ObjectRef<Future<void> Function()?>? saveOnExit;
   final bool reverse;
   final Axis scrollDirection;
   final bool showReaderLayoutAnimation;
   final ReaderMode? effectiveReaderMode;
   final bool openAtEnd;
+  final int? openAt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -140,6 +138,7 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       chapter: chapter,
       chapterPages: chapterPages,
       openAtEnd: openAtEnd,
+      openAt: openAt,
     );
     final currentChapterPageIndex = useState<int>(initialChapterPageIndex);
 
@@ -213,7 +212,6 @@ class MultiChapterPagedReaderMode extends HookConsumerWidget {
       loaded: loadedRef,
       openedChapterId: chapter.id,
       openedPage: initialChapterPageIndex,
-      saveOnExit: saveOnExit,
     );
     useEffect(() {
       progress.visit(

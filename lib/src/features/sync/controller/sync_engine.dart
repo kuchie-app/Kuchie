@@ -1060,6 +1060,8 @@ class _Cycle {
     final removeRemote = <String>[...dropRemote];
     final categoryChanges = <_Pair, ({Set<String> add, Set<String> remove})>{};
     final chapterPushes = <ChapterPatch, List<_ChapterPush>>{};
+    final pagePushes =
+        <({_ChapterPush push, String? pages, ChapterState? agreed})>[];
     final lastSuccessAt = store.lastSuccessAt;
     final chapterBases = await journal.bases(_key, SyncRecordKind.chapterState);
     // Whose reading progress the reader chose to keep. A first sync broken off
@@ -1170,7 +1172,7 @@ class _Cycle {
             );
           }
           if (!syncsBookmarks) {
-            remote = remote.copyWith(bookmarked: local.bookmarked);
+            remote = remote.copyWith(bookmarks: local.bookmarks);
           }
           if (lastSuccessAt != null) {
             localReadSince |= local.readAt?.isAfter(lastSuccessAt) ?? false;
@@ -1191,7 +1193,7 @@ class _Cycle {
             ConnectChoice.useServer => remote,
             ConnectChoice.useLocal => local,
             ConnectChoice.merge => both,
-          }.copyWith(bookmarked: both.bookmarked);
+          }.copyWith(bookmarks: both.bookmarks);
           if (merged != local) {
             chapterWrites.add(
               LocalSyncChapterWrite(
@@ -1218,23 +1220,34 @@ class _Cycle {
                 ? merged.bookmarked
                 : null,
           );
+          final push = _ChapterPush(pair, chapter, key);
+          final pagesDiffer =
+              syncsBookmarks &&
+              (merged.bookmarkPages != server.bookmarkPages ||
+                  merged.bookmarked && chapter.hasStaleBookmarkPages);
+          // Stored as the next pull will see it: the server's read time,
+          // and the server's values for kinds left out, so turning one
+          // back on sends what changed here meanwhile.
+          final agreed = merged.copyWith(
+            read: syncsProgress ? null : server.read,
+            page: syncsProgress ? null : server.page,
+            bookmarks: syncsBookmarks ? null : server.bookmarks,
+            readAt: () => server.readAt,
+          );
+          if (pagesDiffer) {
+            pagePushes.add((
+              push: push,
+              pages: merged.bookmarkPages,
+              // What else changed is answered with the whole chapter.
+              agreed: patch.isEmpty ? agreed : null,
+            ));
+          }
           if (!patch.isEmpty) {
-            chapterPushes
-                .putIfAbsent(patch, () => [])
-                .add(_ChapterPush(pair, chapter, key));
-          } else {
-            // Stored as the next pull will see it: the server's read time,
-            // and the server's values for kinds left out, so turning one
-            // back on sends what changed here meanwhile.
-            final agreed = merged.copyWith(
-              read: syncsProgress ? null : server.read,
-              page: syncsProgress ? null : server.page,
-              bookmarked: syncsBookmarks ? null : server.bookmarked,
-              readAt: () => server.readAt,
-            );
-            if (agreed != base && !(base == null && agreed.isBlank)) {
-              chapterBase[key] = agreed;
-            }
+            chapterPushes.putIfAbsent(patch, () => []).add(push);
+          } else if (!pagesDiffer &&
+              agreed != base &&
+              !(base == null && agreed.isBlank)) {
+            chapterBase[key] = agreed;
           }
         }
       }
@@ -1639,6 +1652,21 @@ class _Cycle {
       for (final MapEntry(key: id, value: meta) in readerMetaBase.entries)
         if (!seriesFailed.contains(id)) id: meta.toJson(),
     });
+
+    // Bookmarked pages first: what follows answers with them on the chapter.
+    for (final batch in _batches(pagePushes, engine.batchSize)) {
+      await attempt(batch.map((entry) => entry.push.pair.localId), () async {
+        await backend.setBookmarkPages({
+          for (final entry in batch) entry.push.chapter.id: entry.pages,
+        });
+        _pushed += batch.length;
+        await journal.putBases(_key, SyncRecordKind.chapterState, {
+          for (final entry in batch)
+            if (entry.agreed case final agreed?)
+              entry.push.key: agreed.toJson(),
+        });
+      });
+    }
 
     // Read marks go in bulk; a page makes the server open its chapter first.
     final quickFirst = [

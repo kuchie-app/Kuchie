@@ -91,7 +91,7 @@ void main() {
 
       final db = sqlite3.open(p.join(root.path, 'catalog.sqlite'));
       addTearDown(db.close);
-      expect(db.select('PRAGMA user_version').single.values.single, 12);
+      expect(db.select('PRAGMA user_version').single.values.single, 13);
       expect(
         db
             .select(

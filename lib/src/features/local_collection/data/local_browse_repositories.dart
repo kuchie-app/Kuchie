@@ -19,6 +19,7 @@ import '../../browse_center/domain/manga_page/manga_page.dart';
 import '../../browse_center/domain/source/source_model.dart';
 import '../../browse_center/domain/source_preference/source_preference.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
 import '../../manga_book/domain/manga/manga_model.dart';
@@ -789,6 +790,7 @@ class LocalMigrationRepository implements MigrationRepository {
           isRead: chapter.user.isRead,
           isBookmarked: chapter.user.isBookmarked,
           lastPageRead: chapter.user.lastPageRead,
+          bookmarks: chapter.bookmarks,
         );
         final match = matchChapterState(
           source: [
@@ -813,6 +815,12 @@ class LocalMigrationRepository implements MigrationRepository {
               lastPageRead: patch.lastPageRead,
             ),
           );
+          if (patch.addBookmarks.isNotEmpty) {
+            await _books.changeBookmarks(
+              chapterId: patch.id,
+              add: patch.addBookmarks,
+            );
+          }
           chapters++;
         }
         if (match.unmatchedState > 0) {

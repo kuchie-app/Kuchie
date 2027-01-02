@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../constants/db_keys.dart';
 import '../../../../../../constants/enum.dart';
+import '../../../../../../routes/reader_swipe_back_route.dart';
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../../utils/theme/brand.dart';
@@ -27,6 +28,8 @@ import '../../../../../settings/presentation/reader/widgets/reader_left_handed_s
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../domain/chapter_page/chapter_page_model.dart';
 import '../../../../domain/manga/manga_model.dart';
+import '../../bookmarks/reader_bookmarks.dart';
+import '../../bookmarks/reader_return.dart';
 import '../reader_mode/infinity_continuous/measure_size.dart';
 import 'chrome_extents.dart';
 import 'reader_bottom_controls.dart';
@@ -50,6 +53,7 @@ class ReaderChrome extends HookConsumerWidget {
     required this.chapterPages,
     this.readerScanlatorGroup = '',
     required this.currentIndex,
+    this.spreadPageIndexes,
     required this.totalPageCount,
     required this.visibility,
     required this.utilsBarExpanded,
@@ -74,6 +78,9 @@ class ReaderChrome extends HookConsumerWidget {
 
   /// For infinity-scroll mode; null means use [chapterPages.chapter.pageCount].
   final int? totalPageCount;
+
+  /// The pages on screen in double-page view, else [currentIndex] alone.
+  final List<int>? spreadPageIndexes;
 
   /// Tracks [visibility] without writing it; ReaderWrapper owns visibility.
   final ValueNotifier<bool> visibility;
@@ -102,6 +109,24 @@ class ReaderChrome extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final bookmarks = ReaderBookmarks(
+      context: context,
+      ref: ref,
+      chapter: chapter,
+      pages: (
+        shown: spreadPageIndexes ?? [currentIndex],
+        all: chapterPages.pages,
+      ),
+      page: currentIndex,
+      transVertical: scrollDirection == Axis.vertical,
+      onJump: onChanged,
+    );
+    // Moving along the chapter by hand is no jump to come back from.
+    void seek(int page) {
+      ref.read(readerReturnProvider.notifier).clear();
+      onChanged(page);
+    }
+
     return ReaderChromeView(
       currentIndex: currentIndex,
       pageCount: totalPageCount ?? chapterPages.chapter.pageCount,
@@ -115,10 +140,12 @@ class ReaderChrome extends HookConsumerWidget {
       resolvedReaderMode: resolvedReaderMode,
       autoScrollSupported: autoScrollSupported,
       reverseSeekBar: reverseSeekBar,
-      onChanged: onChanged,
+      onChanged: seek,
       onOpenSettings: onOpenSettings,
       onOpenReaderMode: onOpenReaderMode,
+      bookmarks: bookmarks,
       topBar: (floating) => ReaderTopBar(
+        bookmarks: bookmarks,
         manga: manga,
         chapter: chapter,
         onBack: () => context.pop(),
@@ -138,6 +165,7 @@ class ReaderChrome extends HookConsumerWidget {
       ),
       bottomBar: (floating) => ReaderBottomControls(
         manga: manga,
+        bookmarks: bookmarks,
         onHideChrome: () => visibility.value = false,
         readerScanlatorGroup: readerScanlatorGroup,
         chapter: chapter,
@@ -151,7 +179,7 @@ class ReaderChrome extends HookConsumerWidget {
         onNextChapter: onNextChapter,
         resolvedReaderMode: resolvedReaderMode,
         reverseSeekBar: reverseSeekBar,
-        onChanged: onChanged,
+        onChanged: seek,
         onOpenSettings: onOpenSettings,
         onOpenReaderMode: onOpenReaderMode,
       ),
@@ -185,8 +213,10 @@ class ReaderChromeView extends StatelessWidget {
     required this.onOpenReaderMode,
     required this.topBar,
     required this.bottomBar,
+    this.bookmarks,
   });
 
+  final ReaderBookmarks? bookmarks;
   final int currentIndex;
   final int pageCount;
   final ValueNotifier<bool> visibility;
@@ -224,6 +254,7 @@ class ReaderChromeView extends StatelessWidget {
             )
           : null,
       bottomBar: bottomBar,
+      bookmarks: bookmarks,
       modeLabel: resolvedReaderMode.toLocale(context),
     );
   }
@@ -243,7 +274,11 @@ class ReaderChromeLayout extends HookConsumerWidget {
     required this.bottomBar,
     this.utilsBar,
     this.modeLabel,
+    this.bookmarks,
   });
+
+  /// For the marks on the side seek bar; the two bars have their own.
+  final ReaderBookmarks? bookmarks;
 
   /// The reading mode's name, shown for a moment above the page number when
   /// the reader opens or the mode changes.
@@ -514,14 +549,20 @@ class ReaderChromeLayout extends HookConsumerWidget {
                     ignoring: !visible,
                     child: FadeTransition(
                       opacity: fade,
-                      child: ReaderSideSeekBar(
-                        currentIndex: currentIndex,
-                        pageCount: pageCount,
-                        onChanged: onChanged,
-                        onPreviousChapter: onPreviousChapter,
-                        onNextChapter: onNextChapter,
-                        short: short,
-                        atLeft: leftHanded,
+                      child: ReaderBookmarkMarks(
+                        chapter: bookmarks?.chapter,
+                        shown: visible,
+                        builder: (marks) => ReaderSideSeekBar(
+                          currentIndex: currentIndex,
+                          pageCount: pageCount,
+                          onChanged: onChanged,
+                          onPreviousChapter: onPreviousChapter,
+                          onNextChapter: onNextChapter,
+                          short: short,
+                          atLeft: leftHanded,
+                          marks: marks,
+                          onMark: bookmarks?.onMark,
+                        ),
                       ),
                     ),
                   ),
@@ -544,7 +585,8 @@ class ReaderChromeLayout extends HookConsumerWidget {
                       child: _WhileShown(
                         shown: visible,
                         animation: controller,
-                        builder: (_) => bottomBar(floating),
+                        builder: (_) =>
+                            ReaderEdgeControls(child: bottomBar(floating)),
                       ),
                     ),
                   ),
@@ -561,7 +603,9 @@ class ReaderChromeLayout extends HookConsumerWidget {
             ignoring: !visible,
             child: FadeTransition(
               opacity: fade,
-              child: onSide ? strip : _ClockShade(child: strip),
+              child: ReaderEdgeControls(
+                child: onSide ? strip : _ClockShade(child: strip),
+              ),
             ),
           ),
           child: chrome,

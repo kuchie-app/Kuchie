@@ -11,6 +11,7 @@ import 'package:drift/drift.dart';
 import '../../../utils/crash/diagnostics.dart';
 import '../../../utils/logger/logger.dart';
 import '../../../utils/webui_meta/webui_meta_codec.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'offline_types.dart';
 
 export 'offline_types.dart';
@@ -100,6 +101,15 @@ class OfflineChapters extends Table {
   BoolColumn get bookmarkDirty =>
       boolean().withDefault(const Constant(false))();
 
+  /// Which pages are bookmarked, as [encodeBookmarks] writes them; null for
+  /// the whole chapter, and while it is not bookmarked.
+  TextColumn get bookmarkPages => text().nullable()();
+
+  /// All that was bookmarked of it when the server was last asked, as a JSON
+  /// list: what changed since is added to what the server has by then. Null
+  /// before the first sync that knows pages.
+  TextColumn get syncedBookmarks => text().nullable()();
+
   /// Separate from position changes to avoid uploading a stale isRead.
   BoolColumn get readStateDirty =>
       boolean().withDefault(const Constant(false))();
@@ -175,7 +185,7 @@ class OfflineDatabase extends _$OfflineDatabase {
   OfflineDatabase(super.e);
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -415,6 +425,18 @@ class OfflineDatabase extends _$OfflineDatabase {
         await _addColumnIfMissing(m, offlineMangas, offlineMangas.author);
         await _addColumnIfMissing(m, offlineMangas, offlineMangas.artist);
       }
+      if (from < 23 && await _hasTable(offlineChapters)) {
+        await _addColumnIfMissing(
+          m,
+          offlineChapters,
+          offlineChapters.bookmarkPages,
+        );
+        await _addColumnIfMissing(
+          m,
+          offlineChapters,
+          offlineChapters.syncedBookmarks,
+        );
+      }
       if (from < 21 && await _hasTable(offlineCategories)) {
         await _addColumnIfMissing(
           m,
@@ -597,6 +619,8 @@ class OfflineDatabase extends _$OfflineDatabase {
     String? fetchedAt,
     // Server baseline, even when isRead preserves a pending local change.
     bool? syncedIsRead,
+    // What the server has bookmarked; null keeps the pages known here.
+    Set<int>? bookmarks,
   }) => into(offlineChapters).insertOnConflictUpdate(
     OfflineChaptersCompanion(
       id: Value(id),
@@ -621,6 +645,14 @@ class OfflineDatabase extends _$OfflineDatabase {
       isRead: Value(isRead),
       lastPageRead: Value(lastPageRead),
       isBookmarked: Value(isBookmarked),
+      bookmarkPages: !isBookmarked
+          ? const Value(null)
+          : bookmarks == null
+          ? const Value.absent()
+          : Value(encodeBookmarks(bookmarks)),
+      syncedBookmarks: bookmarks == null
+          ? const Value.absent()
+          : Value(_bookmarkList(bookmarks)),
       serverIsDownloaded: Value(serverIsDownloaded),
       pageCount: Value(pageCount),
       updatedAt: Value(updatedAt),
@@ -1172,24 +1204,81 @@ class OfflineDatabase extends _$OfflineDatabase {
             ),
           );
 
-  /// Clears only if the bookmark still matches the pushed snapshot.
+  /// Clears only if the bookmark still matches the pushed snapshot, which
+  /// says nothing of pages: changed ones stay to be sent.
   Future<void> clearBookmarkDirtyIfUnchanged(
     int chapterId, {
     required bool isBookmarked,
-  }) =>
-      (update(offlineChapters)..where(
-            (t) => t.id.equals(chapterId) & t.isBookmarked.equals(isBookmarked),
-          ))
-          .write(const OfflineChaptersCompanion(bookmarkDirty: Value(false)));
+  }) => transaction(() async {
+    final row = await chapterById(chapterId);
+    if (row == null || row.isBookmarked != isBookmarked) return;
+    final now = row.bookmarks;
+    final held = row.syncedBookmarks;
+    if (held != null) {
+      final pages = {...now, ...bookmarkPagesOf(held)}..remove(wholeChapter);
+      if (isBookmarked && pages.isNotEmpty && _bookmarkList(now) != held) {
+        return;
+      }
+    }
+    await (update(
+      offlineChapters,
+    )..where((t) => t.id.equals(chapterId))).write(
+      OfflineChaptersCompanion(
+        bookmarkDirty: const Value(false),
+        syncedBookmarks: held == null
+            ? const Value.absent()
+            : Value(_bookmarkList(now)),
+      ),
+    );
+  });
 
   /// Marks bookmarks independently so syncing them cannot upload stale reading progress.
   Future<void> setChapterBookmark(int chapterId, bool isBookmarked) =>
       (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
         OfflineChaptersCompanion(
           isBookmarked: Value(isBookmarked),
+          bookmarkPages: isBookmarked
+              ? const Value.absent()
+              : const Value(null),
           bookmarkDirty: const Value(true),
         ),
       );
+
+  /// Keeps which pages are bookmarked until the server has them.
+  Future<void> setBookmarks(int chapterId, Set<int> bookmarks) =>
+      (update(offlineChapters)..where((t) => t.id.equals(chapterId))).write(
+        OfflineChaptersCompanion(
+          isBookmarked: Value(bookmarks.isNotEmpty),
+          bookmarkPages: Value(encodeBookmarks(bookmarks)),
+          bookmarkDirty: const Value(true),
+        ),
+      );
+
+  /// The server took [sent] and now holds [held], which may have pages from
+  /// another device. What changed here since stays to be sent.
+  Future<void> settleBookmarks(
+    int chapterId, {
+    required Set<int> sent,
+    required Set<int> held,
+  }) => transaction(() async {
+    final row = await chapterById(chapterId);
+    if (row == null) return;
+    final unchanged = _bookmarkList(row.bookmarks) == _bookmarkList(sent);
+    await (update(
+      offlineChapters,
+    )..where((t) => t.id.equals(chapterId))).write(
+      OfflineChaptersCompanion(
+        isBookmarked: unchanged
+            ? Value(held.isNotEmpty)
+            : const Value.absent(),
+        bookmarkPages: unchanged
+            ? Value(encodeBookmarks(held))
+            : const Value.absent(),
+        bookmarkDirty: unchanged ? const Value(false) : const Value.absent(),
+        syncedBookmarks: Value(_bookmarkList(held)),
+      ),
+    );
+  });
 
   Future<List<OfflineChapter>> dirtyProgressChapters() => (select(
     offlineChapters,
@@ -1674,4 +1763,18 @@ class OfflineDatabase extends _$OfflineDatabase {
             .getSingle();
     return row.read(sum) ?? 0;
   }
+}
+
+String _bookmarkList(Set<int> bookmarks) =>
+    jsonEncode(bookmarks.toList()..sort());
+
+extension OfflineChapterBookmarks on OfflineChapter {
+  Set<int> get bookmarks =>
+      decodeBookmarks(isBookmarked: isBookmarked, pages: bookmarkPages);
+
+  /// What the server had when it was last asked; null when it never was.
+  Set<int>? get bookmarksOnServer => switch (syncedBookmarks) {
+    final list? => bookmarkPagesOf(list),
+    null => null,
+  };
 }

@@ -21,7 +21,7 @@ void main() {
 
     final found = await discoverServersOnLan(
       wifiIp: () async => '192.168.1.50',
-      ping: (host, port) async => host == '192.168.1.7' && port == 4568,
+      ping: (host, port, _) async => host == '192.168.1.7' && port == 4568,
       confirm: _confirmer({
         'http://192.168.1.7:4568': const DiscoveredServer(
           url: 'http://192.168.1.7:4568',
@@ -39,10 +39,41 @@ void main() {
     // An open port that is not Suwayomi is not reported.
     final notSuwayomi = await discoverServersOnLan(
       wifiIp: () async => '192.168.1.50',
-      ping: (host, port) async => host == '192.168.1.9' && port == 4567,
+      ping: (host, port, _) async => host == '192.168.1.9' && port == 4567,
       confirm: _confirmer(const {}),
     );
     expect(notSuwayomi, isEmpty);
+  });
+
+  // The system repeats a question lost on the Wi-Fi only after a second.
+  test('finds a server on the default port after one lost question', () async {
+    final found = await discoverServersOnLan(
+      wifiIp: () async => '192.168.1.50',
+      ping: (host, port, timeout) async =>
+          host == '192.168.1.7' &&
+          port == 4567 &&
+          const Duration(milliseconds: 1015) < timeout,
+      confirm: (url) async => DiscoveredServer(url: url),
+    );
+    expect(found.map((s) => s.url), ['http://192.168.1.7:4567']);
+  });
+
+  test('a search waits less than eight seconds', () async {
+    final rounds = <Duration>[];
+    await discoverServersOnLan(
+      wifiIp: () async => '192.168.1.50',
+      ping: (host, port, timeout) async {
+        rounds.add(timeout);
+        return false;
+      },
+      confirm: (url) async => null,
+    );
+    var total = Duration.zero;
+    for (var i = 0; i < rounds.length; i += 128) {
+      total += rounds.skip(i).take(128).reduce((a, b) => a > b ? a : b);
+    }
+    expect(rounds, hasLength(254 * 4));
+    expect(total, lessThan(const Duration(seconds: 8)));
   });
 
   test('scans the Wi-Fi subnet, not cellular or VPN interfaces', () {

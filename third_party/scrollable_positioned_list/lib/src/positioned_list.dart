@@ -172,10 +172,7 @@ class _PositionedListState extends State<PositionedList> {
         // or a reader seeking to a visible item would use stale offsets.
         child: NotificationListener<ScrollMetricsNotification>(
           onNotification: (notification) {
-            if (notification.depth == 0) {
-              _schedulePositionNotificationUpdate();
-              SchedulerBinding.instance.scheduleFrame();
-            }
+            if (notification.depth == 0) _reportAfterResize();
             return false;
           },
           child: UnboundedCustomScrollView(
@@ -317,66 +314,82 @@ class _PositionedListState extends State<PositionedList> {
               ? widget.padding?.copyWith(right: 0) ?? EdgeInsets.all(0)
               : widget.padding?.copyWith(left: 0) ?? EdgeInsets.all(0);
 
+  /// Reports at once when the frame that resized an item is done: until the
+  /// next frame, a seek would use the offsets from before.
+  void _reportAfterResize() {
+    // Across, offsets come from the last layout, which a scroll still on its
+    // way has left behind.
+    final behind = updateScheduled && widget.scrollDirection == Axis.horizontal;
+    if (!behind &&
+        SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+      _reportPositions();
+      return;
+    }
+    _schedulePositionNotificationUpdate();
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
   void _schedulePositionNotificationUpdate() {
     if (!updateScheduled) {
       updateScheduled = true;
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        final elements = registeredElements.value;
-        if (elements == null) {
-          updateScheduled = false;
-          return;
-        }
-        final positions = <ItemPosition>[];
-        RenderViewportBase? viewport;
-        for (var element in elements) {
-          final RenderBox box = element.renderObject as RenderBox;
-          viewport ??= RenderAbstractViewport.of(box) as RenderViewportBase?;
-          var anchor = 0.0;
-          if (viewport is RenderViewport) {
-            anchor = viewport.anchor;
-          }
-
-          if (viewport is CustomRenderViewport) {
-            anchor = viewport.anchor;
-          }
-
-          final ValueKey<int> key = element.widget.key as ValueKey<int>;
-          // Skip this element if `box` has never been laid out.
-          if (!box.hasSize) continue;
-          if (widget.scrollDirection == Axis.vertical) {
-            final reveal = viewport!.getOffsetToReveal(box, 0).offset;
-            if (!reveal.isFinite) continue;
-            final itemOffset =
-                reveal - viewport.offset.pixels + anchor * viewport.size.height;
-            positions.add(ItemPosition(
-                index: key.value,
-                itemLeadingEdge: itemOffset.round() /
-                    scrollController.position.viewportDimension,
-                itemTrailingEdge: (itemOffset + box.size.height).round() /
-                    scrollController.position.viewportDimension));
-          } else {
-            final itemOffset =
-                box.localToGlobal(Offset.zero, ancestor: viewport).dx;
-            if (!itemOffset.isFinite) continue;
-            positions.add(ItemPosition(
-                index: key.value,
-                itemLeadingEdge: (widget.reverse
-                            ? scrollController.position.viewportDimension -
-                                (itemOffset + box.size.width)
-                            : itemOffset)
-                        .round() /
-                    scrollController.position.viewportDimension,
-                itemTrailingEdge: (widget.reverse
-                            ? scrollController.position.viewportDimension -
-                                itemOffset
-                            : (itemOffset + box.size.width))
-                        .round() /
-                    scrollController.position.viewportDimension));
-          }
-        }
-        widget.itemPositionsNotifier?.itemPositions.value = positions;
+        _reportPositions();
         updateScheduled = false;
       });
     }
+  }
+
+  void _reportPositions() {
+    final elements = registeredElements.value;
+    if (elements == null) return;
+    final positions = <ItemPosition>[];
+    RenderViewportBase? viewport;
+    for (var element in elements) {
+      final RenderBox box = element.renderObject as RenderBox;
+      viewport ??= RenderAbstractViewport.of(box) as RenderViewportBase?;
+      var anchor = 0.0;
+      if (viewport is RenderViewport) {
+        anchor = viewport.anchor;
+      }
+
+      if (viewport is CustomRenderViewport) {
+        anchor = viewport.anchor;
+      }
+
+      final ValueKey<int> key = element.widget.key as ValueKey<int>;
+      // Skip this element if `box` has never been laid out.
+      if (!box.hasSize) continue;
+      if (widget.scrollDirection == Axis.vertical) {
+        final reveal = viewport!.getOffsetToReveal(box, 0).offset;
+        if (!reveal.isFinite) continue;
+        final itemOffset =
+            reveal - viewport.offset.pixels + anchor * viewport.size.height;
+        positions.add(ItemPosition(
+            index: key.value,
+            itemLeadingEdge: itemOffset.round() /
+                scrollController.position.viewportDimension,
+            itemTrailingEdge: (itemOffset + box.size.height).round() /
+                scrollController.position.viewportDimension));
+      } else {
+        final itemOffset =
+            box.localToGlobal(Offset.zero, ancestor: viewport).dx;
+        if (!itemOffset.isFinite) continue;
+        positions.add(ItemPosition(
+            index: key.value,
+            itemLeadingEdge: (widget.reverse
+                        ? scrollController.position.viewportDimension -
+                            (itemOffset + box.size.width)
+                        : itemOffset)
+                    .round() /
+                scrollController.position.viewportDimension,
+            itemTrailingEdge: (widget.reverse
+                        ? scrollController.position.viewportDimension -
+                            itemOffset
+                        : (itemOffset + box.size.width))
+                    .round() /
+                scrollController.position.viewportDimension));
+      }
+    }
+    widget.itemPositionsNotifier?.itemPositions.value = positions;
   }
 }

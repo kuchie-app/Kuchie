@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../utils/discard_folder.dart';
 import '../../../utils/versioned_file_image.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/manga/manga_edits.dart'
     show MangaEditKey, rightToLeftMetaKey;
 import '../../sync/domain/sync_change.dart';
@@ -166,7 +167,8 @@ typedef LocalLibraryDetails = ({
 });
 
 /// Read and bookmark state for a chapter, saved on this iPhone or not.
-typedef LocalChapterMarks = ({bool read, bool bookmarked});
+/// [pages] says which pages are bookmarked, as [bookmarkPagesMetaKey] has it.
+typedef LocalChapterMarks = ({bool read, bool bookmarked, String? pages});
 
 class LocalChapter {
   LocalChapter({
@@ -1705,13 +1707,14 @@ class LocalCatalog {
       for (final row
           in await db
               .customSelect(
-                'SELECT chapter_id, read, bookmarked FROM chapter_marks WHERE series_id = ?',
+                'SELECT chapter_id, read, bookmarked, pages FROM chapter_marks WHERE series_id = ?',
                 variables: [Variable.withString(seriesId)],
               )
               .get())
         row.read<String>('chapter_id'): (
           read: row.read<int>('read') != 0,
           bookmarked: row.read<int>('bookmarked') != 0,
+          pages: row.readNullable<String>('pages'),
         ),
     };
     for (final row
@@ -1722,7 +1725,11 @@ class LocalCatalog {
             )
             .get()) {
       final id = row.read<String>('id');
-      marks[id] = (read: marks[id]?.read ?? false, bookmarked: true);
+      marks[id] = (
+        read: marks[id]?.read ?? false,
+        bookmarked: true,
+        pages: marks[id]?.pages,
+      );
     }
     return marks;
   });
@@ -1759,6 +1766,7 @@ class LocalCatalog {
         )] = (
           read: row.read<int>('read') != 0,
           bookmarked: row.read<int>('bookmarked') != 0,
+          pages: row.readNullable<String>('pages'),
         );
       }
       for (final row
@@ -1772,13 +1780,18 @@ class LocalCatalog {
               )
               .get()) {
         final key = (row.read<String>('series_id'), row.read<String>('id'));
-        marks[key] = (read: marks[key]?.read ?? false, bookmarked: true);
+        marks[key] = (
+          read: marks[key]?.read ?? false,
+          bookmarked: true,
+          pages: marks[key]?.pages,
+        );
       }
     }
     return marks;
   });
 
-  /// Leaves a field unchanged when it is null.
+  /// Leaves a field unchanged when it is null. [bookmarked] is the chapter's
+  /// own bookmark: those of its pages stay.
   Future<void> setChapterMarks(
     String seriesId,
     Iterable<String> chapterIds, {
@@ -1790,30 +1803,41 @@ class LocalCatalog {
       final db = await _database;
       final ids = chapterIds.toSet();
       await db.transaction(() async {
+        final pagesOf = bookmarked == null
+            ? const <String, String>{}
+            : await _bookmarkPages(db, seriesId, markedOnly: true);
         // One trip to the database's isolate for all of them.
         await db.batch((batch) {
           for (final id in ids) {
+            final now = withWholeChapter(
+              bookmarkPagesOf(pagesOf[id]),
+              bookmarked ?? false,
+            );
+            final flag = bookmarked == null ? null : (now.isEmpty ? 0 : 1);
             batch.customStatement(
               '''
-          INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
-          VALUES (?, ?, ?, ?)
+          INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked, pages)
+          VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(series_id, chapter_id) DO UPDATE SET
             read = COALESCE(?, chapter_marks.read),
-            bookmarked = COALESCE(?, chapter_marks.bookmarked)
+            bookmarked = COALESCE(?, chapter_marks.bookmarked),
+            pages = CASE WHEN ? IS NULL THEN chapter_marks.pages ELSE excluded.pages END
           ''',
               [
                 seriesId,
                 id,
                 read == true ? 1 : 0,
-                bookmarked == true ? 1 : 0,
+                flag ?? 0,
+                encodeBookmarks(now),
                 read == null ? null : (read ? 1 : 0),
-                bookmarked == null ? null : (bookmarked ? 1 : 0),
+                flag,
+                flag,
               ],
             );
-            if (bookmarked != null) {
+            if (flag != null) {
               batch.customStatement(
                 'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
-                [bookmarked ? 1 : 0, seriesId, id],
+                [flag, seriesId, id],
               );
             }
           }
@@ -1824,6 +1848,82 @@ class LocalCatalog {
       });
     }),
   );
+
+  /// Bookmarks the pages [add] of a chapter and takes the bookmarks of
+  /// [remove] off; [wholeChapter] stands for the chapter itself. Returns what
+  /// is bookmarked of it then.
+  Future<Set<int>> changeBookmarks(
+    String seriesId,
+    String chapterId, {
+    Set<int> add = const {},
+    Set<int> remove = const {},
+  }) => _metadata.run(
+    () => _touching([seriesId], () async {
+      final db = await _database;
+      return db.transaction(() async {
+        final row = await db
+            .customSelect(
+              'SELECT '
+              '(SELECT pages FROM chapter_marks '
+              'WHERE series_id = ?1 AND chapter_id = ?2) AS pages, '
+              'EXISTS (SELECT 1 FROM chapter_marks WHERE series_id = ?1 '
+              'AND chapter_id = ?2 AND bookmarked = 1) '
+              'OR EXISTS (SELECT 1 FROM chapters WHERE series_id = ?1 '
+              'AND id = ?2 AND ready = 1 AND bookmarked = 1) AS bookmarked',
+              variables: [
+                Variable.withString(seriesId),
+                Variable.withString(chapterId),
+              ],
+            )
+            .getSingle();
+        final before = decodeBookmarks(
+          isBookmarked: row.read<int>('bookmarked') != 0,
+          pages: row.readNullable<String>('pages'),
+        );
+        final now = {...before.difference(remove), ...add};
+        final bookmarked = now.isEmpty ? 0 : 1;
+        await db.customStatement(
+          '''
+          INSERT INTO chapter_marks (series_id, chapter_id, bookmarked, pages)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(series_id, chapter_id) DO UPDATE SET
+            bookmarked = excluded.bookmarked, pages = excluded.pages
+          ''',
+          [seriesId, chapterId, bookmarked, encodeBookmarks(now)],
+        );
+        await db.customStatement(
+          'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
+          [bookmarked, seriesId, chapterId],
+        );
+        await _journal(db, SyncRecordKind.chapterState, [
+          chapterStateKey(seriesId, chapterId),
+        ]);
+        return now;
+      });
+    }),
+  );
+
+  /// The chapters of [seriesId] with bookmarked pages, and those pages as
+  /// [bookmarkPagesMetaKey] keeps them.
+  Future<Map<String, String>> bookmarkPages(String seriesId) =>
+      _metadata.run(() async => _bookmarkPages(await _database, seriesId));
+
+  Future<Map<String, String>> _bookmarkPages(
+    _CatalogDatabase db,
+    String seriesId, {
+    bool markedOnly = false,
+  }) async => {
+    for (final row
+        in await db
+            .customSelect(
+              'SELECT chapter_id, pages FROM chapter_marks '
+              'WHERE series_id = ? AND pages IS NOT NULL'
+              '${markedOnly ? ' AND bookmarked = 1' : ''}',
+              variables: [Variable.withString(seriesId)],
+            )
+            .get())
+      row.read<String>('chapter_id'): row.read<String>('pages'),
+  };
 
   /// Copies [image] into the catalog, or removes the custom cover when null.
   Future<void> setCover(String seriesId, File? image) => _metadata.run(
@@ -2018,11 +2118,11 @@ class LocalCatalog {
   ) => _metadata.run(() async {
     final db = await _database;
     final args = [Variable.withString(seriesId)];
-    final marks = <String, ({bool read, bool bookmarked})>{
+    final marks = <String, ({bool read, bool bookmarked, String? pages})>{
       for (final row
           in await db
               .customSelect(
-                'SELECT chapter_id, read, bookmarked FROM chapter_marks '
+                'SELECT chapter_id, read, bookmarked, pages FROM chapter_marks '
                 'WHERE series_id = ?',
                 variables: args,
               )
@@ -2030,6 +2130,7 @@ class LocalCatalog {
         row.read<String>('chapter_id'): (
           read: row.read<int>('read') != 0,
           bookmarked: row.read<int>('bookmarked') != 0,
+          pages: row.readNullable<String>('pages'),
         ),
     };
     // A chapter both saved and read online keeps the later read.
@@ -2085,6 +2186,7 @@ class LocalCatalog {
           bookmarked:
               (marks[id]?.bookmarked ?? false) ||
               (reads[id]?.bookmarked ?? false),
+          bookmarkPages: marks[id]?.pages,
           readAt: switch (reads[id]?.readAt) {
             final int millis => DateTime.fromMillisecondsSinceEpoch(
               millis,
@@ -2154,16 +2256,19 @@ class LocalCatalog {
         final state = chapter.state;
         await db.customStatement(
           '''
-          INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
-          VALUES (?, ?, ?, ?)
+          INSERT INTO chapter_marks
+            (series_id, chapter_id, read, bookmarked, pages)
+          VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(series_id, chapter_id) DO UPDATE SET
-            read = excluded.read, bookmarked = excluded.bookmarked
+            read = excluded.read, bookmarked = excluded.bookmarked,
+            pages = excluded.pages
           ''',
           [
             chapter.seriesId,
             chapter.chapterId,
             state.read ? 1 : 0,
             state.bookmarked ? 1 : 0,
+            state.bookmarkPages,
           ],
         );
         final readAt = state.readAt?.millisecondsSinceEpoch;
@@ -2380,23 +2485,29 @@ class LocalCatalog {
         WHERE rating > 0 OR notes != '' OR tags != '[]' OR edits != '{}'
         ''').get();
       // By series and as bare ids: a large library has a mark per chapter.
-      final marks = <String, Map<String, List<String>>>{};
+      final marks = <String, Map<String, Object>>{};
       for (final row in await db.customSelect('''
         SELECT series_id, chapter_id, MAX(read) AS read,
-          MAX(bookmarked) AS bookmarked
+          MAX(bookmarked) AS bookmarked, MAX(pages) AS pages
         FROM (
-          SELECT series_id, chapter_id, read, bookmarked FROM chapter_marks
+          SELECT series_id, chapter_id, read, bookmarked, pages
+          FROM chapter_marks
           UNION ALL
-          SELECT series_id, id, 0, 1 FROM chapters
+          SELECT series_id, id, 0, 1, NULL FROM chapters
           WHERE ready = 1 AND bookmarked = 1
         )
         GROUP BY series_id, chapter_id
         ''').get()) {
+        final id = row.read<String>('chapter_id');
         for (final mark in const ['read', 'bookmarked']) {
           if (row.read<int>(mark) == 0) continue;
-          ((marks[row.read<String>('series_id')] ??= {})[mark] ??= []).add(
-            row.read<String>('chapter_id'),
-          );
+          final series = marks[row.read<String>('series_id')] ??= {};
+          ((series[mark] ??= <String>[]) as List<String>).add(id);
+        }
+        if (row.readNullable<String>('pages') case final pages?) {
+          final series = marks[row.read<String>('series_id')] ??= {};
+          ((series['pages'] ??= <String, List<int>>{})
+              as Map<String, List<int>>)[id] = bookmarkPagesOf(pages).toList();
         }
       }
       // A saved chapter keeps its History on itself. It goes along here too,
@@ -2549,6 +2660,28 @@ class LocalCatalog {
         return places.containsKey(key) ? places[key] : key;
       }
 
+      // Bookmarked here already; the backup's pages join these.
+      final bookmarks = <(String, String), Set<int>>{};
+      if (backup.marks.any((mark) => mark.pages.isNotEmpty)) {
+        for (final row in await db.customSelect('''
+          SELECT series_id, chapter_id, MAX(pages) AS pages FROM (
+            SELECT series_id, chapter_id, pages FROM chapter_marks
+            WHERE bookmarked = 1
+            UNION ALL
+            SELECT series_id, id, NULL FROM chapters
+            WHERE ready = 1 AND bookmarked = 1
+          )
+          GROUP BY series_id, chapter_id
+          ''').get()) {
+          bookmarks[(
+            row.read<String>('series_id'),
+            row.read<String>('chapter_id'),
+          )] = decodeBookmarks(
+            isBookmarked: true,
+            pages: row.readNullable<String>('pages'),
+          );
+        }
+      }
       final journals = _journals();
       final now = DateTime.now().millisecondsSinceEpoch;
       await db.batch((batch) {
@@ -2630,13 +2763,23 @@ class LocalCatalog {
           restoredChapters.add(chapterStateKey(seriesId, id));
           batch.customStatement(
             '''
-            INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO chapter_marks
+              (series_id, chapter_id, read, bookmarked, pages)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(series_id, chapter_id) DO UPDATE SET
               read = MAX(chapter_marks.read, excluded.read),
-              bookmarked = MAX(chapter_marks.bookmarked, excluded.bookmarked)
+              bookmarked = MAX(chapter_marks.bookmarked, excluded.bookmarked),
+              pages = COALESCE(excluded.pages, chapter_marks.pages)
             ''',
-            [seriesId, id, mark.read ? 1 : 0, mark.bookmarked ? 1 : 0],
+            [
+              seriesId,
+              id,
+              mark.read ? 1 : 0,
+              mark.bookmarked ? 1 : 0,
+              mark.pages.isEmpty
+                  ? null
+                  : encodeBookmarks({...?bookmarks[place], ...mark.pages}),
+            ],
           );
           if (mark.bookmarked && byId.containsKey(place)) {
             batch.customStatement(
@@ -3323,6 +3466,9 @@ typedef _MarkBackup = ({
   String id,
   bool read,
   bool bookmarked,
+
+  /// Bookmarked pages; empty for a chapter bookmarked as a whole.
+  Set<int> pages,
 });
 
 typedef _HistoryBackup = ({
@@ -3538,12 +3684,21 @@ List<_MarkBackup> _parseMarks(Object? saved, FormatException invalid) {
 
     final read = ids('read');
     final bookmarked = ids('bookmarked');
+    final pages = series['pages'] ?? const <String, Object?>{};
+    if (pages is! Map<String, dynamic>) throw invalid;
     for (final id in {...read, ...bookmarked}) {
       marks.add((
         seriesId: seriesId,
         id: id,
         read: read.contains(id),
         bookmarked: bookmarked.contains(id),
+        pages: bookmarked.contains(id)
+            ? {
+                for (final page
+                    in (pages[id] as List<Object?>? ?? const <Object?>[]))
+                  if (page is int && page >= wholeChapter) page,
+              }
+            : const {},
       ));
     }
   }
@@ -3611,7 +3766,7 @@ class _CatalogDatabase extends GeneratedDatabase {
   Map<String, String> movedSeries = const {};
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => const [];
@@ -3708,6 +3863,19 @@ class _CatalogDatabase extends GeneratedDatabase {
           }
           await _createBookBookmarks();
         }
+        if (from >= 6 && from < 13) {
+          final columns = {
+            for (final row in await customSelect(
+              'PRAGMA table_info(chapter_marks)',
+            ).get())
+              row.read<String>('name'),
+          };
+          if (!columns.contains('pages')) {
+            await customStatement(
+              'ALTER TABLE chapter_marks ADD COLUMN pages TEXT',
+            );
+          }
+        }
       });
     },
     beforeOpen: (_) async {
@@ -3796,12 +3964,14 @@ class _CatalogDatabase extends GeneratedDatabase {
     ''');
 
   // No foreign key: ratings and notes also apply to series that aren't saved.
+  // `pages` says which pages are bookmarked; null for the whole chapter.
   Future<void> _createChapterMarks() => customStatement('''
     CREATE TABLE IF NOT EXISTS chapter_marks (
       series_id TEXT NOT NULL,
       chapter_id TEXT NOT NULL,
       read INTEGER NOT NULL DEFAULT 0,
       bookmarked INTEGER NOT NULL DEFAULT 0,
+      pages TEXT,
       PRIMARY KEY (series_id, chapter_id)
     )
     ''');

@@ -8,8 +8,12 @@ void main() {
   Future<void> openReader(
     WidgetTester tester, {
     TextDirection direction = TextDirection.ltr,
+    Size size = const Size(400, 800),
+    double camera = 0,
+    Widget? bar,
   }) async {
-    tester.view.physicalSize = const Size(400, 800);
+    tester.view.physicalSize = size;
+    tester.view.padding = FakeViewPadding(left: camera, right: camera);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -22,9 +26,15 @@ void main() {
               child: TextButton(
                 onPressed: () => Navigator.of(context).push<void>(
                   route = ReaderSwipeBackRoute(
-                    builder: (_) => const ColoredBox(
+                    builder: (_) => ColoredBox(
                       color: Colors.black,
-                      child: Center(child: Text('Reader')),
+                      child: Stack(
+                        children: [
+                          const Center(child: Text('Reader')),
+                          if (bar != null)
+                            Positioned(left: 10, bottom: 29, child: bar),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -103,5 +113,51 @@ void main() {
     await tester.dragFrom(const Offset(5, 400), const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(find.text('Reader'), findsOneWidget);
+  });
+
+  group('a phone on its side, where the edge is as wide as the camera', () {
+    // The reader's corner button: 44 wide, inside an edge of 82.
+    Future<int Function()> open(
+      WidgetTester tester, {
+      required bool ofTheBars,
+    }) async {
+      var taps = 0;
+      final button = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => taps++,
+        child: const SizedBox.square(dimension: 44),
+      );
+      await openReader(
+        tester,
+        size: const Size(874, 402),
+        camera: 62,
+        bar: ofTheBars ? ReaderEdgeControls(child: button) : button,
+      );
+      await tester.tapAt(const Offset(32, 351));
+      await tester.pumpAndSettle();
+      return () => taps;
+    }
+
+    testWidgets('the button in the corner takes its taps', (tester) async {
+      final taps = await open(tester, ofTheBars: true);
+      expect(taps(), 1);
+      expect(find.text('Reader'), findsOneWidget);
+    });
+
+    testWidgets('the page under the edge still gets none', (tester) async {
+      final taps = await open(tester, ofTheBars: false);
+      expect(taps(), 0);
+    });
+
+    testWidgets('a swipe beside the button closes the reader', (tester) async {
+      await open(tester, ofTheBars: true);
+      await tester.timedDragFrom(
+        const Offset(32, 280),
+        const Offset(600, 0),
+        const Duration(milliseconds: 300),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reader'), findsNothing);
+    });
   });
 }

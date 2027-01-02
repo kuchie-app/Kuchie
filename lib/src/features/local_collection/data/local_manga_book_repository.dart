@@ -11,6 +11,7 @@ import '../../../utils/webui_meta/webui_meta_codec.dart';
 import '../../../utils/webui_meta/webui_settings.dart';
 import '../../library/domain/category/category_model.dart';
 import '../../manga_book/data/manga_book/manga_book_repository.dart';
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/chapter_batch/chapter_batch_model.dart';
@@ -409,6 +410,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
     if (series == null) return const [];
     final services = await _services;
     final marks = await services.catalog.chapterMarks(series.id);
+    final bookmarkPages = await services.catalog.bookmarkPages(series.id);
     final online = await services.catalog.remoteReads(series.id);
     final saved = {for (final chapter in series.chapters) chapter.id: chapter};
     final source = await _source(services, series, fresh: fresh);
@@ -521,6 +523,12 @@ class LocalMangaBookRepository extends MangaBookRepository {
               if (kept?.isBook ?? false) bookChapterMetaKey,
             ])
               {'__typename': 'ChapterMetaType', 'key': key, 'value': 'true'},
+            if (bookmarkPages[chapterId] case final pages?)
+              {
+                '__typename': 'ChapterMetaType',
+                'key': bookmarkPagesMetaKey,
+                'value': pages,
+              },
           ],
         }),
       );
@@ -841,6 +849,28 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
     _changed(reading: patch.lastPageRead != null);
   }
+
+  @override
+  Future<Set<int>> changeBookmarks({
+    required int chapterId,
+    Set<int> add = const {},
+    Set<int> remove = const {},
+  }) async {
+    final ref = _registry[chapterId];
+    if (ref == null) throw StateError('No such chapter on this device.');
+    final now = await (await _services).catalog.changeBookmarks(
+      ref.seriesId,
+      ref.chapterId,
+      add: add,
+      remove: remove,
+    );
+    _changed();
+    return now;
+  }
+
+  /// They go with the chapter's bookmark here.
+  @override
+  Future<void> deleteBookmarkPages(List<int> chapterIds) async {}
 
   /// Keeps where a book was left; [finished], it is read to its end.
   Future<void> saveBookPlace(

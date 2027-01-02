@@ -279,7 +279,72 @@ class _PartialReadRepo extends MangaBookRepository {
   }
 }
 
+/// A server that holds bookmarked pages, or is away.
+class _BookmarkRepository extends MangaBookRepository {
+  _BookmarkRepository(this.held) : super(_dummyClient());
+
+  Set<int> held;
+  bool away = false;
+  final patches = <ChapterChange>[];
+
+  @override
+  Future<void> putChapter({
+    required int chapterId,
+    required ChapterChange patch,
+  }) async => patches.add(patch);
+
+  @override
+  Future<Set<int>> changeBookmarks({
+    required int chapterId,
+    Set<int> add = const {},
+    Set<int> remove = const {},
+  }) async {
+    if (away) throw Exception('offline');
+    return held = {...held.difference(remove), ...add};
+  }
+}
+
 void main() {
+  test('pages bookmarked without the server join those it has by then', () async {
+    final server = _BookmarkRepository({3, 7})..away = true;
+    final (:container, :db, tracker: _) = await _build(
+      mangaIds: [1],
+      repository: server,
+    );
+    addTearDown(() {
+      container.dispose();
+      db.close();
+    });
+    await db.upsertChapterMetadata(
+      id: 10,
+      mangaId: 1,
+      name: 'c10',
+      chapterIndex: 10,
+      isRead: false,
+      lastPageRead: 0,
+      isBookmarked: true,
+      bookmarks: {3, 7},
+      serverIsDownloaded: true,
+      pageCount: 60,
+      updatedAt: DateTime(2027),
+    );
+    await db.setBookmarks(10, {3, 20});
+    await pushPendingProgress(container);
+    expect((await db.chapterById(10))!.bookmarks, {3, 20});
+    expect((await db.dirtyChapters()).single.id, 10);
+
+    // Meanwhile another device bookmarked page 41.
+    server
+      ..away = false
+      ..held = {3, 7, 40};
+    await pushPendingProgress(container);
+    expect(server.held, {3, 20, 40});
+    expect((await db.chapterById(10))!.bookmarks, {3, 20, 40});
+    expect(await db.dirtyChapters(), isEmpty);
+    // No second request for the flag alone.
+    expect(server.patches, isEmpty);
+  });
+
   test('failed push KEEPS the dirty flag (stays pending)', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

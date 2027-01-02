@@ -235,7 +235,11 @@ void main() {
     expect((await catalog.seriesMeta(id)).notes, 'Great **art**');
 
     final marks = await catalog.chapterMarks(id);
-    expect(marks[kuchieLocatorId('/c/1')], (read: true, bookmarked: true));
+    expect(marks[kuchieLocatorId('/c/1')], (
+      read: true,
+      bookmarked: true,
+      pages: null,
+    ));
     final history = await catalog.remoteHistory();
     expect(history.single.chapterId, kuchieLocatorId('/c/2'));
     expect(history.single.chapterTitle, 'Chapter 2');
@@ -541,6 +545,7 @@ void main() {
       expect(marks[kuchieLocatorId('QA - Lantern Station/Chapter 01')], (
         read: true,
         bookmarked: true,
+        pages: null,
       ));
     },
   );
