@@ -20,7 +20,9 @@ class StripResizeCorrection {
     required this.scrollOffsetController,
     required this.positionsListener,
     this.onAdjusting,
-  });
+  }) {
+    positionsListener.itemPositions.addListener(_onPositions);
+  }
 
   final ItemScrollController itemScrollController;
   final ScrollOffsetController scrollOffsetController;
@@ -49,7 +51,30 @@ class StripResizeCorrection {
   double _frameDelta = 0;
   Duration? _frameTime;
 
-  void dispose() => _disposed = true;
+  // Where the strip stood when the positions were last reported: they come
+  // after a frame, and a page can resize in the very frame of a jump.
+  int? _reportedAnchor;
+  double? _reportedPixels;
+
+  void dispose() {
+    _disposed = true;
+    positionsListener.itemPositions.removeListener(_onPositions);
+  }
+
+  void _onPositions() {
+    _reportedAnchor = itemScrollController.anchorIndex;
+    _reportedPixels = _position?.pixels;
+  }
+
+  ScrollPosition? get _position {
+    if (!itemScrollController.isAttached) return null;
+    try {
+      final position = scrollOffsetController.position;
+      return position.hasPixels ? position : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Puts the pointer and scroll listeners this helper needs around [strip].
   Widget wrap(Widget strip) => Listener(
@@ -97,17 +122,27 @@ class StripResizeCorrection {
     if (!itemScrollController.isAttached) return false;
     final anchor = itemScrollController.anchorIndex;
     if (anchor == null || index < anchor) return false;
+    final position = _position;
+    if (position == null || !position.hasViewportDimension) return false;
+    // An indexed jump counts pixels from another page: nothing to compare.
+    final reported = _reportedAnchor == anchor ? _reportedPixels : null;
+    final moved = reported == null ? 0.0 : position.pixels - reported;
+    double now(double edge) => edge * position.viewportDimension - moved;
+
+    // Edges are reported in whole pixels, so half a pixel decides.
+    final shown = positionsListener.itemPositions.value;
+    if (shown.isEmpty) return false;
     ItemPosition? first;
-    for (final position in positionsListener.itemPositions.value) {
-      if (position.itemTrailingEdge <= 0 || position.itemLeadingEdge >= 1) {
-        continue;
-      }
-      if (first == null || position.index < first.index) first = position;
+    for (final item in shown) {
+      if (now(item.itemTrailingEdge) <= .5) continue;
+      if (first == null || item.index < first.index) first = item;
     }
-    if (first == null || index > first.index) return false;
+    // Scrolled past every page reported: they are all above the screen.
+    if (first == null) return shown.any((item) => index <= item.index);
+    if (index > first.index) return false;
     // The first visible page grows past the bottom edge unless its top is
     // already off screen.
-    return index < first.index || first.itemLeadingEdge < 0;
+    return index < first.index || now(first.itemLeadingEdge) < -.5;
   }
 
   /// Call when the item at [index] changed its main-axis extent by [delta].
@@ -128,13 +163,8 @@ class StripResizeCorrection {
   }
 
   void _apply(double correction) {
-    final ScrollPosition position;
-    try {
-      position = scrollOffsetController.position;
-    } catch (_) {
-      return;
-    }
-    if (!position.hasPixels) return;
+    final position = _position;
+    if (position == null) return;
     onAdjusting?.call(true);
     _applying = true;
     try {

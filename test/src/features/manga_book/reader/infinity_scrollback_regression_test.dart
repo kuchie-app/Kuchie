@@ -197,19 +197,15 @@ Future<void> _pumpReaderOnChapter2(
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   // The reader listens for the connection coming back; tests have no
-  // connectivity plugin, so a quiet stand-in answers instead.
+  // connectivity plugin, so a quiet stand-in answers instead. It stays for
+  // the whole file: a failed test leaves its reader open, which stops
+  // listening only when the next test starts.
   const connectivity = EventChannel(
     'dev.fluttercommunity.plus/connectivity_status',
   );
   tester.binding.defaultBinaryMessenger.setMockStreamHandler(
     connectivity,
     MockStreamHandler.inline(onListen: (_, _) {}),
-  );
-  addTearDown(
-    () => tester.binding.defaultBinaryMessenger.setMockStreamHandler(
-      connectivity,
-      null,
-    ),
   );
 
   SharedPreferences.setMockInitialValues(const {});
@@ -330,18 +326,30 @@ void main() {
       // it the test took the simpler path on macOS and failed only on Linux.
       textureLimit: 16384,
     );
-    for (var i = 0; i < 12; i++) {
+    final list = tester.widget<ScrollablePositionedList>(
+      find.byType(ScrollablePositionedList),
+    );
+    // A page is 625 px tall here and its placeholder 1120. How long the files
+    // take depends on the machine, so wait for the pages, not for a time.
+    bool loaded() {
+      final shown = list.itemPositionsNotifier!.itemPositions.value;
+      return shown.length > 1 &&
+          shown.every(
+            (item) =>
+                (item.itemTrailingEdge - item.itemLeadingEdge) * 1600 < 800,
+          );
+    }
+
+    for (var i = 0; i < 200 && !loaded(); i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await tester.pump(const Duration(milliseconds: 50));
     }
+    expect(loaded(), isTrue, reason: 'the pages on screen never loaded');
     // Let the resize correction finish before choosing a mounted target.
     await tester.pump(const Duration(milliseconds: 400));
 
-    final list = tester.widget<ScrollablePositionedList>(
-      find.byType(ScrollablePositionedList),
-    );
     final position = list.scrollOffsetController!.position;
     final target = list.itemPositionsNotifier!.itemPositions.value
         .where((item) => item.index > 0 && item.itemLeadingEdge > 0.1)

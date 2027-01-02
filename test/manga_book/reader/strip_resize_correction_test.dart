@@ -25,25 +25,25 @@ class _Harness {
   Widget build({required int initialIndex}) => MaterialApp(
     home: Scaffold(
       body: correction.wrap(
-        ValueListenableBuilder<Map<int, double>>(
-          valueListenable: heights,
-          builder: (context, heights, _) => ScrollablePositionedList.builder(
-            itemCount: 200,
-            initialScrollIndex: initialIndex,
-            itemScrollController: items,
-            scrollOffsetController: offsets,
-            itemPositionsListener: positions,
-            itemBuilder: (context, index) {
-              return MeasureSize(
-                key: ValueKey(index),
-                onResize: (oldSize, newSize) =>
-                    correction.onResize(index, newSize.height - oldSize.height),
-                child: SizedBox(
-                  height: heights[index] ?? 400,
-                  child: Text('page $index'),
-                ),
-              );
-            },
+        // Each page listens by itself, as in the reader: one that gets its
+        // size does not rebuild the list.
+        ScrollablePositionedList.builder(
+          itemCount: 200,
+          initialScrollIndex: initialIndex,
+          itemScrollController: items,
+          scrollOffsetController: offsets,
+          itemPositionsListener: positions,
+          itemBuilder: (context, index) => MeasureSize(
+            key: ValueKey(index),
+            onResize: (oldSize, newSize) =>
+                correction.onResize(index, newSize.height - oldSize.height),
+            child: ValueListenableBuilder<Map<int, double>>(
+              valueListenable: heights,
+              builder: (context, heights, _) => SizedBox(
+                height: heights[index] ?? 400,
+                child: Text('page $index'),
+              ),
+            ),
           ),
         ),
       ),
@@ -151,5 +151,104 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(h.top(tester, first + 1), closeTo(topBefore, 0.5));
+  });
+
+  // A jump and a page that finishes loading can land in one frame: the
+  // positions are still the ones from before the jump then.
+  for (final height in [250.0, 1400.0]) {
+    testWidgets('a page above gets its size ($height) in the frame of a jump '
+        'to a page on screen: the jump still lands on that page', (
+      tester,
+    ) async {
+      await _setUp(tester);
+      final h = _Harness();
+      await tester.pumpWidget(h.build(initialIndex: 10));
+      await tester.pumpAndSettle();
+      expect(h.top(tester, 11), 400);
+
+      h.offsets.position.jumpTo(h.offsets.position.pixels + 400);
+      h.heights.value = {10: height};
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(h.top(tester, 11), closeTo(0, .5));
+    });
+  }
+
+  testWidgets('the page jumped to gets its size in the same frame: its top '
+      'stays', (tester) async {
+    await _setUp(tester);
+    final h = _Harness();
+    await tester.pumpWidget(h.build(initialIndex: 10));
+    await tester.pumpAndSettle();
+
+    h.offsets.position.jumpTo(h.offsets.position.pixels + 400);
+    h.heights.value = {11: 1400};
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(h.top(tester, 11), closeTo(0, .5));
+  });
+
+  testWidgets('scrolling back to the top of a page as it gets its size: its '
+      'top stays', (tester) async {
+    await _setUp(tester);
+    final h = _Harness();
+    await tester.pumpWidget(h.build(initialIndex: 10));
+    h.offsets.position.jumpTo(600);
+    await tester.pumpAndSettle();
+    expect(h.top(tester, 11), -200);
+
+    h.offsets.position.jumpTo(400);
+    h.heights.value = {11: 1400};
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(h.top(tester, 11), closeTo(0, .5));
+  });
+
+  testWidgets('a jump past every page shown, as one above gets its size: the '
+      'new place stays', (tester) async {
+    await _setUp(tester);
+    final h = _Harness();
+    await tester.pumpWidget(h.build(initialIndex: 10));
+    await tester.pumpAndSettle();
+
+    h.offsets.position.jumpTo(1200);
+    h.heights.value = {11: 700};
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(h.top(tester, 13), closeTo(0, .5));
+  });
+
+  testWidgets('a jump by page number as its pages get their size lands on '
+      'that page', (tester) async {
+    await _setUp(tester);
+    final h = _Harness();
+    await tester.pumpWidget(h.build(initialIndex: 10));
+    h.offsets.position.jumpTo(600);
+    await tester.pumpAndSettle();
+
+    h.items.jumpTo(index: 12);
+    h.heights.value = {11: 700, 12: 900, 13: 1400};
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(h.top(tester, 12), closeTo(0, .5));
+  });
+
+  testWidgets('a page that got its size is reported in the same frame, so a '
+      'jump right after it lands on the page', (tester) async {
+    await _setUp(tester);
+    final h = _Harness();
+    await tester.pumpWidget(h.build(initialIndex: 10));
+    await tester.pumpAndSettle();
+
+    h.heights.value = {10: 250};
+    await tester.pump();
+    final next = h.positions.itemPositions.value.firstWhere(
+      (item) => item.index == 11,
+    );
+    expect(next.itemLeadingEdge * _viewport, 250);
+    final position = h.offsets.position;
+    position.jumpTo(position.pixels + next.itemLeadingEdge * _viewport);
+    await tester.pumpAndSettle();
+    expect(h.top(tester, 11), closeTo(0, .5));
   });
 }

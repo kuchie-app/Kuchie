@@ -9,6 +9,7 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 - Search my network waits long enough for a server on the default port when its first answer gets lost on the Wi-Fi.
 - Find, beside the LAN address in the server settings, uses the same search. It gave each device only 50 ms before.
 - Badges in the settings offers every choice of the Library's own panel: the unread badge as a count or plain, read progress bar, Continue reading button, source icon, language, and the badge layout. Its sample cover shows them too.
+- In webtoon mode, a jump to a page that is already on screen lands on it, also when a page above finishes loading at that very moment. Before, it could stop partway into the page.
 
 ## [2.7.0] - 2027-01-02
 
