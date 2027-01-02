@@ -47,6 +47,56 @@ class BookWebView extends StatefulWidget {
   final BookServer server;
   final BookMessage onMessage;
 
+  @visibleForTesting
+  static InAppWebViewSettings settings() => InAppWebViewSettings(
+    resourceCustomSchemes: isAndroidRuntime
+        ? const []
+        : const [_BookWebViewState._scheme],
+    useShouldInterceptRequest: isAndroidRuntime,
+    useShouldOverrideUrlLoading: true,
+    contentBlockers: isAndroidRuntime
+        ? const []
+        : [
+            // WebKit knows no "or" here, and shows nothing if a rule is bad.
+            for (final address in const ['^https?:', '^wss?:'])
+              ContentBlocker(
+                trigger: ContentBlockerTrigger(urlFilter: address),
+                action: ContentBlockerAction(
+                  type: ContentBlockerActionType.BLOCK,
+                ),
+              ),
+          ],
+    javaScriptBridgeForMainFrameOnly: true,
+    javaScriptHandlersForMainFrameOnly: true,
+    pluginScriptsForMainFrameOnly: true,
+    javaScriptCanOpenWindowsAutomatically: false,
+    supportMultipleWindows: false,
+    // Books leave nothing behind outside the catalog. On Android this would
+    // also delete every cookie the sources have, and the settings below
+    // are enough.
+    incognito: !isAndroidRuntime,
+    cacheEnabled: false,
+    databaseEnabled: false,
+    domStorageEnabled: false,
+    geolocationEnabled: false,
+    allowFileAccess: false,
+    allowContentAccess: false,
+    safeBrowsingEnabled: false,
+    transparentBackground: true,
+    disallowOverScroll: true,
+    overScrollMode: OverScrollMode.NEVER,
+    verticalScrollBarEnabled: false,
+    horizontalScrollBarEnabled: false,
+    contentInsetAdjustmentBehavior:
+        ScrollViewContentInsetAdjustmentBehavior.NEVER,
+    allowsLinkPreview: false,
+    displayZoomControls: false,
+    // The text has its own size setting.
+    textZoom: 100,
+    minimumFontSize: 1,
+    isInspectable: kDebugMode,
+  );
+
   @override
   State<BookWebView> createState() => _BookWebViewState();
 }
@@ -145,50 +195,7 @@ class _BookWebViewState extends State<BookWebView> implements BookPage {
   Widget _webView() => InAppWebView(
     initialUrlRequest: URLRequest(url: WebUri(_home)),
     initialUserScripts: UnmodifiableListView(const []),
-    initialSettings: InAppWebViewSettings(
-      resourceCustomSchemes: isAndroidRuntime ? const [] : const [_scheme],
-      useShouldInterceptRequest: isAndroidRuntime,
-      useShouldOverrideUrlLoading: true,
-      contentBlockers: isAndroidRuntime
-          ? const []
-          : [
-              // WebKit knows no "or" here, and shows nothing if a rule is bad.
-              for (final address in const ['^https?:', '^wss?:'])
-                ContentBlocker(
-                  trigger: ContentBlockerTrigger(urlFilter: address),
-                  action: ContentBlockerAction(
-                    type: ContentBlockerActionType.BLOCK,
-                  ),
-                ),
-            ],
-      javaScriptBridgeForMainFrameOnly: true,
-      javaScriptHandlersForMainFrameOnly: true,
-      pluginScriptsForMainFrameOnly: true,
-      javaScriptCanOpenWindowsAutomatically: false,
-      supportMultipleWindows: false,
-      // Books leave nothing behind outside the catalog.
-      incognito: true,
-      cacheEnabled: false,
-      databaseEnabled: false,
-      domStorageEnabled: false,
-      geolocationEnabled: false,
-      allowFileAccess: false,
-      allowContentAccess: false,
-      safeBrowsingEnabled: false,
-      transparentBackground: true,
-      disallowOverScroll: true,
-      overScrollMode: OverScrollMode.NEVER,
-      verticalScrollBarEnabled: false,
-      horizontalScrollBarEnabled: false,
-      contentInsetAdjustmentBehavior:
-          ScrollViewContentInsetAdjustmentBehavior.NEVER,
-      allowsLinkPreview: false,
-      displayZoomControls: false,
-      // The text has its own size setting.
-      textZoom: 100,
-      minimumFontSize: 1,
-      isInspectable: kDebugMode,
-    ),
+    initialSettings: BookWebView.settings(),
     gestureRecognizers: {
       Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
     },

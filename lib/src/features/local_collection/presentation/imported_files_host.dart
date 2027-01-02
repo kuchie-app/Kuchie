@@ -13,6 +13,7 @@ import '../../../routes/router_config.dart';
 import '../../../utils/extensions/custom_extensions.dart';
 import '../../../utils/misc/toast/toast.dart';
 import '../../../utils/picked_copies.dart';
+import '../../../utils/platform/platform_runtime.dart';
 import '../../library/presentation/library/controller/category_library_options.dart';
 import '../data/files/import_support.dart';
 import '../data/files/native_import_support.dart';
@@ -59,15 +60,18 @@ class _ImportedFilesHostState extends ConsumerState<ImportedFilesHost> {
   }
 
   Future<void> _pick() => _run(() async {
-    // iOS hands over copies, Android too unless a folder was picked; the
-    // originals stay where they are.
-    final paths = await FilePicker.pickFileAndDirectoryPaths();
+    // Both systems hand over copies; the originals stay where they are. On
+    // Android the picker takes files only, and the plugin's list of paths has
+    // %20 for a space.
+    final paths = isAndroidRuntime
+        ? [for (final file in await FilePicker.pickFiles()) ?file.path]
+        : await FilePicker.pickFileAndDirectoryPaths();
     if (paths.isEmpty || !mounted) return;
     final ImportResult result;
     try {
       result = await _import(
         paths,
-        copies: defaultTargetPlatform == TargetPlatform.iOS,
+        copies: isAndroidRuntime || defaultTargetPlatform == TargetPlatform.iOS,
       );
     } finally {
       unawaited(discardPickedCopies(paths));

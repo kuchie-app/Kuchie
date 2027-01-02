@@ -4,7 +4,7 @@ Kuchie reads comics, books and documents you already have. Nothing is uploaded: 
 
 ## Adding files
 
-- **Library → ⋯ → Import files**, in Local and Server mode. Pick any number of files, or a folder of images.
+- **Library → ⋯ → Import files**, in Local and Server mode. Pick any number of files; on iPhone and iPad also a folder of images.
 - In another app, **Share** or **Open with** Kuchie. A single file opens at once.
 
 They are in the Library's **Files** tab. Comics whose `ComicInfo.xml` names the same series become one series. Deleting works as for a saved chapter; the original file is never touched.
