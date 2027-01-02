@@ -34,6 +34,7 @@ import '../controller/recent_chapter_pages.dart';
 import 'download_ahead.dart';
 import 'flush_progress_on_lifecycle.dart';
 import 'reader_progress_queue.dart';
+import 'reader_session.dart';
 
 /// A chapter in the reader's window, with its pages.
 typedef LoadedReaderChapter = ({
@@ -44,6 +45,13 @@ typedef LoadedReaderChapter = ({
 
 typedef _Unsaved = ({int chapterId, int page, int generation});
 
+/// Every write of one reading, whichever mode started it.
+class _Saves {
+  Future<void> done = Future.value();
+
+  void add(Future<void> save) => done = Future.wait([done, save]);
+}
+
 /// Saves the page being read, the same way in every reading mode: two seconds
 /// after the last move, at once on a chapter's last page, and on leaving.
 class ReaderProgress {
@@ -52,9 +60,16 @@ class ReaderProgress {
     this._scanlatorGroup,
     this._loaded,
     this._opened,
-    this._recent,
-  ) : _restoring = _opened.$2 != 0,
-      _container = ProviderScope.containerOf(_ref.context, listen: false);
+    this._recent, {
+    ReaderProgress? before,
+  }) : _restoring = _opened.$2 != 0,
+       _at = _opened,
+       _container = ProviderScope.containerOf(_ref.context, listen: false),
+       _saves = before?._saves ?? _Saves() {
+    if (before == null) return;
+    _pages.addAll(before._pages);
+    _readBefore.addAll({...before._readBefore, ...before._finished});
+  }
 
   static const _settle = Duration(seconds: 2);
 
@@ -69,6 +84,9 @@ class ReaderProgress {
   /// stands, so opening and closing writes nothing.
   final (int, int) _opened;
   final RecentChapterPages _recent;
+
+  /// The chapter and page on screen.
+  (int, int) _at;
   bool _moved = false;
 
   /// The first visit after page 0 only restores the saved page.
@@ -80,10 +98,13 @@ class ReaderProgress {
   /// Chapters whose finish was already reported to trackers and downloads.
   final _finished = <int>{};
 
+  /// The same for the reading modes before this one.
+  final _readBefore = <int>{};
+
   bool _closed = false;
   _Unsaved? _unsaved;
   Timer? _debounce;
-  Future<void> _saving = Future.value();
+  final _Saves _saves;
 
   ReaderProgressQueue _queue(int id) => _ref
       .read(readerProgressQueuesProvider)
@@ -104,13 +125,34 @@ class ReaderProgress {
           .chapter
           .mangaId;
 
-  bool _isRead(int chapterId) => _loaded.value.any(
-    (entry) => entry.chapterId == chapterId && entry.chapter.user.isRead,
-  );
+  bool _isRead(int chapterId) =>
+      _readBefore.contains(chapterId) ||
+      _loaded.value.any(
+        (entry) => entry.chapterId == chapterId && entry.chapter.user.isRead,
+      );
+
+  /// Where another reading mode goes on: the chapter on screen, as it would
+  /// be left now, and its page.
+  ({LoadedReaderChapter chapter, int page})? get place {
+    final (chapterId, page) = _at;
+    final loaded = _loaded.value.firstWhereOrNull(
+      (entry) => entry.chapterId == chapterId,
+    );
+    if (loaded == null) return null;
+    return (
+      chapter: (
+        pages: loaded.pages,
+        chapter: _recent.left(chapterId) ?? loaded.chapter,
+        chapterId: chapterId,
+      ),
+      page: page,
+    );
+  }
 
   /// The reader shows [page] of [chapterId].
   void visit(int chapterId, int page) {
     if (_closed) return;
+    _at = (chapterId, page);
     if (_restoring) {
       _restoring = false;
       return;
@@ -171,7 +213,7 @@ class ReaderProgress {
   /// Saves what isn't saved yet; done once every write is.
   Future<void> flush() {
     _saveNow();
-    return _saving;
+    return _saves.done;
   }
 
   /// Saves the page for good: a fling still running while the reader slides
@@ -227,7 +269,12 @@ class ReaderProgress {
       ..unsent.add(chapterId)
       ..leave(
         withMarks(chapter, (
-          isRead: page >= last || _finished.contains(chapterId) ? true : null,
+          isRead:
+              page >= last ||
+                  _finished.contains(chapterId) ||
+                  _readBefore.contains(chapterId)
+              ? true
+              : null,
           lastPageRead: page,
           // Bookmarked while it was read, unlike the chapter as it opened.
           bookmarks: _bookmarksNow(chapterId),
@@ -241,7 +288,7 @@ class ReaderProgress {
     _unsaved = null;
     if (unsaved == null || !_ref.context.mounted) return;
     if (!_ref.read(incognitoModeProvider)) _leave(unsaved);
-    _saving = Future.wait([_saving, _save(unsaved)]);
+    _saves.add(_save(unsaved));
   }
 
   Future<void> _save(_Unsaved unsaved) async {
@@ -302,27 +349,31 @@ class ReaderProgress {
   }
 }
 
-/// Keeps a [ReaderProgress] for this reading mode. [saveOnExit] lets
-/// ReaderScreen save before it refreshes the lists behind the reader.
+/// Keeps a [ReaderProgress] for this reading mode, and in the [ReaderSession]:
+/// ReaderScreen saves before it refreshes the lists behind the reader.
 ReaderProgress useReaderProgress(
   WidgetRef ref, {
   required String readerScanlatorGroup,
   required ObjectRef<List<LoadedReaderChapter>> loaded,
   required int openedChapterId,
   required int openedPage,
-  ObjectRef<Future<void> Function()?>? saveOnExit,
 }) {
+  final session = ReaderSession.maybeOf(ref.context);
   final progress = useMemoized(() {
     final recent = ref.read(recentChapterPagesProvider);
     for (final entry in loaded.value) {
       if (entry.chapterId == openedChapterId) recent.leave(entry.chapter);
     }
-    return ReaderProgress._(ref, readerScanlatorGroup, loaded, (
-      openedChapterId,
-      openedPage,
-    ), recent);
+    return ReaderProgress._(
+      ref,
+      readerScanlatorGroup,
+      loaded,
+      (openedChapterId, openedPage),
+      recent,
+      before: session?.progress,
+    );
   });
-  saveOnExit?.value = progress.close;
+  session?.progress = progress;
   // Local mode reloads its lists once reading ends, not after every save.
   useEffect(() {
     LocalReaderSession.opened();
@@ -363,7 +414,7 @@ ReaderProgress useReaderProgress(
     if (queue.syncing || queue.generation != generation || last < 0) return;
     final completed = page >= last;
     progress._leave(unsaved);
-    queue.run(() async {
+    final saving = queue.run(() async {
       if (queue.generation != generation) {
         return const AsyncValue<void>.data(null);
       }
@@ -383,7 +434,8 @@ ReaderProgress useReaderProgress(
       );
       if (!result.hasError) progress._recent.unsent.remove(chapterId);
       return result;
-    }).ignore();
+    });
+    progress._saves.add(saving.then((_) {}, onError: (_) {}));
   };
   useEffect(
     () =>

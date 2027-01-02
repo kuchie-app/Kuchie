@@ -98,7 +98,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
     required this.chapter,
     required this.chapterPages,
     required this.readerScanlatorGroup,
-    this.saveOnExit,
     this.scrollDirection = Axis.vertical,
     this.reverse = false,
     this.showReaderLayoutAnimation = false,
@@ -111,9 +110,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
   final ChapterDto chapter;
   final ChapterPagesDto chapterPages;
   final String readerScanlatorGroup;
-
-  /// Filled with what saves the page when the reader closes.
-  final ObjectRef<Future<void> Function()?>? saveOnExit;
   final Axis scrollDirection;
   final bool reverse;
   final bool showReaderLayoutAnimation;
@@ -287,7 +283,6 @@ class MultiChapterContinuousReaderMode extends HookConsumerWidget {
       loaded: loadedRef,
       openedChapterId: chapter.id,
       openedPage: initialChapterPageIndex,
-      saveOnExit: saveOnExit,
     );
     useEffect(
       () {

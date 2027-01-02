@@ -17,6 +17,8 @@ All notable changes to Kuchie are listed here. Versions follow [Semantic Version
 - Find, beside the LAN address in the server settings, uses the same search. It gave each device only 50 ms before.
 - Badges in the settings offers every choice of the Library's own panel: the unread badge as a count or plain, read progress bar, Continue reading button, source icon, language, and the badge layout. Its sample cover shows them too.
 - On an iPhone on its side, the reader's bottom left button, such as the bookmark, takes its taps again. The edge for swiping back covered it.
+- Changing the reading mode while reading stays on the page, also in a chapter read on into. Going between webtoon and single pages went back to where the chapter was opened, and saved that as your progress.
+- Advanced in the reader's settings works after changing the reading mode there, and the bars come back when the panel closes.
 - In webtoon mode, a jump to a page that is already on screen lands on it, also when a page above finishes loading at that very moment. Before, it could stop partway into the page.
 
 ## [2.7.0] - 2027-01-02

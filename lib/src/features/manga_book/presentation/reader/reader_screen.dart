@@ -33,6 +33,8 @@ import 'controller/reader_controller.dart';
 import 'controller/recent_chapter_pages.dart';
 import 'translation/page_translation_overlay.dart';
 import 'utils/download_ahead.dart';
+import 'utils/reader_mode_kind.dart';
+import 'utils/reader_session.dart';
 import 'utils/reader_window.dart';
 import 'widgets/chrome/reader_chrome.dart';
 import 'widgets/reader_mode/infinity_continuous/infinity_continuous_feedback.dart';
@@ -140,8 +142,19 @@ class ReaderScreen extends HookConsumerWidget {
       cover: (main ?? mangaData)?.thumbnailUrl,
     );
 
-    // The reading mode's own save; it knows the page being read.
-    final saveOnExit = useRef<Future<void> Function()?>(null);
+    final session = useMemoized(() => ReaderSession(context, ref), [chapterId]);
+    final mode = switch (autoReaderMode ?? defaultReaderMode) {
+      null => ReaderMode.singleHorizontalRTL,
+      ReaderMode.defaultReader =>
+        defaultReaderMode ?? ReaderMode.singleHorizontalRTL,
+      final mode => mode,
+    };
+    // Where the reading is when it changes between the paged and the long
+    // strip modes: maybe chapters after the one opened.
+    final reached = useMemoized(() => session.progress?.place, [
+      session,
+      isPagedReaderMode(mode),
+    ]);
 
     useReaderWindow(ref, loaded: mangaData != null);
 
@@ -182,16 +195,9 @@ class ReaderScreen extends HookConsumerWidget {
               pageCount: opening.pageCount,
             ) ==
             null;
-    final openingMode = switch (autoReaderMode ?? defaultReaderMode) {
-      null || ReaderMode.defaultReader => switch (defaultReaderMode) {
-        null || ReaderMode.defaultReader => ReaderMode.singleHorizontalRTL,
-        final mode => mode,
-      },
-      final mode => mode,
-    };
     final loadingChapter = _ReaderChapterLoading(
       chapterName: nameStays ? opening.name : null,
-      modeLabel: openingMode.toLocale(context),
+      modeLabel: mode.toLocale(context),
       pageCount: (opening?.pageCount ?? 0) > 0 ? opening!.pageCount : null,
       // Times out like a page does; Retry asks for the chapter again.
       onRetry: () {
@@ -227,7 +233,7 @@ class ReaderScreen extends HookConsumerWidget {
           showSystemBars();
           // Save the page before invalidating lists so they refetch the saved read state.
           try {
-            await saveOnExit.value?.call();
+            await session.progress?.close();
           } finally {
             // Drain read deletes on reader exit through the container; writes may outlive the route ref.
             unawaited(flushPendingReadDeletes(providerContainer));
@@ -289,227 +295,76 @@ class ReaderScreen extends HookConsumerWidget {
                           ),
                         );
                       }
-                      final reader = switch (autoReaderMode ??
-                          defaultReaderMode) {
-                        ReaderMode.singleVertical =>
-                          MultiChapterPagedReaderMode(
+                      final scanlatorGroup =
+                          readerScanlatorGroup ?? scanlatorGroupOf(chapterData);
+                      final shown =
+                          reached?.chapter ??
+                          (
+                            pages: chapterPagesData,
                             chapter: chapterData,
-                            manga: data,
-                            saveOnExit: saveOnExit,
-                            scrollDirection: Axis.vertical,
-                            showReaderLayoutAnimation:
-                                showReaderLayoutAnimation,
-                            chapterPages: chapterPagesData,
-                            openAtEnd: openAtEnd,
-                            openAt: openAt,
-                            readerScanlatorGroup:
-                                readerScanlatorGroup ??
-                                scanlatorGroupOf(chapterData),
-                          ),
-                        ReaderMode.singleHorizontalRTL =>
-                          MultiChapterPagedReaderMode(
-                            chapter: chapterData,
-                            manga: data,
-                            saveOnExit: saveOnExit,
-                            reverse: true,
-                            showReaderLayoutAnimation:
-                                showReaderLayoutAnimation,
-                            chapterPages: chapterPagesData,
-                            openAtEnd: openAtEnd,
-                            openAt: openAt,
-                            readerScanlatorGroup:
-                                readerScanlatorGroup ??
-                                scanlatorGroupOf(chapterData),
-                          ),
-                        ReaderMode.singleHorizontalLTR =>
-                          MultiChapterPagedReaderMode(
-                            chapter: chapterData,
-                            manga: data,
-                            saveOnExit: saveOnExit,
-                            chapterPages: chapterPagesData,
-                            openAtEnd: openAtEnd,
-                            openAt: openAt,
-                            readerScanlatorGroup:
-                                readerScanlatorGroup ??
-                                scanlatorGroupOf(chapterData),
-                          ),
-                        ReaderMode.continuousHorizontalRTL =>
-                          MultiChapterContinuousReaderMode(
-                            chapter: chapterData,
-                            manga: data,
-                            saveOnExit: saveOnExit,
-                            scrollDirection: Axis.horizontal,
-                            reverse: true,
-                            effectiveReaderMode:
-                                ReaderMode.continuousHorizontalRTL,
-                            showReaderLayoutAnimation:
-                                showReaderLayoutAnimation,
-                            chapterPages: chapterPagesData,
-                            openAtEnd: openAtEnd,
-                            openAt: openAt,
-                            readerScanlatorGroup:
-                                readerScanlatorGroup ??
-                                scanlatorGroupOf(chapterData),
-                          ),
-                        ReaderMode.continuousHorizontalLTR =>
-                          MultiChapterContinuousReaderMode(
-                            chapter: chapterData,
-                            manga: data,
-                            saveOnExit: saveOnExit,
-                            scrollDirection: Axis.horizontal,
-                            effectiveReaderMode:
-                                ReaderMode.continuousHorizontalLTR,
-                            showReaderLayoutAnimation:
-                                showReaderLayoutAnimation,
-                            chapterPages: chapterPagesData,
-                            openAtEnd: openAtEnd,
-                            openAt: openAt,
-                            readerScanlatorGroup:
-                                readerScanlatorGroup ??
-                                scanlatorGroupOf(chapterData),
-                          ),
-                        ReaderMode.continuousVertical =>
-                          MultiChapterContinuousReaderMode(
-                            chapter: chapterData,
-                            manga: data,
-                            saveOnExit: saveOnExit,
-                            effectiveReaderMode: ReaderMode.continuousVertical,
-                            showReaderLayoutAnimation:
-                                showReaderLayoutAnimation,
-                            chapterPages: chapterPagesData,
-                            openAtEnd: openAtEnd,
-                            openAt: openAt,
-                            readerScanlatorGroup:
-                                readerScanlatorGroup ??
-                                scanlatorGroupOf(chapterData),
-                          ),
-                        ReaderMode.webtoon => MultiChapterContinuousReaderMode(
-                          chapter: chapterData,
-                          manga: data,
-                          saveOnExit: saveOnExit,
-                          showReaderLayoutAnimation: showReaderLayoutAnimation,
-                          chapterPages: chapterPagesData,
-                          openAtEnd: openAtEnd,
-                          openAt: openAt,
-                          readerScanlatorGroup:
-                              readerScanlatorGroup ??
-                              scanlatorGroupOf(chapterData),
+                            chapterId: chapterId,
+                          );
+                      final atEnd = reached == null && openAtEnd;
+                      final at = reached?.page ?? openAt;
+                      Widget paged({
+                        Axis scrollDirection = Axis.horizontal,
+                        bool reverse = false,
+                        bool animated = true,
+                      }) => MultiChapterPagedReaderMode(
+                        chapter: shown.chapter,
+                        manga: data,
+                        scrollDirection: scrollDirection,
+                        reverse: reverse,
+                        showReaderLayoutAnimation:
+                            animated && showReaderLayoutAnimation,
+                        chapterPages: shown.pages,
+                        openAtEnd: atEnd,
+                        openAt: at,
+                        readerScanlatorGroup: scanlatorGroup,
+                      );
+                      Widget strip(
+                        ReaderMode mode, {
+                        Axis scrollDirection = Axis.vertical,
+                        bool reverse = false,
+                      }) => MultiChapterContinuousReaderMode(
+                        chapter: shown.chapter,
+                        manga: data,
+                        scrollDirection: scrollDirection,
+                        reverse: reverse,
+                        effectiveReaderMode: mode,
+                        showReaderLayoutAnimation: showReaderLayoutAnimation,
+                        chapterPages: shown.pages,
+                        openAtEnd: atEnd,
+                        openAt: at,
+                        readerScanlatorGroup: scanlatorGroup,
+                      );
+                      final reader = switch (mode) {
+                        ReaderMode.singleVertical => paged(
+                          scrollDirection: Axis.vertical,
                         ),
-                        ReaderMode.defaultReader ||
-                        null => switch (defaultReaderMode ??
-                            ReaderMode.singleHorizontalRTL) {
-                          ReaderMode.singleHorizontalLTR =>
-                            MultiChapterPagedReaderMode(
-                              chapter: chapterData,
-                              manga: data,
-                              saveOnExit: saveOnExit,
-                              chapterPages: chapterPagesData,
-                              openAtEnd: openAtEnd,
-                              openAt: openAt,
-                              readerScanlatorGroup:
-                                  readerScanlatorGroup ??
-                                  scanlatorGroupOf(chapterData),
-                            ),
-                          ReaderMode.singleHorizontalRTL =>
-                            MultiChapterPagedReaderMode(
-                              chapter: chapterData,
-                              manga: data,
-                              saveOnExit: saveOnExit,
-                              reverse: true,
-                              showReaderLayoutAnimation:
-                                  showReaderLayoutAnimation,
-                              chapterPages: chapterPagesData,
-                              openAtEnd: openAtEnd,
-                              openAt: openAt,
-                              readerScanlatorGroup:
-                                  readerScanlatorGroup ??
-                                  scanlatorGroupOf(chapterData),
-                            ),
-                          ReaderMode.continuousHorizontalLTR =>
-                            MultiChapterContinuousReaderMode(
-                              chapter: chapterData,
-                              manga: data,
-                              saveOnExit: saveOnExit,
-                              scrollDirection: Axis.horizontal,
-                              effectiveReaderMode:
-                                  ReaderMode.continuousHorizontalLTR,
-                              showReaderLayoutAnimation:
-                                  showReaderLayoutAnimation,
-                              chapterPages: chapterPagesData,
-                              openAtEnd: openAtEnd,
-                              openAt: openAt,
-                              readerScanlatorGroup:
-                                  readerScanlatorGroup ??
-                                  scanlatorGroupOf(chapterData),
-                            ),
-                          ReaderMode.continuousHorizontalRTL =>
-                            MultiChapterContinuousReaderMode(
-                              chapter: chapterData,
-                              manga: data,
-                              saveOnExit: saveOnExit,
-                              scrollDirection: Axis.horizontal,
-                              reverse: true,
-                              effectiveReaderMode:
-                                  ReaderMode.continuousHorizontalRTL,
-                              showReaderLayoutAnimation:
-                                  showReaderLayoutAnimation,
-                              chapterPages: chapterPagesData,
-                              openAtEnd: openAtEnd,
-                              openAt: openAt,
-                              readerScanlatorGroup:
-                                  readerScanlatorGroup ??
-                                  scanlatorGroupOf(chapterData),
-                            ),
-                          ReaderMode.singleVertical =>
-                            MultiChapterPagedReaderMode(
-                              chapter: chapterData,
-                              manga: data,
-                              saveOnExit: saveOnExit,
-                              scrollDirection: Axis.vertical,
-                              showReaderLayoutAnimation:
-                                  showReaderLayoutAnimation,
-                              chapterPages: chapterPagesData,
-                              openAtEnd: openAtEnd,
-                              openAt: openAt,
-                              readerScanlatorGroup:
-                                  readerScanlatorGroup ??
-                                  scanlatorGroupOf(chapterData),
-                            ),
-                          ReaderMode.continuousVertical =>
-                            MultiChapterContinuousReaderMode(
-                              chapter: chapterData,
-                              manga: data,
-                              saveOnExit: saveOnExit,
-                              effectiveReaderMode:
-                                  ReaderMode.continuousVertical,
-                              showReaderLayoutAnimation:
-                                  showReaderLayoutAnimation,
-                              chapterPages: chapterPagesData,
-                              openAtEnd: openAtEnd,
-                              openAt: openAt,
-                              readerScanlatorGroup:
-                                  readerScanlatorGroup ??
-                                  scanlatorGroupOf(chapterData),
-                            ),
-                          ReaderMode.webtoon ||
-                          _ => MultiChapterContinuousReaderMode(
-                            chapter: chapterData,
-                            manga: data,
-                            saveOnExit: saveOnExit,
-                            showReaderLayoutAnimation:
-                                showReaderLayoutAnimation,
-                            chapterPages: chapterPagesData,
-                            openAtEnd: openAtEnd,
-                            openAt: openAt,
-                            readerScanlatorGroup:
-                                readerScanlatorGroup ??
-                                scanlatorGroupOf(chapterData),
-                          ),
-                        },
+                        ReaderMode.singleHorizontalRTL => paged(reverse: true),
+                        ReaderMode.singleHorizontalLTR => paged(
+                          animated: false,
+                        ),
+                        ReaderMode.continuousHorizontalRTL => strip(
+                          mode,
+                          scrollDirection: Axis.horizontal,
+                          reverse: true,
+                        ),
+                        ReaderMode.continuousHorizontalLTR => strip(
+                          mode,
+                          scrollDirection: Axis.horizontal,
+                        ),
+                        ReaderMode.continuousVertical => strip(mode),
+                        ReaderMode.webtoon ||
+                        ReaderMode.defaultReader => strip(ReaderMode.webtoon),
                       };
                       return PageTranslationScope(
                         seriesLanguage: data.source?.lang,
-                        child: reader,
+                        child: ReaderSessionScope(
+                          session: session,
+                          child: reader,
+                        ),
                       );
                     },
                     refresh: () => ref.refresh(

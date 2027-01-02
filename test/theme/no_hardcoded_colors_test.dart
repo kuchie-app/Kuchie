@@ -30,6 +30,8 @@ const _allowlist = <String, String>{
   'lib/src/features/manga_book/presentation/reader/widgets/chrome/reader_panel_rows.dart':
       'swatches of the reader page background choices',
   'lib/src/widgets/panel/panel_theme.dart': 'the theme of panels itself',
+  'lib/src/features/manga_book/presentation/reader/bookmarks/bookmark_marks.dart':
+      'marks on the page slider, seen over any page, as the native slider has them',
   'lib/src/features/manga_book/presentation/reader/widgets/chrome/reader_flash_overlay.dart':
       'reader canvas and overlays over pages',
   'lib/src/features/manga_book/presentation/reader/widgets/chrome/reader_color_overlays.dart':

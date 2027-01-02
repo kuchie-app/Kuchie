@@ -772,16 +772,33 @@ final sessionReadChaptersProvider =
 
 class SessionReadChapters extends Notifier<Set<int>> {
   @override
-  Set<int> build() => {};
+  Set<int> build() {
+    _readers.clear();
+    return {};
+  }
+
+  /// How many open readers have each chapter: one that takes over from
+  /// another records its chapter before the other lets go of it.
+  final _readers = <int, int>{};
 
   void record(int chapterId) {
+    _readers.update(chapterId, (count) => count + 1, ifAbsent: () => 1);
     if (state.contains(chapterId)) return;
     state = {...state, chapterId};
   }
 
   void discard(Set<int> chapterIds) {
-    if (chapterIds.isEmpty) return;
-    final next = state.difference(chapterIds);
+    final gone = <int>{};
+    for (final id in chapterIds) {
+      final left = (_readers[id] ?? 1) - 1;
+      if (left > 0) {
+        _readers[id] = left;
+      } else {
+        _readers.remove(id);
+        gone.add(id);
+      }
+    }
+    final next = state.difference(gone);
     if (next.length != state.length) state = next;
   }
 }
