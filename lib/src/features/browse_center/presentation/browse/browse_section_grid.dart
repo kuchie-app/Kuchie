@@ -16,12 +16,16 @@ class BrowseSectionHeading extends StatelessWidget {
     super.key,
     required this.title,
     this.count,
+    this.beside,
     this.trailing,
     this.topPadding = 16,
   });
 
   final String title;
   final int? count;
+
+  /// Right after the title.
+  final Widget? beside;
   final Widget? trailing;
   final double topPadding;
 
@@ -34,7 +38,7 @@ class BrowseSectionHeading extends StatelessWidget {
       top: topPadding,
       bottom: 8,
     ).onDesktopPageLine(context);
-    if (count == null && trailing == null) {
+    if (count == null && beside == null && trailing == null) {
       return Padding(padding: padding, child: titleText);
     }
     return Padding(
@@ -51,6 +55,7 @@ class BrowseSectionHeading extends StatelessWidget {
               ),
             ),
           ],
+          ?beside,
           const Spacer(),
           trailing ?? const SizedBox.shrink(),
         ],

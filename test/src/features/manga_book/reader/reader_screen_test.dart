@@ -30,10 +30,12 @@ import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrom
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_chrome.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/chrome/reader_side_seekbar.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_mode/paged_reader_viewport.dart';
+import 'package:kuchie/src/features/manga_book/presentation/reader/widgets/reader_wrapper.dart';
 import 'package:kuchie/src/features/offline/data/offline_database.dart';
 import 'package:kuchie/src/features/offline/data/offline_download_providers.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
 import 'package:kuchie/src/features/offline/data/server_reachability.dart';
+import 'package:kuchie/src/features/settings/presentation/incognito/incognito_mode.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_general_prefs/reader_general_prefs.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_keep_screen_on_tile/reader_keep_screen_on_tile.dart';
 import 'package:kuchie/src/features/settings/presentation/reader/widgets/reader_orientation/reader_orientation.dart';
@@ -50,16 +52,19 @@ const _png1x1 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
 
 class _FakeMangaWithId extends MangaWithId {
-  _FakeMangaWithId(this.manga);
+  _FakeMangaWithId(this.manga, {this.answer});
   final MangaDto? manga;
+  final FutureOr<MangaDto?> Function()? answer;
 
   @override
-  Future<MangaDto?> build({required int mangaId}) async => manga;
+  Future<MangaDto?> build({required int mangaId}) async =>
+      answer == null ? manga : await answer!();
 }
 
 class _RecordingRepo extends Fake implements MangaBookRepository {
   final putChapterCalls = <({int chapterId, ChapterChange patch})>[];
   int saved = 0;
+  bool fails = false;
 
   @override
   Future<void> putChapter({
@@ -68,6 +73,7 @@ class _RecordingRepo extends Fake implements MangaBookRepository {
   }) async {
     putChapterCalls.add((chapterId: chapterId, patch: patch));
     await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (fails) throw StateError('not saved');
     saved++;
   }
 }
@@ -161,6 +167,8 @@ Future<void> _openReader(
   VoidCallback? onChapterList,
   ChapterDto? chapter,
   Future<ChapterDto?>? chapterFetch,
+  FutureOr<ChapterDto?> Function()? chapterAnswer,
+  FutureOr<MangaDto?> Function()? mangaAnswer,
   bool chapterListLoaded = false,
   bool serverAnswers = false,
   Map<String, Object> settings = const {},
@@ -196,11 +204,12 @@ Future<void> _openReader(
               onChapterList();
               return [chapter ?? _chapter()];
             }),
-          mangaWithIdProvider(
-            mangaId: 1,
-          ).overrideWith(() => _FakeMangaWithId(_manga(mode))),
+          mangaWithIdProvider(mangaId: 1).overrideWith(
+            () => _FakeMangaWithId(_manga(mode), answer: mangaAnswer),
+          ),
           chapterProvider(chapterId: 1).overrideWithBuild(
-            (ref, _) => chapterFetch ?? chapter ?? _chapter(),
+            (ref, _) =>
+                chapterAnswer?.call() ?? chapterFetch ?? chapter ?? _chapter(),
           ),
           chapterPagesProvider(chapterId: 1).overrideWith(chapterPages),
           if (floating)
@@ -983,4 +992,167 @@ void main() {
       });
     }
   }
+
+  group('opened again right after leaving it', () {
+    for (final mode in [ReaderMode.singleHorizontalLTR, ReaderMode.webtoon]) {
+      /// Reads on from page 1, leaves and opens the chapter again. The server
+      /// then answers nothing until [server] is completed.
+      Future<({Completer<ChapterDto?> server, _RecordingRepo repo})> reopen(
+        WidgetTester tester, {
+        bool saveFails = false,
+        bool incognito = false,
+      }) async {
+        final server = Completer<ChapterDto?>();
+        final series = Completer<MangaDto?>();
+        final repo = _RecordingRepo()..fails = saveFails;
+        var opened = false;
+        final pages = ChapterPagesDto(
+          chapter: ChapterPagesChapterDto(id: 1, pageCount: 10),
+          pages: _localPages(10),
+        );
+        final chapter = _chapter().copyWith(pageCount: 10);
+        await _openReader(
+          tester,
+          chapterPages: (_) => pages,
+          settle: false,
+          mode: mode,
+          repo: repo,
+          chapterAnswer: () => opened ? server.future : chapter,
+          mangaAnswer: () => opened ? series.future : _manga(mode),
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ReaderScreen)),
+        );
+        container.read(incognitoModeProvider.notifier).set(incognito);
+        await tester.pump();
+        await tester.timedDrag(
+          mode == ReaderMode.webtoon
+              ? find.byType(Scrollable).first
+              : find.byType(PagedReaderViewport),
+          mode == ReaderMode.webtoon
+              ? const Offset(0, -500)
+              : const Offset(-300, 0),
+          const Duration(milliseconds: 80),
+        );
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        Navigator.of(tester.element(find.byType(ReaderScreen))).pop();
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.byType(ReaderScreen), findsNothing);
+
+        opened = true;
+        container
+          ..invalidate(chapterProvider(chapterId: 1))
+          ..invalidate(mangaWithIdProvider(mangaId: 1));
+        await tester.tap(find.text('Open reader'));
+        await tester.pump();
+        await tester.pump();
+        return (server: server, repo: repo);
+      }
+
+      int shownPage(WidgetTester tester) =>
+          tester.widget<ReaderWrapper>(find.byType(ReaderWrapper)).currentIndex;
+
+      Future<void> answer(
+        WidgetTester tester,
+        Completer<ChapterDto?> server,
+        int page,
+      ) async {
+        final chapter = _chapter().copyWith(pageCount: 10);
+        server.complete(
+          chapter.copyWith(user: chapter.user.copyWith(lastPageRead: page)),
+        );
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      testWidgets('it shows its page before the server answers '
+          '(${mode.name})', (tester) async {
+        final (:server, :repo) = await reopen(tester);
+        // At once: the reader, not a loading page.
+        expect(find.byType(ReaderWrapper), findsOneWidget);
+        final left = repo.putChapterCalls.single.patch.lastPageRead!;
+        expect(left, greaterThan(0));
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(shownPage(tester), left);
+
+        // The server agrees: nothing moves, nothing is saved again.
+        await answer(tester, server, left);
+        expect(shownPage(tester), left);
+        expect(repo.putChapterCalls, hasLength(1));
+      });
+
+      testWidgets('another device that read on is followed (${mode.name})', (
+        tester,
+      ) async {
+        final (:server, repo: _) = await reopen(tester);
+        await tester.pump(const Duration(milliseconds: 600));
+        await answer(tester, server, 7);
+        expect(shownPage(tester), 7);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+      });
+
+      testWidgets('a place the server never got stays (${mode.name})', (
+        tester,
+      ) async {
+        final (:server, :repo) = await reopen(tester, saveFails: true);
+        final left = repo.putChapterCalls.first.patch.lastPageRead!;
+        await tester.pump(const Duration(milliseconds: 600));
+        await answer(tester, server, 0);
+        expect(shownPage(tester), left);
+      });
+
+      testWidgets('incognito leaves no place behind (${mode.name})', (
+        tester,
+      ) async {
+        final (server: _, :repo) = await reopen(tester, incognito: true);
+        expect(find.byType(ReaderWrapper), findsOneWidget);
+        expect(repo.putChapterCalls, isEmpty);
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(shownPage(tester), 0);
+      });
+    }
+
+    testWidgets('a page turned meanwhile is not taken back', (tester) async {
+      final server = Completer<ChapterDto?>();
+      var opened = false;
+      final pages = ChapterPagesDto(
+        chapter: ChapterPagesChapterDto(id: 1, pageCount: 10),
+        pages: _localPages(10),
+      );
+      await _openReader(
+        tester,
+        chapterPages: (_) => pages,
+        chapterAnswer: () => opened ? server.future : _partReadChapter(),
+      );
+      Navigator.of(tester.element(find.byType(ReaderScreen))).pop();
+      await tester.pumpAndSettle();
+      opened = true;
+      ProviderScope.containerOf(
+        tester.element(find.text('Open reader')),
+      ).invalidate(chapterProvider(chapterId: 1));
+      await tester.tap(find.text('Open reader'));
+      await tester.pumpAndSettle();
+      await tester.timedDrag(
+        find.byType(PagedReaderViewport),
+        const Offset(-300, 0),
+        const Duration(milliseconds: 80),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 10'), findsOneWidget);
+      final chapter = _chapter();
+      server.complete(
+        chapter.copyWith(user: chapter.user.copyWith(lastPageRead: 8)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('3 / 10'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  });
 }

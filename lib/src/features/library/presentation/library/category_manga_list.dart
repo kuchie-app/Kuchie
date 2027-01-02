@@ -43,6 +43,7 @@ import '../../../manga_book/domain/chapter/merged_chapters.dart';
 import '../../../manga_book/domain/manga/manga_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/scanlator_dedup.dart';
 import '../../../manga_book/presentation/manga_details/widgets/edit_manga_category_dialog.dart';
+import '../../../manga_book/presentation/reader/controller/recent_chapter_pages.dart';
 import '../../../migration/presentation/screens/migration_window.dart';
 import '../../../offline/data/offline_chapter_catchup.dart';
 import '../../../offline/data/offline_database.dart';
@@ -220,6 +221,7 @@ class CategoryMangaList extends HookConsumerWidget {
       if (tracked.isNotEmpty) {
         unawaited(trackProgressForSeries(containerRead, tracked));
       }
+      ref.read(recentChapterPagesProvider).forgetPlaces();
       // refresh() only re-buckets cached DTOs; unreadCount needs a refetch.
       ref.invalidate(libraryMangaListProvider);
       refresh();
@@ -821,6 +823,7 @@ Future<void> _markLocal(
     );
   }
   final count = ids.length + combined.length;
+  ref.read(recentChapterPagesProvider).forgetPlaces();
   ref.read(localLibraryActionsProvider).changed?.call();
   ref.invalidate(localLibraryIndexProvider);
   // As in Server mode: marking read skips the reader, so trackers are told.

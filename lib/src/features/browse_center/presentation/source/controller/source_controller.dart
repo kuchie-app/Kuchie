@@ -52,8 +52,21 @@ AsyncValue<List<SourceDto>?> browsableSourceList(Ref ref) =>
 int _byName(SourceDto a, SourceDto b) =>
     a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
-List<SourceDto> pinnedSourcesFrom(List<SourceDto> sources) =>
-    [...sources.where((e) => e.isPinned)]..sort(_byName);
+/// A source's own number: this iPhone writes the extension before it.
+String _number(String id) => id.split(':').last;
+
+/// In the order they were dragged into, those pinned since after them by name.
+List<SourceDto> pinnedSourcesFrom(
+  List<SourceDto> sources, [
+  List<String> order = const [],
+]) {
+  final places = {for (final (place, number) in order.indexed) number: place};
+  int placeOf(SourceDto source) => places[_number(source.id)] ?? order.length;
+  return [...sources.where((e) => e.isPinned)]..sort((a, b) {
+      final byPlace = placeOf(a).compareTo(placeOf(b));
+      return byPlace != 0 ? byPlace : _byName(a, b);
+    });
+}
 
 /// Groups non-pinned sources by language, with a separate last-used bucket; sorts each by name.
 Map<String, List<SourceDto>> groupSourcesByLanguage(
@@ -61,9 +74,7 @@ Map<String, List<SourceDto>> groupSourcesByLanguage(
   String? lastUsedId,
 ) {
   final sourceMap = <String, List<SourceDto>>{};
-  // This iPhone writes the extension before the source's own number.
-  String number(String id) => id.split(':').last;
-  final lastUsed = lastUsedId == null ? null : number(lastUsedId);
+  final lastUsed = lastUsedId == null ? null : _number(lastUsedId);
   for (final e in sources) {
     if (!e.isPinned) {
       sourceMap.update(
@@ -72,7 +83,7 @@ Map<String, List<SourceDto>> groupSourcesByLanguage(
         ifAbsent: () => [e],
       );
     }
-    if (number(e.id) == lastUsed) sourceMap["lastUsed"] = [e];
+    if (_number(e.id) == lastUsed) sourceMap["lastUsed"] = [e];
   }
   for (final list in sourceMap.values) {
     list.sort(_byName);
@@ -83,7 +94,9 @@ Map<String, List<SourceDto>> groupSourcesByLanguage(
 /// Pinned sources ignore the active language filter.
 @riverpod
 List<SourceDto> pinnedSources(Ref ref) => pinnedSourcesFrom(
-    ref.watch(browsableSourceListProvider).value ?? const []);
+      ref.watch(browsableSourceListProvider).value ?? const [],
+      ref.watch(sourcePinnedOrderProvider) ?? const [],
+    );
 
 @riverpod
 AsyncValue<Map<String, List<SourceDto>>> sourceMap(Ref ref) {
@@ -240,4 +253,16 @@ class SourceRecentIds extends _$SourceRecentIds
     final next = [id, for (final e in current) if (e != id) e];
     update(next.take(maxRecentSources).toList());
   }
+}
+
+@riverpod
+class SourcePinnedOrder extends _$SourcePinnedOrder
+    with SharedPreferenceClientMixin<List<String>> {
+  @override
+  List<String>? build() => initialize(DBKeys.sourcePinnedOrder);
+
+  /// [ids] in their new order. Sources not among them, pinned in the other
+  /// mode only, keep their order behind these.
+  void arrange(List<String> ids) =>
+      update({...ids.map(_number), ...?state}.toList());
 }

@@ -22,9 +22,13 @@ import '../../../domain/source/source_model.dart';
 import '../controller/source_controller.dart';
 
 class SourceListTile extends ConsumerWidget {
-  const SourceListTile({super.key, required this.source});
+  const SourceListTile({super.key, required this.source, this.handle});
 
   final SourceDto source;
+
+  /// Stands in for the buttons while the rows are put in order; the row opens
+  /// nothing then.
+  final Widget? handle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,10 +42,24 @@ class SourceListTile extends ConsumerWidget {
       sourceId: source.id,
       sourceType: SourceType.LATEST,
     );
+    final language = browseGroupName(context.l10n, source.lang.toLowerCase());
+    final icon = ServerImage(
+      imageUrl: source.iconUrl,
+      size: const Size.square(48),
+    );
+    if (handle case final handle?) {
+      return SourceListTileView(
+        name: source.name,
+        language: language,
+        icon: icon,
+        onOpen: null,
+        pin: handle,
+      );
+    }
     return SourceListTileView(
       name: source.name,
-      language: browseGroupName(context.l10n, source.lang.toLowerCase()),
-      icon: ServerImage(imageUrl: source.iconUrl, size: const Size.square(48)),
+      language: language,
+      icon: icon,
       popularLocation: popular.location,
       latestLocation: source.supportsLatest.ifNull() ? latest.location : null,
       onOpen: () {
@@ -79,7 +97,9 @@ class SourceListTileView extends StatelessWidget {
   final String name;
   final Widget icon;
   final String? language;
-  final VoidCallback onOpen;
+
+  /// Null while the row can't be opened.
+  final VoidCallback? onOpen;
 
   /// Null when the source has no Latest listing.
   final VoidCallback? onOpenLatest;
@@ -126,7 +146,10 @@ class SourceListTileView extends StatelessWidget {
       ],
     );
     Widget tile(VoidCallback? openInNewTab, Widget? trailing) => ListTile(
-      onTap: () => WebRouteLink.handleTap(openInNewTab, onOpen),
+      onTap: switch (onOpen) {
+        final open? => () => WebRouteLink.handleTap(openInNewTab, open),
+        null => null,
+      },
       leading: ClipRRect(borderRadius: KBorderRadius.r8.radius, child: icon),
       title: Text(name, style: glass ? context.textTheme.titleMedium : null),
       subtitle: language.isNotBlank ? Text(language!) : null,

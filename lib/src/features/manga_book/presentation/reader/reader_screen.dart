@@ -16,6 +16,7 @@ import '../../../../widgets/kuchie_character_motion.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
 import '../../../library/presentation/library/controller/source_groups.dart';
 import '../../../offline/data/offline_download_providers.dart';
+import '../../../offline/data/offline_repository.dart';
 import '../../../settings/presentation/reader/widgets/reader_auto_webtoon_mode/reader_auto_webtoon_mode.dart';
 import '../../../settings/presentation/reader/widgets/reader_ignore_safe_area_tile/reader_ignore_safe_area_tile.dart';
 import '../../../settings/presentation/reader/widgets/reader_mode_tile/reader_mode_tile.dart';
@@ -28,6 +29,7 @@ import '../manga_details/controller/manga_details_controller.dart';
 import '../manga_details/controller/scanlator_dedup.dart';
 import 'controller/auto_webtoon.dart';
 import 'controller/reader_controller.dart';
+import 'controller/recent_chapter_pages.dart';
 import 'translation/page_translation_overlay.dart';
 import 'utils/download_ahead.dart';
 import 'utils/reader_window.dart';
@@ -66,10 +68,12 @@ class ReaderScreen extends HookConsumerWidget {
         ? const <int, MangaDto>{}
         : ref.watch(librarySeriesProvider('$mangaId,$pageId'));
     final main = pageId == mangaId ? null : listed[pageId]?.withEdits();
+    final recent = ref.watch(recentChapterPagesProvider);
     final loaded = ref.watch(mangaProvider);
-    final AsyncValue<MangaDto?> known =
-        loaded.value == null && listed[mangaId] != null
-        ? AsyncData(listed[mangaId])
+    if (loaded.value case final manga?) recent.keepSeries(manga);
+    final ready = listed[mangaId] ?? recent.series(mangaId);
+    final AsyncValue<MangaDto?> known = loaded.value == null && ready != null
+        ? AsyncData(ready)
         : loaded;
     final AsyncValue<MangaDto?> manga = known.whenData((manga) {
       final own = manga?.withEdits();
@@ -81,7 +85,25 @@ class ReaderScreen extends HookConsumerWidget {
     final providerContainer = ProviderScope.containerOf(context, listen: false);
 
     // Pin opening data for this screen lifetime; dependency reloads must not remount the reader.
-    final pinnedChapter = _usePinned(chapter.value, chapterId);
+    // Opened again, a chapter shows where it was left here; the server's word
+    // about it comes behind.
+    final left = useMemoized(() {
+      recent.elsewhere.remove(chapterId);
+      return recent.left(chapterId);
+    }, [chapterId]);
+    final pinnedChapter = _usePinned(left ?? chapter.value, chapterId);
+    ref.listen(chapterProviderWithIndex, (_, answer) {
+      final chapter = answer.value;
+      if (left == null || chapter == null || answer.isLoading) return;
+      unawaited(
+        offerPlaceElsewhere(
+          recent,
+          left: left,
+          answer: chapter,
+          db: ref.read(offlineReadDatabaseProvider),
+        ),
+      );
+    });
     final pinnedChapterPages = _usePinned(chapterPages.value, chapterId);
 
     // Pin auto-detection inputs so a metadata reload cannot switch viewer engines mid-read.

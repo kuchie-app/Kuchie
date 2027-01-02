@@ -159,6 +159,25 @@ void main() {
     expect(tester.getRect(find.byType(AppSheetSurface)), rect);
   });
 
+  testWidgets('the covers behind stay in sight while filtering', (
+    tester,
+  ) async {
+    for (final MapEntry(key: device, value: size) in deviceScreens.entries) {
+      await openPanel(tester, size: size);
+      final panel = tester.getRect(find.byType(AppSheetSurface));
+      final part = panel.height / size.height;
+      // A phone on its side has room for the panel only.
+      if (size.height < 500) {
+        expect(part, greaterThan(.85), reason: device);
+      } else {
+        expect(part, lessThan(size.height < 600 ? .76 : .63), reason: device);
+        expect(panel.height, greaterThan(400), reason: device);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('Reset is there only while a filter is on', (tester) async {
     await openPanel(tester);
     expect(find.text('Reset'), findsNothing);

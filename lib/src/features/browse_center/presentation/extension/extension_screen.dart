@@ -18,10 +18,12 @@ import '../../../../utils/misc/app_utils.dart';
 import '../../../../utils/misc/toast/toast.dart';
 import '../../../../utils/motion/after_transition.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/fast_scroller.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/scroll_bottom_inset.dart';
 import '../../../../widgets/search_field.dart';
 import '../../../../widgets/settling_loading_view.dart';
+import '../../../../widgets/sliver_jump_list.dart';
 import '../../../sync/controller/sync_settling.dart';
 import '../../domain/extension/extension_model.dart';
 import '../browse/browse_no_search_results.dart';
@@ -63,14 +65,12 @@ class ExtensionScreen extends HookConsumerWidget {
           ),
         )
       else
-        SliverList(
+        SliverJumpList.builder(
           key: key,
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => ExtensionListTile(
-              key: ValueKey(list[index].pkgName),
-              extension: list[index],
-            ),
-            childCount: list.length,
+          itemCount: list.length,
+          itemBuilder: (context, index) => ExtensionListTile(
+            key: ValueKey(list[index].pkgName),
+            extension: list[index],
           ),
         ),
     ];
@@ -235,7 +235,10 @@ class ExtensionScreen extends HookConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 16),
                 child: scrollView,
               )
-            : scrollView,
+            : FastScroller(
+                top: headerInset > 0 ? headerInset : null,
+                child: scrollView,
+              ),
       );
     }, refresh: refresh);
 

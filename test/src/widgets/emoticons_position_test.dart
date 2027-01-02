@@ -211,4 +211,108 @@ void main() {
     );
     expect(find.text('Add').hitTestable(), findsOneWidget);
   });
+
+  group('with the keyboard up', () {
+    const header = 165.0;
+
+    /// The face's top and the title's bottom, with [keyboard] up.
+    Future<(double, double)> message(
+      WidgetTester tester, {
+      required double keyboard,
+      Size size = screen,
+      Widget? button,
+      bool appBar = false,
+    }) async {
+      tester.view
+        ..physicalSize = size
+        ..devicePixelRatio = 1
+        ..viewInsets = FakeViewPadding(bottom: keyboard);
+      addTearDown(tester.view.reset);
+      final empty = Emoticons(title: 'No entries found', button: button);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppleGlassDockScope(
+            height: bar,
+            child: Scaffold(
+              appBar: appBar
+                  ? AppBar(toolbarHeight: header, title: const Text('Search'))
+                  : null,
+              body: appBar
+                  ? empty
+                  : AppleGlassFloatingHeader(inset: header, child: empty),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      return (
+        tester.getRect(find.byType(KuchieFace)).top,
+        tester.getRect(find.text('No entries found')).bottom,
+      );
+    }
+
+    final refresh = TextButton(onPressed: () {}, child: const Text('Refresh'));
+
+    for (final appBar in [false, true]) {
+      testWidgets('the message is in the middle of the room left '
+          '(${appBar ? 'below an app bar' : 'under a floating header'})', (
+        tester,
+      ) async {
+        for (final size in const [
+          Size(320, 568),
+          Size(375, 667),
+          screen,
+          Size(440, 956),
+        ]) {
+          final keyboard = size.height < 700 ? 260.0 : 336.0;
+          final (top, bottom) = await message(
+            tester,
+            keyboard: keyboard,
+            size: size,
+            button: refresh,
+            appBar: appBar,
+          );
+          final above = top - header;
+          final below = size.height - keyboard - bottom;
+          expect(above, greaterThanOrEqualTo(0), reason: '$size');
+          expect(below, greaterThanOrEqualTo(0), reason: '$size');
+          // With little room the button's share is taken from above.
+          if (size.height > 700) {
+            expect(above, closeTo(below, 1), reason: '$size');
+          }
+        }
+      });
+    }
+
+    testWidgets('it rises with the keyboard, without a jump', (tester) async {
+      final (rest, _) = await message(tester, keyboard: 0, button: refresh);
+      var last = rest;
+      for (var keyboard = 1.0; keyboard <= 336; keyboard += 5) {
+        final (top, _) = await message(
+          tester,
+          keyboard: keyboard,
+          button: refresh,
+        );
+        expect(top, lessThanOrEqualTo(last + .01), reason: '$keyboard');
+        expect(last - top, lessThan(6), reason: '$keyboard');
+        last = top;
+      }
+      expect(last, lessThan(rest));
+    });
+
+    testWidgets('a button under it still takes taps', (tester) async {
+      var tapped = 0;
+      await message(
+        tester,
+        keyboard: 336,
+        button: TextButton(
+          onPressed: () => tapped++,
+          child: const Text('Refresh'),
+        ),
+      );
+      await tester.tap(find.text('Refresh'));
+      expect(tapped, 1);
+    });
+  });
 }

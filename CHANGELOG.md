@@ -48,7 +48,8 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Very long strip pages open much sooner on iPhone and iPad, and long webtoon pages use less memory while scrolling.
 - Translating a page no longer closes Kuchie when iOS 16 or 17 can't read it, or when a word lies outside its speech bubble. Very long pages are read with less memory on devices with 2 or 3 GB.
 - A page that is still loading always shows its loading sign, and pages are loaded ahead.
-- In Server mode, a chapter opened again shows its pages at once. Before, the server first asked the source for them anew each time.
+- A chapter opened again shows its page at once until Kuchie is closed, also with a slow server. Before, it waited until the server had answered. If another device has read on meanwhile, the reader goes to that page.
+- In Local mode, the chapters read online last stay until Kuchie is closed, so opening one again downloads nothing. Before, only six did.
 - The reader's bars come and go lighter. Every tap made all their glass buttons anew; now they stay, and the chapter list opens sooner, also with a thousand chapters. They are made once the reader has slid in.
 - Keep screen on, rotation and brightness stay as set in the next chapter.
 - The chapter button at the top of the reader stays in the middle for chapters without a web page, such as imported files. It slid to the right.
@@ -69,7 +70,7 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 
 ### Appearance
 - Filters, sorting, settings while reading and other panels have a new look: one solid dark grey (light grey with white cards in the light theme) instead of glass that took on the page's colours, with their rows on cards. Tabs, buttons and menus stay glass.
-- In the Library's filters, every filter shows Any, Yes and No side by side, Reset stands there only while a filter is on, and Display shows each layout as a small drawing. The panel keeps its height between tabs.
+- In the Library's filters, every filter shows Any, Yes and No side by side, Reset stands there only while a filter is on, and Display shows each layout as a small drawing. The panel keeps its height between tabs and covers about half the screen, so the covers behind show what a filter changes.
 - While the reader's settings are open, the page stays as bright as it is and the bars make way, so a change shows at once.
 - The Custom theme uses exactly the colour you pick. Before, it was only a hint: white came out blue, and red pink. Where a colour can't be read on the page, such as white on white, only texts and icons take the nearest shade that can.
 - A new colour picker: drag through the shades, tap a ready colour or type a code such as FFF or FFFFFF, and see it in light and dark before saving.
@@ -97,6 +98,10 @@ Kuchie for Android, your own comics, PDFs and books, a layout of its own on iPho
 - Enter in Browse › Sources searches every enabled source.
 - On iPad, Edit info, notes, Combine with and Recently downloaded have one bar instead of two.
 - Texts that were still English are translated in all languages.
+- Browse › Sources: the arrows beside Pinned let you drag your pinned sources into the order you want, right in the list, until you tap Done. Search asks them in that order too. Last used stands above them, and sources and extensions in several languages are called Multi instead of All.
+- Sources, Extensions and Migrate have the handle the Library has: hold it at the right edge to jump through a long list, also with more than a thousand extensions.
+- Customize tabs: switching Labels no longer moves the page up and down.
+- “No search results” stands at the same height in Sources, Extensions and Migrate. With the keyboard open, messages like it are in the middle of the room above it instead of under the title.
 
 ## [2.6.0] - 2026-12-19
 

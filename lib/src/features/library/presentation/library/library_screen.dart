@@ -465,6 +465,8 @@ void _openLibraryOrganizer(BuildContext context) {
     showAppBottomSheet<void>(
       context: context,
       toBottomEdge: true,
+      // The covers behind stay as they are, to see what a filter changes.
+      barrierColor: Colors.transparent,
       builder: (_) => const LibraryMangaOrganizer(inSheet: true),
     );
   }

@@ -4,6 +4,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
+import 'dart:math' as math;
+
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -42,8 +44,7 @@ class LibraryMangaOrganizer extends ConsumerWidget {
       child: _OrganizerBody(hasTrackers: hasTrackers, inSheet: inSheet),
     );
     if (inSheet) {
-      final height = MediaQuery.sizeOf(context).height;
-      return SizedBox(height: height * (height < 500 ? .9 : .75), child: body);
+      return SizedBox(height: _sheetHeight(context), child: body);
     }
     return AppSheetSurface(
       rounded: false,
@@ -51,6 +52,16 @@ class LibraryMangaOrganizer extends ConsumerWidget {
       toBottomEdge: true,
       child: body,
     );
+  }
+
+  /// Low enough to see the covers change behind it, and taller for large
+  /// text. A phone on its side has room for the panel only.
+  double _sheetHeight(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height;
+    if (height < 500) return height * .9;
+    final text = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final most = height * .75;
+    return (height * .55 * text).clamp(math.min(400, most), most);
   }
 }
 

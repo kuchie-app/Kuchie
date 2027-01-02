@@ -34,7 +34,7 @@ void main() {
       [
         'Disematkan',
         'Terakhir dipakai',
-        'Semua',
+        'Multi',
         'Terpasang',
         'Perlu diperbarui',
         'Lainnya',

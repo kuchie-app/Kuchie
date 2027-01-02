@@ -42,7 +42,7 @@ class _PhoneLanguage with WidgetsBindingObserver {
 /// "update").
 String browseGroupName(AppLocalizations l10n, String code) => switch (code) {
   'pinned' => l10n.pinned,
-  'all' => l10n.all,
+  'all' => localTextIn(l10n.localeName, 'Multi', 'Multi'),
   'other' => l10n.notificationsSectionOther,
   'lastUsed' => localTextIn(l10n.localeName, 'Last used', 'Terakhir dipakai'),
   'localsourcelang' => localSourceName(l10n),

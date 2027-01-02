@@ -27,6 +27,9 @@ enum DBKeys<T> {
   extensionLanguageFilter(["installed", "update", "en", "all"]),
   sourceLastUsed(null),
   sourceRecentIds(<String>[]),
+  // The sources' own numbers, as pinned sources are listed; the same in Local
+  // and Server mode.
+  sourcePinnedOrder(<String>[]),
   // Fresh installs are seeded dark by seedFirstRunPreferences.
   themeMode(ThemeMode.system),
   isTrueBlack(null),

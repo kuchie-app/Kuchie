@@ -617,8 +617,9 @@ class LocalMangaBookRepository extends MangaBookRepository {
     return null;
   }
 
-  /// Online chapters open in the shared reader as files fetched on demand;
-  /// the last few stay ready for going back and forth.
+  /// Online chapters open in the shared reader as files fetched on demand, and
+  /// stay until the app closes, so reading one again fetches nothing. Only the
+  /// last ones read: see [_trimPreviews].
   final _previews = <int, ({LocalPreviewPages pages, Directory directory})>{};
   final _http = http.Client();
 
@@ -686,6 +687,18 @@ class LocalMangaBookRepository extends MangaBookRepository {
     }
   }
 
+  /// Six chapters stay whatever their length; more as long as they have few
+  /// pages, about as many as fit in 200 MB.
+  Future<void> _trimPreviews() async {
+    int pages() => _previews.values.fold(
+      0,
+      (count, preview) => count + preview.pages.chapter.pages.length,
+    );
+    while (_previews.length > 6 && pages() > 400) {
+      await _forget(_previews.keys.first);
+    }
+  }
+
   Future<void> _forget(int chapterId) async {
     final preview = _previews.remove(chapterId);
     if (preview == null) return;
@@ -725,6 +738,10 @@ class LocalMangaBookRepository extends MangaBookRepository {
       final LocalPreviewPages preview;
       if (known != null) {
         preview = known.pages;
+        // Read again: now the last one to go.
+        _previews
+          ..remove(chapterId)
+          ..[chapterId] = known;
       } else {
         final online = await _onlinePages(services, series, ref);
         final directory = await Directory.systemTemp.createTemp(
@@ -740,9 +757,7 @@ class LocalMangaBookRepository extends MangaBookRepository {
           isCancelled: () => !_previews.containsKey(chapterId),
         );
         _previews[chapterId] = (pages: preview, directory: directory);
-        while (_previews.length > 6) {
-          await _forget(_previews.keys.first);
-        }
+        await _trimPreviews();
       }
       pages = [for (final page in preview.chapter.pages) page.uri.toString()];
       for (final page in pages) {

@@ -17,6 +17,7 @@ import '../../../../utils/misc/readable_error.dart';
 import '../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../widgets/desktop/desktop_top_bar.dart';
 import '../../../../widgets/emoticons.dart';
+import '../../../../widgets/fast_scroller.dart';
 import '../../../../widgets/ios/apple_glass_floating_header.dart';
 import '../../../../widgets/ios/apple_glass_popup_button.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
@@ -27,6 +28,8 @@ import '../../../../widgets/selection_action_bar.dart';
 import '../../../../widgets/server_image.dart';
 import '../../../../widgets/settling_loading_view.dart';
 import '../../../../widgets/shell/detail_navigation_shell_screen.dart';
+import '../../../../widgets/sliver_jump_list.dart';
+import '../../../browse_center/presentation/browse/browse_no_search_results.dart';
 import '../../../browse_center/presentation/source/controller/source_controller.dart';
 import '../../../library/presentation/library/controller/library_manga_list.dart';
 import '../../../library/presentation/library/widgets/desktop_library_toolbar.dart';
@@ -259,29 +262,25 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
               ),
             ),
         ];
-        final empty = Emoticons(
-          face: noObsoleteSources ? KuchieFace.empty : KuchieFace.noResults,
-          title: noObsoleteSources
-              ? l10n.migrationNoObsoleteSources
-              : l10n.noSearchResults,
-          button: TextButton(
-            onPressed: () {
-              if (noObsoleteSources) {
-                setObsoleteOnly(false);
-              } else {
-                searchController.clear();
-                ref
-                    .read(migrationSourcePickerQueryProvider.notifier)
-                    .update('');
-              }
-            },
-            child: Text(
-              noObsoleteSources
-                  ? l10n.migrationShowAllSources
-                  : l10n.migrationClearSearch,
-            ),
-          ),
-        );
+        final Widget empty = noObsoleteSources
+            ? Emoticons(
+                title: l10n.migrationNoObsoleteSources,
+                button: TextButton(
+                  onPressed: () => setObsoleteOnly(false),
+                  child: Text(l10n.migrationShowAllSources),
+                ),
+              )
+            : BrowseNoSearchResults(
+                button: TextButton(
+                  onPressed: () {
+                    searchController.clear();
+                    ref
+                        .read(migrationSourcePickerQueryProvider.notifier)
+                        .update('');
+                  },
+                  child: Text(l10n.migrationClearSearch),
+                ),
+              );
         Widget row(BuildContext context, int i) {
           final g = groups[i];
           return ListTile(
@@ -320,18 +319,24 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
         }
 
         if (headerInset > 0) {
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(child: SizedBox(height: headerInset)),
-              for (final control in controls)
-                SliverToBoxAdapter(child: control),
-              if (groups.isEmpty)
-                // Emoticons sizes with a LayoutBuilder, which cannot report intrinsics.
-                SliverFillRemaining(child: empty)
-              else
-                SliverList.builder(itemCount: groups.length, itemBuilder: row),
-              const SliverBottomInset(),
-            ],
+          return FastScroller(
+            top: headerInset,
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: SizedBox(height: headerInset)),
+                for (final control in controls)
+                  SliverToBoxAdapter(child: control),
+                if (groups.isEmpty)
+                  // Emoticons sizes with a LayoutBuilder, which cannot report intrinsics.
+                  SliverFillRemaining(child: empty)
+                else
+                  SliverJumpList.builder(
+                    itemCount: groups.length,
+                    itemBuilder: row,
+                  ),
+                const SliverBottomInset(),
+              ],
+            ),
           );
         }
         final sourceList = Column(
@@ -340,9 +345,16 @@ class MigrationSourcePickerBody extends HookConsumerWidget {
             Expanded(
               child: groups.isEmpty
                   ? empty
-                  : ListView.builder(
-                      itemCount: groups.length,
-                      itemBuilder: row,
+                  : FastScroller(
+                      child: CustomScrollView(
+                        slivers: [
+                          SliverJumpList.builder(
+                            itemCount: groups.length,
+                            itemBuilder: row,
+                          ),
+                          const SliverBottomInset(extra: 0),
+                        ],
+                      ),
                     ),
             ),
           ],

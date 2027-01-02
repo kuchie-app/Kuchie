@@ -870,6 +870,9 @@ const _sources = <String>[
   '{{count}} files only on this iPhone',
   'Your session on {{host}} has ended.',
   '{{host}} no longer accepts the saved password.',
+  'Multi',
+  'Reorder',
+  'Done',
 ];
 
 /// The Indonesian of each text with values, to confirm a match by its shape;
@@ -1739,6 +1742,9 @@ const _indonesian = <String>[
   '{{count}} file hanya di iPhone',
   'Sesi di {{host}} sudah berakhir.',
   '{{host}} tidak lagi menerima kata sandi yang tersimpan.',
+  '',
+  '',
+  '',
 ];
 
 const _translations = <String, List<String>>{
@@ -2607,6 +2613,9 @@ const _translations = <String, List<String>>{
     '{{count}} ملفات فقط على هذا iPhone',
     'انتهت جلستك على {{host}}.',
     'لم يعد {{host}} يقبل كلمة المرور المحفوظة.',
+    'متعدد اللغات',
+    'إعادة الترتيب',
+    'تم',
   ],
   'bg': [
     'Брой източници',
@@ -3473,6 +3482,9 @@ const _translations = <String, List<String>>{
     '{{count}} файла само на този iPhone',
     'Сесията ви в {{host}} приключи.',
     '{{host}} вече не приема запазената парола.',
+    'Многоезични',
+    'Пренареждане',
+    'Готово',
   ],
   'bn': [
     'সূত্রের সংখ্যা',
@@ -4339,6 +4351,9 @@ const _translations = <String, List<String>>{
     '{{count}}টি ফাইল শুধুমাত্র এই iPhone এ',
     '{{host}}-এ আপনার সেশন শেষ হয়েছে।',
     '{{host}} আর সংরক্ষিত পাসওয়ার্ড গ্রহণ করছে না।',
+    'বহুভাষিক',
+    'ক্রম বদলান',
+    'সম্পন্ন',
   ],
   'ca': [
     'Nombre de fonts',
@@ -5205,6 +5220,9 @@ const _translations = <String, List<String>>{
     '{{count}} fitxers només en aquest iPhone',
     'La sessió a {{host}} ha acabat.',
     '{{host}} ja no accepta la contrasenya desada.',
+    'Multi',
+    'Reordena',
+    'Fet',
   ],
   'cs': [
     'Počet zdrojů',
@@ -6071,6 +6089,9 @@ const _translations = <String, List<String>>{
     'Soubory jen na tomto iPhone: {{count}}',
     'Vaše relace na {{host}} skončila.',
     '{{host}} už nepřijímá uložené heslo.',
+    'Vícejazyčné',
+    'Změnit pořadí',
+    'Hotovo',
   ],
   'da': [
     'Antal kilder',
@@ -6937,6 +6958,9 @@ const _translations = <String, List<String>>{
     '{{count}} filer kun på denne iPhone',
     'Din session på {{host}} er udløbet.',
     '{{host}} accepterer ikke længere den gemte adgangskode.',
+    'Flersproget',
+    'Skift rækkefølge',
+    'Færdig',
   ],
   'de': [
     'Anzahl der Quellen',
@@ -7803,6 +7827,9 @@ const _translations = <String, List<String>>{
     '{{count}} Dateien nur auf diesem iPhone',
     'Ihre Sitzung bei {{host}} ist abgelaufen.',
     '{{host}} akzeptiert das gespeicherte Passwort nicht mehr.',
+    'Multi',
+    'Neu anordnen',
+    'Fertig',
   ],
   'el': [
     'Αριθμός πηγών',
@@ -8669,6 +8696,9 @@ const _translations = <String, List<String>>{
     '{{count}} αρχεία μόνο σε αυτό το iPhone',
     'Η συνεδρία σας στο {{host}} έληξε.',
     'Το {{host}} δεν δέχεται πλέον τον αποθηκευμένο κωδικό.',
+    'Πολύγλωσσα',
+    'Αναδιάταξη',
+    'Τέλος',
   ],
   'es': [
     'Número de fuentes',
@@ -9535,6 +9565,9 @@ const _translations = <String, List<String>>{
     '{{count}} archivos solo en este iPhone',
     'Tu sesión en {{host}} ha terminado.',
     '{{host}} ya no acepta la contraseña guardada.',
+    'Multi',
+    'Reordenar',
+    'Listo',
   ],
   'fa': [
     'تعداد منابع',
@@ -10401,6 +10434,9 @@ const _translations = <String, List<String>>{
     '{{count}} فایل فقط در این iPhone',
     'نشست شما در {{host}} پایان یافته است.',
     '{{host}} دیگر گذرواژهٔ ذخیره‌شده را نمی‌پذیرد.',
+    'چندزبانه',
+    'تغییر ترتیب',
+    'تمام',
   ],
   'fi': [
     'Lähteiden määrä',
@@ -11267,6 +11303,9 @@ const _translations = <String, List<String>>{
     '{{count}} tiedostoa vain tässä iPhone:ssa',
     'Istuntosi palvelimella {{host}} on päättynyt.',
     '{{host}} ei enää hyväksy tallennettua salasanaa.',
+    'Monikielinen',
+    'Muuta järjestystä',
+    'Valmis',
   ],
   'fil': [
     'Bilang ng mga mapagkukunan',
@@ -12133,6 +12172,9 @@ const _translations = <String, List<String>>{
     '{{count}} file lang sa iPhone na ito',
     'Natapos na ang session mo sa {{host}}.',
     'Hindi na tinatanggap ng {{host}} ang naka-save na password.',
+    'Multi',
+    'Ayusin muli',
+    'Tapos na',
   ],
   'fr': [
     'Nombre de sources',
@@ -12999,6 +13041,9 @@ const _translations = <String, List<String>>{
     '{{count}} fichiers uniquement sur ce iPhone',
     'Votre session sur {{host}} a expiré.',
     '{{host}} n’accepte plus le mot de passe enregistré.',
+    'Multi',
+    'Réorganiser',
+    'Terminé',
   ],
   'he': [
     'מספר מקורות',
@@ -13865,6 +13910,9 @@ const _translations = <String, List<String>>{
     '{{count}} קבצים רק ב-iPhone הזה',
     'ההפעלה שלך ב-{{host}} הסתיימה.',
     '{{host}} כבר לא מקבל את הסיסמה השמורה.',
+    'רב־לשוני',
+    'שינוי סדר',
+    'סיום',
   ],
   'hi': [
     'स्रोतों की संख्या',
@@ -14731,6 +14779,9 @@ const _translations = <String, List<String>>{
     '{{count}} फ़ाइलें केवल इस iPhone पर',
     '{{host}} पर आपका सत्र समाप्त हो गया है।',
     '{{host}} अब सहेजा गया पासवर्ड स्वीकार नहीं करता।',
+    'बहुभाषी',
+    'क्रम बदलें',
+    'हो गया',
   ],
   'hr': [
     'Broj izvora',
@@ -15597,6 +15648,9 @@ const _translations = <String, List<String>>{
     'Datoteke samo na ovom iPhone: {{count}}',
     'Vaša sesija na {{host}} je istekla.',
     '{{host}} više ne prihvaća spremljenu lozinku.',
+    'Višejezično',
+    'Promijeni redoslijed',
+    'Gotovo',
   ],
   'hu': [
     'Források száma',
@@ -16463,6 +16517,9 @@ const _translations = <String, List<String>>{
     'Csak ezen a iPhone eszközön lévő fájlok: {{count}}',
     'A munkamenete lejárt itt: {{host}}.',
     '{{host}} már nem fogadja el a mentett jelszót.',
+    'Többnyelvű',
+    'Átrendezés',
+    'Kész',
   ],
   'it': [
     'Numero di fonti',
@@ -17329,6 +17386,9 @@ const _translations = <String, List<String>>{
     '{{count}} file solo su questo iPhone',
     'La tua sessione su {{host}} è terminata.',
     '{{host}} non accetta più la password salvata.',
+    'Multi',
+    'Riordina',
+    'Fine',
   ],
   'ja': [
     'ソース数',
@@ -18195,6 +18255,9 @@ const _translations = <String, List<String>>{
     'このiPhoneのみに{{count}}ファイル',
     '{{host}} のセッションが終了しました。',
     '{{host}} は保存済みのパスワードを受け付けなくなりました。',
+    '多言語',
+    '並べ替え',
+    '完了',
   ],
   'ko': [
     '소스 수',
@@ -19061,6 +19124,9 @@ const _translations = <String, List<String>>{
     '이 iPhone에만 있는 파일 {{count}}개',
     '{{host}} 세션이 종료되었습니다.',
     '{{host}}에서 저장된 비밀번호를 더 이상 받지 않습니다.',
+    '다국어',
+    '순서 변경',
+    '완료',
   ],
   'ms': [
     'Bilangan sumber',
@@ -19927,6 +19993,9 @@ const _translations = <String, List<String>>{
     '{{count}} fail hanya pada iPhone ini',
     'Sesi anda di {{host}} telah tamat.',
     '{{host}} tidak lagi menerima kata laluan yang disimpan.',
+    'Multi',
+    'Susun semula',
+    'Selesai',
   ],
   'nb': [
     'Antall kilder',
@@ -20793,6 +20862,9 @@ const _translations = <String, List<String>>{
     '{{count}} filer kun på denne iPhone',
     'Økten din på {{host}} er utløpt.',
     '{{host}} godtar ikke lenger det lagrede passordet.',
+    'Flerspråklig',
+    'Endre rekkefølge',
+    'Ferdig',
   ],
   'nl': [
     'Aantal bronnen',
@@ -21659,6 +21731,9 @@ const _translations = <String, List<String>>{
     '{{count}} bestanden alleen op deze iPhone',
     'Uw sessie op {{host}} is verlopen.',
     '{{host}} accepteert het opgeslagen wachtwoord niet meer.',
+    'Multi',
+    'Volgorde wijzigen',
+    'Gereed',
   ],
   'pl': [
     'Liczba źródeł',
@@ -22525,6 +22600,9 @@ const _translations = <String, List<String>>{
     'Pliki tylko w tym iPhone: {{count}}',
     'Twoja sesja na {{host}} wygasła.',
     '{{host}} nie przyjmuje już zapisanego hasła.',
+    'Wielojęzyczne',
+    'Zmień kolejność',
+    'Gotowe',
   ],
   'pt': [
     'Número de fontes',
@@ -23391,6 +23469,9 @@ const _translations = <String, List<String>>{
     '{{count}} arquivos apenas neste iPhone',
     'Sua sessão em {{host}} terminou.',
     '{{host}} não aceita mais a senha salva.',
+    'Multi',
+    'Reordenar',
+    'Concluído',
   ],
   'pt_BR': [
     'Número de fontes',
@@ -24257,6 +24338,9 @@ const _translations = <String, List<String>>{
     '{{count}} arquivos apenas neste iPhone',
     'Sua sessão em {{host}} terminou.',
     '{{host}} não aceita mais a senha salva.',
+    'Multi',
+    'Reordenar',
+    'Concluído',
   ],
   'pt_PT': [
     'Número de fontes',
@@ -25123,6 +25207,9 @@ const _translations = <String, List<String>>{
     '{{count}} ficheiros apenas neste iPhone',
     'A sua sessão em {{host}} terminou.',
     '{{host}} já não aceita a palavra-passe guardada.',
+    'Multi',
+    'Reordenar',
+    'Concluído',
   ],
   'ro': [
     'Numărul de surse',
@@ -25989,6 +26076,9 @@ const _translations = <String, List<String>>{
     '{{count}} fișiere numai pe acest iPhone',
     'Sesiunea dvs. pe {{host}} s-a încheiat.',
     '{{host}} nu mai acceptă parola salvată.',
+    'Multi',
+    'Reordonează',
+    'Gata',
   ],
   'ru': [
     'Количество источников',
@@ -26855,6 +26945,9 @@ const _translations = <String, List<String>>{
     'Файлов только на этом iPhone: {{count}}',
     'Ваш сеанс на {{host}} завершён.',
     '{{host}} больше не принимает сохранённый пароль.',
+    'Мультиязычные',
+    'Изменить порядок',
+    'Готово',
   ],
   'sk': [
     'Počet zdrojov',
@@ -27721,6 +27814,9 @@ const _translations = <String, List<String>>{
     'Súbory iba na tomto iPhone: {{count}}',
     'Vaša relácia na {{host}} sa skončila.',
     '{{host}} už neprijíma uložené heslo.',
+    'Viacjazyčné',
+    'Zmeniť poradie',
+    'Hotovo',
   ],
   'sr': [
     'Број извора',
@@ -28587,6 +28683,9 @@ const _translations = <String, List<String>>{
     'Датотеке само на овом iPhone: {{count}}',
     'Ваша сесија на {{host}} је истекла.',
     '{{host}} више не прихвата сачувану лозинку.',
+    'Вишејезично',
+    'Промени редослед',
+    'Готово',
   ],
   'sv': [
     'Antal källor',
@@ -29453,6 +29552,9 @@ const _translations = <String, List<String>>{
     '{{count}} filer endast på denna iPhone',
     'Din session på {{host}} har gått ut.',
     '{{host}} godtar inte längre det sparade lösenordet.',
+    'Flerspråkig',
+    'Ändra ordning',
+    'Klar',
   ],
   'ta': [
     'ஆதாரங்களின் எண்ணிக்கை',
@@ -30319,6 +30421,9 @@ const _translations = <String, List<String>>{
     'இந்த iPhone இல் மட்டுமே {{count}} கோப்புகள்',
     '{{host}} இல் உங்கள் அமர்வு முடிந்துவிட்டது.',
     'சேமித்த கடவுச்சொல்லை {{host}} இனி ஏற்காது.',
+    'பன்மொழி',
+    'வரிசையை மாற்று',
+    'முடிந்தது',
   ],
   'th': [
     'จำนวนแหล่งที่มา',
@@ -31185,6 +31290,9 @@ const _translations = <String, List<String>>{
     '{{count}} ไฟล์เฉพาะใน iPhone นี้เท่านั้น',
     'เซสชันของคุณบน {{host}} สิ้นสุดแล้ว',
     '{{host}} ไม่ยอมรับรหัสผ่านที่บันทึกไว้อีกต่อไป',
+    'หลายภาษา',
+    'จัดลำดับใหม่',
+    'เสร็จ',
   ],
   'tr': [
     'Kaynak sayısı',
@@ -32051,6 +32159,9 @@ const _translations = <String, List<String>>{
     '{{count}} dosya yalnızca bu iPhone\'te',
     '{{host}} üzerindeki oturumunuz sona erdi.',
     '{{host}} artık kayıtlı parolayı kabul etmiyor.',
+    'Çok dilli',
+    'Yeniden sırala',
+    'Bitti',
   ],
   'uk': [
     'Кількість джерел',
@@ -32917,6 +33028,9 @@ const _translations = <String, List<String>>{
     'Файлів тільки на цьому iPhone: {{count}}',
     'Ваш сеанс на {{host}} завершено.',
     '{{host}} більше не приймає збережений пароль.',
+    'Багатомовні',
+    'Змінити порядок',
+    'Готово',
   ],
   'ur': [
     'ذرائع کی تعداد',
@@ -33783,6 +33897,9 @@ const _translations = <String, List<String>>{
     '{{count}} فائلیں صرف اس iPhone پر',
     '{{host}} پر آپ کا سیشن ختم ہو گیا ہے۔',
     '{{host}} اب محفوظ کردہ پاس ورڈ قبول نہیں کرتا۔',
+    'کثیر لسانی',
+    'ترتیب بدلیں',
+    'ہو گیا',
   ],
   'vi': [
     'Số lượng nguồn',
@@ -34649,6 +34766,9 @@ const _translations = <String, List<String>>{
     '{{count}} tệp chỉ có trên iPhone này',
     'Phiên của bạn trên {{host}} đã kết thúc.',
     '{{host}} không còn chấp nhận mật khẩu đã lưu.',
+    'Đa ngôn ngữ',
+    'Sắp xếp lại',
+    'Xong',
   ],
   'zh': [
     '图源数量',
@@ -35515,6 +35635,9 @@ const _translations = <String, List<String>>{
     '{{count}} 个文件仅在这台 iPhone 上',
     '你在 {{host}} 的会话已结束。',
     '{{host}} 不再接受已保存的密码。',
+    '多语言',
+    '调整顺序',
+    '完成',
   ],
   'zh_Hant': [
     '漫畫來源數量',
@@ -36381,5 +36504,8 @@ const _translations = <String, List<String>>{
     '{{count}} 個檔案僅在這臺 iPhone 上',
     '你在 {{host}} 的工作階段已結束。',
     '{{host}} 不再接受已儲存的密碼。',
+    '多語言',
+    '調整順序',
+    '完成',
   ],
 };

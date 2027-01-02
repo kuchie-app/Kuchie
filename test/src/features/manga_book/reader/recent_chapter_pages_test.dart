@@ -6,11 +6,15 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter_page/chapter_page_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter_page/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/controller/reader_controller.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/controller/recent_chapter_pages.dart';
 import 'package:kuchie/src/features/offline/data/offline_repository.dart';
+
+import 'reader_test_fixtures.dart';
 
 class _Server extends Fake implements MangaBookRepository {
   final asked = <Completer<ChapterPagesDto?>>[];
@@ -120,10 +124,74 @@ void main() {
 
   test('only the chapters opened last are kept', () {
     final recent = container.read(recentChapterPagesProvider);
-    for (var id = 1; id <= 21; id++) {
+    for (var id = 1; id <= 101; id++) {
       recent.keep(id, _pages(2));
     }
     expect(recent[1], isNull);
     expect(recent[2], isNotNull);
+  });
+
+  group('a chapter as it was left', () {
+    ChapterDto at(int page, {bool read = false, int id = 1}) {
+      final chapter = testChapter(id: id);
+      return chapter.copyWith(
+        pageCount: 20,
+        user: chapter.user.copyWith(isRead: read, lastPageRead: page),
+      );
+    }
+
+    test('follows marks given in a list since', () {
+      final recent = container.read(recentChapterPagesProvider)..leave(at(4));
+      recent.marked({
+        1: (isRead: true, lastPageRead: 0, isBookmarked: true),
+        2: (isRead: true, lastPageRead: null, isBookmarked: null),
+      });
+      final left = recent.left(1)!.user;
+      expect(
+        (left.isRead, left.lastPageRead, left.isBookmarked),
+        (true, 0, true),
+      );
+      expect(recent.left(2), isNull);
+    });
+
+    test('is forgotten once whole series are marked', () {
+      final recent = container.read(recentChapterPagesProvider)..leave(at(4));
+      recent.forgetPlaces();
+      expect(recent.left(1), isNull);
+    });
+
+    test('only a hundred are kept, the last ones', () {
+      final recent = container.read(recentChapterPagesProvider);
+      for (var id = 1; id <= 1000; id++) {
+        recent.leave(at(1, id: id));
+      }
+      // Opened again, one is among the last.
+      recent.leave(at(1, id: 901));
+      recent.leave(at(1, id: 1001));
+      expect(recent.left(900), isNull);
+      expect(recent.left(901), isNotNull);
+      expect(recent.left(902), isNull);
+    });
+
+    test("the server's place counts when another device has read on", () async {
+      final recent = container.read(recentChapterPagesProvider);
+      var arrivals = 0;
+      recent.arrived.addListener(() => arrivals++);
+      Future<ChapterDto?> offer(ChapterDto left, ChapterDto answer) async {
+        recent.elsewhere.clear();
+        await offerPlaceElsewhere(recent, left: left, answer: answer, db: null);
+        return recent.elsewhere[1];
+      }
+
+      expect((await offer(at(4), at(9)))?.user.lastPageRead, 9);
+      expect(arrivals, 1);
+      // The same place, also when one of them says "read to the end".
+      expect(await offer(at(4), at(4)), isNull);
+      expect(await offer(at(0), at(19, read: true)), isNull);
+      // The server still waits for the place from here.
+      recent.unsent.add(1);
+      expect(await offer(at(4), at(2)), isNull);
+      expect(arrivals, 1);
+    });
   });
 }
