@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Announces a published GitHub release in Discord, through a channel webhook.
+"""Announces a published GitHub release in Discord, through channel webhooks.
 
     gh api repos/OWNER/REPO/releases/tags/v1.2.3 | announce_release.py --dry-run
 
-Reads the release as JSON on stdin. Without --dry-run it posts to the address in
-DISCORD_RELEASE_WEBHOOK, which is a secret: whoever has it can post too.
+Reads the release as JSON on stdin. Without --dry-run it posts to every address in
+DISCORD_RELEASE_WEBHOOK, one per channel with a space or a new line between them. They
+are secret: whoever has one can post in its channel too.
 """
 
 import argparse
@@ -105,6 +106,7 @@ def message(release):
 
 
 def post(url, text):
+    """Sends the text and returns why Discord refused it, or None."""
     request = urllib.request.Request(
         f"{url}?wait=true",
         # No release note can ping anyone.
@@ -117,12 +119,11 @@ def post(url, text):
     )
     try:
         with urllib.request.urlopen(request, timeout=30):
-            return
+            return None
     except urllib.error.HTTPError as error:
-        reason = f"{error.code} {error.read(300).decode(errors='replace')}"
+        return f"{error.code} {error.read(300).decode(errors='replace')}"
     except OSError as error:
-        reason = str(error)
-    sys.exit(f"Discord did not take the message: {reason}")
+        return str(error)
 
 
 def main():
@@ -139,10 +140,17 @@ def main():
     print(text)
     if dry_run:
         return
-    url = os.environ.get("DISCORD_RELEASE_WEBHOOK", "").strip()
-    if not WEBHOOK.fullmatch(url):
+    urls = list(dict.fromkeys(os.environ.get("DISCORD_RELEASE_WEBHOOK", "").split()))
+    if not urls or not all(WEBHOOK.fullmatch(url) for url in urls):
         sys.exit("DISCORD_RELEASE_WEBHOOK is missing or not a Discord webhook address.")
-    post(url, text)
+    # A channel that refuses doesn't keep the others from getting it.
+    failed = [
+        f"Webhook {number} of {len(urls)} did not take the message: {reason}"
+        for number, url in enumerate(urls, 1)
+        if (reason := post(url, text))
+    ]
+    if failed:
+        sys.exit("\n".join(failed))
 
 
 if __name__ == "__main__":

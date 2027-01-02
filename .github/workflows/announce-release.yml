@@ -2,7 +2,8 @@ name: Announce release
 
 # Posts a release in Discord as soon as it is published. Drafts and pre-releases are left
 # out. Needs the repository secret DISCORD_RELEASE_WEBHOOK, the address of a webhook of
-# the announcement channel.
+# the announcement channel. For more channels, put one address per channel in it, with a
+# space or a new line between them.
 #
 # GitHub doesn't start this for a release that another workflow published. Run it from the
 # Actions tab for that one, or to see the text first.
