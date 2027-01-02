@@ -19,6 +19,11 @@ const bookmarkPagesMetaKey = 'kuchie_bookmark_pages';
 /// bookmark off would lose that one too.
 const wholeChapter = -1;
 
+/// [bookmarks] with the chapter's own on or off; those of its pages stay.
+Set<int> withWholeChapter(Set<int> bookmarks, bool on) => on
+    ? {...bookmarks, wholeChapter}
+    : bookmarks.difference(const {wholeChapter});
+
 /// What is bookmarked of a chapter: pages, [wholeChapter], or nothing.
 /// [pages] is the value kept under [bookmarkPagesMetaKey].
 Set<int> decodeBookmarks({required bool isBookmarked, String? pages}) {
@@ -70,15 +75,18 @@ String bookmarkPagesText(List<int> pages) => [
 ].join(', ');
 
 extension ChapterBookmarks on ChapterDto {
-  String? get _pages {
+  /// Its bookmarked pages as [bookmarkPagesMetaKey] keeps them.
+  String? get bookmarkPagesKept {
     for (final entry in meta) {
       if (entry.key == bookmarkPagesMetaKey) return entry.value;
     }
     return null;
   }
 
-  Set<int> get bookmarks =>
-      decodeBookmarks(isBookmarked: user.isBookmarked, pages: _pages);
+  Set<int> get bookmarks => decodeBookmarks(
+    isBookmarked: user.isBookmarked,
+    pages: bookmarkPagesKept,
+  );
 
   /// The bookmarked pages, first to last, counted from 0.
   List<int> get bookmarkedPages => [
@@ -86,24 +94,48 @@ extension ChapterBookmarks on ChapterDto {
       if (page != wholeChapter) page,
   ]..sort();
 
+  /// Whether the chapter itself is bookmarked, not only pages of it. In a
+  /// combined series that of any source counts.
+  bool get isChapterBookmarked {
+    if (!user.isBookmarked) return false;
+    for (final entry in meta) {
+      if (entry.key == mergedChapterMetaKey) {
+        return entry.value == mergedChapterBookmarked;
+      }
+    }
+    return bookmarks.contains(wholeChapter);
+  }
+
+  /// Whether pages of it are bookmarked and the chapter itself is not.
+  bool get onlyPagesBookmarked => user.isBookmarked && !isChapterBookmarked;
+
   /// Whether pages are kept for it, even of a bookmark that is off: another
   /// client took it off and knows nothing of them.
-  bool get hasBookmarkPages => _pages != null;
+  bool get hasBookmarkPages => bookmarkPagesKept != null;
 
   /// Its meta with [bookmarks] in it, which the chapter's own bookmark goes
   /// along with.
-  List<Fragment$ChapterDto$meta> metaWithBookmarks(Set<int> bookmarks) {
-    final pages = encodeBookmarks(bookmarks);
-    return [
-      for (final entry in meta)
-        if (entry.key != bookmarkPagesMetaKey) entry,
-      if (pages != null)
-        Fragment$ChapterDto$meta(key: bookmarkPagesMetaKey, value: pages),
-    ];
-  }
+  List<Fragment$ChapterDto$meta> metaWithBookmarks(Set<int> bookmarks) =>
+      metaWithPages(encodeBookmarks(bookmarks));
+
+  /// Its meta with [pages] as its [bookmarkPagesKept].
+  List<Fragment$ChapterDto$meta> metaWithPages(String? pages) => [
+    for (final entry in meta)
+      if (entry.key != bookmarkPagesMetaKey) entry,
+    if (pages != null)
+      Fragment$ChapterDto$meta(key: bookmarkPagesMetaKey, value: pages),
+  ];
 
   ChapterDto withBookmarks(Set<int> bookmarks) => copyWith(
     user: user.copyWith(isBookmarked: bookmarks.isNotEmpty),
     meta: metaWithBookmarks(bookmarks),
   );
+}
+
+extension UpdatesRowBookmarks on ChapterWithMangaDto {
+  /// [ChapterBookmarks.metaWithPages], as a row of Updates takes it.
+  List<Fragment$ChapterWithMangaDto$meta> rowMetaWithPages(String? pages) => [
+    for (final entry in metaWithPages(pages))
+      Fragment$ChapterWithMangaDto$meta(key: entry.key, value: entry.value),
+  ];
 }

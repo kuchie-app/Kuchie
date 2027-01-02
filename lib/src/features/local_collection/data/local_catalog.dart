@@ -167,7 +167,8 @@ typedef LocalLibraryDetails = ({
 });
 
 /// Read and bookmark state for a chapter, saved on this iPhone or not.
-typedef LocalChapterMarks = ({bool read, bool bookmarked});
+/// [pages] says which pages are bookmarked, as [bookmarkPagesMetaKey] has it.
+typedef LocalChapterMarks = ({bool read, bool bookmarked, String? pages});
 
 class LocalChapter {
   LocalChapter({
@@ -1706,13 +1707,14 @@ class LocalCatalog {
       for (final row
           in await db
               .customSelect(
-                'SELECT chapter_id, read, bookmarked FROM chapter_marks WHERE series_id = ?',
+                'SELECT chapter_id, read, bookmarked, pages FROM chapter_marks WHERE series_id = ?',
                 variables: [Variable.withString(seriesId)],
               )
               .get())
         row.read<String>('chapter_id'): (
           read: row.read<int>('read') != 0,
           bookmarked: row.read<int>('bookmarked') != 0,
+          pages: row.readNullable<String>('pages'),
         ),
     };
     for (final row
@@ -1723,7 +1725,11 @@ class LocalCatalog {
             )
             .get()) {
       final id = row.read<String>('id');
-      marks[id] = (read: marks[id]?.read ?? false, bookmarked: true);
+      marks[id] = (
+        read: marks[id]?.read ?? false,
+        bookmarked: true,
+        pages: marks[id]?.pages,
+      );
     }
     return marks;
   });
@@ -1760,6 +1766,7 @@ class LocalCatalog {
         )] = (
           read: row.read<int>('read') != 0,
           bookmarked: row.read<int>('bookmarked') != 0,
+          pages: row.readNullable<String>('pages'),
         );
       }
       for (final row
@@ -1773,13 +1780,18 @@ class LocalCatalog {
               )
               .get()) {
         final key = (row.read<String>('series_id'), row.read<String>('id'));
-        marks[key] = (read: marks[key]?.read ?? false, bookmarked: true);
+        marks[key] = (
+          read: marks[key]?.read ?? false,
+          bookmarked: true,
+          pages: marks[key]?.pages,
+        );
       }
     }
     return marks;
   });
 
-  /// Leaves a field unchanged when it is null.
+  /// Leaves a field unchanged when it is null. [bookmarked] is the chapter's
+  /// own bookmark: those of its pages stay.
   Future<void> setChapterMarks(
     String seriesId,
     Iterable<String> chapterIds, {
@@ -1791,34 +1803,41 @@ class LocalCatalog {
       final db = await _database;
       final ids = chapterIds.toSet();
       await db.transaction(() async {
+        final pagesOf = bookmarked == null
+            ? const <String, String>{}
+            : await _bookmarkPages(db, seriesId, markedOnly: true);
         // One trip to the database's isolate for all of them.
         await db.batch((batch) {
           for (final id in ids) {
+            final now = withWholeChapter(
+              bookmarkPagesOf(pagesOf[id]),
+              bookmarked ?? false,
+            );
+            final flag = bookmarked == null ? null : (now.isEmpty ? 0 : 1);
             batch.customStatement(
               '''
-          INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked)
-          VALUES (?, ?, ?, ?)
+          INSERT INTO chapter_marks (series_id, chapter_id, read, bookmarked, pages)
+          VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(series_id, chapter_id) DO UPDATE SET
             read = COALESCE(?, chapter_marks.read),
             bookmarked = COALESCE(?, chapter_marks.bookmarked),
-            pages = CASE WHEN ? IS NULL OR (? = 1 AND chapter_marks.bookmarked = 1)
-              THEN chapter_marks.pages END
+            pages = CASE WHEN ? IS NULL THEN chapter_marks.pages ELSE excluded.pages END
           ''',
               [
                 seriesId,
                 id,
                 read == true ? 1 : 0,
-                bookmarked == true ? 1 : 0,
+                flag ?? 0,
+                encodeBookmarks(now),
                 read == null ? null : (read ? 1 : 0),
-                // The bookmarked pages go when the chapter's bookmark does.
-                for (var i = 0; i < 3; i++)
-                  bookmarked == null ? null : (bookmarked ? 1 : 0),
+                flag,
+                flag,
               ],
             );
-            if (bookmarked != null) {
+            if (flag != null) {
               batch.customStatement(
                 'UPDATE chapters SET bookmarked = ? WHERE series_id = ? AND id = ? AND ready = 1',
-                [bookmarked ? 1 : 0, seriesId, id],
+                [flag, seriesId, id],
               );
             }
           }
@@ -1887,20 +1906,24 @@ class LocalCatalog {
   /// The chapters of [seriesId] with bookmarked pages, and those pages as
   /// [bookmarkPagesMetaKey] keeps them.
   Future<Map<String, String>> bookmarkPages(String seriesId) =>
-      _metadata.run(() async {
-        final db = await _database;
-        return {
-          for (final row
-              in await db
-                  .customSelect(
-                    'SELECT chapter_id, pages FROM chapter_marks '
-                    'WHERE series_id = ? AND pages IS NOT NULL',
-                    variables: [Variable.withString(seriesId)],
-                  )
-                  .get())
-            row.read<String>('chapter_id'): row.read<String>('pages'),
-        };
-      });
+      _metadata.run(() async => _bookmarkPages(await _database, seriesId));
+
+  Future<Map<String, String>> _bookmarkPages(
+    _CatalogDatabase db,
+    String seriesId, {
+    bool markedOnly = false,
+  }) async => {
+    for (final row
+        in await db
+            .customSelect(
+              'SELECT chapter_id, pages FROM chapter_marks '
+              'WHERE series_id = ? AND pages IS NOT NULL'
+              '${markedOnly ? ' AND bookmarked = 1' : ''}',
+              variables: [Variable.withString(seriesId)],
+            )
+            .get())
+      row.read<String>('chapter_id'): row.read<String>('pages'),
+  };
 
   /// Copies [image] into the catalog, or removes the custom cover when null.
   Future<void> setCover(String seriesId, File? image) => _metadata.run(

@@ -5,6 +5,7 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/merged_chapters.dart';
@@ -301,5 +302,38 @@ void main() {
     final watch = Stopwatch()..start();
     expect(mergeChapters(sources).chapters, hasLength(5000));
     expect(watch.elapsedMilliseconds, lessThan(1000));
+  });
+
+  group('bookmarks of a combined row', () {
+    ChapterDto row(Set<int> first, Set<int> second) => mergeChapters([
+      for (final (index, bookmarks) in [first, second].indexed)
+        (
+          mangaId: index + 1,
+          chapters: [
+            ch(
+              id: index + 1,
+              mangaId: index + 1,
+              number: 1,
+            ).withBookmarks(bookmarks),
+          ],
+        ),
+    ]).chapters.single;
+
+    for (final (name, first, second, own, pages) in [
+      ('none', <int>{}, <int>{}, false, <int>[]),
+      ('its own', {wholeChapter}, <int>{}, true, <int>[]),
+      ("another source's", <int>{}, {wholeChapter}, true, <int>[]),
+      ("its pages and another's own", {4}, {wholeChapter}, true, [4]),
+      ("pages of another source's", <int>{}, {4}, false, [4]),
+      ('pages of both', {4}, {9}, false, [4]),
+    ]) {
+      test(name, () {
+        final shown = row(first, second);
+        expect(shown.isMerged, isTrue);
+        expect(shown.isChapterBookmarked, own);
+        expect(shown.bookmarkedPages, pages);
+        expect(shown.user.isBookmarked, {...first, ...second}.isNotEmpty);
+      });
+    }
   });
 }

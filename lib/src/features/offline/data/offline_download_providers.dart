@@ -492,58 +492,86 @@ Future<bool> recordBookmarks(
 /// read from the server first, so two at once would undo each other.
 final _bookmarkWrites = <int, Future<void>>{};
 
-/// Changes what is bookmarked of a chapter from [before] to [now]. Kept on
-/// this device first; what fails goes with the next sync. Returns whether
-/// the server took it.
+/// Changes what is bookmarked of chapters, by id, from `before` to `now`. Kept
+/// on this device first; what fails goes with the next sync. Returns whether
+/// the server took all of it.
 Future<bool> recordBookmarkPages(
-  WidgetRef ref, {
-  required int chapterId,
-  required Set<int> before,
-  required Set<int> now,
-}) {
+  WidgetRef ref,
+  Map<int, ({Set<int> before, Set<int> now})> changes,
+) {
   final current = ref
       .read(authCredentialsStoreProvider.notifier)
       .captureSession();
+  if (changes.isEmpty) return Future.value(true);
   if (!current()) return Future.value(false);
   final db = ref.read(offlineActiveProvider)
       ? ref.read(offlineDatabaseProvider)
       : null;
   final repository = ref.read(mangaBookRepositoryProvider);
   return ref.read(offlineRuntimeStorageProvider.notifier).track(() async {
-    await db?.setBookmarks(chapterId, now);
-    final last = _bookmarkWrites[chapterId];
-    final done = Completer<void>();
-    _bookmarkWrites[chapterId] = done.future;
-    try {
-      await last;
-      if (!current()) return false;
-      final row = await db?.chapterById(chapterId);
-      if (row == null) {
-        await repository.changeBookmarks(
-          chapterId: chapterId,
-          add: now.difference(before),
-          remove: before.difference(now),
-        );
-        return true;
+    await db?.transaction(() async {
+      for (final MapEntry(key: id, :value) in changes.entries) {
+        await db.setBookmarks(id, value.now);
       }
-      // Gone along with the change before it.
-      if (!row.bookmarkDirty) return true;
-      await _sendBookmarkPages(
-        db!,
+    });
+    // One at a time: a selection can hold hundreds.
+    for (final MapEntry(key: id, value: (:before, :now)) in changes.entries) {
+      if (!current()) return false;
+      if (!await _sendBookmarks(
+        db,
         repository,
-        row,
-        before: row.bookmarksOnServer ?? before,
-      );
-      return true;
-    } catch (_) {
-      return false;
-    } finally {
-      done.complete();
-      if (_bookmarkWrites[chapterId] == done.future) {
-        _bookmarkWrites.remove(chapterId)?.ignore();
+        id,
+        before: before,
+        now: now,
+        current: current,
+      )) {
+        return false;
       }
     }
+    return true;
   });
+}
+
+Future<bool> _sendBookmarks(
+  OfflineDatabase? db,
+  MangaBookRepository repository,
+  int chapterId, {
+  required Set<int> before,
+  required Set<int> now,
+  required bool Function() current,
+}) async {
+  final last = _bookmarkWrites[chapterId];
+  final done = Completer<void>();
+  _bookmarkWrites[chapterId] = done.future;
+  try {
+    await last;
+    if (!current()) return false;
+    final row = await db?.chapterById(chapterId);
+    if (row == null) {
+      await repository.changeBookmarks(
+        chapterId: chapterId,
+        add: now.difference(before),
+        remove: before.difference(now),
+      );
+      return true;
+    }
+    // Gone along with the change before it.
+    if (!row.bookmarkDirty) return true;
+    await _sendBookmarkPages(
+      db!,
+      repository,
+      row,
+      before: row.bookmarksOnServer ?? before,
+    );
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    done.complete();
+    if (_bookmarkWrites[chapterId] == done.future) {
+      _bookmarkWrites.remove(chapterId)?.ignore();
+    }
+  }
 }
 
 /// Sends what changed of [row]'s bookmarks since the server had [before].

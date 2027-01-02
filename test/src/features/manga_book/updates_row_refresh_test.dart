@@ -6,6 +6,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import 'package:kuchie/src/features/manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -90,6 +91,22 @@ void main() {
       );
 
       expect(patched.single.user.isRead, isTrue);
+    });
+
+    test('a row learns which pages are bookmarked', () {
+      ChapterWithMangaDto after(ChapterWithMangaDto row, Set<int> bookmarks) =>
+          patchRowsForManga(
+            rows: [row],
+            mangaId: _kMangaId,
+            chapters: [_fresh(id: 1).withBookmarks(bookmarks)],
+          ).single;
+
+      final pages = after(_row(id: 1), {3});
+      expect(pages.onlyPagesBookmarked, isTrue);
+      final own = after(pages, {wholeChapter});
+      expect(own.isChapterBookmarked, isTrue);
+      expect(own.bookmarkedPages, isEmpty);
+      expect(after(own, const {}).user.isBookmarked, isFalse);
     });
   });
 

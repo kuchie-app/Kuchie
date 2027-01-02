@@ -160,10 +160,10 @@ void main() {
     await save('3');
     expect(await catalog.restoreMetadata(backup), (restored: 4, skipped: 0));
     final marks = await catalog.chapterMarks('lantern');
-    expect(marks['1'], (read: true, bookmarked: false));
-    expect(marks['2'], (read: true, bookmarked: true));
-    expect(marks['4'], (read: false, bookmarked: true));
-    expect(marks['5'], (read: true, bookmarked: false));
+    expect(marks['1'], (read: true, bookmarked: false, pages: null));
+    expect(marks['2'], (read: true, bookmarked: true, pages: null));
+    expect(marks['4'], (read: false, bookmarked: true, pages: null));
+    expect(marks['5'], (read: true, bookmarked: false, pages: null));
     final history = {
       for (final entry in await catalog.remoteHistory())
         entry.chapterId: (entry.chapterTitle, entry.progress),

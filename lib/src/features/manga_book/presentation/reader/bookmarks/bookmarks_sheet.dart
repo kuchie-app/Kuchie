@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../widgets/app_bottom_sheet.dart';
+import '../../../../../widgets/panel/panel_rows.dart';
 import '../../../../../widgets/panel/panel_theme.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../local_collection/presentation/local_ui.dart';
@@ -23,13 +24,16 @@ import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../manga_details/controller/series_chapters.dart';
 import '../../manga_details/widgets/source_menu.dart';
 import '../controller/recent_chapter_pages.dart';
+import '../widgets/chrome/reader_bookmark_button.dart';
 import 'bookmark_thumbnails.dart';
 
-/// Every bookmark of a series, by chapter. [onOpen] gets the one picked; the
-/// page is null for a chapter bookmarked as a whole.
+/// Every bookmark of a series, by chapter, and on top whether [reading], the
+/// chapter being read, is bookmarked itself. [onOpen] gets the one picked; the
+/// page is null for a chapter.
 Future<void> showBookmarksSheet(
   BuildContext context, {
   required int mangaId,
+  ChapterDto? reading,
   required void Function(ChapterDto chapter, int? page) onOpen,
 }) => showAppBottomSheet<void>(
   context: context,
@@ -39,23 +43,29 @@ Future<void> showBookmarksSheet(
     initialChildSize: .66,
     minChildSize: .3,
     maxChildSize: .92,
-    builder: (_, scroll) =>
-        BookmarksSheet(mangaId: mangaId, onOpen: onOpen, scroll: scroll),
+    builder: (_, scroll) => BookmarksSheet(
+      mangaId: mangaId,
+      reading: reading,
+      onOpen: onOpen,
+      scroll: scroll,
+    ),
   ),
 );
 
-/// A chapter with its bookmarks, [wholeChapter] first.
-typedef _Marked = ({ChapterDto chapter, List<int> bookmarks});
+/// A chapter with its bookmarked pages; [whole] when it is bookmarked itself.
+typedef _Marked = ({ChapterDto chapter, bool whole, List<int> pages});
 
 class BookmarksSheet extends ConsumerStatefulWidget {
   const BookmarksSheet({
     super.key,
     required this.mangaId,
+    this.reading,
     required this.onOpen,
     this.scroll,
   });
 
   final int mangaId;
+  final ChapterDto? reading;
   final void Function(ChapterDto chapter, int? page) onOpen;
   final ScrollController? scroll;
 
@@ -87,7 +97,11 @@ class _BookmarksSheetState extends ConsumerState<BookmarksSheet> {
       for (final row in rows)
         for (final chapter in series.versions[row.id] ?? [row])
           if (chapter.user.isBookmarked && seen.add(chapter.id))
-            (chapter: chapter, bookmarks: chapter.bookmarks.toList()..sort()),
+            (
+              chapter: chapter,
+              whole: chapter.isChapterBookmarked,
+              pages: chapter.bookmarkedPages,
+            ),
     ];
   }
 
@@ -136,24 +150,33 @@ class _BookmarksSheetState extends ConsumerState<BookmarksSheet> {
                 16.0,
                 MediaQuery.viewPaddingOf(context).bottom,
               );
+              final reading = switch (widget.reading) {
+                final chapter? => _ReadingCard(chapter: chapter),
+                null => null,
+              };
               if (_marked.isEmpty) {
                 return ListView(
                   controller: widget.scroll,
-                  padding: const EdgeInsets.all(32),
+                  padding: EdgeInsets.fromLTRB(0, 4, 0, bottom),
                   children: [
+                    ?reading,
+                    const SizedBox(height: 20),
                     if (series.chapters.isLoading &&
                         series.chapters.value == null)
                       const Center(child: CircularProgressIndicator())
                     else
-                      Text(
-                        localText(
-                          context,
-                          'No bookmarks yet.',
-                          'Belum ada penanda.',
-                        ),
-                        textAlign: TextAlign.center,
-                        style: context.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Text(
+                          localText(
+                            context,
+                            'No bookmarks yet.',
+                            'Belum ada penanda.',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: context.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                   ],
@@ -167,19 +190,24 @@ class _BookmarksSheetState extends ConsumerState<BookmarksSheet> {
               final rows = [
                 for (final marked in _marked) ...[
                   (marked: marked, from: -1),
-                  for (var i = 0; i < marked.bookmarks.length; i += columns)
+                  for (var i = 0; i < marked.pages.length; i += columns)
                     (marked: marked, from: i),
                 ],
               ];
+              final above = reading == null ? 0 : 1;
               return ListView.builder(
                 controller: widget.scroll,
-                padding: EdgeInsets.fromLTRB(16, 4, 16, bottom),
-                itemCount: rows.length,
+                padding: EdgeInsets.fromLTRB(0, 4, 0, bottom),
+                itemCount: rows.length + above,
                 itemBuilder: (context, index) {
-                  final (:marked, :from) = rows[index];
-                  return from < 0
-                      ? _heading(context, marked.chapter, first: index == 0)
-                      : _tiles(context, marked, from, columns, editing);
+                  if (index < above) return reading;
+                  final (:marked, :from) = rows[index - above];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: from < 0
+                        ? _heading(context, marked, editing)
+                        : _tiles(context, marked, from, columns, editing),
+                  );
                 },
               );
             },
@@ -189,24 +217,55 @@ class _BookmarksSheetState extends ConsumerState<BookmarksSheet> {
     );
   }
 
-  Widget _heading(
-    BuildContext context,
-    ChapterDto chapter, {
-    required bool first,
-  }) {
+  Widget _heading(BuildContext context, _Marked marked, bool editing) {
+    final (:chapter, :whole, pages: _) = marked;
+    final colors = context.theme.colorScheme;
     final source = chapterSourceLabel(context, ref, widget.mangaId, chapter);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(4, first ? 0 : 6, 4, 9),
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          if (whole) ...[
+            Icon(
+              FluentIcons.bookmark_24_filled,
+              size: 18,
+              color: colors.primary,
+            ),
+            const SizedBox(width: 4),
+          ],
+          Expanded(
+            child: Text(
+              [chapter.name, ?source].join(' • '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.titleSmall?.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (whole && editing) const _RemoveMark(),
+        ],
+      ),
+    );
+    if (!whole) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Semantics(header: true, child: row),
+      );
+    }
+    return MergeSemantics(
       child: Semantics(
         header: true,
-        child: Text(
-          [chapter.name, ?source].join(' • '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.titleSmall?.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: context.theme.colorScheme.onSurfaceVariant,
+        button: true,
+        label: editing ? context.l10n.removeBookmark : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _tap(chapter, wholeChapter),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: row,
           ),
         ),
       ),
@@ -227,19 +286,66 @@ class _BookmarksSheetState extends ConsumerState<BookmarksSheet> {
       children: [
         for (var i = from; i < from + columns; i++)
           Expanded(
-            child: i < marked.bookmarks.length
+            child: i < marked.pages.length
                 ? _BookmarkTile(
-                    key: ValueKey((marked.chapter.id, marked.bookmarks[i])),
+                    key: ValueKey((marked.chapter.id, marked.pages[i])),
                     chapter: marked.chapter,
-                    page: marked.bookmarks[i],
+                    page: marked.pages[i],
                     editing: editing,
-                    onTap: () => _tap(marked.chapter, marked.bookmarks[i]),
+                    onTap: () => _tap(marked.chapter, marked.pages[i]),
                   )
                 : const SizedBox.shrink(),
           ),
       ],
     ),
   );
+}
+
+/// Whether the chapter being read is bookmarked itself, its pages aside.
+class _ReadingCard extends ConsumerWidget {
+  const _ReadingCard({required this.chapter});
+
+  final ChapterDto chapter;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bookmarked = watchChapterBookmarked(ref, chapter);
+    return PanelCard(
+      children: [
+        PanelSwitchRow(
+          icon: FluentIcons.bookmark_24_regular,
+          title: bookmarkChapterText(context),
+          subtitle: chapter.name,
+          value: bookmarked,
+          onChanged: (on) => bookmarkOpenChapter(ref, chapter, on),
+        ),
+      ],
+    );
+  }
+}
+
+/// What a tap takes off while editing.
+class _RemoveMark extends StatelessWidget {
+  const _RemoveMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.theme.colorScheme;
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: PanelColors.of(context).surface,
+        border: Border.all(color: colors.onSurface.withValues(alpha: .4)),
+      ),
+      child: Icon(
+        FluentIcons.subtract_16_filled,
+        size: 16,
+        color: colors.onSurface,
+      ),
+    );
+  }
 }
 
 class _BookmarkTile extends ConsumerWidget {
@@ -259,9 +365,7 @@ class _BookmarkTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = context.theme;
-    final label = page == wholeChapter
-        ? localText(context, 'Whole chapter', 'Seluruh chapter')
-        : localText(context, 'Page ${page + 1}', 'Halaman ${page + 1}');
+    final label = localText(context, 'Page ${page + 1}', 'Halaman ${page + 1}');
     return Semantics(
       button: true,
       label: editing ? '${context.l10n.removeBookmark}, $label' : label,
@@ -281,33 +385,14 @@ class _BookmarkTile extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(12),
                     child: ColoredBox(
                       color: PanelColors.of(context).track,
-                      child: page == wholeChapter
-                          ? const _NoPicture()
-                          : _PagePicture(chapter: chapter, page: page),
+                      child: _PagePicture(chapter: chapter, page: page),
                     ),
                   ),
                   if (editing)
-                    PositionedDirectional(
+                    const PositionedDirectional(
                       top: 6,
                       end: 6,
-                      child: Container(
-                        width: 28,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: PanelColors.of(context).surface,
-                          border: Border.all(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: .4,
-                            ),
-                          ),
-                        ),
-                        child: Icon(
-                          FluentIcons.subtract_16_filled,
-                          size: 16,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
+                      child: _RemoveMark(),
                     ),
                 ],
               ),

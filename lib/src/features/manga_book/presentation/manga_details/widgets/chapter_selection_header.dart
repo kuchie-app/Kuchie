@@ -13,6 +13,7 @@ import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/misc/toast/toast.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
 import '../../../../../widgets/ios/apple_glass_popover.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import 'chapter_context_menu.dart';
@@ -51,8 +52,7 @@ class ChapterSelectionHeader extends ConsumerWidget {
     final allRead =
         selected.isNotEmpty && selected.every((c) => c.user.isRead.ifNull());
     final allBookmarked =
-        selected.isNotEmpty &&
-        selected.every((c) => c.user.isBookmarked.ifNull());
+        selected.isNotEmpty && selected.every((c) => c.isChapterBookmarked);
     final anchor =
         selected.where((c) => c.id == anchorId).firstOrNull ?? selected.last;
 

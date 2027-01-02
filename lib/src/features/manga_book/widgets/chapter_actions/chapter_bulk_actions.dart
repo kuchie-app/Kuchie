@@ -450,8 +450,8 @@ Future<void> markPreviousAsRead({
   onShown: onShown,
 );
 
-/// Bookmarks [chapters] or takes their bookmarks off, shown at once as
-/// [markChaptersRead] does.
+/// Bookmarks [chapters] or takes their own bookmarks off, shown at once as
+/// [markChaptersRead] does. Bookmarked pages stay.
 Future<void> setChaptersBookmark({
   required WidgetRef ref,
   required List<ChapterDto> chapters,
@@ -460,70 +460,14 @@ Future<void> setChaptersBookmark({
   VoidCallback? onShown,
 }) async {
   if (chapters.isEmpty) return;
-  // A combined list shows a bookmark any source's version has.
-  if (!isBookmarked) {
-    chapters = chapterVersions(ref, chapters);
-    if (!await bookmarkedPagesMayGo(ref, chapters)) return;
-  }
   final saving = _bookmark(ref, chapters, isBookmarked);
   onShown?.call();
   await saving;
   await refresh(true);
 }
 
-Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) async {
-  final bookmarked = chapter.user.isBookmarked;
-  final chapters = bookmarked ? chapterVersions(ref, [chapter]) : [chapter];
-  if (bookmarked && !await bookmarkedPagesMayGo(ref, chapters)) return;
-  await _bookmark(ref, chapters, !bookmarked);
-}
-
-/// Whether the bookmarks of [chapters] may go. Only asked where pages were
-/// bookmarked one by one: nothing brings those back.
-FutureOr<bool> bookmarkedPagesMayGo(WidgetRef ref, List<ChapterDto> chapters) {
-  final context = ref.context;
-  Future<bool> ask(int pages) => confirmAction(
-    context,
-    title: localText(context, 'Remove bookmarks?', 'Hapus penanda?'),
-    message: pages == 1
-        ? localText(
-            context,
-            '1 bookmarked page goes too.',
-            '1 halaman yang ditandai ikut terhapus.',
-          )
-        : localText(
-            context,
-            '$pages bookmarked pages go too.',
-            '$pages halaman yang ditandai ikut terhapus.',
-          ),
-    action: context.l10n.remove,
-    destructive: true,
-  );
-  if (!answeredHere(ref.read, chapters.first.id)) {
-    final pages = chapters.fold(0, (sum, c) => sum + c.bookmarkedPages.length);
-    return pages == 0 ? true : ask(pages);
-  }
-  // Rows of Updates and History only know whether there is a bookmark.
-  final registry = ref.read(localChapterRegistryProvider);
-  final bySeries = <String, Set<String>>{};
-  for (final chapter in chapters) {
-    final here = registry[chapter.id];
-    if (here != null) (bySeries[here.seriesId] ??= {}).add(here.chapterId);
-  }
-  return () async {
-    final services = await ref.read(localCollectionServicesProvider.future);
-    var pages = 0;
-    for (final MapEntry(key: series, value: ids) in bySeries.entries) {
-      final marked = await services.catalog.bookmarkPages(series);
-      for (final id in ids) {
-        pages += bookmarkPagesOf(
-          marked[id],
-        ).where((page) => page != wholeChapter).length;
-      }
-    }
-    return pages == 0 || context.mounted && await ask(pages);
-  }();
-}
+Future<void> toggleChapterBookmark(WidgetRef ref, ChapterDto chapter) =>
+    _bookmark(ref, [chapter], !chapter.isChapterBookmarked);
 
 /// Bookmarks the pages [add] of [chapter] and takes the bookmarks of
 /// [remove] off, shown at once in the reader and every list.
@@ -536,17 +480,8 @@ Future<void> changeChapterBookmarks(
   final container = ProviderScope.containerOf(ref.context, listen: false);
   final before = chapter.bookmarks;
   final now = {...before.difference(remove), ...add};
-  final open = chapterProvider(chapterId: chapter.id);
-  // On what it has by then: pages can be marked faster than they are saved.
-  void show({required Set<int> add, required Set<int> remove}) {
-    if (!container.read(open.exists)) return;
-    final shown = container.read(open).value?.bookmarks;
-    if (shown == null) return;
-    container.read(open.notifier).showBookmarks({
-      ...shown.difference(remove),
-      ...add,
-    });
-  }
+  void show({required Set<int> add, required Set<int> remove}) =>
+      _showInReader(container, chapter.id, add: add, remove: remove);
 
   show(add: add, remove: remove);
   final thumbnails = ref.read(bookmarkThumbnailsProvider);
@@ -573,12 +508,9 @@ Future<void> changeChapterBookmarks(
   } else {
     // Without the server the change waits on this device for the next sync.
     final keepsUnsent = ref.read(offlineActiveProvider);
-    final sent = recordBookmarkPages(
-      ref,
-      chapterId: chapter.id,
-      before: before,
-      now: now,
-    );
+    final sent = recordBookmarkPages(ref, {
+      chapter.id: (before: before, now: now),
+    });
     save = () async => await sent || keepsUnsent;
   }
   return _showThenSave(
@@ -596,15 +528,57 @@ Future<void> changeChapterBookmarks(
   });
 }
 
+/// Changes the bookmarks of an open chapter, on what it has by then: pages can
+/// be marked faster than they are saved.
+void _showInReader(
+  ProviderContainer container,
+  int chapterId, {
+  required Set<int> add,
+  required Set<int> remove,
+}) {
+  final open = chapterProvider(chapterId: chapterId);
+  if (!container.read(open.exists)) return;
+  final shown = container.read(open).value?.bookmarks;
+  if (shown == null) return;
+  container.read(open.notifier).showBookmarks({
+    ...shown.difference(remove),
+    ...add,
+  });
+}
+
 Future<void> _bookmark(
   WidgetRef ref,
   List<ChapterDto> chapters,
   bool isBookmarked,
 ) {
   final container = ProviderScope.containerOf(ref.context, listen: false);
+  // A combined row shows a bookmark any source's version has: it goes from
+  // all of them, and is set on the row's own.
+  final versions = chapterVersions(ref, chapters);
+  if (isBookmarked) {
+    final own = {for (final chapter in chapters) chapter.id};
+    versions.retainWhere((chapter) => own.contains(chapter.id));
+  }
+  chapters = versions;
   final chosen = _bySeries(chapters);
   final ids = [for (final chapter in chapters) chapter.id];
-  final dropThumbnails = isBookmarked ? null : dropBookmarkThumbnails(ref, ids);
+  final now = {
+    for (final chapter in chapters)
+      chapter.id: withWholeChapter(chapter.bookmarks, isBookmarked),
+  };
+  void showInReader({required bool on, required Iterable<int> chapters}) {
+    const own = {wholeChapter};
+    for (final id in chapters) {
+      _showInReader(
+        container,
+        id,
+        add: on ? own : const {},
+        remove: on ? const {} : own,
+      );
+    }
+  }
+
+  showInReader(on: isBookmarked, chapters: ids);
   final Future<bool> Function() save;
   // Local mode: this iPhone's marks.
   if (answeredHere(ref.read, chapters.first.id)) {
@@ -626,19 +600,37 @@ Future<void> _bookmark(
   } else {
     // Without the server the change waits on this device for the next sync.
     final keepsUnsent = ref.read(offlineActiveProvider);
-    save = () async =>
-        await recordBookmarks(
-          ref,
-          chapterIds: ids,
-          isBookmarked: isBookmarked,
-          withPages: [
-            for (final chapter in chapters)
-              if (chapter.hasBookmarkPages &&
-                  isBookmarked != chapter.user.isBookmarked)
-                chapter.id,
-          ],
-        ) ||
-        keepsUnsent;
+    // Those with bookmarked pages keep them; the others go in one request.
+    final paged = {
+      for (final chapter in chapters)
+        if (chapter.bookmarkedPages.isNotEmpty) chapter.id: chapter,
+    };
+    final plain = [
+      for (final chapter in chapters)
+        if (!paged.containsKey(chapter.id)) chapter,
+    ];
+    save = () async {
+      final sent = await Future.wait([
+        if (plain.isNotEmpty)
+          recordBookmarks(
+            ref,
+            chapterIds: [for (final chapter in plain) chapter.id],
+            isBookmarked: isBookmarked,
+            withPages: [
+              for (final chapter in plain)
+                if (chapter.hasBookmarkPages &&
+                    isBookmarked != chapter.user.isBookmarked)
+                  chapter.id,
+            ],
+          ),
+        recordBookmarkPages(ref, {
+          for (final MapEntry(key: id, value: chapter) in paged.entries)
+            if (!setEquals(chapter.bookmarks, now[id]))
+              id: (before: chapter.bookmarks, now: now[id]!),
+        }),
+      ]);
+      return sent.every((done) => done) || keepsUnsent;
+    };
   }
   return _showThenSave(
     container,
@@ -648,31 +640,21 @@ Future<void> _bookmark(
         row.id: marksOf(row),
     },
     marks: {
-      for (final chapter in chapters)
-        chapter.id: (
-          isRead: null,
-          lastPageRead: null,
-          bookmarks: !isBookmarked
-              ? const {}
-              : chapter.user.isBookmarked
-              ? chapter.bookmarks
-              : const {wholeChapter},
-        ),
+      for (final MapEntry(key: id, value: bookmarks) in now.entries)
+        id: (isRead: null, lastPageRead: null, bookmarks: bookmarks),
     },
     failedText: ref.context.l10n.errorSomethingWentWrong,
     save: save,
   ).then((saved) {
-    if (saved) dropThumbnails?.call();
+    if (saved) return;
+    showInReader(
+      on: !isBookmarked,
+      chapters: [
+        for (final chapter in chapters)
+          if (chapter.isChapterBookmarked != isBookmarked) chapter.id,
+      ],
+    );
   });
-}
-
-/// Drops the small pictures of the pages bookmarked in [chapterIds].
-VoidCallback dropBookmarkThumbnails(WidgetRef ref, List<int> chapterIds) {
-  final thumbnails = ref.read(bookmarkThumbnailsProvider);
-  final chapters = {
-    for (final id in chapterIds) BookmarkThumbnails.chapterOf(ref, id),
-  };
-  return () => unawaited(thumbnails.dropChapters(chapters));
 }
 
 Future<void> keepChapterOffline(WidgetRef ref, int chapterId) async {

@@ -6,18 +6,25 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:graphql/client.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show Override;
 import 'package:kuchie/src/features/auth/data/auth_credentials_store.dart';
+import 'package:kuchie/src/features/library/presentation/library/controller/source_groups.dart';
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/manga_book/data/manga_book/manga_book_repository.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_model.dart';
 import 'package:kuchie/src/features/manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter_batch/chapter_batch_model.dart';
+import 'package:kuchie/src/features/manga_book/domain/manga/source_group.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/controller/series_chapters.dart';
+import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/chapter_grid_tile.dart';
 import 'package:kuchie/src/features/manga_book/presentation/manga_details/widgets/chapter_list_tile.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/bookmarks/bookmark_thumbnails.dart';
 import 'package:kuchie/src/features/manga_book/presentation/reader/bookmarks/bookmarks_sheet.dart';
@@ -29,6 +36,8 @@ import 'package:kuchie/src/global_providers/global_providers.dart';
 import 'package:kuchie/src/l10n/generated/app_localizations.dart';
 import 'package:kuchie/src/routes/router_config.dart';
 import 'package:kuchie/src/utils/misc/toast/toast.dart';
+import 'package:kuchie/src/widgets/ios/apple_glass_toolbar.dart';
+import 'package:kuchie/src/widgets/panel/panel_rows.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,11 +45,13 @@ ChapterDto _chapter(
   int id, {
   Set<int> bookmarks = const {},
   bool read = false,
+  int mangaId = 7,
+  double? number,
 }) => ChapterDto(
-  chapterNumber: id.toDouble(),
+  chapterNumber: number ?? id.toDouble(),
   fetchedAt: '0',
   id: id,
-  mangaId: 7,
+  mangaId: mangaId,
   name: 'Chapter $id',
   pageCount: 60,
   sourceOrder: id,
@@ -86,6 +97,11 @@ class _Server extends MangaBookRepository {
 
   final Map<int, ChapterDto> stored;
   final changes = <({Set<int> add, Set<int> remove})>[];
+
+  /// The flag alone, as one request for many chapters.
+  final flagged = <({List<int> ids, bool on})>[];
+  var _open = 0;
+  var mostAtOnce = 0;
   var answer = Completer<void>()..complete();
 
   @override
@@ -94,7 +110,8 @@ class _Server extends MangaBookRepository {
 
   @override
   Future<List<ChapterDto>?> getStoredChapterList(int mangaId) async => [
-    ...stored.values,
+    for (final chapter in stored.values)
+      if (chapter.mangaId == mangaId) chapter,
   ];
 
   @override
@@ -104,11 +121,40 @@ class _Server extends MangaBookRepository {
     Set<int> remove = const {},
   }) async {
     changes.add((add: add, remove: remove));
+    mostAtOnce = math.max(mostAtOnce, ++_open);
     await answer.future;
+    _open--;
     final chapter = stored[chapterId]!;
     final now = {...chapter.bookmarks.difference(remove), ...add};
     stored[chapterId] = chapter.withBookmarks(now);
     return now;
+  }
+
+  @override
+  Future<void> modifyBulkChapters(ChapterBatch batch) async {
+    final on = batch.patch.isBookmarked!;
+    flagged.add((ids: batch.ids, on: on));
+    await answer.future;
+    for (final id in batch.ids) {
+      final chapter = stored[id]!;
+      // The server knows only the flag; the pages are a note beside it.
+      stored[id] = chapter.copyWith(
+        user: chapter.user.copyWith(isBookmarked: on),
+      );
+    }
+  }
+
+  @override
+  Future<void> putChapter({
+    required int chapterId,
+    required ChapterChange patch,
+  }) => modifyBulkChapters(ChapterBatch(ids: [chapterId], patch: patch));
+
+  @override
+  Future<void> deleteBookmarkPages(List<int> chapterIds) async {
+    for (final id in chapterIds) {
+      stored[id] = stored[id]!.copyWith(meta: stored[id]!.metaWithPages(null));
+    }
   }
 }
 
@@ -163,6 +209,8 @@ Future<ProviderContainer> _pump(
   await tester.pump();
   return container;
 }
+
+final _switch = find.byType(PanelSwitchRow);
 
 void main() {
   group('the bookmark button', () {
@@ -277,10 +325,17 @@ void main() {
   });
 
   group('the list of bookmarks', () {
-    Widget sheet(void Function(ChapterDto, int?) onOpen) => Consumer(
+    Widget sheet(
+      void Function(ChapterDto, int?) onOpen, {
+      ChapterDto? reading,
+    }) => Consumer(
       builder: (context, ref, _) => TextButton(
-        onPressed: () =>
-            showBookmarksSheet(context, mangaId: 7, onOpen: onOpen),
+        onPressed: () => showBookmarksSheet(
+          context,
+          mangaId: 7,
+          reading: reading,
+          onOpen: onOpen,
+        ),
         child: const Text('Open'),
       ),
     );
@@ -321,10 +376,104 @@ void main() {
       expect(opened, [(1, 43)]);
       expect(find.text('Bookmarks'), findsNothing);
 
+      // Only a chapter bookmarked itself has the ribbon, and opens.
       await open(tester);
-      await tester.tap(find.text('Whole chapter'));
+      expect(find.byIcon(FluentIcons.bookmark_24_filled), findsOneWidget);
+      await tester.tap(find.text('Chapter 1'));
+      await tester.pumpAndSettle();
+      expect(opened, hasLength(1));
+      await tester.tap(find.text('Chapter 3'));
       await tester.pumpAndSettle();
       expect(opened.last, (3, null));
+    });
+
+    testWidgets('bookmarks the chapter being read and leaves its pages', (
+      tester,
+    ) async {
+      final chapter = _chapter(1, bookmarks: {11, 43});
+      final server = _Server([chapter])..answer = Completer();
+      await _pump(
+        tester,
+        sheet((_, _) => fail('opened'), reading: chapter),
+        server: server,
+      );
+      await open(tester);
+      final ribbon = find.byIcon(FluentIcons.bookmark_24_filled);
+      bool on() => tester.widget<PanelSwitchRow>(_switch).value;
+      expect(on(), isFalse);
+      expect(ribbon, findsNothing);
+
+      await tester.tap(_switch);
+      await tester.pump();
+      // Before the server answers.
+      expect(on(), isTrue);
+      expect(ribbon, findsOneWidget);
+      server.answer.complete();
+      await tester.pumpAndSettle();
+      expect(server.stored[1]!.bookmarks, {wholeChapter, 11, 43});
+
+      await tester.tap(_switch);
+      await tester.pumpAndSettle();
+      expect(on(), isFalse);
+      expect(ribbon, findsNothing);
+      expect(server.stored[1]!.bookmarks, {11, 43});
+      expect(find.text('Page 12'), findsOneWidget);
+    });
+
+    testWidgets('has the switch also while nothing is bookmarked', (
+      tester,
+    ) async {
+      final chapter = _chapter(1);
+      final server = _Server([chapter]);
+      await _pump(tester, sheet((_, _) {}, reading: chapter), server: server);
+      await open(tester);
+      expect(find.text('No bookmarks yet.'), findsOneWidget);
+      await tester.tap(_switch);
+      await tester.pumpAndSettle();
+      expect(find.text('No bookmarks yet.'), findsNothing);
+      expect(server.stored[1]!.isChapterBookmarked, isTrue);
+      await tester.tap(_switch);
+      await tester.pumpAndSettle();
+      expect(find.text('No bookmarks yet.'), findsOneWidget);
+      expect(server.stored[1]!.user.isBookmarked, isFalse);
+    });
+
+    testWidgets('the switch goes back when the server refuses', (tester) async {
+      final chapter = _chapter(1, bookmarks: {3});
+      final server = _Server([chapter])..answer = Completer();
+      final toast = _Toast();
+      await _pump(
+        tester,
+        sheet((_, _) {}, reading: chapter),
+        server: server,
+        toast: toast,
+      );
+      await open(tester);
+      await tester.tap(_switch);
+      await tester.pump();
+      expect(tester.widget<PanelSwitchRow>(_switch).value, isTrue);
+      server.answer.completeError(Exception('refused'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<PanelSwitchRow>(_switch).value, isFalse);
+      expect(toast.errors, hasLength(1));
+      expect(find.text('Page 4'), findsOneWidget);
+    });
+
+    testWidgets("Edit takes a chapter's own bookmark off alone", (
+      tester,
+    ) async {
+      final server = _Server([
+        _chapter(1, bookmarks: {wholeChapter, 11}),
+      ]);
+      await _pump(tester, sheet((_, _) => fail('opened')), server: server);
+      await open(tester);
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chapter 1'));
+      await tester.pumpAndSettle();
+      expect(server.stored[1]!.bookmarks, {11});
+      expect(find.text('Page 12'), findsOneWidget);
+      expect(find.byIcon(FluentIcons.bookmark_24_filled), findsNothing);
     });
 
     testWidgets('Edit takes bookmarks off, down to the last', (tester) async {
@@ -379,7 +528,10 @@ void main() {
           tester,
           MediaQuery.withClampedTextScaling(
             minScaleFactor: 2,
-            child: sheet((_, _) {}),
+            child: sheet(
+              (_, _) {},
+              reading: _chapter(1, bookmarks: {wholeChapter, 11}),
+            ),
           ),
           server: server,
         );
@@ -387,42 +539,254 @@ void main() {
         await tester.pump();
         await open(tester);
         expect(tester.takeException(), isNull);
-        expect(find.text('Page 12'), findsOneWidget);
+        expect(_switch, findsOneWidget);
+        await tester.dragUntilVisible(
+          find.text('Page 12'),
+          find.byType(ListView),
+          const Offset(0, -80),
+        );
+        expect(tester.takeException(), isNull);
       });
     }
   });
 
-  group('taking a chapter bookmark off', () {
-    Widget toggle(ChapterDto chapter) => Consumer(
-      builder: (context, ref, _) => TextButton(
-        onPressed: () async {
-          final messenger = ScaffoldMessenger.of(context);
-          final go = await bookmarkedPagesMayGo(ref, [chapter]);
-          messenger.showSnackBar(SnackBar(content: Text('go $go')));
+  group('a chapter bookmark from the lists', () {
+    Widget action(Future<void> Function(WidgetRef ref) run) => Consumer(
+      builder: (context, ref, _) =>
+          TextButton(onPressed: () => run(ref), child: const Text('Go')),
+    );
+    Future<void> go(WidgetTester tester) async {
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+      // Nothing is lost, so nothing is asked.
+      expect(find.byType(Dialog), findsNothing);
+    }
+
+    for (final (name, before, after) in [
+      ('on, beside its pages', {11, 43}, {wholeChapter, 11, 43}),
+      ('off, and its pages stay', {wholeChapter, 11, 43}, {11, 43}),
+      ('on alone', <int>{}, {wholeChapter}),
+      ('off alone', {wholeChapter}, <int>{}),
+    ]) {
+      testWidgets('goes $name', (tester) async {
+        final chapter = _chapter(1, bookmarks: before);
+        final server = _Server([chapter]);
+        await _pump(
+          tester,
+          action((ref) => toggleChapterBookmark(ref, chapter)),
+          server: server,
+        );
+        await go(tester);
+        expect(server.stored[1]!.bookmarks, after);
+      });
+    }
+
+    testWidgets('of a large selection takes one request, and one more for '
+        'each chapter with pages', (tester) async {
+      final chapters = [
+        for (var id = 1; id <= 3000; id++)
+          _chapter(
+            id,
+            bookmarks: switch (id % 100) {
+              0 => {4, 9},
+              1 => {wholeChapter, 7},
+              2 => {wholeChapter},
+              _ => const {},
+            },
+          ),
+      ];
+      final server = _Server(chapters);
+      late bool on;
+      await _pump(
+        tester,
+        action(
+          (ref) => setChaptersBookmark(
+            ref: ref,
+            chapters: [for (final c in chapters) server.stored[c.id]!],
+            isBookmarked: on,
+            refresh: (_) async {},
+          ),
+        ),
+        server: server,
+      );
+      on = true;
+      await go(tester);
+      expect(server.stored.values.every((c) => c.isChapterBookmarked), isTrue);
+      expect(server.stored[100]!.bookmarks, {wholeChapter, 4, 9});
+      expect(server.flagged.single.ids, hasLength(2940));
+      // Those that had both already stay as they are.
+      expect(server.changes, hasLength(30));
+
+      on = false;
+      await go(tester);
+      expect(server.stored[100]!.bookmarks, {4, 9});
+      expect(server.stored[101]!.bookmarks, {7});
+      expect(server.stored[102]!.user.isBookmarked, isFalse);
+      expect(server.stored[3]!.user.isBookmarked, isFalse);
+      expect(server.flagged, hasLength(2));
+      expect(server.mostAtOnce, 1);
+    });
+  });
+
+  testWidgets('in a combined series the bookmark of any source counts, and '
+      'goes from all of them', (tester) async {
+    SourceMember member(int mangaId) => SourceMember(
+      mangaId: mangaId,
+      title: 'Series $mangaId',
+      sourceName: 'Source $mangaId',
+      language: 'en',
+      inAll: true,
+    );
+    final group = SourceGroup(id: 'g', members: [member(7), member(8)]);
+    final server = _Server([
+      _chapter(1, bookmarks: {4}),
+      _chapter(2),
+      _chapter(11, mangaId: 8, number: 1, bookmarks: {wholeChapter, 9}),
+      _chapter(12, mangaId: 8, number: 2),
+    ]);
+    late List<ChapterDto> rows;
+    late WidgetRef ref;
+    await _pump(
+      tester,
+      Consumer(
+        builder: (context, r, _) {
+          ref = r;
+          rows =
+              r
+                  .watch(seriesChaptersProvider(chapterListOf(7)))
+                  .chapters
+                  .value ??
+              const [];
+          final reading = rows.where((row) => row.id == 1).firstOrNull;
+          return Text(
+            reading == null || !watchChapterBookmarked(r, reading)
+                ? 'off'
+                : 'on',
+          );
         },
-        child: const Text('Toggle'),
+      ),
+      server: server,
+      overrides: [
+        sourceGroupProvider.overrideWith(
+          (ref, mangaId) => mangaId == 7 || mangaId == 8 ? group : null,
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+    List<bool> ribbons() => [for (final row in rows) row.isChapterBookmarked];
+    expect([for (final row in rows) row.id], [1, 2]);
+    expect(ribbons(), [true, false]);
+    expect(find.text('on'), findsOneWidget);
+
+    Future<void> set(bool on) async {
+      unawaited(
+        setChaptersBookmark(
+          ref: ref,
+          chapters: rows,
+          isBookmarked: on,
+          refresh: (_) async {},
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await set(false);
+    expect(ribbons(), [false, false]);
+    expect(find.text('off'), findsOneWidget);
+    expect(server.stored[1]!.bookmarks, {4});
+    expect(server.stored[11]!.bookmarks, {9});
+
+    // Set again it goes on the rows shown, each with its own pages.
+    await set(true);
+    expect(ribbons(), [true, true]);
+    expect(server.stored[1]!.bookmarks, {wholeChapter, 4});
+    expect(server.stored[2]!.bookmarks, {wholeChapter});
+    expect(server.stored[11]!.bookmarks, {9});
+    expect(server.stored[12]!.bookmarks, isEmpty);
+  });
+
+  testWidgets('the toolbar button bookmarks the chapter, not the page', (
+    tester,
+  ) async {
+    final chapter = _chapter(1, bookmarks: {11});
+    final server = _Server([chapter]);
+    await _pump(
+      tester,
+      Consumer(
+        builder: (context, ref, _) => Center(
+          child: AppleGlassToolbar(
+            actions: [
+              watchChapterBookmarkAction(context, ref, chapter: chapter),
+            ],
+          ),
+        ),
+      ),
+      server: server,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Bookmark this chapter'));
+    await tester.pumpAndSettle();
+    expect(server.stored[1]!.bookmarks, {wholeChapter, 11});
+    await tester.tap(find.byTooltip('Remove bookmark, Chapter 1'));
+    await tester.pumpAndSettle();
+    expect(server.stored[1]!.bookmarks, {11});
+  });
+
+  testWidgets('only a chapter bookmarked itself has the ribbon by its name', (
+    tester,
+  ) async {
+    Widget row(ChapterDto chapter) => ChapterRowView(
+      title: chapter.name,
+      date: '2d',
+      lastPageRead: 0,
+      isRead: false,
+      isBookmarked: chapter.isChapterBookmarked,
+      bookmarkedPages: chapter.bookmarkedPages,
+      isSelected: false,
+      onTap: () {},
+    );
+    Widget tile(ChapterDto chapter) => SizedBox.square(
+      dimension: 60,
+      child: ChapterGridTileView(
+        label: '${chapter.id}',
+        tooltip: chapter.name,
+        isRead: false,
+        isBookmarked: chapter.isChapterBookmarked,
+        pagesBookmarked: chapter.onlyPagesBookmarked,
+        isDownloaded: false,
+        lastPageRead: 0,
+        isSelected: false,
+        onTap: () {},
+        onLongPress: () {},
       ),
     );
-
-    testWidgets('asks first when pages go with it', (tester) async {
-      final chapter = _chapter(1, bookmarks: {11, 43});
-      await _pump(tester, toggle(chapter), server: _Server([chapter]));
-      await tester.tap(find.text('Toggle'));
-      await tester.pumpAndSettle();
-      expect(find.text('Remove bookmarks?'), findsOneWidget);
-      expect(find.text('2 bookmarked pages go too.'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.text('go false'), findsOneWidget);
-    });
-
-    testWidgets('does not ask without pages', (tester) async {
-      final chapter = _chapter(1, bookmarks: {wholeChapter});
-      await _pump(tester, toggle(chapter), server: _Server([chapter]));
-      await tester.tap(find.text('Toggle'));
-      await tester.pumpAndSettle();
-      expect(find.text('go true'), findsOneWidget);
-    });
+    final pages = _chapter(1, bookmarks: {0, 25});
+    final own = _chapter(2, bookmarks: {wholeChapter});
+    final both = _chapter(3, bookmarks: {wholeChapter, 25});
+    await _pump(
+      tester,
+      Column(
+        children: [
+          for (final chapter in [pages, own, both]) row(chapter),
+          for (final chapter in [pages, own, both]) tile(chapter),
+        ],
+      ),
+      server: _Server(const []),
+    );
+    Finder ribbon(int id) => find.descendant(
+      of: find.ancestor(
+        of: find.text('Chapter $id'),
+        matching: find.byType(Row),
+      ),
+      matching: find.byIcon(FluentIcons.bookmark_24_filled),
+    );
+    expect(ribbon(1), findsNothing);
+    expect(ribbon(2), findsOneWidget);
+    expect(ribbon(3), findsOneWidget);
+    // The line below says the same as before.
+    expect(find.textContaining('1, 26', findRichText: true), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark_rounded), findsNWidgets(2));
+    expect(find.byIcon(Icons.bookmark_border_rounded), findsOneWidget);
   });
 
   testWidgets('a chapter row names its bookmarked pages on its one line', (
@@ -475,19 +839,6 @@ void main() {
       await pictures.drop(['l1-11.jpg', 'l1-1.jpg']);
       expect(pictures.find('l1-11.jpg'), isNull);
       expect(folder.listSync(), hasLength(9));
-    });
-
-    test('go with the bookmark of their chapter, and no other', () async {
-      for (final name in ['l1-3', 'l1-44', 'l11-3', 's0a-1-3', 's0a-11-3']) {
-        File('${folder.path}/$name.jpg').writeAsBytesSync([1]);
-      }
-      File('${folder.path}/other.jpg').writeAsBytesSync([1]);
-      final pictures = BookmarkThumbnails(folder: () async => folder);
-      await pictures.dropChapters({'l1', 's0a-11'});
-      expect(
-        {for (final file in folder.listSync()) file.uri.pathSegments.last},
-        {'l11-3.jpg', 's0a-1-3.jpg', 'other.jpg'},
-      );
     });
   });
 }

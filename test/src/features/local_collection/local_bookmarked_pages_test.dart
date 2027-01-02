@@ -65,11 +65,37 @@ void main() {
     // Marked read, they are not touched.
     await catalog.setChapterMarks('s', ['c'], read: true);
     expect(await catalog.bookmarkPages('s'), {'c': '[-1,2]'});
-    // Its own bookmark taken off takes them along.
-    await catalog.setChapterMarks('s', ['c'], bookmarked: false);
-    expect(await catalog.bookmarkPages('s'), isEmpty);
+    // Its own bookmark taken off leaves them, and the flag with them.
+    await catalog.setChapterMarks('s', ['c', 'd'], bookmarked: false);
+    expect(await catalog.bookmarkPages('s'), {'c': '[2]'});
+    expect((await catalog.chapterMarks('s'))['c'], (
+      read: true,
+      bookmarked: true,
+      pages: '[2]',
+    ));
+    expect((await catalog.marksOf([('s', 'c')])).values.single.pages, '[2]');
     await catalog.setChapterMarks('s', ['c'], bookmarked: true);
+    expect(await catalog.bookmarkPages('s'), {'c': '[-1,2]'});
+    // Without pages nothing is left.
+    await catalog.changeBookmarks('s', 'c', remove: {2});
+    await catalog.setChapterMarks('s', ['c'], bookmarked: false);
+    expect((await catalog.chapterMarks('s'))['c']!.bookmarked, isFalse);
     expect(await catalog.bookmarkPages('s'), isEmpty);
+  });
+
+  test('a large selection keeps every chapter its own pages', () async {
+    for (var i = 0; i < 60; i++) {
+      await catalog.changeBookmarks('s', 'c$i', add: {i});
+    }
+    final all = [for (var i = 0; i < 4000; i++) 'c$i'];
+    final watch = Stopwatch()..start();
+    await catalog.setChapterMarks('s', all, bookmarked: true);
+    await catalog.setChapterMarks('s', all, bookmarked: false);
+    // ignore: avoid_print
+    print('4,000 chapters on and off in ${watch.elapsedMilliseconds} ms');
+    final marks = await catalog.chapterMarks('s');
+    expect(marks.values.where((m) => m.bookmarked), hasLength(60));
+    expect(marks['c59']!.pages, '[59]');
   });
 
   test('a backup brings them back and joins those made since', () async {

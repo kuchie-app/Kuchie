@@ -14,6 +14,9 @@ typedef ChapterDto = Fragment$ChapterDto;
 /// Marks a row of a list made of several sources, which only lives in memory.
 const mergedChapterMetaKey = 'kuchie_merged';
 
+/// Its value while one of the sources has the chapter itself bookmarked.
+const mergedChapterBookmarked = 'bookmarked';
+
 /// Marks a chapter whose source gives no number; its number only says where
 /// it stands in the list. Never stored.
 const unnumberedChapterMetaKey = 'kuchie_unnumbered';

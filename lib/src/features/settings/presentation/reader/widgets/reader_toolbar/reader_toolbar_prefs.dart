@@ -15,6 +15,7 @@ part 'reader_toolbar_prefs.g.dart';
 /// order here is free to change.
 enum ReaderToolbarButton {
   bookmark(FluentIcons.bookmark_24_regular, 'bookmark'),
+  bookmarkChapter(Icons.collections_bookmark_outlined, 'bookmark.square'),
   chapters(FluentIcons.text_number_list_ltr_24_regular, 'list.number'),
   previousChapter(FluentIcons.previous_24_regular, 'chevron.left'),
   nextChapter(FluentIcons.next_24_regular, 'chevron.right'),
@@ -61,6 +62,11 @@ enum ReaderToolbarButton {
     final l10n = context.l10n;
     return switch (this) {
       ReaderToolbarButton.bookmark => l10n.bookmark,
+      ReaderToolbarButton.bookmarkChapter => localText(
+        context,
+        'Bookmark this chapter',
+        'Tandai chapter ini',
+      ),
       ReaderToolbarButton.chapters => l10n.includeChapters,
       ReaderToolbarButton.previousChapter => l10n.hotkeyReaderPrevChapter,
       ReaderToolbarButton.nextChapter => l10n.hotkeyReaderNextChapter,

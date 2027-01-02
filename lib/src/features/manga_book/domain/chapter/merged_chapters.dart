@@ -237,6 +237,10 @@ ChapterDto _shown(
   required int order,
 }) {
   var lastReadAt = row.user.lastReadAt;
+  // Its own bookmarked pages, or else another source's.
+  final pages = row.bookmarkedPages.isNotEmpty
+      ? row
+      : versions.firstWhereOrNull((v) => v.bookmarkedPages.isNotEmpty);
   for (final version in versions) {
     if ((int.tryParse(version.user.lastReadAt) ?? 0) >
         (int.tryParse(lastReadAt) ?? 0)) {
@@ -250,10 +254,16 @@ ChapterDto _shown(
         : row.chapterNumber,
     sourceOrder: order,
     meta: [
-      // Its own pages, while the bookmark shown may be another source's.
       for (final entry in row.meta)
-        if (entry.key != bookmarkPagesMetaKey || row.user.isBookmarked) entry,
-      Fragment$ChapterDto$meta(key: mergedChapterMetaKey, value: 'true'),
+        if (entry.key != bookmarkPagesMetaKey) entry,
+      for (final entry in pages?.meta ?? const <Fragment$ChapterDto$meta>[])
+        if (entry.key == bookmarkPagesMetaKey) entry,
+      Fragment$ChapterDto$meta(
+        key: mergedChapterMetaKey,
+        value: versions.any((version) => version.isChapterBookmarked)
+            ? mergedChapterBookmarked
+            : 'true',
+      ),
     ],
     user: row.user.copyWith(
       isRead: versions.any((version) => version.user.isRead),

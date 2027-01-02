@@ -14,10 +14,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../../widgets/ios/apple_glass_toolbar.dart';
+import '../../../../../library/presentation/library/controller/source_groups.dart';
 import '../../../../../local_collection/presentation/local_ui.dart';
 import '../../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../../domain/chapter/chapter_model.dart';
 import '../../../../widgets/chapter_actions/chapter_bulk_actions.dart';
+import '../../../manga_details/controller/series_chapters.dart';
 import '../../bookmarks/bookmark_thumbnails.dart';
 import '../../controller/reader_controller.dart';
 
@@ -106,4 +108,66 @@ Future<void> _toggle(
     unawaited(ref.read(bookmarkThumbnailsProvider).keep(ref, now, page, image));
   }
   await changeChapterBookmarks(ref, now, add: {page});
+}
+
+String bookmarkChapterText(BuildContext context) =>
+    localText(context, 'Bookmark this chapter', 'Tandai chapter ini');
+
+/// Whether [chapter] is bookmarked itself. In a combined series another
+/// source's version counts too, as it does in the chapter list.
+bool watchChapterBookmarked(WidgetRef ref, ChapterDto chapter) {
+  final open =
+      ref.watch(chapterProvider(chapterId: chapter.id)).value ?? chapter;
+  if (ref.watch(sourceGroupProvider(chapter.mangaId)) == null) {
+    return open.isChapterBookmarked;
+  }
+  final elsewhere = ref.watch(
+    seriesChaptersProvider(
+      chapterListOf(chapter.mangaId, everyScanlator: true),
+    ).select(
+      (series) =>
+          series.versions[chapter.id]?.any(
+            (version) =>
+                version.id != chapter.id && version.isChapterBookmarked,
+          ) ??
+          false,
+    ),
+  );
+  return open.isChapterBookmarked || elsewhere;
+}
+
+/// Bookmarks the chapter being read, or takes its own bookmark off; its
+/// bookmarked pages stay.
+Future<void> bookmarkOpenChapter(WidgetRef ref, ChapterDto chapter, bool on) {
+  HapticFeedback.lightImpact().ignore();
+  final now =
+      ref.read(chapterProvider(chapterId: chapter.id)).value ?? chapter;
+  return setChaptersBookmark(
+    ref: ref,
+    chapters: [now],
+    isBookmarked: on,
+    refresh: (_) async {},
+  );
+}
+
+/// The bookmark toggle of the chapter itself, for the toolbar.
+AppleGlassToolbarAction watchChapterBookmarkAction(
+  BuildContext context,
+  WidgetRef ref, {
+  required ChapterDto chapter,
+}) {
+  final marked = watchChapterBookmarked(ref, chapter);
+  return AppleGlassToolbarAction(
+    id: 'reader-bookmark-chapter',
+    pops: true,
+    symbol: marked ? 'bookmark.square.fill' : 'bookmark.square',
+    // Beside the page's button, so it says what it is about.
+    label: marked
+        ? '${context.l10n.removeBookmark}, ${chapter.name}'
+        : bookmarkChapterText(context),
+    fallbackIcon: marked
+        ? Icons.collections_bookmark_rounded
+        : Icons.collections_bookmark_outlined,
+    onPressed: () => bookmarkOpenChapter(ref, chapter, !marked),
+  );
 }

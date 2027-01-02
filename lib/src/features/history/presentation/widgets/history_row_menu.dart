@@ -20,6 +20,7 @@ import '../../../local_collection/data/files/files_beside_server.dart';
 import '../../../local_collection/data/local_collection_providers.dart';
 import '../../../local_collection/data/local_history_bridge.dart';
 import '../../../local_collection/data/local_library_bridge.dart';
+import '../../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../../manga_book/domain/chapter/chapter_model.dart';
 import '../../../manga_book/presentation/manga_details/controller/manga_details_controller.dart';
 import '../../../manga_book/presentation/manga_details/widgets/add_to_library_category.dart';
@@ -191,7 +192,7 @@ Future<void> showHistoryActionsSheet({
     return _showLocalHistorySheet(context: context, ref: ref, item: item);
   }
   final read = item.user.isRead;
-  final bookmarked = item.user.isBookmarked;
+  final bookmarked = item.isChapterBookmarked;
   final downloaded = item.user.isDownloaded;
   final inLibrary = item.manga.user.inLibrary;
   final canDownload = canDownloadChapters(ref);
@@ -347,8 +348,13 @@ Future<void> _showLocalHistorySheet({
   if (entry == null) return;
   final actions = ref.read(localLibraryActionsProvider);
   final services = await ref.read(localCollectionServicesProvider.future);
+  final key = (entry.book.id, entry.chapter.id);
+  final mark = (await services.catalog.marksOf([key]))[key];
+  final bookmarked = decodeBookmarks(
+    isBookmarked: mark?.bookmarked ?? false,
+    pages: mark?.pages,
+  ).contains(wholeChapter);
   if (!context.mounted) return;
-  final bookmarked = entry.chapter.bookmarked;
   Future<void> changed() async {
     actions.changed?.call();
     ref.invalidate(localHistoryIndexProvider);
@@ -385,16 +391,9 @@ Future<void> _showLocalHistorySheet({
                 : context.l10n.bookmark,
             onTap: () async {
               Navigator.pop(sheetContext);
-              if (bookmarked && !await bookmarkedPagesMayGo(ref, [item])) {
-                return;
-              }
-              final dropThumbnails = bookmarked && context.mounted
-                  ? dropBookmarkThumbnails(ref, [item.id])
-                  : null;
               await services.catalog.setChapterMarks(entry.book.id, [
                 entry.chapter.id,
               ], bookmarked: !bookmarked);
-              dropThumbnails?.call();
               await changed();
             },
           ),

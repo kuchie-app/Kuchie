@@ -18,6 +18,7 @@ import '../../../../../widgets/hover_tap_target.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../../widgets/web_route_link.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../../widgets/download_status_icon.dart';
@@ -263,8 +264,9 @@ class _HeadTile extends HookConsumerWidget {
                                   toggleSelect(chapter);
                                   return;
                                 }
-                                await MangaRoute(mangaId: manga.id)
-                                    .push(context);
+                                await MangaRoute(
+                                  mangaId: manga.id,
+                                ).push(context);
                                 if (!context.mounted) return;
                                 await refreshManga();
                               },
@@ -288,9 +290,11 @@ class _HeadTile extends HookConsumerWidget {
                         children: [
                           Row(
                             children: [
-                              if ((chapter.user.isBookmarked).ifNull()) ...[
-                                const Icon(
-                                  FluentIcons.bookmark_24_filled,
+                              if (chapter.user.isBookmarked) ...[
+                                Icon(
+                                  chapter.isChapterBookmarked
+                                      ? FluentIcons.bookmark_24_filled
+                                      : FluentIcons.bookmark_24_regular,
                                   size: 20,
                                 ),
                                 const SizedBox(width: 4),
@@ -363,8 +367,9 @@ class _HeadTile extends HookConsumerWidget {
                       SizedBox(
                         width: 84,
                         child: Text(
-                          int.tryParse(chapter.fetchedAt)
-                              .toShortTimeFromSeconds(context),
+                          int.tryParse(
+                            chapter.fetchedAt,
+                          ).toShortTimeFromSeconds(context),
                           textAlign: TextAlign.right,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -515,8 +520,13 @@ class _TailTile extends HookConsumerWidget {
                         onChanged: (_) => toggleSelect(chapter),
                       ),
                     const SizedBox(width: leadingIndent),
-                    if ((chapter.user.isBookmarked).ifNull()) ...[
-                      const Icon(FluentIcons.bookmark_24_filled, size: 20),
+                    if (chapter.user.isBookmarked) ...[
+                      Icon(
+                        chapter.isChapterBookmarked
+                            ? FluentIcons.bookmark_24_filled
+                            : FluentIcons.bookmark_24_regular,
+                        size: 20,
+                      ),
                       const SizedBox(width: 4),
                     ],
                     Expanded(

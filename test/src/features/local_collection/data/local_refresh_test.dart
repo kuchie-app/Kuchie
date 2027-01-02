@@ -14,6 +14,7 @@ import 'package:kuchie/src/features/local_collection/data/local_download_queue.d
 import 'package:kuchie/src/features/local_collection/data/local_library_bridge.dart';
 import 'package:kuchie/src/features/local_collection/data/local_sources.dart';
 import 'package:kuchie/src/features/local_collection/data/local_updates_bridge.dart';
+import 'package:kuchie/src/features/manga_book/domain/chapter/chapter_bookmarks.dart';
 import 'package:kuchie/src/utils/versioned_file_image.dart';
 import 'package:kuchie/src/widgets/cover_cache/cover_cache.dart';
 import 'package:pointycastle/digests/sha256.dart';
@@ -296,6 +297,32 @@ void main() {
         ],
         [true, false],
       );
+
+      // A page bookmarked in the reader is not its chapter's own bookmark.
+      (bool, bool, String) bookmarked() {
+        final item = upgraded.read(localUpdatesProvider).items.first;
+        return (
+          item.user.isBookmarked,
+          item.isChapterBookmarked,
+          item.bookmarkedPages.join(','),
+        );
+      }
+
+      Future<void> refreshMarks() =>
+          upgraded.read(localUpdatesProvider.notifier).refreshMarks();
+      await catalog.changeBookmarks(series, 'chapter-2', add: {3});
+      await refreshMarks();
+      expect(bookmarked(), (true, false, '3'));
+      await catalog.setChapterMarks(series, {'chapter-2'}, bookmarked: true);
+      await refreshMarks();
+      expect(bookmarked(), (true, true, '3'));
+      await catalog.changeBookmarks(
+        series,
+        'chapter-2',
+        remove: {wholeChapter, 3},
+      );
+      await refreshMarks();
+      expect(bookmarked(), (false, false, ''));
 
       final running = check();
       await pumpEventQueue();

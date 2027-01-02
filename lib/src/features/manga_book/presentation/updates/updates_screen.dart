@@ -873,13 +873,7 @@ class UpdatesScreen extends HookConsumerWidget {
           ),
           meta: mark.bookmarks == null
               ? null
-              : [
-                  for (final entry in row.metaWithBookmarks(mark.bookmarks!))
-                    Fragment$ChapterWithMangaDto$meta(
-                      key: entry.key,
-                      value: entry.value,
-                    ),
-                ],
+              : row.rowMetaWithPages(encodeBookmarks(mark.bookmarks!)),
         );
       });
     });
@@ -910,7 +904,7 @@ class UpdatesScreen extends HookConsumerWidget {
       next,
     ) {
       if (!local || identical(previous, next)) return;
-      final rows = {for (final item in next) item.id: item.user};
+      final rows = {for (final item in next) item.id: item};
       if (previous == null ||
           !const SetEquality<int>().equals({
             for (final item in previous) item.id,
@@ -919,15 +913,16 @@ class UpdatesScreen extends HookConsumerWidget {
       }
       // Only marks changed: the list stays where it is.
       controller.mapItems((row) {
-        final user = rows[row.id];
-        return user == null
+        final item = rows[row.id];
+        return item == null
             ? row
             : row.copyWith(
                 user: row.user.copyWith(
-                  isRead: user.isRead,
-                  isBookmarked: user.isBookmarked,
-                  isDownloaded: user.isDownloaded,
+                  isRead: item.user.isRead,
+                  isBookmarked: item.user.isBookmarked,
+                  isDownloaded: item.user.isDownloaded,
                 ),
+                meta: row.rowMetaWithPages(item.bookmarkPagesKept),
               );
       });
     });

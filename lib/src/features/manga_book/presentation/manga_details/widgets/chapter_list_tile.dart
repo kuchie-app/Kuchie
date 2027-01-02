@@ -117,7 +117,7 @@ class ChapterListTile extends HookConsumerWidget {
         ref.watch(mangaChapterDisplayModeProvider) ==
         ChapterDisplay.chapterNumber;
     final read = chapter.user.isRead.ifNull();
-    final bookmarked = chapter.user.isBookmarked.ifNull();
+    final bookmarked = chapter.isChapterBookmarked;
     final downloaded = chapter.user.isDownloaded.ifNull();
     final swipeLeft =
         ref.watch(chapterSwipeToLeftProvider) ??
@@ -141,7 +141,7 @@ class ChapterListTile extends HookConsumerWidget {
       scanlator: chapterSourceLabel(context, ref, manga.id, chapter),
       isRead: read,
       isBookmarked: bookmarked,
-      bookmarkedPages: bookmarked ? chapter.bookmarkedPages : const [],
+      bookmarkedPages: chapter.bookmarkedPages,
       lastPageRead: chapter.user.lastPageRead.getValueOnNullOrNegative(),
       pageCount: chapter.pageCount,
       isBook: chapter.isBook,
@@ -198,7 +198,8 @@ class ChapterListTile extends HookConsumerWidget {
         ChapterDisplay.chapterNumber;
     final read = chapter.user.isRead.ifNull();
     final readColor = cs.onSurface.withValues(alpha: 0.38);
-    final bookmarked = chapter.user.isBookmarked.ifNull();
+    final bookmarked = chapter.isChapterBookmarked;
+    final pagesBookmarked = chapter.onlyPagesBookmarked;
     final hovered = useState(false);
     final popping = useState(false);
     final optionsFocus = useMemoized(FocusNode.new);
@@ -342,7 +343,7 @@ class ChapterListTile extends HookConsumerWidget {
                                       ),
                                     ),
                                   )
-                                : showHoverActions
+                                : pagesBookmarked || showHoverActions
                                 ? AnimatedScale(
                                     scale: popping.value ? 1.35 : 1.0,
                                     duration: const Duration(milliseconds: 180),
@@ -353,7 +354,9 @@ class ChapterListTile extends HookConsumerWidget {
                                       onPressed: toggleBookmark,
                                       icon: Icon(
                                         FluentIcons.bookmark_24_regular,
-                                        color: cs.onSurfaceVariant,
+                                        color: pagesBookmarked
+                                            ? cs.primary
+                                            : cs.onSurfaceVariant,
                                       ),
                                     ),
                                   )

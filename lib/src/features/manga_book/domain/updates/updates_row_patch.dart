@@ -8,6 +8,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart'; // debugPrint
 
+import '../chapter/chapter_bookmarks.dart';
 import '../chapter/chapter_model.dart';
 import '../chapter/graphql/__generated__/fragment.graphql.dart';
 
@@ -65,6 +66,7 @@ List<ChapterWithMangaDto> patchRowsForManga({
                 isDownloaded: chapter.user.isDownloaded,
                 lastPageRead: chapter.user.lastPageRead,
               ),
+              meta: row.rowMetaWithPages(chapter.bookmarkPagesKept),
             ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:collection/collection.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../manga_book/domain/chapter/chapter_bookmarks.dart';
 import '../../manga_book/domain/chapter/chapter_model.dart';
 import '../../manga_book/domain/chapter/graphql/__generated__/fragment.graphql.dart';
 import '../../manga_book/domain/manga/graphql/__generated__/fragment.graphql.dart';
@@ -461,9 +462,15 @@ class LocalUpdatesNotifier extends Notifier<LocalUpdatesState> {
               isBookmarked: mark?.bookmarked ?? false,
               isDownloaded: saved.contains(chapter),
             );
-            if (user == item.user) return item;
+            final pages = mark?.bookmarked ?? false ? mark?.pages : null;
+            if (user == item.user && pages == item.bookmarkPagesKept) {
+              return item;
+            }
             changed = true;
-            return item.copyWith(user: user);
+            return item.copyWith(
+              user: user,
+              meta: item.rowMetaWithPages(pages),
+            );
           }()
         else
           item,

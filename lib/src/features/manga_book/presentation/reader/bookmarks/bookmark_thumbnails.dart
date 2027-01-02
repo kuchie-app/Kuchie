@@ -136,22 +136,6 @@ class BookmarkThumbnails {
     }
   }
 
-  /// Drops every page of [chapters], named by [chapterOf]: a list may not know
-  /// which pages were bookmarked.
-  Future<void> dropChapters(Set<String> chapters) async {
-    if (kIsWeb) return;
-    try {
-      await open();
-    } on Object catch (error) {
-      return debugPrint('BookmarkThumbnails: $error');
-    }
-    final gone = [
-      for (final name in _names)
-        if (chapters.contains(name.substring(0, name.lastIndexOf('-')))) name,
-    ];
-    if (gone.isNotEmpty) await drop(gone);
-  }
-
   static Future<Uint8List?> _small(File page) async {
     final buffer = await ui.ImmutableBuffer.fromFilePath(page.path);
     // Decoded small at once: a page of a long strip is large.

@@ -18,6 +18,7 @@ import '../../../../../widgets/desktop/desktop_page_frame.dart';
 import '../../../../../widgets/ios/apple_glass_capability.dart';
 import '../../../../../widgets/server_image.dart';
 import '../../../../../widgets/web_route_link.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/manga/manga_model.dart';
 import '../../../widgets/download_status_icon.dart';
@@ -179,10 +180,11 @@ class ChapterMangaListTile extends HookConsumerWidget {
                         children: [
                           Row(
                             children: [
-                              if ((chapterWithMangaDto.user.isBookmarked)
-                                  .ifNull()) ...[
-                                const Icon(
-                                  FluentIcons.bookmark_24_filled,
+                              if (chapterWithMangaDto.user.isBookmarked) ...[
+                                Icon(
+                                  chapterWithMangaDto.isChapterBookmarked
+                                      ? FluentIcons.bookmark_24_filled
+                                      : FluentIcons.bookmark_24_regular,
                                   size: 20,
                                 ),
                                 const Gap(4),

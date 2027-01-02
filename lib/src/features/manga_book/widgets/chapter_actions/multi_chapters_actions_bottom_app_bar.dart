@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../utils/extensions/custom_extensions.dart';
 import '../../../../widgets/ios/apple_glass_toolbar.dart';
 import '../../../../widgets/selection_action_bar.dart';
+import '../../domain/chapter/chapter_bookmarks.dart';
 import '../../domain/chapter/chapter_model.dart';
 import '../../presentation/manga_details/widgets/chapter_context_menu.dart';
 import 'chapter_bulk_actions.dart';
@@ -44,8 +45,7 @@ class MultiChaptersActionsBottomAppBar extends ConsumerWidget {
 
     final selected = selectedChapters.value.values.toList();
     final none = selected.isEmpty;
-    final allBookmarked =
-        !none && selected.every((c) => c.user.isBookmarked.ifNull());
+    final allBookmarked = !none && selected.every((c) => c.isChapterBookmarked);
     final allRead = !none && selected.every((c) => c.user.isRead.ifNull());
     final more = chapterSelectionMoreItems(
       context,

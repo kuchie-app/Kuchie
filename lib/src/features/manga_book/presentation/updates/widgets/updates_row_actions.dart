@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
 import '../../../../../utils/motion/reduce_motion.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../widgets/chapter_actions/chapter_bulk_actions.dart';
 import '../../manga_details/controller/manga_details_controller.dart';
@@ -100,7 +101,8 @@ class UpdatesRowActions extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.theme.colorScheme;
-    final bookmarked = chapter.user.isBookmarked.ifNull();
+    final bookmarked = chapter.isChapterBookmarked;
+    final pagesBookmarked = chapter.onlyPagesBookmarked;
     final popping = useState(false);
     final optionsFocus = useMemoized(FocusNode.new);
     useEffect(() => optionsFocus.dispose, [optionsFocus]);
@@ -168,7 +170,7 @@ class UpdatesRowActions extends HookConsumerWidget {
                       ),
                     ),
                   )
-                : hovered
+                : pagesBookmarked || hovered
                 ? AnimatedScale(
                     scale: popping.value ? 1.35 : 1.0,
                     duration: const Duration(milliseconds: 180),
@@ -177,7 +179,9 @@ class UpdatesRowActions extends HookConsumerWidget {
                       onPressed: toggleBookmark,
                       icon: Icon(
                         FluentIcons.bookmark_24_regular,
-                        color: cs.onSurfaceVariant,
+                        color: pagesBookmarked
+                            ? cs.primary
+                            : cs.onSurfaceVariant,
                       ),
                     ),
                   )

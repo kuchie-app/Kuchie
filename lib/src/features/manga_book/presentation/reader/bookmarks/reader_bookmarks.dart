@@ -93,6 +93,7 @@ class ReaderBookmarks {
   void onOpenList() => showBookmarksSheet(
     context,
     mangaId: chapter.mangaId,
+    reading: chapter,
     onOpen: (target, page) {
       if (!context.mounted) return;
       if (target.id == chapter.id) {

@@ -189,6 +189,8 @@ class ReaderBottomControls extends ConsumerWidget {
             pages: bookmarks.pages,
             onOpenList: bookmarks.onOpenList,
           );
+        case ReaderToolbarButton.bookmarkChapter:
+          return watchChapterBookmarkAction(context, ref, chapter: chapter);
         case ReaderToolbarButton.chapters:
           return action(
             button,

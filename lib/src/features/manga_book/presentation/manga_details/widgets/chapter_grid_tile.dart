@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../routes/router_config.dart';
 import '../../../../../utils/extensions/custom_extensions.dart';
+import '../../../domain/chapter/chapter_bookmarks.dart';
 import '../../../domain/chapter/chapter_model.dart';
 import '../../../domain/chapter/chapter_resume.dart';
 import '../../../domain/manga/manga_model.dart';
@@ -48,7 +49,8 @@ class ChapterGridTile extends StatelessWidget {
       label: label(chapter),
       tooltip: chapter.name,
       isRead: chapter.user.isRead.ifNull(),
-      isBookmarked: chapter.user.isBookmarked.ifNull(),
+      isBookmarked: chapter.isChapterBookmarked,
+      pagesBookmarked: chapter.onlyPagesBookmarked,
       isDownloaded: chapter.user.isDownloaded.ifNull(),
       lastPageRead: lastPage,
       pageCount: chapter.pageCount,
@@ -92,6 +94,7 @@ class ChapterGridTileView extends StatelessWidget {
     required this.tooltip,
     required this.isRead,
     required this.isBookmarked,
+    this.pagesBookmarked = false,
     required this.isDownloaded,
     required this.lastPageRead,
     this.pageCount = 0,
@@ -107,6 +110,9 @@ class ChapterGridTileView extends StatelessWidget {
   final String tooltip;
   final bool isRead;
   final bool isBookmarked;
+
+  /// Pages of it are bookmarked and the chapter itself is not.
+  final bool pagesBookmarked;
   final bool isDownloaded;
 
   /// Zero-based page the reader stopped on; 0 means not started.
@@ -184,12 +190,14 @@ class ChapterGridTileView extends StatelessWidget {
               ),
             ),
           ),
-          if (isBookmarked)
+          if (isBookmarked || pagesBookmarked)
             Positioned(
               top: -1,
               right: 5,
               child: Icon(
-                Icons.bookmark_rounded,
+                isBookmarked
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_border_rounded,
                 size: 13,
                 color: isRead ? cs.outline : cs.primary,
               ),
